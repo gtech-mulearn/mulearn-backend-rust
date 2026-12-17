@@ -19,6 +19,11 @@ use unicode_normalization::char::is_combining_mark;
 /// assert!(fold("Collegé of Engg").contains(&fold("COLLEGE")));
 /// ```
 pub fn fold(text: &str) -> String {
+    // NFKD leaves ASCII unchanged and ASCII has no combining marks, so most
+    // names and every muid only need lowercasing (`ascii_fold_is_lowercase`).
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
     let mut out = String::with_capacity(text.len());
     for c in text.nfkd().filter(|c| !is_combining_mark(*c)) {
         match c {

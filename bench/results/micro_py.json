@@ -1,0 +1,69 @@
+{
+ "side": "django",
+ "python": "3.10.22",
+ "django": "4.2.7",
+ "rows": 36119,
+ "at": "2026-12-17T13:51:55+0000",
+ "cases": {
+  "token_verify": {
+   "ns_per_call": 109423.0,
+   "min_ns": 105270.6,
+   "iters": 201,
+   "batches": 11
+  },
+  "password_check": {
+   "ns_per_call": 93255309.6,
+   "min_ns": 92332307.0,
+   "iters": 5,
+   "batches": 5
+  },
+  "form_validate": {
+   "ns_per_call": 17861.5,
+   "min_ns": 17706.8,
+   "iters": 1331,
+   "batches": 11
+  },
+  "page_window": {
+   "ns_per_call": 3683.3,
+   "min_ns": 3577.1,
+   "iters": 2993,
+   "batches": 11
+  },
+  "search_fold": {
+   "ns_per_call": 89087.2,
+   "min_ns": 88362.5,
+   "iters": 546,
+   "batches": 11
+  },
+  "board_build": {
+   "ns_per_call": 12843573.6,
+   "min_ns": 12725442.1,
+   "iters": 38,
+   "batches": 11
+  },
+  "board_page": {
+   "ns_per_call": 4565.1,
+   "min_ns": 4531.1,
+   "iters": 68268,
+   "batches": 11
+  },
+  "board_search": {
+   "ns_per_call": 42900514.5,
+   "min_ns": 42313762.0,
+   "iters": 10,
+   "batches": 11
+  },
+  "envelope_top20": {
+   "ns_per_call": 40832.4,
+   "min_ns": 40295.3,
+   "iters": 830,
+   "batches": 11
+  },
+  "profile_rank": {
+   "ns_per_call": 610291808.0,
+   "min_ns": 6126189.0,
+   "iters": 1,
+   "batches": 11
+  }
+ }
+}
