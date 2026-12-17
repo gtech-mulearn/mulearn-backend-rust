@@ -30,6 +30,13 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0024](0024-day-and-month-boundaries-in-ist.md) | Days and months that users see follow Indian time (wave 1) | Superseded by 0026 (owner corrected to UTC, 2026-12-17) |
 | [0025](0025-calendars-no-default-window-strict-month.md) | Calendars: no default window, and a malformed month is an error | Accepted (owner: no window; team: the rest) |
 | [0026](0026-days-and-months-stay-utc.md) | Days and months stay in UTC, as Django computes them | Accepted (owner, 2026-12-17); supersedes 0024 |
+| [0027](0027-four-little-used-public-routes-kept.md) | Four little-used public routes are kept for now | Accepted (owner, 2026-12-17) |
+| [0028](0028-college-change-waits-for-campus-approval.md) | A college change waits for the campus to approve it | Accepted (owner, 2026-12-17) |
+| [0029](0029-public-session-calendars-follow-the-dashboard.md) | Public session calendars follow the dashboard calendar's rule | Accepted (owner, 2026-12-17) |
+| [0030](0030-one-event-visibility-rule.md) | One event visibility rule for every read | Accepted (owner, 2026-12-17) |
+| [0031](0031-bad-token-on-dashboard-calendar-is-403-1000.md) | A bad token on the dashboard calendar gets the usual 403/1000 | Accepted (owner, 2026-12-17) |
+| [0032](0032-ig-leads-edit-their-own-igs-partners.md) | IG leads can edit their own IG's community partners | Accepted (owner, 2026-12-17) |
+| [0033](0033-private-profiles-on-public-reads.md) | Private profiles: boards keep names; the user lookup treats private as missing | Accepted (owner, 2026-12-17) |
 
 ## Template
 

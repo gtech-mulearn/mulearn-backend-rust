@@ -1,8 +1,8 @@
 # Wave 1: public reads (plan)
 
-- Status: discovery and blueprint done on 2026-12-17. The owner answered four of the eleven questions the same day (ADRs 0022, 0023, 0025 and 0026). The wave is paused until the owner resumes it; the remaining questions are in [Decisions needed](#decisions-needed).
+- Status: discovery and blueprint done on 2026-12-17. The owner answered all eleven questions the same day (ADRs 0022, 0023 and 0025–0033; see [Decisions](#decisions)). The wave is paused until the owner resumes it.
 - Legacy: `mulearnbackend` `dev` at 61d7c949.
-- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)), so 49 routes and 76 operations are ported.
+- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) and `public/beat-test-count/` stays on Django ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), so 48 routes and 75 operations are ported.
 
 ## Census
 
@@ -30,11 +30,11 @@ The legacy code these routes live in (12 Django app folders, wider than the wave
 
 | Group | Access | Rust mechanism |
 |---|---|---|
-| public reads, calendars, app version, dropdown lists, college lists, partner reads | public | no extractor; `MaybeUser` where a token changes the answer (jobs eligibility, meeting links, the dashboard calendar) |
+| public reads, calendars, app version, dropdown lists, college lists, partner reads | public | no extractor; `MaybeUser` where a token changes the answer (jobs eligibility, meeting links, event visibility, the calendars) |
 | location create, edit, delete | role: Admins | permission `location.write` ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)), granted to Admins |
-| community-partner writes | role: Admins, Associate or IG Lead | permission `community_partner.write`, granted to those roles, scoped as decided for W1-B29 |
+| community-partner writes | role: Admins, Associate or IG Lead | permission `community_partner.write`: Admins, Associate and "IG Lead" for any partner; "{code} IGLead" for partners linked only to IGs they lead ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
 | learning-circle reports and enrolment exports | capability: LC Reports | retired, not ported ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) |
-| `change-college` | login (owner) | `AuthUser`, with the user row locked |
+| `change-college` | login (owner) | `AuthUser`, with the user row locked; campus role holders refused; a new college is pending approval ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
 
 ## Rust shape
 
@@ -43,8 +43,8 @@ Four new crates:
 | Crate | Routes |
 |---|---|
 | `catalog` | location CRUD and dropdowns, public filter lists, college lists, `change-college`, community partners |
-| `site` | global counts, IG list and detail, IG top-100, levels, the public top-100 board, profile picture, external user, campus details, jobs, career lab, app version |
-| `events` | one visibility rule and the public event reads; it grows in wave 4 |
+| `site` | global counts, IG list and detail, IG top-100, levels, the public top-100 board, the TOP100 board, GTA Sandshore, profile picture, external user, campus details, jobs, career lab, app version |
+| `events` | one visibility rule ([ADR 0030](../adr/0030-one-event-visibility-rule.md)) and the public event reads; it grows in wave 4 |
 | `calendar` | session and event calendars, and the dashboard calendar |
 
 New platform pieces, which every later wave also needs:
@@ -67,27 +67,27 @@ New platform pieces, which every later wave also needs:
 | W1-B5 | Location PATCH accepts `created_by` from the body | Never read from the body |
 | W1-B6 | Location DELETE cascades into organisations and users | Refused with 400 while any row refers to it ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)) |
 | W1-B7 | A cache outage turns a committed location write into a 500 | Best-effort invalidation after commit |
-| W1-B8 | Public session calendars show every session status and bucket past sessions as "ongoing" | Decision on which statuses are shown |
+| W1-B8 | Public session calendars show every session status and bucket past sessions as "ongoing" | The dashboard calendar's status and bucket rule ([ADR 0029](../adr/0029-public-session-calendars-follow-the-dashboard.md)) |
 | W1-B9 | Calendars are unbounded, ignore a bad month and have no tiebreak | `ORDER BY starts_at, id`; no default window; a malformed month is a 400; cached per entity and month ([ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md)) |
 | W1-B10 | The calendar id is trimmed for the lookup but not for the filter | Trimmed once |
-| W1-B11 | The dashboard calendar answers 401, not 403/1000, for a bad token | Decision |
+| W1-B11 | The dashboard calendar answers 401, not 403/1000, for a bad token | 403/1000 like every route ([ADR 0031](../adr/0031-bad-token-on-dashboard-calendar-is-403-1000.md)) |
 | W1-B12 | Public jobs list expired postings | Filtered on `expires_at` |
 | W1-B13 | Public jobs run about 4 queries per row | Joins and batches |
 | W1-B14 | Career lab has an unstable order and runs 2 queries per row | `id` tiebreak; joins. The UTC date is kept, as Django ([ADR 0026](../adr/0026-days-and-months-stay-utc.md)) |
 | W1-B15 | IG detail loads every membership row (8,540 for one IG) and about 91 extra queries | One mentor query |
-| W1-B16 | Filter lists are unordered; departments are not filtered by district | `ORDER BY name, id`; decision on a missing id |
+| W1-B16 | Filter lists are unordered; departments are not filtered by district | `ORDER BY name, id`. A missing id keeps Django's answer: the routes have no caller (team decision) |
 | W1-B17 | Leaderboard ties have no tiebreak | `id` as the final key |
-| W1-B18 | The top100 SQL is invalid under `ONLY_FULL_GROUP_BY` | Decision: retire or rewrite |
-| W1-B19 | `gta-sandshore` calls out and writes a file on every request | Decision: retire, or a cache with no file |
-| W1-B20 | Coupon success is a constant outside the envelope | Decision: retire or keep the shape |
-| W1-B21 | College list parameters are mislabelled; "sort by org" sorts by id | Honest parameter names; decision on the sort |
+| W1-B18 | The top100 SQL is invalid under `ONLY_FULL_GROUP_BY` | Kept and rewritten ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)) |
+| W1-B19 | `gta-sandshore` calls out and writes a file on every request | Kept; a 5-minute shared cache, last good value, no file ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)) |
+| W1-B20 | Coupon success is a constant outside the envelope | Kept with its shape ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)) |
+| W1-B21 | College list parameters are mislabelled; "sort by org" sorts by id | `sortBy=org` sorts by college name, then id; the dashboard's college-levels page passes it through (team decision). Internal names follow what the values are; URLs do not change |
 | W1-B22 | A bare `except` hides real faults on `change-college` | Unexpected errors become the 500 envelope |
 | W1-B23 | Community-partner IG links are not written atomically | One transaction; duplicates removed; IG list cache bumped after commit |
 | W1-B24 | The external API limiter can answer 500 | Atomic counter; a missing settings row means private |
 | W1-B25 | Waiting requests poll in worker threads while a board cache rebuilds (677 ms) | One shared build |
 | W1-B26 | The public event sort map has a dead key and forces a direction | Behaviour kept; dead key dropped |
 | W1-B27 | One file-system check per row for profile pictures | One directory listing per snapshot |
-| W1-B28 to W1-B34 | Security findings | Fixed; details in the confidential wave-1 blueprint |
+| W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)
 
@@ -103,10 +103,10 @@ New platform pieces, which every later wave also needs:
 1. Cheap cached reads: app version, location dropdowns, public filter lists, levels, IG list, global count, profile picture.
 2. Public content reads with callers: public events, IG list and detail, jobs.
 3. The remaining public reads.
-4. Calendars, after the W1-B8 and W1-B33 decisions (W1-B9: [ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md); month bounds stay UTC: [ADR 0026](../adr/0026-days-and-months-stay-utc.md)). The dashboard calendar goes last in this group because both clients call it.
+4. Calendars (W1-B8: [ADR 0029](../adr/0029-public-session-calendars-follow-the-dashboard.md); W1-B33: [ADR 0030](../adr/0030-one-event-visibility-rule.md); W1-B11: [ADR 0031](../adr/0031-bad-token-on-dashboard-calendar-is-403-1000.md); W1-B9: [ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md); month bounds stay UTC: [ADR 0026](../adr/0026-days-and-months-stay-utc.md)). The dashboard calendar goes last in this group because both clients call it.
 5. College lists.
 6. Admin location and community-partner routes. Location DELETE refuses a row that is in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
-7. `change-college`, after the W1-B28 decision, because both clients call it.
+7. `change-college` ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)), last because both clients call it.
 
 ## Test, parity and benchmark plan
 
@@ -118,6 +118,7 @@ New platform pieces, which every later wave also needs:
 - **Integration tests on `mu_test`:**
   - anonymous, learner, IG lead, Associate and Admin tokens for every route;
   - concurrency tests for `change-college`, partner link sync, and a location DELETE racing an insert that uses the row;
+  - the visibility table of ADR 0030 for every scope and viewer, and the per-IG lead partner rule of ADR 0032;
   - the foreign keys to the location tables, read from `information_schema`, match the list in code (ADR 0023).
 - **Parity:**
   - mu_dev plus three seeded copies of the bench database;
@@ -129,21 +130,20 @@ New platform pieces, which every later wave also needs:
 - **Seeding:** the bench database has almost no events, and no learning circles, jobs, hiring rows, college rows, partners, app settings or coupons. `scripts/seed_bench.py` is extended before the event, job, career-lab, college and partner benchmarks mean anything.
 - **Baseline:** Django was measured on 2026-12-17 on the 20 GET routes that work with today's data: 58.8 s for 21,960 requests, peak 2,458 MB ([performance](../performance/README.md#wave-1-baseline-django-only)). Public IG detail and IG top 100 are the slowest, at about 1.7 s and 1 s per request.
 
-## Decisions needed
+## Decisions
 
-Answered on 2026-12-17:
+All answered by the owner on 2026-12-17:
 
-- **Learning-circle family (W1-B1):** retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)). The dashboard's `dashboard/learningcircle/…` routes are not affected.
-- **Calendars without `month` (W1-B9):** no default window and no cap; a malformed month is a 400 ([ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md)).
-- **Location DELETE (W1-B6):** refused while in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
-- **Career lab day boundary (W1-B14):** UTC, as Django ([ADR 0026](../adr/0026-days-and-months-stay-utc.md)). Calendar months and the wave 0 monthly leaderboards stay UTC too. (ADR 0024 first recorded IST by mistake; it is superseded.)
-
-Still open:
-
-- Q2. **Retire** `beat-test-count`, `gta-sandshore`, `top100/leaderboard` and `verify-coupon`?
-- Q3. **`change-college` (W1-B28):** a security decision. The question is in the confidential wave-1 blueprint.
-- Q4. **Public session calendars (W1-B8):** which statuses are shown, and what counts as "ongoing"?
-- Q5. **Event visibility (W1-B33):** a security decision. The question is in the confidential wave-1 blueprint.
-- Q7. **Dashboard calendar with a bad token (W1-B11):** 401, or 403 with `statusCode: 1000` like every other route?
-- Q9. **Community-partner writes (W1-B29):** a security decision. The question is in the confidential wave-1 blueprint.
-- Q11. **Public pages (W1-B34):** a security decision. The question is in the confidential wave-1 blueprint.
+| # | Question | Answer |
+|---|---|---|
+| 1 | Learning-circle family (W1-B1) | Retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)); `dashboard/learningcircle/…` is not affected |
+| 2 | Retire `beat-test-count`, `gta-sandshore`, `top100/leaderboard`, `verify-coupon` | Kept for now ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)); `beat-test-count` stays on Django |
+| 3 | `change-college` (W1-B28) | A new college waits for campus approval; campus role holders are refused ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
+| 4 | Public session calendars (W1-B8) | Follow the dashboard calendar ([ADR 0029](../adr/0029-public-session-calendars-follow-the-dashboard.md)) |
+| 5 | Event visibility (W1-B33) | Anonymous: global only; logged in: global plus their own scopes ([ADR 0030](../adr/0030-one-event-visibility-rule.md)) |
+| 6 | Calendars without `month` (W1-B9) | No default window or cap; a malformed month is a 400 ([ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md)) |
+| 7 | Dashboard calendar with a bad token (W1-B11) | 403/1000 like every route ([ADR 0031](../adr/0031-bad-token-on-dashboard-calendar-is-403-1000.md)) |
+| 8 | Location DELETE (W1-B6) | Refused while in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)) |
+| 9 | Community-partner writes (W1-B29) | Per-IG leads may write their own IG's partners ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
+| 10 | Career lab day boundary (W1-B14) | UTC, as Django ([ADR 0026](../adr/0026-days-and-months-stay-utc.md)); ADR 0024 recorded IST by mistake and is superseded |
+| 11 | Private users on public pages (W1-B34) | Boards keep names; the external lookup treats private as missing ([ADR 0033](../adr/0033-private-profiles-on-public-reads.md)) |
