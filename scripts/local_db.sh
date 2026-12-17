@@ -3,7 +3,7 @@
 #
 #   scripts/local_db.sh seeded TARGET SEED USERS   copy mu_dev into TARGET, then load tools/seed.py data
 #   scripts/local_db.sh copy TARGET                copy mu_dev into TARGET only
-#   scripts/local_db.sh clone TARGET SOURCE        copy SOURCE (itself a mu_test*/mu_parity* db) into TARGET
+#   scripts/local_db.sh clone TARGET SOURCE        copy SOURCE (mu_bench or a mu_test*/mu_parity* db) into TARGET
 #
 # Everything runs inside the local mulearn-mysql container (127.0.0.1:3306) through
 # _worktrees/.tools/devclone.sh sql; nothing here can reach the remote dev server. mu_dev is the
@@ -36,7 +36,8 @@ copy)
     ;;
 clone)
     source="${3:-}"
-    [[ "$source" =~ ^mu_(test|parity)[a-z0-9_]*$ && "$source" != "$target" ]] || { echo "source must be another mu_test*/mu_parity* db: '$source'" >&2; exit 2; }
+    # mu_bench (the seed-42, 50k-user benchmark db) may be a source: it is only read.
+    [[ "$source" =~ ^mu_(bench|(test|parity)[a-z0-9_]*)$ && "$source" != "$target" ]] || { echo "source must be mu_bench or another mu_test*/mu_parity* db: '$source'" >&2; exit 2; }
     copy "$source"
     ;;
 seeded)
