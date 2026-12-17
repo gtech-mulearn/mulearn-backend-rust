@@ -63,11 +63,14 @@ def fixtures(db: str, bench_fixtures: Path) -> dict:
         JOIN user_role_link rl ON rl.user_id = u.id JOIN role r ON r.id = rl.role_id
         WHERE r.title = 'Student' AND u.suspended_at IS NULL AND u.suspended_by IS NULL
         ORDER BY u.id LIMIT 16 OFFSET 3000""")
-    for kind in ("campus", "company"):
-        row = sql(db, f"""
-            SELECT entity_id FROM mentorship_session WHERE session_type = '{kind}_session' AND status = 'completed'
-            GROUP BY entity_id ORDER BY COUNT(*) DESC, entity_id LIMIT 1""")
-        fx[f"{kind}_id"] = row[0][0]
+    fx["campus_id"] = sql(db, """
+        SELECT entity_id FROM mentorship_session WHERE session_type = 'campus_session' AND status = 'completed'
+        GROUP BY entity_id ORDER BY COUNT(*) DESC, entity_id LIMIT 1""")[0][0]
+    # Company sessions store the company's org_id; the route takes company.id.
+    fx["company_id"] = sql(db, """
+        SELECT c.id FROM company c JOIN mentorship_session m ON m.entity_id = c.org_id
+        WHERE m.session_type = 'company_session' AND m.status = 'completed' AND c.status = 'verified'
+        GROUP BY c.id ORDER BY COUNT(*) DESC, c.id LIMIT 1""")[0][0]
     fx["igs"] = [r[0] for r in sql(db, "SELECT id FROM interest_group ORDER BY id LIMIT 3")]
     return fx
 

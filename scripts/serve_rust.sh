@@ -25,6 +25,9 @@ case "$profile" in
   *) echo "profile must be release, dist or pgo" >&2; exit 2 ;;
 esac
 [[ -x "$bin" ]] || { echo "no binary at $bin: build it first" >&2; exit 2; }
+if [[ "$profile" != pgo ]] && stale="$(find "$ws/crates" "$ws/Cargo.toml" "$ws/Cargo.lock" -newer "$bin" -name '*.rs' -o -newer "$bin" -name 'Cargo.*' | head -1)" && [[ -n "$stale" ]]; then
+    echo "$bin is older than $stale: rebuild it (cargo build --profile $profile)" >&2; exit 2
+fi
 
 export MULEARN_RS_ENV_FILE="$root/mulearnbackend/.env"
 export DATABASE_NAME="${BENCH_DB:-mu_bench}"
