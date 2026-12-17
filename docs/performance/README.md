@@ -57,6 +57,34 @@ None of the three is on a slow path.
 
 The per-operation run also exercises every cache and every write. Its process peaks were 2,279 MB for Django's workers and 393 MB for Rust. The Rust peak grew during the run. Caches filling up and the allocator keeping freed memory are the likely causes. This has not been profiled yet.
 
+## Wave 1 baseline (Django only)
+
+Measured on 2026-12-17, before any wave 1 code exists, so the wave has a fixed point to compare against. The workload is 20 public GETs that work on unseeded data (`bench/scenarios/wave1_get.json`), on a copy of the bench database (`mu_parity_w1`, 50k users), at concurrency 16. Every request answered 200. Results: `bench/results/wave1_baseline.json`.
+
+| Group | Scenarios | Requests | Wall time | Django CPU per request |
+|---|---|---|---|---|
+| Cached (app version, counts, IG list, location lists, top 100) | 7 | 14,000 | 10.8 s | 5.6 ms |
+| Uncached, cheap (levels, public lists, profile picture) | 7 | 7,000 | 7.2 s | 7.3 ms |
+| Heavy (IG detail, IG top 100, session calendars) | 6 | 960 | 40.8 s | 245 ms |
+| **Total** | 20 | 21,960 | **58.8 s** | |
+
+Django's workers used 1,344 MB idle and peaked at 2,458 MB.
+
+The heavy group is 4 % of the requests and 69 % of the time:
+
+| Scenario | req/s | p50 | p99 | Django CPU per request |
+|---|---|---|---|---|
+| Public IG detail | 9.6 | 1,675 ms | 2,850 ms | 760 ms |
+| IG top 100 (two IGs) | 15.6 | 981 ms | 1,230 ms | 7.9 ms |
+| Company session calendar | 37.2 | 385 ms | 1,057 ms | 213 ms |
+| Company session calendar, one month | 39.1 | 351 ms | 1,093 ms | 214 ms |
+| IG mentor session calendar | 63.7 | 128 ms | 851 ms | 126 ms |
+| Campus mentor session calendar, one month | 56.9 | 265 ms | 626 ms | 151 ms |
+
+IG detail and the calendars spend much of their time in Python: hundreds of milliseconds of Django CPU per request. IG top 100 spends its time in MySQL: 8 ms of Django CPU, about a second of latency. Rust has to fix them in different ways: the first by doing less work per row, the second with a better query or a snapshot.
+
+Left out: `external/user` and `campus-details` (per-IP throttles of 100 and 60 a minute), and the event, job, career-lab, college and community-partner routes, which need seeded data first.
+
 ## Rebuilding the page
 
 ```sh

@@ -124,7 +124,7 @@ New platform pieces, which every later wave also needs:
   - throttles off on the Django side.
 - **Writes run on throwaway copies only.** Location DELETE needs a fresh copy every run.
 - **Seeding:** the bench database has almost no events, and no learning circles, jobs, hiring rows, college rows, partners, app settings or coupons. `scripts/seed_bench.py` is extended before the event, job, career-lab, college and partner benchmarks mean anything.
-- **Baseline:** Django was measured on 2026-12-17 on the GET routes that work with today's data ([performance](../performance/README.md)).
+- **Baseline:** Django was measured on 2026-12-17 on the 20 GET routes that work with today's data: 58.8 s for 21,960 requests, peak 2,458 MB ([performance](../performance/README.md#wave-1-baseline-django-only)). Public IG detail and IG top 100 are the slowest, at about 1.7 s and 1 s per request.
 
 ## Decisions needed
 

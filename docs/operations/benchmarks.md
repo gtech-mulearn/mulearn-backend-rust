@@ -1,11 +1,12 @@
 # Benchmarks
 
-Three benchmarks, all on local data and local fakes. The results feed the [performance report](../performance/django-vs-rust.html).
+Four benchmarks, all on local data and local fakes. The results feed the [performance report](../performance/django-vs-rust.html).
 
 | Benchmark | Measures | Script | Output |
 |---|---|---|---|
 | Whole workload | One fixed mix of 20,240 requests: wall time and peak RSS per build stage | `scripts/bench_stage.sh` | `bench/results/bench_*_warm.json` |
 | Per operation | Every migrated operation, Django and Rust side by side: requests/s, p50/p95/p99, CPU ms per request, peak RSS | `scripts/bench_ops.sh` | `bench/results/ops.json` |
+| Wave 1 workload | Fixed request counts for each wave 1 GET: requests/s, p50/p95/p99, CPU ms per request, peak RSS; Django alone until wave 1 has Rust code | `scripts/bench_wave1.sh` | `bench/results/wave1_baseline.json` |
 | Per function | The core functions in isolation: ns per call, Python and Rust | `tools/microbench.py`, `crates/server/examples/microbench.rs` | `bench/results/micro_py.json`, `micro_rs.json` |
 
 **Machine for the published numbers:** AMD Ryzen 5 5500U (6 cores, 12 threads), MySQL 8.4 in rootless podman, Redis in podman on port 6390. Django runs on gunicorn with 12 workers × 4 threads.
@@ -39,6 +40,19 @@ How it measures:
 - **Writes:** each uses its own writer account, so repeated requests do not conflict.
 - **Cover DELETE:** each DELETE needs a cover to delete, so a small Python client posts a cover and then times the DELETE, on 4 threads.
 - **Ports:** the script refuses to start if 8101, 8201 or 8199 is in use.
+
+## Wave 1 workload
+
+```sh
+scripts/bench_wave1.sh -- --out "$PWD/bench/results/wave1_baseline.json"            # Django only
+scripts/bench_wave1.sh BINARY -- --out "$PWD/bench/results/wave1_<stage>.json"      # Django and Rust
+```
+
+1. Copies `mu_bench` into `mu_parity_w1` (`BENCH_OPS_REUSE_DB=1` skips the copy) and empties Redis db 1.
+2. Starts Django on 8101 and, with a binary, Rust on 8201, both on `mu_parity_w1`. Outbound URLs point at a closed local port.
+3. Runs `tools/bench_wave1.py`. It checks that every id in `bench/scenarios/wave1_get.json` exists, warms each URL once, then runs `oha -n <count> -c 16` per scenario and reads CPU time from `/proc`. The wall time is the sum of the oha runs.
+
+The scenario file leaves out the two throttled routes and everything that needs seeded data.
 
 ## Per function
 
