@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Throwaway databases for tests and parity, built from the local dev clone.
+#
+#   scripts/local_db.sh seeded TARGET SEED USERS   copy mu_dev into TARGET, then load tools/seed.py data
+#   scripts/local_db.sh copy TARGET                copy mu_dev into TARGET only
+#   scripts/local_db.sh clone TARGET SOURCE        copy SOURCE (itself a mu_test*/mu_parity* db) into TARGET
+#
+# Everything runs inside the local mulearn-mysql container (127.0.0.1:3306) through
+# _worktrees/.tools/devclone.sh sql; nothing here can reach the remote dev server. mu_dev is the
+# pristine clone of remote dev (refresh it with `devclone.sh refresh`) and is only read. TARGET must
+# be named mu_test* or mu_parity*, so a typo cannot drop mu_dev or mu_bench.
+#
+# seed.py owns 32 tables (users, wallets, orgs, IGs, karma, mentors, ...): it empties them and writes
+# a deterministic dataset, so the copy keeps the dev schema and dev's rows in every other table.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+sql() { bash "$root/_worktrees/.tools/devclone.sh" sql "$@"; }
+
+target="${2:-}"
+[[ "$target" =~ ^mu_(test|parity)[a-z0-9_]*$ ]] || { echo "target must match mu_test* or mu_parity*: '$target'" >&2; exit 2; }
+
+copy() {
+    local source="${1:-mu_dev}"
+    sql -e "DROP DATABASE IF EXISTS \`$target\`; CREATE DATABASE \`$target\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+    podman exec mulearn-mysql sh -c \
+        'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --set-gtid-purged=OFF "$1" | mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$2"' \
+        sh "$source" "$target" 2> >(grep -v "Using a password" >&2)
+    echo "copied $source -> $target ($(sql -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$target'") tables)"
+}
+
+case "${1:-}" in
+copy)
+    copy
+    ;;
+clone)
+    source="${3:-}"
+    [[ "$source" =~ ^mu_(test|parity)[a-z0-9_]*$ && "$source" != "$target" ]] || { echo "source must be another mu_test*/mu_parity* db: '$source'" >&2; exit 2; }
+    copy "$source"
+    ;;
+seeded)
+    seed="${3:?seed}" users="${4:?users}"
+    copy
+    python3 "$root/mulearn-rs/tools/seed.py" --seed "$seed" --users "$users" | sql --default-character-set=utf8mb4 "$target"
+    echo "seeded $target: seed $seed, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.user") users"
+    ;;
+*)
+    sed -n '2,14p' "$0"
+    exit 2
+    ;;
+esac

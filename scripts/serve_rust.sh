@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Runs mulearn-api (the Rust backend) against a local benchmark database, beside the Django
+# baseline started by tools/run_django.sh.
+#
+#   scripts/serve_rust.sh [profile] [port]     profile: release (default) | dist | pgo
+#
+#   release  target/release/mulearn-api                  (the safe_rust and soa_simd stages)
+#   dist     target/dist/mulearn-api                     (fat LTO, 1 codegen unit, panic=abort)
+#   pgo      $MULEARN_RS_BIN, a binary built elsewhere   (the PGO stages)
+#
+# Configuration: mulearnbackend/.env is the shared base (secrets stay there and are never echoed);
+# the variables below override it, because dotenvy never replaces a variable that is already set.
+# BENCH_DB selects the database (mu_bench or mu_parity); BENCH_REDIS_PORT the bench Redis.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+ws="$(cd "$here/.." && pwd)"
+root="$(cd "$ws/.." && pwd)"
+profile="${1:-release}"
+port="${2:-8200}"
+target="${CARGO_TARGET_DIR:-$HOME/.cache/mulearn-rs/target}"
+
+case "$profile" in
+  release|dist) bin="$target/$profile/mulearn-api" ;;
+  pgo) bin="${MULEARN_RS_BIN:?set MULEARN_RS_BIN to the PGO binary}" ;;
+  *) echo "profile must be release, dist or pgo" >&2; exit 2 ;;
+esac
+[[ -x "$bin" ]] || { echo "no binary at $bin: build it first" >&2; exit 2; }
+
+export MULEARN_RS_ENV_FILE="$root/mulearnbackend/.env"
+export DATABASE_NAME="${BENCH_DB:-mu_bench}"
+export REDIS_HOST=127.0.0.1
+export REDIS_PORT="${BENCH_REDIS_PORT:-6390}"
+export MULEARN_RS_BIND="127.0.0.1:$port"
+export MULEARN_RS_MEDIA_ROOT="$root/mulearnbackend/media"
+export MULEARN_RS_LOG_FORMAT="${MULEARN_RS_LOG_FORMAT:-json}"
+export RUST_LOG="${RUST_LOG:-warn}"
+
+exec "$bin"

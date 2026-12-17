@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# One parity iteration from a clean state (BLUEPRINT.md section 4):
+#   1. two fresh copies of mu_parity (mu_parity_dj for Django, mu_parity_rs for Rust);
+#   2. the bench Redis cache db (1) emptied, so Django serves no board cached from an earlier run;
+#   3. Django dev on 8101 (gunicorn) and mulearn-api on 8201, both pointed at the fake authserver
+#      and Discord webhook that tools/parity.py serves on 127.0.0.1:8199;
+#   4. tools/parity.py with the given arguments; both servers are stopped on exit.
+#
+#   scripts/parity_run.sh [release|dist|pgo] [parity.py args...]
+#
+# Self-tests of the harness itself:
+#   scripts/parity_run.sh release --seeds 1 --reads-only --rust http://127.0.0.1:8101 --rs-db mu_parity_dj
+#       Django against itself: must be all MATCH (normalisation adds no noise).
+#   PARITY_MUTATE_SQL="UPDATE ..." scripts/parity_run.sh release --seeds 1 --reads-only
+#       a corrupted Rust copy: must report REGRESSIONs.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+ws="$(cd "$here/.." && pwd)"
+profile="${1:-release}"; shift || true
+logs="${PARITY_LOGS:-${TMPDIR:-/tmp}/mulearn-parity}"
+mkdir -p "$logs"
+
+for port in 8101 8201 8199; do
+    if ss -ltn | grep -q ":$port "; then echo "port $port is busy: stop what runs there first" >&2; exit 2; fi
+done
+"$here/local_db.sh" clone mu_parity_dj mu_parity
+"$here/local_db.sh" clone mu_parity_rs mu_parity
+podman exec mulearn-bench-redis redis-cli -n 1 FLUSHDB >/dev/null
+# Harness self-test: PARITY_MUTATE_SQL is run on the Rust copy only, so the run must report
+# REGRESSIONs (a parity check that cannot fail proves nothing).
+if [[ -n "${PARITY_MUTATE_SQL:-}" ]]; then
+    bash "$ws/../_worktrees/.tools/devclone.sh" sql mu_parity_rs --default-character-set=utf8mb4 -e "$PARITY_MUTATE_SQL"
+    echo "mutated mu_parity_rs for a harness self-test"
+fi
+
+pids=()
+cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; }
+trap cleanup EXIT
+export AUTH_DOMAIN=http://127.0.0.1:8199
+DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj \
+    "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
+pids+=($!)
+DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_rs \
+    "$here/serve_rust.sh" "$profile" 8201 >"$logs/rust.log" 2>&1 &
+pids+=($!)
+
+for _ in $(seq 1 90); do
+    a=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8101/api/v1/leaderboard/college/ || true)
+    b=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8201/api/v1/leaderboard/college/ || true)
+    [[ $a == 200 && $b == 200 ]] && break
+    sleep 1
+done
+[[ $a == 200 && $b == 200 ]] || { echo "servers not ready (django $a, rust $b); logs in $logs" >&2; exit 2; }
+python3 "$ws/tools/parity.py" "$@"
