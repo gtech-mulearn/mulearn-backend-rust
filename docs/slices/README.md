@@ -1,0 +1,30 @@
+# Migration slices
+
+The backend moves to Rust in waves. Each wave is a slice of related routes, with the same steps:
+
+1. **Discovery.** Walk Django's URL resolver for the wave's routes, find every caller in the dashboard, the app and the other repositories, read each handler, EXPLAIN its heavy queries, and log every latent bug.
+2. **Blueprint.** Crates and modules, a mapping from Django code to Rust code, the test and parity plan, the benchmark plan, and questions for the product owner. Security findings go into a local confidential blueprint, never into this repository.
+3. **Port.** One crate per domain, following the [module checklist](../modules/README.md#checklist-for-a-new-module).
+4. **Verify.** Unit, property and integration tests; A/B parity against Django on local database copies ([ADR 0009](../adr/0009-ab-parity-harness.md)); the per-operation benchmark ([performance](../performance/README.md)); a PGO rebuild.
+5. **Cut over.** nginx sends the wave's routes to Rust, one group at a time ([cutover-and-rollback.md](../operations/cutover-and-rollback.md)).
+
+## Waves
+
+| Wave | Domains | Ops | Status | Doc |
+|---|---|---|---|---|
+| 0 | auth proxies, leaderboard, 21 profile operations | 34 | Done 2026-12-17 | [wave-0-auth-profile-leaderboard.md](wave-0-auth-profile-leaderboard.md) |
+| 1 | public, calendar, top100, app, location, college, community-partner, coupon | 85 | Discovery and blueprint done 2026-12-17; waiting for 11 owner decisions | [wave-1-public-reads.md](wave-1-public-reads.md) |
+| 2 | user, task, ig, achievement, notification, push, register; the rest of profile (preferences, terms, account DELETE as a soft delete) | 178 | Planned | |
+| 3 | organisation, campus, zonal, district, affiliation, roles, enabler, home | 175 | Planned | |
+| 4 | learningcircle, events, mentor, company, intern, manage-interns, projects, problem-statements, hackathon, career-lab, skill, category, channels, feature, referral, media-content, muComics | 562 | Planned | |
+| 5 | dynamic-management, karma-voucher, error-log, task-report, discord-moderator, url-shortener, integrations, media, protected, donate | 116 | Planned | |
+| Late | share-user-profile GET ×2 and PUT-by-uuid, rank, permute, qrcode-get | 6 | Kept on Django for now ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)) | |
+| Retired | Launchpad (deprecated) | 52 | Not ported | |
+| Not API | the media file route and the API root | 2 | | |
+| **Total** | | **1,210** | | |
+
+Background jobs (14 Celery modules) stay on Python until wave 5, then move to a `worker` binary that uses the same crates. The leaderboard cron is already replaced by the in-process snapshot refresher.
+
+## Latent bug numbering
+
+Wave 0 bugs are `B1` to `B25`. Later waves use `W<n>-B<k>`, for example `W1-B6`. Security findings that are still open in Django appear here only as a number and the word "fixed". Their details are in the local confidential blueprint of each wave.

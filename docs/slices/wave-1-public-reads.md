@@ -1,0 +1,141 @@
+# Wave 1: public reads (plan)
+
+- Status: discovery and blueprint done on 2026-12-17. The port starts when the product owner answers the questions in [Decisions needed](#decisions-needed).
+- Legacy: `mulearnbackend` `dev` at 61d7c949.
+- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`.
+
+## Census
+
+| Domain | Routes | Ops | Read | Write | Answer 500 on dev today | No caller in the workspace |
+|---|---|---|---|---|---|---|
+| public | 31 | 31 | 31 | 0 | 7 (the learning-circle family) | 24 |
+| calendar | 8 | 8 | 8 | 0 | 0 | 7 |
+| top100 | 1 | 1 | 1 | 0 | depends on the MySQL `sql_mode` | 1 |
+| app | 1 | 1 | 1 | 0 | 0 | 0 |
+| location | 11 | 35 | 11 | 24 | 12 | 16 |
+| college | 3 | 3 | 2 | 1 | 0 | 1 |
+| community-partner | 2 | 5 | 2 | 3 | 0 | 0 |
+| coupon | 1 | 1 | 1 | 0 | 0 | 1 |
+| **Total** | **58** | **85** | **57** | **28** | **19 (+1)** | **50** |
+
+"No caller" means no code in the dashboard, the app, the Discord bot, the scheduler, the authserver or the media worker calls the route. The marketing site and partner sites are outside the workspace, so the production access logs must be checked before anything is retired.
+
+**Callers that exist:**
+- **Dashboard:** `public/jobs/`, `public/ig/{pk}/`, `public/events/` (list, featured, detail), `dashboard/calendar/events/`, the location admin pages and dropdowns, `dashboard/college/`, `change-college`, the community-partner admin pages.
+- **App:** `public/global-count/`, `public/ig/list/`, `public/events/featured/`, `public/ig/{pk}/`, `dashboard/calendar/events/`, `app/version/`, `change-college`.
+
+The legacy code these routes live in (12 Django app folders, wider than the wave-1 views alone) has 83 files and 16,856 lines, with 5.5 % comments, a largest file of 1,763 lines and nesting up to 15 levels.
+
+## Access
+
+| Group | Access | Rust mechanism |
+|---|---|---|
+| public reads, calendars, app version, dropdown lists, college lists, partner reads | public | no extractor; `MaybeUser` where a token changes the answer (jobs eligibility, meeting links, the dashboard calendar) |
+| location create, edit, delete | role: Admins | `Verified<Admin>` |
+| community-partner writes | role: Admins, Associate or IG Lead | `Verified<…>`, scoped as decided for W1-B29 |
+| learning-circle reports and enrolment exports | capability: LC Reports | only if these routes are rebuilt |
+| `change-college` | login (owner) | `AuthUser`, with the user row locked |
+
+## Rust shape
+
+Four new crates:
+
+| Crate | Routes |
+|---|---|
+| `catalog` | location CRUD and dropdowns, public filter lists, college lists, `change-college`, community partners |
+| `site` | global counts, IG list and detail, IG top-100, levels, the public top-100 board, profile picture, external user, campus details, jobs, career lab, app version |
+| `events` | one visibility rule and the public event reads; it grows in wave 4 |
+| `calendar` | session and event calendars, and the dashboard calendar |
+
+New platform pieces, which every later wave also needs:
+- `auth::MaybeUser`: optional login.
+- `roles`: verified roles cached 60 s, and the `Verified<R>` extractor.
+- `cache::Flight`: a TTL cache that builds each entry once.
+- `throttle`: a per-client limiter keyed on the address nginx sets.
+- Media helpers for IG and event images.
+
+## Latent bugs found
+
+34 bugs, `W1-B1` to `W1-B34`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+
+| # | Bug | Fix |
+|---|---|---|
+| W1-B1 | The learning-circle family uses model fields that no longer exist; 7 operations answer 500 | Decision: retire or rebuild |
+| W1-B2 | 12 location method/path pairs cannot work and answer 500 | Only the working pairs are routed; the rest answer 405 |
+| W1-B3 | An unknown id on location PATCH or DELETE answers 500 | 400 "not found" |
+| W1-B4 | Location writes fail on form bodies | JSON and form bodies both accepted |
+| W1-B5 | Location PATCH accepts `created_by` from the body | Never read from the body |
+| W1-B6 | Location DELETE cascades into organisations and users | Decision: refuse when the row is in use (recommended) |
+| W1-B7 | A cache outage turns a committed location write into a 500 | Best-effort invalidation after commit |
+| W1-B8 | Public session calendars show every session status and bucket past sessions as "ongoing" | Decision on which statuses are shown |
+| W1-B9 | Calendars are unbounded, ignore a bad month and have no tiebreak | `ORDER BY starts_at, id`; decision on 400 and a default window |
+| W1-B10 | The calendar id is trimmed for the lookup but not for the filter | Trimmed once |
+| W1-B11 | The dashboard calendar answers 401, not 403/1000, for a bad token | Decision |
+| W1-B12 | Public jobs list expired postings | Filtered on `expires_at` |
+| W1-B13 | Public jobs run about 4 queries per row | Joins and batches |
+| W1-B14 | Career lab uses the UTC date, has an unstable order and runs 2 queries per row | Decision UTC or IST; `id` tiebreak; joins |
+| W1-B15 | IG detail loads every membership row (8,540 for one IG) and about 91 extra queries | One mentor query |
+| W1-B16 | Filter lists are unordered; departments are not filtered by district | `ORDER BY name, id`; decision on a missing id |
+| W1-B17 | Leaderboard ties have no tiebreak | `id` as the final key |
+| W1-B18 | The top100 SQL is invalid under `ONLY_FULL_GROUP_BY` | Decision: retire or rewrite |
+| W1-B19 | `gta-sandshore` calls out and writes a file on every request | Decision: retire, or a cache with no file |
+| W1-B20 | Coupon success is a constant outside the envelope | Decision: retire or keep the shape |
+| W1-B21 | College list parameters are mislabelled; "sort by org" sorts by id | Honest parameter names; decision on the sort |
+| W1-B22 | A bare `except` hides real faults on `change-college` | Unexpected errors become the 500 envelope |
+| W1-B23 | Community-partner IG links are not written atomically | One transaction; duplicates removed; IG list cache bumped after commit |
+| W1-B24 | The external API limiter can answer 500 | Atomic counter; a missing settings row means private |
+| W1-B25 | Waiting requests poll in worker threads while a board cache rebuilds (677 ms) | One shared build |
+| W1-B26 | The public event sort map has a dead key and forces a direction | Behaviour kept; dead key dropped |
+| W1-B27 | One file-system check per row for profile pictures | One directory listing per snapshot |
+| W1-B28 to W1-B34 | Security findings | Fixed; details in the confidential wave-1 blueprint |
+
+## Heavy queries today (SQL time on the 50k-user bench database)
+
+| Route | Time | Note |
+|---|---|---|
+| `public/list-ig-top100/` (2 IGs) | 1,150 ms | Public, uncached |
+| `public/leaderboard/top-100/` rebuild | 677 ms | Cached 300 s |
+| `public/ig/{pk}/` | 10 ms plus about 91 queries | 8,540 rows loaded |
+| `calendar/company/{id}/sessions/` without `month` | 15 ms, 510 rows | Unbounded |
+
+## Cutover order
+
+1. Cheap cached reads: app version, location dropdowns, public filter lists, levels, IG list, global count, profile picture.
+2. Public content reads with callers: public events, IG list and detail, jobs.
+3. The remaining public reads.
+4. Calendars, after the W1-B8, W1-B9 and W1-B33 decisions. The dashboard calendar goes last in this group because both clients call it.
+5. College lists.
+6. Admin location and community-partner routes (location DELETE after the W1-B6 decision).
+7. `change-college`, after the W1-B28 decision, because both clients call it.
+
+## Test, parity and benchmark plan
+
+- **Unit and property tests:**
+  - calendar buckets (exactly one bucket for any clock);
+  - the sort-map rules;
+  - month parsing;
+  - the event visibility predicate.
+- **Integration tests on `mu_test`:** anonymous, learner, IG lead, Associate and Admin tokens for every route; concurrency tests for `change-college` and partner link sync.
+- **Parity:**
+  - mu_dev plus three seeded copies of the bench database;
+  - INTENDED rules per W1 bug;
+  - set comparison for lists that are unordered on dev;
+  - a frozen clock window for buckets;
+  - throttles off on the Django side.
+- **Writes run on throwaway copies only.** Location DELETE needs a fresh copy every run.
+- **Seeding:** the bench database has almost no events, and no learning circles, jobs, hiring rows, college rows, partners, app settings or coupons. `scripts/seed_bench.py` is extended before the event, job, career-lab, college and partner benchmarks mean anything.
+- **Baseline:** Django was measured on 2026-12-17 on the GET routes that work with today's data ([performance](../performance/README.md)).
+
+## Decisions needed
+
+1. **Learning-circle family (W1-B1):** retire, or rebuild on the current model?
+2. **Retire** `beat-test-count`, `gta-sandshore`, `top100/leaderboard` and `verify-coupon`?
+3. **`change-college` (W1-B28):** a security decision. The question is in the confidential wave-1 blueprint.
+4. **Public session calendars (W1-B8):** which statuses are shown, and what counts as "ongoing"?
+5. **Event visibility (W1-B33):** a security decision. The question is in the confidential wave-1 blueprint.
+6. **Calendars without `month`:** add a cap or a default window? Is a malformed month a 400 (W1-B9)?
+7. **Dashboard calendar with a bad token (W1-B11):** 401, or 403 with `statusCode: 1000` like every other route?
+8. **Location DELETE (W1-B6):** refuse when the row is in use?
+9. **Community-partner writes (W1-B29):** a security decision. The question is in the confidential wave-1 blueprint.
+10. **Career lab day boundary (W1-B14):** UTC or IST?
+11. **Public pages (W1-B34):** a security decision. The question is in the confidential wave-1 blueprint.
