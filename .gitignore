@@ -13,3 +13,7 @@ bench/results/parity*.json
 
 # Unreadable NTFS entry (superseded by scripts/serve_rust.sh).
 tools/run_rust.sh
+
+# Confidential wave research: open Django security findings and raw query plans.
+/waves/*/confidential/
+*.confidential.md
