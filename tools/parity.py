@@ -320,8 +320,6 @@ def read_requests(fx: dict, seed: int) -> list[dict]:
         add(f"{board}:top", "GET", f"{L}/{board}/", meta={"board": board})
     for edge in ("pageIndex=0", "pageIndex=-3", "pageIndex=abc", "perPage=0", "perPage=abc", "pageIndex=99999"):
         add("students:edge", "GET", f"{L}/students/?{edge}", meta={"board": "students", "edge": edge})
-    add("wadhwani-college", "GET", f"{L}/wadhwani-college/")
-    add("wadhwani-zonal", "GET", f"{L}/wadhwani-zonal/")
     for scope, sid in fx["scopes"]:
         kind = scope.lower().removesuffix("_mentor")
         add(f"{kind}-mentor", "GET", f"{L}/{kind}-mentor/{sid}/", meta={"scope": scope})

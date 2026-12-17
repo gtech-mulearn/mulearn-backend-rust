@@ -18,7 +18,7 @@ Every chart has a table view below it.
 |---|---|---|---|
 | Fixed workload, wall time | 567.3 s | 4.02 s (fat LTO + PGO) | 141× |
 | Fixed workload, peak memory | 2,361 MB (12 workers) | 47.8 MB (one process) | 49× less |
-| Throughput per operation | | | geometric mean ×31 over 38 operations |
+| Throughput per operation | | | geometric mean ×30.7 over 36 operations |
 | Slowest gain | authserver proxies, change-password | | about ×2 |
 | Largest gain | paged and searched student boards | | over ×10,000 |
 | CPU per request | | | median ×55 less |

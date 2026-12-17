@@ -4,7 +4,6 @@
 //! |---|---|
 //! | `students/`, `students-monthly/` | in-memory ranked snapshot ([`snapshot`]) |
 //! | `college/`, `college-monthly/` | in-memory ranked snapshot |
-//! | `wadhwani-college/`, `wadhwani-zonal/` | SQL, cached 15 min, single flight ([`wadhwani`]) |
 //! | `ig-mentor/{id}/`, `campus-mentor/{id}/`, `company-mentor/{id}/` | SQL, cached 60 s per board, single flight ([`mentor`]) |
 //!
 //! The default (top 20) responses are serialized once per snapshot and
@@ -21,7 +20,6 @@ pub mod peers;
 pub mod refresh;
 pub mod repo;
 pub mod snapshot;
-pub mod wadhwani;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,8 +52,6 @@ pub struct LeaderboardState {
     pub core: Core,
     /// Ranked snapshots.
     pub boards: Arc<Boards>,
-    /// Serialized Wadhwani responses (15 min).
-    pub wadhwani: Cache<&'static str, Bytes>,
     /// Mentor boards by scope and id (60 s).
     pub mentors: Cache<(mentor::Scope, Box<str>), MentorBody>,
 }
@@ -75,9 +71,8 @@ impl LeaderboardState {
 
     /// State around an existing snapshot holder.
     pub fn with_boards(core: Core, boards: Arc<Boards>) -> Self {
-        let wadhwani = Cache::builder().max_capacity(4).time_to_live(Duration::from_mins(15)).build();
         let mentors = Cache::builder().max_capacity(4096).time_to_live(Duration::from_mins(1)).build();
-        Self { core, boards, wadhwani, mentors }
+        Self { core, boards, mentors }
     }
 }
 
@@ -88,8 +83,6 @@ pub fn router(state: LeaderboardState) -> Router {
         .route("/api/v1/leaderboard/students-monthly/", get(students_monthly))
         .route("/api/v1/leaderboard/college/", get(colleges))
         .route("/api/v1/leaderboard/college-monthly/", get(colleges_monthly))
-        .route("/api/v1/leaderboard/wadhwani-college/", get(wadhwani_colleges))
-        .route("/api/v1/leaderboard/wadhwani-zonal/", get(wadhwani_zones))
         .route("/api/v1/leaderboard/ig-mentor/{id}/", get(ig_mentors))
         .route("/api/v1/leaderboard/campus-mentor/{id}/", get(campus_mentors))
         .route("/api/v1/leaderboard/company-mentor/{id}/", get(company_mentors))
@@ -138,31 +131,6 @@ async fn colleges_monthly(State(s): State<LeaderboardState>, RawQuery(q): RawQue
     } else {
         prepared(&snap.top.colleges_monthly)
     })
-}
-
-async fn cached_wadhwani(s: &LeaderboardState, key: &'static str) -> ApiResult {
-    let pool = s.core.pool.clone();
-    let bytes = s
-        .wadhwani
-        .try_get_with(key, async move {
-            let bytes = if key == "college" {
-                envelope::success_bytes(&wadhwani::colleges(&pool).await?)
-            } else {
-                envelope::success_bytes(&wadhwani::zones(&pool).await?)
-            };
-            bytes.map_err(anyhow::Error::from)
-        })
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("wadhwani board: {e}")))?;
-    Ok(envelope::json_bytes(StatusCode::OK, bytes))
-}
-
-async fn wadhwani_colleges(State(s): State<LeaderboardState>) -> ApiResult {
-    cached_wadhwani(&s, "college").await
-}
-
-async fn wadhwani_zones(State(s): State<LeaderboardState>) -> ApiResult {
-    cached_wadhwani(&s, "zonal").await
 }
 
 async fn mentor_board(s: &LeaderboardState, scope: mentor::Scope, id: &str) -> ApiResult<Response> {

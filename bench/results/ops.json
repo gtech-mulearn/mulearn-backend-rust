@@ -351,92 +351,6 @@
   },
   {
    "module": "leaderboard",
-   "service": "wadhwani",
-   "method": "GET",
-   "route": "leaderboard/wadhwani-college/",
-   "variant": "",
-   "kind": "read",
-   "auth": false,
-   "dj": {
-    "n": 21528,
-    "rps": 2688.5,
-    "mean_ms": 5.931,
-    "p50_ms": 5.554,
-    "p95_ms": 10.112,
-    "p99_ms": 12.632,
-    "status": {
-     "200": 21528
-    },
-    "errors": {},
-    "ok_2xx": 1.0,
-    "peak_rss_mb": 2206.8,
-    "cpu_s": 65.26,
-    "cpu_ms_per_req": 3.0314
-   },
-   "rs": {
-    "n": 906634,
-    "rps": 113266.8,
-    "mean_ms": 0.139,
-    "p50_ms": 0.119,
-    "p95_ms": 0.276,
-    "p99_ms": 0.428,
-    "status": {
-     "200": 906634
-    },
-    "errors": {},
-    "ok_2xx": 1.0,
-    "peak_rss_mb": 228.6,
-    "cpu_s": 22.47,
-    "cpu_ms_per_req": 0.0248
-   },
-   "speedup_rps": 42.13,
-   "speedup_p50": 46.67
-  },
-  {
-   "module": "leaderboard",
-   "service": "wadhwani",
-   "method": "GET",
-   "route": "leaderboard/wadhwani-zonal/",
-   "variant": "",
-   "kind": "read",
-   "auth": false,
-   "dj": {
-    "n": 18713,
-    "rps": 2336.4,
-    "mean_ms": 6.827,
-    "p50_ms": 5.94,
-    "p95_ms": 13.493,
-    "p99_ms": 18.481,
-    "status": {
-     "200": 18713
-    },
-    "errors": {},
-    "ok_2xx": 1.0,
-    "peak_rss_mb": 2206.9,
-    "cpu_s": 57.29,
-    "cpu_ms_per_req": 3.0615
-   },
-   "rs": {
-    "n": 862669,
-    "rps": 107774.3,
-    "mean_ms": 0.146,
-    "p50_ms": 0.125,
-    "p95_ms": 0.294,
-    "p99_ms": 0.46,
-    "status": {
-     "200": 862669
-    },
-    "errors": {},
-    "ok_2xx": 1.0,
-    "peak_rss_mb": 257.7,
-    "cpu_s": 21.83,
-    "cpu_ms_per_req": 0.0253
-   },
-   "speedup_rps": 46.13,
-   "speedup_p50": 47.52
-  },
-  {
-   "module": "leaderboard",
    "service": "mentor",
    "method": "GET",
    "route": "leaderboard/ig-mentor/{id}/",
@@ -1645,5 +1559,6 @@
    "speedup_rps": 9.11,
    "speedup_p50": 8.65
   }
- ]
+ ],
+ "note_removed": "2026-12-17: the two Wadhwani board rows were removed after the programme was retired (ADR 0020)."
 }

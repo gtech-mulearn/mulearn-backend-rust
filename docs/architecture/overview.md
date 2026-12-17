@@ -47,7 +47,7 @@ server (bin: mulearn-api)
 |---|---|---|
 | `platform` | Shared runtime: no routes of its own except `/healthz`, `/readyz`, `/metrics`. | [modules/platform/](../modules/platform/README.md) |
 | `identity` | Four public login proxies. | [modules/identity/](../modules/identity/README.md) |
-| `leaderboard` | Student, college, mentor and Wadhwani boards, plus the ranked snapshot. | [modules/leaderboard/](../modules/leaderboard/README.md) |
+| `leaderboard` | Student, college and mentor boards, plus the ranked snapshot. | [modules/leaderboard/](../modules/leaderboard/README.md) |
 | `profile` | The profile area of the dashboard: own and public profiles, edits, logs, levels, socials, interest groups, cover pictures. | [modules/profile/](../modules/profile/README.md) |
 | `server` | Wires the crates into one router and runs the process. | [modules/server/](../modules/server/README.md) |
 
@@ -77,7 +77,7 @@ Every future domain (company, mentor, campus, …) becomes one crate with the sa
 |---|---|---|
 | Leaderboard refresher | 60 s (`MULEARN_RS_BOARD_REFRESH_SECS`) | Rebuilds the ranked snapshot. Readers swap to it atomically. |
 | Discord webhook dispatcher | on demand | Delivers bot sync messages off the request path, with retries. |
-| Caches (moka) | per cache | Account state 60 s, mentor boards 60 s, Wadhwani boards 15 min, karma feed 1 h per month, level catalogue 1 min. |
+| Caches (moka) | per cache | Account state 60 s, mentor boards 60 s, karma feed 1 h per month, level catalogue 1 min. |
 
 Celery jobs stay on Python until wave 5. The Django leaderboard cron is no longer needed for the routes Rust serves.
 

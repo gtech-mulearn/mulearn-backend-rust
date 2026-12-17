@@ -1,6 +1,6 @@
 [package]
 name = "leaderboard"
-description = "μLearn leaderboard routes: ranked in-memory snapshots, Wadhwani and mentor boards."
+description = "μLearn leaderboard routes: ranked in-memory snapshots and mentor boards."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

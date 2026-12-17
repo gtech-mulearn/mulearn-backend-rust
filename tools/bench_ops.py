@@ -104,8 +104,6 @@ def operations(fx: dict) -> list[dict]:
     add("leaderboard", "boards", "GET", "leaderboard/college/", "top 20", [f"{L}/college/"])
     add("leaderboard", "boards", "GET", "leaderboard/college/", "page", [f"{L}/college/?pageIndex={p}&perPage=20" for p in range(1, 21)])
     add("leaderboard", "boards", "GET", "leaderboard/college-monthly/", "top 20", [f"{L}/college-monthly/"])
-    add("leaderboard", "wadhwani", "GET", "leaderboard/wadhwani-college/", "", [f"{L}/wadhwani-college/"])
-    add("leaderboard", "wadhwani", "GET", "leaderboard/wadhwani-zonal/", "", [f"{L}/wadhwani-zonal/"])
     add("leaderboard", "mentor", "GET", "leaderboard/ig-mentor/{id}/", "", [f"{L}/ig-mentor/{fx['ig_id']}/"])
     add("leaderboard", "mentor", "GET", "leaderboard/campus-mentor/{id}/", "", [f"{L}/campus-mentor/{fx['campus_id']}/"])
     add("leaderboard", "mentor", "GET", "leaderboard/company-mentor/{id}/", "", [f"{L}/company-mentor/{fx['company_id']}/"])

@@ -93,14 +93,14 @@ async fn college_boards_use_django_key_order() {
     }
 }
 
+/// The Wadhwani programme ended: its boards are not ported (ADR 0020).
 #[tokio::test]
-async fn wadhwani_boards_are_cached() {
+async fn wadhwani_boards_are_not_served() {
     let Some(t) = TestApp::start().await else { return };
     for board in ["wadhwani-college", "wadhwani-zonal"] {
-        let a = t.get(&format!("leaderboard/{board}/"), None).await;
-        assert!(a.ok().is_array(), "{board}: {}", a.json);
-        let b = t.get(&format!("leaderboard/{board}/"), None).await;
-        assert_eq!(a.bytes, b.bytes);
+        let res = t.get(&format!("leaderboard/{board}/"), None).await;
+        assert_eq!(res.status, 404, "{board}");
+        assert_eq!(res.general(), Some("Not found"));
     }
 }
 

@@ -1,12 +1,12 @@
 # leaderboard
 
-The public leaderboards: students and colleges (all-time and this month), the Wadhwani programme boards, and the mentor boards of one interest group, campus or company. The crate also owns the ranked snapshot that the profile module reads for a person's rank and percentile.
+The public leaderboards: students and colleges (all-time and this month), and the mentor boards of one interest group, campus or company. The crate also owns the ranked snapshot that the profile module reads for a person's rank and percentile.
 
-Source: `crates/leaderboard/src/`, about 1,600 lines in nine files, unit tests included. Integration tests: `crates/server/tests/api/leaderboard.rs`.
+Source: `crates/leaderboard/src/`, about 1,450 lines in eight files, unit tests included. Integration tests: `crates/server/tests/api/leaderboard.rs`.
 
 ## Routes
 
-All nine routes are `GET` and **public**: no handler takes `AuthUser`, so a token, valid or not, is ignored (see [access words](../README.md#access-words-used-everywhere)). Other methods get 405.
+All seven routes are `GET` and **public**: no handler takes `AuthUser`, so a token, valid or not, is ignored (see [access words](../README.md#access-words-used-everywhere)). Other methods get 405.
 
 | Method | Path (under `/api/v1/`) | Access | Served from | Page |
 |---|---|---|---|---|
@@ -14,13 +14,13 @@ All nine routes are `GET` and **public**: no handler takes `AuthUser`, so a toke
 | GET | `leaderboard/students-monthly/` | public | snapshot | [boards.md](boards.md) |
 | GET | `leaderboard/college/` | public | snapshot | [boards.md](boards.md) |
 | GET | `leaderboard/college-monthly/` | public | snapshot | [boards.md](boards.md) |
-| GET | `leaderboard/wadhwani-college/` | public | SQL, cached 15 min | [wadhwani.md](wadhwani.md) |
-| GET | `leaderboard/wadhwani-zonal/` | public | SQL, cached 15 min | [wadhwani.md](wadhwani.md) |
 | GET | `leaderboard/ig-mentor/{id}/` | public | SQL, cached 60 s per id | [mentor.md](mentor.md) |
 | GET | `leaderboard/campus-mentor/{id}/` | public | SQL, cached 60 s per id | [mentor.md](mentor.md) |
 | GET | `leaderboard/company-mentor/{id}/` | public | SQL, cached 60 s per id | [mentor.md](mentor.md) |
 
-The four snapshot boards take `pageIndex`, `perPage` and `search`. Without any of them they return the top 20; with any of them, `{data, pagination}` with full-board ranks. The Wadhwani and mentor routes ignore the query string.
+The four snapshot boards take `pageIndex`, `perPage` and `search`. Without any of them they return the top 20; with any of them, `{data, pagination}` with full-board ranks. The mentor routes ignore the query string.
+
+The Wadhwani programme boards (`wadhwani-college/`, `wadhwani-zonal/`) were ported in wave 0 and then removed: the programme ended ([ADR 0020](../../adr/0020-wadhwani-is-retired.md)). Rust answers them with the JSON 404; nginx keeps them on Django until Django drops them.
 
 The snapshot itself, and the profile rank and percentile rules built on it, are on [snapshot-and-rank.md](snapshot-and-rank.md).
 
@@ -55,7 +55,6 @@ MEDIA_ROOT/user/profile/ ─ 1 listing ┤   every 60 s, or at once when a
    or search + page slice
 
 MySQL ─ on cache miss ─▶ mentor.rs   ─▶ moka, 60 s, key (scope, id) ─▶ envelope bytes
-MySQL ─ on cache miss ─▶ wadhwani.rs ─▶ moka, 15 min, 2 keys        ─▶ envelope bytes
 ```
 
 The leaderboard never writes to the database.
@@ -64,7 +63,7 @@ The leaderboard never writes to the database.
 
 | File | What it holds |
 |---|---|
-| `lib.rs` | Router, `LeaderboardState`, the nine handlers, the Wadhwani and mentor caches. |
+| `lib.rs` | Router, `LeaderboardState`, the seven handlers, the mentor cache. |
 | `boards.rs` | Row shapes and key order, the top-20 and paged responses, `TopBodies` (prepared bytes). |
 | `snapshot.rs` | `Snapshot`, the column boards `StudentBoard` and `CollegeBoard`, `Institutions`, and `Snapshot::load`. |
 | `refresh.rs` | `Boards`: the refresher task, the arc-swap holder, the first-build wait, retry backoff, build metrics. |
@@ -72,7 +71,6 @@ The leaderboard never writes to the database.
 | `peers.rs` | Wallet sort keys and the Mentor, Enabler and "others" rank groups for profile ranks. |
 | `haystack.rs` | The folded search buffer of a board and its SIMD substring scan. |
 | `mentor.rs` | Interest group, campus and company mentor boards. |
-| `wadhwani.rs` | Wadhwani college and zone boards. |
 
 ## Roles
 
@@ -83,7 +81,6 @@ No route checks the caller's roles. The roles of the people listed decide who ap
 | Student boards | Users with a `Student` role link and a College membership, in the Discord guild, not suspended. See [boards.md](boards.md#who-is-on-the-student-boards). |
 | College boards | Every College organization (all-time); Colleges whose members earned karma this month (monthly). No role is read. |
 | Mentor boards | Active mentors with an active scope grant on an approved application. The `Mentor` role link is not read. See [mentor.md](mentor.md#roles). |
-| Wadhwani boards | Programme karma of users with a `Student` role link and a College membership, in the Discord guild. See [wadhwani.md](wadhwani.md#roles). |
 | Profile rank | `Mentor` and `Enabler` role links pick the comparison group. See [snapshot-and-rank.md](snapshot-and-rank.md#profile-rank). |
 
 The role catalogue is in [roles/](../../roles/README.md).

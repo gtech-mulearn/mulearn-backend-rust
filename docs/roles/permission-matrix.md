@@ -23,8 +23,6 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `leaderboard/students-monthly/` | public | Same as above |
 | GET | `leaderboard/college/` | public | No |
 | GET | `leaderboard/college-monthly/` | public | Counts active students, so Student links matter |
-| GET | `leaderboard/wadhwani-college/` | public | No |
-| GET | `leaderboard/wadhwani-zonal/` | public | No |
 | GET | `leaderboard/ig-mentor/{id}/` | public | Lists mentors with an active, approved IG scope grant for that IG |
 | GET | `leaderboard/campus-mentor/{id}/` | public | Same, for a campus |
 | GET | `leaderboard/company-mentor/{id}/` | public | Same, for a verified company |
@@ -175,7 +173,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | leaderboard | Public. Ported to Rust ([leaderboard](../modules/leaderboard/README.md)). |
 | calendar, top100, mobile_app, donate | Public. A token narrows the dashboard calendar to the caller's IGs and campus. Meeting links are shown only to participants and Admins. |
 | common (`public/`) | Mostly public. LC report and enrollment exports need the LC Reports capability. |
-| integrations | Partner endpoints need the partner token; some Wadhwani endpoints need a login; others are public. |
+| integrations | Partner endpoints need the partner token; the Wadhwani endpoints are retired and will not be ported ([ADR 0020](../adr/0020-wadhwani-is-retired.md)); others are public. |
 | url_shortener | Admins, Fellow or Associate. |
 | hackathon | Admins. Organiser links only filter lists. |
 | notification, push | Own data needs a login. Broadcasts, campaigns and the activity log need the Push Notifications capability; push config needs Admins. |

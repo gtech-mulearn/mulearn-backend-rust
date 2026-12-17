@@ -54,7 +54,7 @@ None. Access rules live in the modules. See [roles/permission-matrix.md](../../r
 |---|---|---|
 | `common.rs` | harness | Router on `mu_test`, fake upstreams, token minting, fixture lookups |
 | `identity.rs` | 3 | Login proxies |
-| `leaderboard.rs` | 5 | Boards, paging, search, mentor and Wadhwani boards |
+| `leaderboard.rs` | 5 | Boards, paging, search, mentor boards; the retired Wadhwani paths answer 404 |
 | `profile_read.rs` | 4 | Own and public profiles, logs, levels, badges, feed |
 | `profile_write.rs` | 9 | PATCH, ig-edit, socials, change-password, share toggle, cover |
 | `concurrency.rs` | 3 | 12 simultaneous identical writes per route; no deadlock, no duplicate rows ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)) |
