@@ -1,0 +1,215 @@
+# Permission matrix
+
+Part 1 lists every route Rust serves today, with its access and the ways roles change the answer. Parts 2 to 4 describe the whole Django backend (`dev`, 61d7c949) per module, so later waves can see what they must enforce. Each wave adds its routes to part 1 when it ships.
+
+Access words are defined in [README.md](README.md#how-access-is-decided).
+
+## 1. Routes served by Rust (wave 0)
+
+### Identity (4)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| POST | `auth/user-authentication/` | public | No |
+| POST | `auth/google-mobile/` | public | No |
+| POST | `auth/apple-mobile/` | public | No |
+| POST | `auth/refresh-token/` | public | No |
+
+### Leaderboard (9)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `leaderboard/students/` | public | Yes: only users with a Student link (and a College link, in the guild, not suspended) are listed |
+| GET | `leaderboard/students-monthly/` | public | Same as above |
+| GET | `leaderboard/college/` | public | No |
+| GET | `leaderboard/college-monthly/` | public | Counts active students, so Student links matter |
+| GET | `leaderboard/wadhwani-college/` | public | No |
+| GET | `leaderboard/wadhwani-zonal/` | public | No |
+| GET | `leaderboard/ig-mentor/{id}/` | public | Lists mentors with an active, approved IG scope grant for that IG |
+| GET | `leaderboard/campus-mentor/{id}/` | public | Same, for a campus |
+| GET | `leaderboard/company-mentor/{id}/` | public | Same, for a verified company |
+
+### Profile (21)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/profile/` | owner | No |
+| PATCH | `dashboard/profile/` | owner | No |
+| GET | `dashboard/profile/user-profile/` | owner | Yes: shows `roles`, `role_verification` and `lead_enabler_verified`; the rank uses the Mentor or Enabler board |
+| GET | `dashboard/profile/user-profile/{muid}/` | public profile | Same as above, for the subject |
+| GET | `dashboard/profile/user-log/` | owner | No |
+| GET | `dashboard/profile/user-log/{muid}/` | public profile | No |
+| GET | `dashboard/profile/get-user-levels/` | owner | No |
+| GET | `dashboard/profile/get-user-levels/{muid}/` | public profile | No |
+| GET | `dashboard/profile/socials/` | owner | No |
+| PUT | `dashboard/profile/socials/edit/` | owner | No |
+| GET | `dashboard/profile/socials/{muid}/` | public profile | No |
+| PUT | `dashboard/profile/share-user-profile/` | owner | No |
+| POST | `dashboard/profile/change-password/` | owner | No |
+| GET | `dashboard/profile/ig-edit/` | owner | No |
+| PATCH | `dashboard/profile/ig-edit/` | owner | Grants and removes the caller's own `{IG name}` member labels |
+| GET | `dashboard/profile/karma-feed/` | public | No |
+| GET | `dashboard/profile/user-level-feed/` | owner | No |
+| GET | `dashboard/profile/badges/{muid}` | public | No |
+| GET | `dashboard/profile/cover-pic/` | owner | No |
+| POST | `dashboard/profile/cover-pic/` | owner | No |
+| DELETE | `dashboard/profile/cover-pic/` | owner | No |
+
+No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead) and the shared `platform::roles` check.
+
+## 2. Django: access kind per module
+
+1,158 operations: 1,157 DRF operations from the URL resolver (Launchpad excluded) plus the media file route. 17 more are duplicate patterns that never resolve. "500" counts operations whose handler signature does not match the URL, so they fail after the access check. Each wave answers 405 or a proper error for these.
+
+| Module | Ops | public | login | owner | role | org | scope | capability | service | 500 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| auth | 4 | 4 | | | | | | | | |
+| calendar | 8 | 8 | | | | | | | | |
+| common (`public/`) | 24 | 20 | | | | | | 4 | | |
+| dashboard/achievement | 24 | 1 | 4 | 1 | | | | 17 | 1 | |
+| dashboard/affiliation | 8 | | 2 | | 6 | | | | | 4 |
+| dashboard/campus | 57 | | 6 | | 42 | 9 | | | | 8 |
+| dashboard/career_lab | 9 | 2 | | | 7 | | | | | |
+| dashboard/category | 10 | | 2 | | 8 | | | | | 4 |
+| dashboard/channels | 8 | | 2 | | 6 | | | | | 4 |
+| dashboard/college | 3 | 2 | 1 | | | | | | | |
+| dashboard/community_partner | 5 | 2 | | | 3 | | | | | |
+| dashboard/company | 84 | 5 | 9 | 5 | 10 | 55 | | | | 3 |
+| dashboard/coupon | 1 | 1 | | | | | | | | |
+| dashboard/discord_moderator | 3 | | | | | | | 3 | | |
+| dashboard/district | 7 | | | | 7 | | | | | |
+| dashboard/dynamic_management | 34 | | 2 | | 32 | | | | | 16 |
+| dashboard/enabler | 8 | | | | 8 | | | | | |
+| dashboard/error_log | 9 | | | | 9 | | | | | 2 |
+| dashboard/events | 54 | 7 | 16 | 18 | 11 | 2 | | | | |
+| dashboard/feature | 4 | | 2 | | 2 | | | | | |
+| dashboard/home | 2 | | 2 | | | | | | | |
+| dashboard/ig | 33 | 3 | 7 | | 23 | | | | | 8 |
+| dashboard/intern (incl. manage-interns) | 93 | | | | 93 | | | | | 10 |
+| dashboard/karma_voucher | 19 | | 1 | | 18 | | | | | 8 |
+| dashboard/learningcircle | 61 | 3 | 24 | 34 | | | | | | 12 |
+| dashboard/location | 35 | 3 | | | 32 | | | | | 12 |
+| dashboard/media_content | 22 | 8 | | | 14 | | | | | |
+| dashboard/mentor | 73 | 1 | 11 | 2 | 58 | | 1 | | | 5 |
+| dashboard/organisation | 56 | 2 | 1 | | 50 | | | 3 | | 20 |
+| dashboard/problem_statement | 25 | 2 | 6 | | 17 | | | | | |
+| dashboard/profile | 32 | 9 | 21 | 2 | | | | | | 1 |
+| dashboard/projects | 22 | | 11 | 11 | | | | | | 8 |
+| dashboard/referral | 2 | | 2 | | | | | | | |
+| dashboard/roles | 30 | | | | 30 | | | | | 12 |
+| dashboard/skill | 7 | | 4 | | 3 | | | | | |
+| dashboard/task | 29 | 1 | | | 28 | | | | | 6 |
+| dashboard/task_report | 5 | | | | 5 | | | | | 2 |
+| dashboard/user | 38 | 4 | 9 | | 25 | | | | | 6 |
+| dashboard/zonal | 7 | | | | 7 | | | | | |
+| donate | 5 | 5 | | | | | | | | |
+| hackathon | 42 | | | | 42 | | | | | 13 |
+| integrations | 19 | 13 | 3 | | | | | | 3 | 2 |
+| leaderboard | 9 | 9 | | | | | | | | |
+| media | 3 | | | | 1 | | | | 2 | |
+| media file route (`/muback-media/`) | 1 | 1 | | | | | | | | |
+| mobile_app | 1 | 1 | | | | | | | | |
+| muComics | 52 | 7 | 15 | 23 | 7 | | | | | |
+| notification | 15 | | 5 | 3 | | | | 7 | | |
+| protected | 2 | 1 | | | | | | | 1 | |
+| push | 13 | | 4 | 1 | 1 | | | 7 | | |
+| register | 22 | 17 | 5 | | | | | | | |
+| schema | 1 | | | | | | | | 1 | |
+| top100_coders | 1 | 1 | | | | | | | | |
+| url_shortener | 17 | | | | 17 | | | | | 8 |
+| **Total** | **1,158** | **143** | **177** | **100** | **622** | **66** | **1** | **41** | **8** | **174** |
+
+## 3. Django: operations each role reaches, by module
+
+A count is the number of non-public operations that list the role, alone or among others. Capability operations count for Admins, who pass every capability check. A blank means the role reaches nothing there by being that role (it may still reach `login` or `owner` operations).
+
+| Module | Admins | Fellow | Associate | Tech Team | Comic Admin | Zonal CL | District CL | Campus Lead | Lead Enabler | Enabler | IG Lead | `{code} IGLead` | `{code} CampusIGLead` | Mentor | Company | Intern | Intern Lead |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| common | 4 | | | | | | | | | | | | | | | | |
+| dashboard/achievement | 17 | | | | | | | | | | | | | | | | |
+| dashboard/affiliation | 6 | | | | | | | | | | | | | | | | |
+| dashboard/campus | 1 | | | | | | | 43 | 43 | 20 | | | | | | | |
+| dashboard/career_lab | 7 | | 7 | | | | | | | | | | | | | | |
+| dashboard/category | 8 | | | | | | | | | | | | | | | | |
+| dashboard/channels | 6 | | | | | | | | | | | | | | | | |
+| dashboard/community_partner | 3 | | 3 | | | | | | | | 3 | | | | | | |
+| dashboard/company | 8 | | | | | | | 2 | | | | 2 | | | | | |
+| dashboard/discord_moderator | 3 | | | | | | | | | | | | | | | | |
+| dashboard/district | | | | | | | 7 | | | | | | | | | | |
+| dashboard/dynamic_management | 32 | | | | | | | | | | | | | | | | |
+| dashboard/enabler | | | | | | | | | 8 | 8 | | | | | | | |
+| dashboard/error_log | 9 | 9 | | 9 | | | | | | | | | | | | | |
+| dashboard/events | 32 | | | | | 4 | 4 | 7 | 3 | 3 | 1 | 4 | 4 | 4 | 4 | | |
+| dashboard/feature | 2 | | | | | | | | | | | | | | | | |
+| dashboard/ig | 23 | | | | | | | | | | 14 | 6 | | | 6 | | |
+| dashboard/intern | 56 | | | | | | | | | | | | | | | 42 | 46 |
+| dashboard/karma_voucher | 18 | 18 | 18 | | | | | | | | | | | | | | |
+| dashboard/location | 32 | | | | | | | | | | | | | | | | |
+| dashboard/media_content | 14 | | 14 | | | 14 | 14 | | | | 14 | | | | | | |
+| dashboard/mentor | 16 | | | | | | | 1 | 1 | | | 1 | | 42 | | | |
+| dashboard/organisation | 53 | | | | | | | | | | | | | | | | |
+| dashboard/problem_statement | 9 | | | | | | | | | | | | | | 8 | | |
+| dashboard/roles | 30 | | | | | | | | | | | | | | | | |
+| dashboard/skill | 3 | | | | | | | | | | | | | | | | |
+| dashboard/task | 28 | 15 | 15 | | | | | | | | | | | 7 | 7 | | |
+| dashboard/task_report | 5 | 5 | | | | | | | | | | | | | | | |
+| dashboard/user | 25 | | | | | | | 4 | | | | | | | | | |
+| dashboard/zonal | | | | | | 7 | | | | | | | | | | | |
+| hackathon | 42 | | | | | | | | | | | | | | | | |
+| media | 1 | | | | | | | | | | 1 | | | | 1 | | |
+| muComics | 11 | | | | 2 | | | | | | | | | | | | |
+| notification | 7 | | | | | | | | | | | | | | | | |
+| push | 8 | | | | | | | | | | | | | | | | |
+| register | 1 | | | | | | | | | | | | | | | | |
+| url_shortener | 17 | 17 | 17 | | | | | | | | | | | | | | |
+| **Total** | **537** | **64** | **74** | **9** | **2** | **25** | **25** | **57** | **55** | **31** | **33** | **13** | **4** | **53** | **26** | **42** | **46** |
+
+No other role reaches any operation by role ([learners-and-labels.md](learners-and-labels.md)).
+
+## 4. Django: how access works in each module
+
+| Module | Rule |
+|---|---|
+| auth | Public proxies to the authserver. Ported to Rust ([identity](../modules/identity/README.md)). |
+| register | Signup and lookup lists are public. Domain and end-goal selection act on the caller's own data. LC user validation: own muid, or the LC Reports capability. |
+| leaderboard | Public. Ported to Rust ([leaderboard](../modules/leaderboard/README.md)). |
+| calendar, top100, mobile_app, donate | Public. A token narrows the dashboard calendar to the caller's IGs and campus. Meeting links are shown only to participants and Admins. |
+| common (`public/`) | Mostly public. LC report and enrollment exports need the LC Reports capability. |
+| integrations | Partner endpoints need the partner token; some Wadhwani endpoints need a login; others are public. |
+| url_shortener | Admins, Fellow or Associate. |
+| hackathon | Admins. Organiser links only filter lists. |
+| notification, push | Own data needs a login. Broadcasts, campaigns and the activity log need the Push Notifications capability; push config needs Admins. |
+| muComics | Reading needs a login. Genre and comic create: Admins. Edit: the creator or an editor contributor. Delete, publish and archive: the creator. Comment moderation: Comic Admin. |
+| media | Upload grants follow the upload purpose's rule. The internal endpoints need the media service key. |
+| dashboard/user | Admin tools: Admins. Org-link verification: Admins, or a Campus Lead for their own college. Self-service needs a login. Search, forgot-password and reset-password are public. |
+| dashboard/roles | Admins. Grants, verification and removal never act on the caller's own links. |
+| dashboard/dynamic_management | Admins. The dropdowns need a login. |
+| dashboard/profile | Own data needs a login. Profile-by-muid reads are public profiles. Ported to Rust except the routes in [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md) and [ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md) and the four preference and terms routes. |
+| dashboard/task | CRUD: Admins, Fellow or Associate. Dropdowns add Company and Mentor. Task types and the approval queue: Admins. `list/` is public. |
+| dashboard/task_report | Admins or Fellow. |
+| dashboard/karma_voucher | Admins, Fellow or Associate. |
+| dashboard/campus | Reads: Campus Lead, Lead Enabler, Enabler, or an active campus-mentor grant. Writes: Campus Lead or Lead Enabler. Scoped to the caller's college. |
+| dashboard/enabler | Enabler or Lead Enabler, for colleges the caller is linked to. |
+| dashboard/zonal, dashboard/district | Zonal or District Campus Lead, for the zone or district of the caller's college. |
+| dashboard/college | Lists are public. `change-college` needs a login. |
+| dashboard/location | CRUD: Admins. The three dropdown lists are public. |
+| dashboard/organisation | Admins, except public institute lists and capability-gated karma operations (Manage Organization). |
+| dashboard/affiliation | Reads need a login; writes need Admins. |
+| dashboard/ig | Create, edit, delete, activate: Admins or IG Lead. Per-IG edit: also that IG's `{code} IGLead`. Requests: Admins or Company. Join and leave need a login. |
+| dashboard/learningcircle | No platform roles. Creator, lead or member checks. Several lists are public. |
+| dashboard/intern | Self-service: Intern, on their own records, with a working membership. Manage-interns: Admins or Intern Lead (own team). |
+| dashboard/mentor | Mentor side: the Mentor role and an active mentor record. Admin side: Admins. Verification depends on the tier. |
+| dashboard/company | Admin endpoints: Admins. The rest: company owner, co-admins or company mentors, in three tiers. |
+| dashboard/problem_statement | Company side: the Company role and company ownership. Admin side: Admins. Lists are public. |
+| dashboard/career_lab | Admins or Associate. The two public lists are public. |
+| dashboard/events | Manage rights: creator, co-owners, the company's owner, co-admins or mentors, and Admins. Approval stages each have their own rule. Public lists are public. |
+| dashboard/achievement | Own data needs a login. Admin operations need the Achievement Management capability. Bulk claim needs the service key. |
+| dashboard/media_content, dashboard/community_partner | Reads are public. Writes: Admins, Associate or IG Lead (media also Zonal and District Campus Lead). |
+| dashboard/projects | Login, with member and ownership checks. |
+| dashboard/category, skill, feature, channels | Reads need a login; writes need Admins. |
+| dashboard/error_log | Admins, Fellow or Tech Team. |
+| dashboard/discord_moderator | The Discord Moderation capability. |
+| dashboard/home, dashboard/referral | Login, on the caller's own data. |
+| dashboard/coupon | Public. |
+
+The confidential roles audit lists, for each module, where Django's checks are missing or weaker than this table implies. Each wave enforces the rule in this table and records the difference as a fixed latent bug.
