@@ -39,6 +39,11 @@ clone)
     # mu_bench (the seed-42, 50k-user benchmark db) may be a source: it is only read.
     [[ "$source" =~ ^mu_(bench|(test|parity)[a-z0-9_]*)$ && "$source" != "$target" ]] || { echo "source must be mu_bench or another mu_test*/mu_parity* db: '$source'" >&2; exit 2; }
     copy "$source"
+    # Seeds made before 2026-12-17 (mu_bench among them) left the role Django makes with each
+    # interest group without its description, which ig-edit now checks (B23). Idempotent.
+    sql "$target" -e "UPDATE role r JOIN interest_group ig ON ig.name = r.title
+                      SET r.description = CONCAT(r.title, ' Interest Group Member')
+                      WHERE r.description IS NULL AND r.is_execom_role = 0"
     ;;
 seeded)
     seed="${3:?seed}" users="${4:?users}"

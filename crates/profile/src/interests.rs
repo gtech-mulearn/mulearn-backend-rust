@@ -102,16 +102,57 @@ async fn ig_ids(tx: &mut Transaction<'_, MySql>, user_id: &str) -> sqlx::Result<
     Ok(ids.into_iter().collect())
 }
 
-/// Role ids named after the given interest groups (first role per name).
+/// The fixed role titles (`RoleType` in Django's `utils/types.py`). None of
+/// them is ever an interest-group member label.
+const FIXED_ROLE_TITLES: [&str; 24] = [
+    "Admins",
+    "Fellow",
+    "Associate",
+    "Tech Team",
+    "Comic Admin",
+    "Discord Moderator",
+    "Appraiser",
+    "Bot Dev",
+    "Ex Official",
+    "Campus Activation Team",
+    "Zonal Campus Lead",
+    "District Campus Lead",
+    "Campus Lead",
+    "Lead Enabler",
+    "Enabler",
+    "IG Lead",
+    "Mentor",
+    "Company",
+    "Intern",
+    "Intern Lead",
+    "Mulearner",
+    "Student",
+    "Pre Member",
+    "Suspended",
+];
+
+/// Ids of the member-label roles of the given interest groups (first per name).
+///
+/// A member label is the role Django creates with an interest group: titled
+/// like the group, described "<name> Interest Group Member", not an execom
+/// role, and not one of the fixed titles (B23). The title comparison uses the
+/// column's collation, as Django's lookup does.
 async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sqlx::Result<BTreeSet<String>> {
     if igs.is_empty() {
         return Ok(BTreeSet::new());
     }
     let marks = vec!["?"; igs.len()].join(", ");
+    let fixed = vec!["?"; FIXED_ROLE_TITLES.len()].join(", ");
     let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
-        "SELECT (SELECT r.id FROM role r WHERE r.title = ig.name ORDER BY r.id LIMIT 1) AS role_id
+        "SELECT (SELECT r.id FROM role r
+                 WHERE r.title = ig.name AND r.is_execom_role = 0
+                   AND r.description LIKE '% Interest Group Member' AND r.title NOT IN ({fixed})
+                 ORDER BY r.id LIMIT 1) AS role_id
          FROM interest_group ig WHERE ig.id IN ({marks}) HAVING role_id IS NOT NULL"
     )));
+    for title in FIXED_ROLE_TITLES {
+        q = q.bind(title);
+    }
     for ig in igs {
         q = q.bind(ig);
     }

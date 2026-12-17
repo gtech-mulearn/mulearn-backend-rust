@@ -119,7 +119,9 @@ def build(g: Gen, n_users: int) -> None:
     roles = {title: g.uid() for title in ROLES + [name for name, _ in IGS]}
     g.insert("role", ["id", "title", "description", "updated_by", "updated_at", "created_by", "created_at",
                       "is_execom_role"],
-             [(rid, title, None, *audit(), False) for title, rid in roles.items()])
+             # Django gives the role it makes with each interest group this description.
+             [(rid, title, f"{title} Interest Group Member" if title in dict(IGS) else None, *audit(), False)
+              for title, rid in roles.items()])
 
     levels = [(g.uid(), i + 1, f"Level {i + 1}", LEVEL_KARMA[i]) for i in range(7)]
     g.insert("level", ["id", "level_order", "name", "karma", "created_by", "created_at", "updated_by",

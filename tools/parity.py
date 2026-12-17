@@ -402,7 +402,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
     add("socials:set", 7, "PUT", f"{P}/socials/edit/", {"github": f"gh-parity-{seed}", "linkedin": f"li-{seed}"},
         check=("socials", "karma"))
     add("socials:clear", 7, "PUT", f"{P}/socials/edit/", {"github": ""}, check=("socials", "karma"))
-    add("ig:set", 8, "PATCH", f"{P}/ig-edit/", {"interest_group": fx["igs"][:3]}, check=("igs",))
+    add("ig:set", 8, "PATCH", f"{P}/ig-edit/", {"interest_group": fx["igs"][:3]}, check=("igs", "roles"))
     add("ig:too-many", 9, "PATCH", f"{P}/ig-edit/", {"interest_group": fx["igs"] * 2}, check=("igs",))
     add("ig:unknown", 9, "PATCH", f"{P}/ig-edit/", {"interest_group": ["nope"]}, check=("igs",))
     add("password:no-password", 10, "POST", f"{P}/change-password/", {"current_password": "x", "password": "new-pass-9"},
@@ -455,6 +455,8 @@ CHECKS = {
     "karma": "SELECT (SELECT karma FROM wallet WHERE user_id = %s), "
              "(SELECT COUNT(*) FROM karma_activity_log WHERE user_id = %s)",
     "igs": "SELECT ig_id FROM user_ig_link WHERE user_id = %s ORDER BY ig_id",
+    "roles": "SELECT r.title, l.verified FROM user_role_link l JOIN role r ON r.id = l.role_id "
+             "WHERE l.user_id = %s ORDER BY r.title",
     "password": "SELECT IFNULL(password, 'NULL') FROM user WHERE id = %s",
 }
 
