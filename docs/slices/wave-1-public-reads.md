@@ -1,8 +1,8 @@
 # Wave 1: public reads (plan)
 
-- Status: discovery and blueprint done on 2026-12-17. The port starts when the product owner answers the questions in [Decisions needed](#decisions-needed).
+- Status: discovery and blueprint done on 2026-12-17. The owner answered four of the eleven questions the same day (ADRs 0022–0025). The wave is paused until the owner resumes it; the remaining questions are in [Decisions needed](#decisions-needed).
 - Legacy: `mulearnbackend` `dev` at 61d7c949.
-- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`.
+- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)), so 49 routes and 76 operations are ported.
 
 ## Census
 
@@ -33,7 +33,7 @@ The legacy code these routes live in (12 Django app folders, wider than the wave
 | public reads, calendars, app version, dropdown lists, college lists, partner reads | public | no extractor; `MaybeUser` where a token changes the answer (jobs eligibility, meeting links, the dashboard calendar) |
 | location create, edit, delete | role: Admins | permission `location.write` ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)), granted to Admins |
 | community-partner writes | role: Admins, Associate or IG Lead | permission `community_partner.write`, granted to those roles, scoped as decided for W1-B29 |
-| learning-circle reports and enrolment exports | capability: LC Reports | only if these routes are rebuilt |
+| learning-circle reports and enrolment exports | capability: LC Reports | retired, not ported ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) |
 | `change-college` | login (owner) | `AuthUser`, with the user row locked |
 
 ## Rust shape
@@ -60,20 +60,20 @@ New platform pieces, which every later wave also needs:
 
 | # | Bug | Fix |
 |---|---|---|
-| W1-B1 | The learning-circle family uses model fields that no longer exist; 7 operations answer 500 | Decision: retire or rebuild |
+| W1-B1 | The learning-circle family uses model fields that no longer exist; 7 operations answer 500 | Retired, not ported ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) |
 | W1-B2 | 12 location method/path pairs cannot work and answer 500 | Only the working pairs are routed; the rest answer 405 |
 | W1-B3 | An unknown id on location PATCH or DELETE answers 500 | 400 "not found" |
 | W1-B4 | Location writes fail on form bodies | JSON and form bodies both accepted |
 | W1-B5 | Location PATCH accepts `created_by` from the body | Never read from the body |
-| W1-B6 | Location DELETE cascades into organisations and users | Decision: refuse when the row is in use (recommended) |
+| W1-B6 | Location DELETE cascades into organisations and users | Refused with 400 while any row refers to it ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)) |
 | W1-B7 | A cache outage turns a committed location write into a 500 | Best-effort invalidation after commit |
 | W1-B8 | Public session calendars show every session status and bucket past sessions as "ongoing" | Decision on which statuses are shown |
-| W1-B9 | Calendars are unbounded, ignore a bad month and have no tiebreak | `ORDER BY starts_at, id`; decision on 400 and a default window |
+| W1-B9 | Calendars are unbounded, ignore a bad month and have no tiebreak | `ORDER BY starts_at, id`; no default window; a malformed month is a 400; cached per entity and month ([ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md)) |
 | W1-B10 | The calendar id is trimmed for the lookup but not for the filter | Trimmed once |
 | W1-B11 | The dashboard calendar answers 401, not 403/1000, for a bad token | Decision |
 | W1-B12 | Public jobs list expired postings | Filtered on `expires_at` |
 | W1-B13 | Public jobs run about 4 queries per row | Joins and batches |
-| W1-B14 | Career lab uses the UTC date, has an unstable order and runs 2 queries per row | Decision UTC or IST; `id` tiebreak; joins |
+| W1-B14 | Career lab uses the UTC date (a posting stays "ongoing" until 05:30 IST the day after its last day), has an unstable order and runs 2 queries per row | IST date ([ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md)); `id` tiebreak; joins |
 | W1-B15 | IG detail loads every membership row (8,540 for one IG) and about 91 extra queries | One mentor query |
 | W1-B16 | Filter lists are unordered; departments are not filtered by district | `ORDER BY name, id`; decision on a missing id |
 | W1-B17 | Leaderboard ties have no tiebreak | `id` as the final key |
@@ -103,19 +103,23 @@ New platform pieces, which every later wave also needs:
 1. Cheap cached reads: app version, location dropdowns, public filter lists, levels, IG list, global count, profile picture.
 2. Public content reads with callers: public events, IG list and detail, jobs.
 3. The remaining public reads.
-4. Calendars, after the W1-B8, W1-B9 and W1-B33 decisions. The dashboard calendar goes last in this group because both clients call it.
+4. Calendars, after the W1-B8 and W1-B33 decisions (W1-B9: [ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md); month bounds in IST: [ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md)). The dashboard calendar goes last in this group because both clients call it.
 5. College lists.
-6. Admin location and community-partner routes (location DELETE after the W1-B6 decision).
+6. Admin location and community-partner routes. Location DELETE refuses a row that is in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
 7. `change-college`, after the W1-B28 decision, because both clients call it.
 
 ## Test, parity and benchmark plan
 
 - **Unit and property tests:**
+  - IST today, day and month bounds (ADR 0024);
   - calendar buckets (exactly one bucket for any clock);
   - the sort-map rules;
   - month parsing;
   - the event visibility predicate.
-- **Integration tests on `mu_test`:** anonymous, learner, IG lead, Associate and Admin tokens for every route; concurrency tests for `change-college` and partner link sync.
+- **Integration tests on `mu_test`:**
+  - anonymous, learner, IG lead, Associate and Admin tokens for every route;
+  - concurrency tests for `change-college`, partner link sync, and a location DELETE racing an insert that uses the row;
+  - the foreign keys to the location tables, read from `information_schema`, match the list in code (ADR 0023).
 - **Parity:**
   - mu_dev plus three seeded copies of the bench database;
   - INTENDED rules per W1 bug;
@@ -128,14 +132,20 @@ New platform pieces, which every later wave also needs:
 
 ## Decisions needed
 
-1. **Learning-circle family (W1-B1):** retire, or rebuild on the current model?
-2. **Retire** `beat-test-count`, `gta-sandshore`, `top100/leaderboard` and `verify-coupon`?
-3. **`change-college` (W1-B28):** a security decision. The question is in the confidential wave-1 blueprint.
-4. **Public session calendars (W1-B8):** which statuses are shown, and what counts as "ongoing"?
-5. **Event visibility (W1-B33):** a security decision. The question is in the confidential wave-1 blueprint.
-6. **Calendars without `month`:** add a cap or a default window? Is a malformed month a 400 (W1-B9)?
-7. **Dashboard calendar with a bad token (W1-B11):** 401, or 403 with `statusCode: 1000` like every other route?
-8. **Location DELETE (W1-B6):** refuse when the row is in use?
-9. **Community-partner writes (W1-B29):** a security decision. The question is in the confidential wave-1 blueprint.
-10. **Career lab day boundary (W1-B14):** UTC or IST?
-11. **Public pages (W1-B34):** a security decision. The question is in the confidential wave-1 blueprint.
+Answered on 2026-12-17:
+
+- **Learning-circle family (W1-B1):** retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)). The dashboard's `dashboard/learningcircle/…` routes are not affected.
+- **Calendars without `month` (W1-B9):** no default window and no cap; a malformed month is a 400 ([ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md)).
+- **Location DELETE (W1-B6):** refused while in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
+- **Career lab day boundary (W1-B14):** IST ([ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md)). Calendar months follow IST too.
+
+Still open:
+
+- Q2. **Retire** `beat-test-count`, `gta-sandshore`, `top100/leaderboard` and `verify-coupon`?
+- Q3. **`change-college` (W1-B28):** a security decision. The question is in the confidential wave-1 blueprint.
+- Q4. **Public session calendars (W1-B8):** which statuses are shown, and what counts as "ongoing"?
+- Q5. **Event visibility (W1-B33):** a security decision. The question is in the confidential wave-1 blueprint.
+- Q7. **Dashboard calendar with a bad token (W1-B11):** 401, or 403 with `statusCode: 1000` like every other route?
+- Q9. **Community-partner writes (W1-B29):** a security decision. The question is in the confidential wave-1 blueprint.
+- Q11. **Public pages (W1-B34):** a security decision. The question is in the confidential wave-1 blueprint.
+- Q12. **Monthly leaderboards (wave 0):** they still use the UTC month, as Django does. Move them to the IST month too ([ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md))? It changes which karma counts in which month.
