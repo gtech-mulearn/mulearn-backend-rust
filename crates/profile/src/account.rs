@@ -98,9 +98,12 @@ pub async fn edit_get(State(st): State<ProfileState>, user: AuthUser) -> ApiResu
 
 /// `POST change-password/`: checks the current password and stores the new one.
 ///
-/// Both values are trimmed, as Django's form did. Whether the authserver
-/// trims at login is not verified, and changing this on one side only could
-/// lock people out, so the behaviour is kept until both change together.
+/// Passwords are not trimmed (ADR 0014). Login never trims, so the new
+/// password is stored exactly as typed. The current password is checked as
+/// typed first, then trimmed: Django's form trimmed both fields, so accounts
+/// whose hash was made from a trimmed value can still change their password.
+/// The new password needs at least [`MIN_PASSWORD_CHARS`] characters and must
+/// not be only whitespace; the dashboard and the app already require 8.
 pub async fn change_password(
     State(st): State<ProfileState>,
     user: AuthUser,
@@ -117,14 +120,17 @@ pub async fn change_password(
             errors.add(name, platform::form::REQUIRED);
             None
         }
-        Some(v) => char_field(v, &CharSpec { max_length: None, allow_null: false, allow_blank: false, trim: true })
+        Some(v) => char_field(v, &CharSpec { max_length: None, allow_null: false, allow_blank: false, trim: false })
             .map_err(|m| errors.add(name, m))
             .ok()
             .flatten(),
     };
     let current = field("current_password");
     let new = field("password");
-    let (Some(current), Some(new)) = (current, new) else {
+    if let Some(problem) = new.as_deref().and_then(new_password_problem) {
+        errors.add("password", problem);
+    }
+    let (Some(current), Some(new), true) = (current, new, errors.is_empty()) else {
         return Err(errors.into_response_error());
     };
     let pool = &st.core.pool;
@@ -136,7 +142,7 @@ pub async fn change_password(
     .await?;
     let Some((stored,)) = stored else { return Err(ApiError::bad("No user data available")) };
     let ok = match stored {
-        Some(hash) => password::check_async(current, hash).await,
+        Some(hash) => current_password_matches(current, hash).await,
         None => false,
     };
     if !ok {
@@ -145,6 +151,36 @@ pub async fn change_password(
     let hash = password::make_async(new).await.map_err(ApiError::internal)?;
     sqlx::query("UPDATE `user` SET password = ? WHERE id = ?").bind(hash).bind(user.id()).execute(pool).await?;
     Ok(envelope::ok_message("New Password Saved Successfully"))
+}
+
+/// Shortest new password accepted, in characters (the clients' rule).
+pub const MIN_PASSWORD_CHARS: usize = 8;
+
+/// Why a new password is refused, in DRF's words, or `None` when it is fine.
+///
+/// ```
+/// use profile::account::new_password_problem;
+/// assert_eq!(new_password_problem("short"), Some("Ensure this field has at least 8 characters.".to_owned()));
+/// assert_eq!(new_password_problem("         "), Some("This field may not be blank.".to_owned()));
+/// assert_eq!(new_password_problem(" pass word "), None);
+/// ```
+#[must_use]
+pub fn new_password_problem(new: &str) -> Option<String> {
+    if new.trim().is_empty() {
+        return Some(platform::form::BLANK.to_owned());
+    }
+    (new.chars().count() < MIN_PASSWORD_CHARS)
+        .then(|| format!("Ensure this field has at least {MIN_PASSWORD_CHARS} characters."))
+}
+
+/// The current password as typed, or else trimmed (hashes Django made from a
+/// trimmed value still match).
+async fn current_password_matches(current: String, hash: String) -> bool {
+    let trimmed = current.trim().to_owned();
+    if password::check_async(current.clone(), hash.clone()).await {
+        return true;
+    }
+    trimmed != current && !trimmed.is_empty() && password::check_async(trimmed, hash).await
 }
 
 /// `PUT share-user-profile/`: makes the profile public or private.

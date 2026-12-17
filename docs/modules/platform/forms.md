@@ -31,7 +31,7 @@ Multipart (cover upload) is parsed by axum in the cover handler.
 
 ## Password fields
 
-DRF's `CharField` trims by default, so Django's change-password trims the current and the new password, and so does Rust today (`CharSpec { trim: true }`). The product owner decided that passwords must not be trimmed ([ADR 0014](../../adr/0014-passwords-are-not-trimmed.md)). That change has to land together with the authserver and the clients, in the order the ADR gives.
+DRF's `CharField` trims by default, so Django's change-password trims the current and the new password. The product owner decided that passwords must not be trimmed ([ADR 0014](../../adr/0014-passwords-are-not-trimmed.md)). Rust's change-password reads both fields with `trim: false`. It stores the new password as typed, after `account::new_password_problem` checks for at least 8 characters that are not all whitespace. It checks the current password as typed first, then trimmed, so passwords that Django stored trimmed still work. Clients need no change. Signup and reset follow the same rule in wave 2.
 
 ## Tests
 

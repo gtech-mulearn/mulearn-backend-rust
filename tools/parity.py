@@ -264,7 +264,7 @@ def fixtures(db: str, seed: int) -> dict:
         # Disjoint across seeds: no user is written by two seeds.
         "writers": sql(db, f"""SELECT u.id, u.muid FROM user u JOIN user_settings s ON s.user_id = u.id
                                JOIN wallet w ON w.user_id = u.id WHERE s.is_public = 1 AND {active}
-                               ORDER BY u.id LIMIT 12 OFFSET {1000 + 12 * seed}"""),
+                               ORDER BY u.id LIMIT 14 OFFSET {1000 + 14 * seed}"""),
         "private": pick(f"""SELECT u.id, u.muid FROM user u JOIN user_settings s ON s.user_id = u.id
                             JOIN wallet w ON w.user_id = u.id WHERE s.is_public = 0 AND {active} ORDER BY u.id""", 3),
         "no_settings": pick(f"""SELECT u.id, u.muid FROM user u LEFT JOIN user_settings s ON s.user_id = u.id
@@ -405,7 +405,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
     add("ig:set", 8, "PATCH", f"{P}/ig-edit/", {"interest_group": fx["igs"][:3]}, check=("igs",))
     add("ig:too-many", 9, "PATCH", f"{P}/ig-edit/", {"interest_group": fx["igs"] * 2}, check=("igs",))
     add("ig:unknown", 9, "PATCH", f"{P}/ig-edit/", {"interest_group": ["nope"]}, check=("igs",))
-    add("password:no-password", 10, "POST", f"{P}/change-password/", {"current_password": "x", "password": "y"},
+    add("password:no-password", 10, "POST", f"{P}/change-password/", {"current_password": "x", "password": "new-pass-9"},
         meta={"rule": "B22"}, check=("password",))
     add("password:missing", 10, "POST", f"{P}/change-password/", {})
     # Writer 11 gets the same known hash in both copies first (setup_writes).
@@ -413,6 +413,11 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
         check=("password",))
     add("password:ok", 11, "POST", f"{P}/change-password/", {"current_password": "old-pass-1", "password": "new-pass-1"},
         check=("password",))
+    # ADR 0014: Rust refuses a short new password and stores the new one as typed (writers 12, 13).
+    add("password:short", 12, "POST", f"{P}/change-password/", {"current_password": "old-pass-1", "password": "short"},
+        meta={"rule": "B25"}, check=("password",))
+    add("password:padded", 13, "POST", f"{P}/change-password/",
+        {"current_password": " old-pass-1 ", "password": " new-pass-1 "}, meta={"rule": "B25"}, check=("password",))
     return reqs
 
 
@@ -426,17 +431,18 @@ def password_view(encoded: str) -> str:
     if encoded in ("NULL", ""):
         return "<none>"
     algo, iterations, salt, _ = encoded.split("$", 3)
-    for raw in ("old-pass-1", "new-pass-1"):
+    for raw in ("old-pass-1", "new-pass-1", " new-pass-1 ", "short"):
         if django_hash(raw, salt, int(iterations)) == encoded:
             return f"{algo}${iterations}$<verifies {raw}>"
     return f"{algo}${iterations}$<other>"
 
 
 def setup_writes(args, fx: dict, seed: int) -> None:
-    """Same known password for writer 11 in both copies (local parity copies only)."""
+    """Same known password for writers 11-13 in both copies (local parity copies only)."""
     encoded = django_hash("old-pass-1", f"paritysalt{seed}")
     for db in (args.dj_db, args.rs_db):
-        sql(db, "UPDATE user SET password = %s WHERE id = %s", encoded, fx["writers"][11][0])
+        for writer in fx["writers"][11:14]:
+            sql(db, "UPDATE user SET password = %s WHERE id = %s", encoded, writer[0])
 
 
 CHECKS = {
@@ -759,8 +765,27 @@ def r_b22(req, dj, rs, diffs, ctx):
     return None
 
 
+def r_b25(req, dj, rs, diffs, ctx):
+    """B25 (ADR 0014): the new password is stored as typed and must have 8 characters."""
+    if req["meta"].get("rule") != "B25":
+        return None
+    rows = [d for d in diffs if d["path"] == "<rows:password>"]
+    if len(rows) != 1:
+        return None
+    was, now = rows[0]["dj"], rows[0]["rs"]
+    short = req["body"]["password"] == "short"
+    if short and dj["status"] == 200 and rs["status"] == 400 \
+            and (rs["json"].get("response") or {}).get("password") == ["Ensure this field has at least 8 characters."] \
+            and "<verifies short>" in was[0][0] and "<verifies old-pass-1>" in now[0][0]:
+        return "Django saved a 5-character password; Rust refuses it and keeps the old one"
+    if not short and dj["status"] == rs["status"] == 200 and len(diffs) == 1 \
+            and "<verifies new-pass-1>" in was[0][0] and "<verifies  new-pass-1 >" in now[0][0]:
+        return "Django trimmed the new password; Rust stores it as typed (the padded current one still matched)"
+    return None
+
+
 RULES = [("B1", r_b1), ("B2", r_b2), ("B3", r_b3), ("B4", r_b4), ("B5", r_b5), ("B6", r_b6), ("B7", r_b7),
-         ("B12", r_b12), ("B14", r_b14), ("B16", r_b16), ("B20", r_b20), ("B21", r_b21), ("B22", r_b22),
+         ("B12", r_b12), ("B14", r_b14), ("B16", r_b16), ("B20", r_b20), ("B21", r_b21), ("B22", r_b22), ("B25", r_b25),
          ("D1", r_d1), ("D2", r_d2)]
 
 

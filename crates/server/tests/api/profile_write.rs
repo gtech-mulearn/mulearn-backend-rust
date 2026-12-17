@@ -112,13 +112,41 @@ async fn change_password_checks_the_current_one() {
         .await
         .assert_bad("Current Password is incorrect");
 
+    // ADR 0014: a new password that is blank or shorter than 8 characters is refused.
+    for (new, problem) in
+        [("short", "Ensure this field has at least 8 characters."), ("         ", "This field may not be blank.")]
+    {
+        let refused =
+            t.json("POST", &path, Some(&tok), &json!({"current_password": "old-pass-1", "password": new})).await;
+        assert_eq!(refused.status, 400, "{}", refused.json);
+        assert_eq!(refused.response()["password"][0], problem, "{}", refused.json);
+    }
+
+    // ADR 0014: the new password is stored exactly as typed, spaces included.
     let ok =
         t.json("POST", &path, Some(&tok), &json!({"current_password": "old-pass-1", "password": " new-pass-1 "})).await;
     assert_eq!(ok.general(), Some("New Password Saved Successfully"));
-    let stored: String =
-        sqlx::query_scalar("SELECT password FROM `user` WHERE id = ?").bind(&user.id).fetch_one(&t.pool).await.unwrap();
-    assert!(platform::password::check("new-pass-1", &stored), "DRF trims the new password");
+    let stored = stored_password(&t, &user.id).await;
+    assert!(platform::password::check(" new-pass-1 ", &stored), "the new password is not trimmed");
+    assert!(!platform::password::check("new-pass-1", &stored));
     assert!(stored.starts_with("pbkdf2_sha256$"));
+
+    // A password set through Django was stored trimmed, so the trimmed form of
+    // the current password is accepted when the exact one does not match.
+    sqlx::query("UPDATE `user` SET password = ? WHERE id = ?")
+        .bind(platform::password::make_with("old-pass-2", "testsalt", 1000))
+        .bind(&user.id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let padded =
+        t.json("POST", &path, Some(&tok), &json!({"current_password": " old-pass-2 ", "password": "new-pass-2"})).await;
+    assert_eq!(padded.general(), Some("New Password Saved Successfully"), "{}", padded.json);
+    assert!(platform::password::check("new-pass-2", &stored_password(&t, &user.id).await));
+}
+
+async fn stored_password(t: &TestApp, id: &str) -> String {
+    sqlx::query_scalar("SELECT password FROM `user` WHERE id = ?").bind(id).fetch_one(&t.pool).await.unwrap()
 }
 
 #[tokio::test]
