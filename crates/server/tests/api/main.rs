@@ -1,0 +1,21 @@
+//! End-to-end tests of every migrated route: the real router and middleware
+//! on a local throwaway MySQL database.
+//!
+//! Build the database from the local dev clone, then run with the backend
+//! `.env` (database user and password only; the token key is a test key):
+//!
+//! ```sh
+//! scripts/local_db.sh seeded mu_test 1 3000
+//! MULEARN_RS_TEST_ENV_FILE=../mulearnbackend/.env cargo test -p server --test api
+//! ```
+//!
+//! Without `MULEARN_RS_TEST_ENV_FILE` every test is skipped. The harness
+//! refuses any host but 127.0.0.1/localhost and any database not named
+//! `mu_test*`. Write tests each use their own users, so they run in parallel.
+
+mod common;
+mod identity;
+mod leaderboard;
+mod ops;
+mod profile_read;
+mod profile_write;

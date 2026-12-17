@@ -1,0 +1,30 @@
+//! Shared runtime for the μLearn Rust API.
+//!
+//! Domain crates (`leaderboard`, `profile`, `identity`) build on these pieces:
+//!
+//! * [`envelope`]: the `{hasError, statusCode, message, response}` JSON shape and [`envelope::ApiError`].
+//! * [`token`] + [`auth`]: main-app access tokens, checked exactly like Django, and the [`auth::AuthUser`] extractor.
+//! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule.
+//! * [`db`], [`media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture URLs,
+//!   Django password hashes, Discord sync queue, datetime text.
+//! * [`http`] and [`telemetry`]: request ids, deadlines, metrics, health probes, logs.
+#![forbid(unsafe_code)]
+
+pub mod auth;
+pub mod config;
+pub mod db;
+pub mod envelope;
+pub mod form;
+pub mod http;
+pub mod media;
+pub mod pagination;
+pub mod password;
+pub mod search;
+pub mod state;
+pub mod telemetry;
+pub mod time;
+pub mod token;
+pub mod webhook;
+
+pub use envelope::{ApiError, ApiResult};
+pub use state::Core;

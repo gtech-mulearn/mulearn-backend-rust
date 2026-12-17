@@ -1,0 +1,15 @@
+/target
+/pgo-data
+*.profraw
+__pycache__/
+
+# Confidential: these hold unfixed security findings in the Django backend. They stay local.
+BLUEPRINT*.md
+migration_infographic.html
+migration_telemetry.json
+
+# Generated and large: parity dumps include full response bodies from local DB copies.
+bench/results/parity*.json
+
+# Unreadable NTFS entry (superseded by scripts/serve_rust.sh).
+tools/run_rust.sh

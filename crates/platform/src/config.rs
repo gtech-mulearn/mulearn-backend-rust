@@ -1,0 +1,195 @@
+//! Runtime configuration from environment variables.
+//!
+//! The Rust API reads the same variable names as the Django settings
+//! (`DATABASE_*`, `SECRET_KEY`, `BE_DOMAIN_NAME`, `AUTH_DOMAIN`, ...), so one
+//! `.env` drives both processes during the cutover. Rust-only knobs use the
+//! `MULEARN_RS_` prefix. Secrets are wrapped so they never reach logs.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+
+/// A value that must not be printed.
+#[derive(Clone)]
+pub struct Secret(String);
+
+impl Secret {
+    /// Wraps a secret value.
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    /// The secret value. Call only where it is used.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+/// Everything the server needs at startup.
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// Listen address (`MULEARN_RS_BIND`, default `127.0.0.1:8200`).
+    pub bind: SocketAddr,
+    /// MySQL host.
+    pub db_host: String,
+    /// MySQL port.
+    pub db_port: u16,
+    /// MySQL user.
+    pub db_user: String,
+    /// MySQL password.
+    pub db_password: Secret,
+    /// MySQL database.
+    pub db_name: String,
+    /// Pool size (`MULEARN_RS_DB_MAX_CONNECTIONS`, default 32).
+    pub db_max_connections: u32,
+    /// Server-side limit for one SELECT (`MULEARN_RS_DB_STATEMENT_TIMEOUT_MS`, default 10000).
+    pub db_statement_timeout_ms: u64,
+    /// HS256 key shared with the authserver.
+    pub secret_key: Secret,
+    /// Public origin of this API, prefixed to media URLs.
+    pub be_domain_name: String,
+    /// Public origin of the dashboard.
+    pub fr_domain_name: String,
+    /// Authserver origin for the login proxies.
+    pub auth_domain: String,
+    /// Directory that holds `user/profile/<id>.png` and `user/cover/<id>.png`.
+    pub media_root: PathBuf,
+    /// Discord webhook for profile change events (none: events are dropped and counted).
+    pub discord_webhook: Option<Secret>,
+    /// Redis URL of Django's cache (database 1), used only to keep Django's
+    /// cached IG lists coherent after Rust writes IG links.
+    pub django_cache_redis: Option<String>,
+    /// How often ranked leaderboard snapshots are rebuilt (`MULEARN_RS_BOARD_REFRESH_SECS`, default 60).
+    pub board_refresh: Duration,
+    /// Per-request deadline (`MULEARN_RS_REQUEST_TIMEOUT_SECS`, default 30).
+    pub request_timeout: Duration,
+}
+
+/// Reads settings from any name -> value source.
+struct Vars<F>(F);
+
+impl<F: Fn(&str) -> Option<String>> Vars<F> {
+    fn var(&self, name: &str) -> Result<String> {
+        (self.0)(name).with_context(|| format!("missing environment variable {name}"))
+    }
+
+    fn var_or(&self, name: &str, default: &str) -> String {
+        (self.0)(name).unwrap_or_else(|| default.to_owned())
+    }
+
+    fn non_empty(&self, name: &str) -> Option<String> {
+        (self.0)(name).filter(|s| !s.is_empty())
+    }
+
+    fn parse_or<T: std::str::FromStr>(&self, name: &str, default: T) -> Result<T>
+    where
+        T::Err: std::fmt::Display,
+    {
+        match (self.0)(name) {
+            Some(v) => v.trim().parse().map_err(|e| anyhow::anyhow!("{name}: {e}")),
+            None => Ok(default),
+        }
+    }
+}
+
+impl Settings {
+    /// Loads `MULEARN_RS_ENV_FILE` (if set) and then reads the environment.
+    pub fn from_env() -> Result<Self> {
+        if let Ok(path) = std::env::var("MULEARN_RS_ENV_FILE") {
+            dotenvy::from_path(&path).with_context(|| format!("reading {path}"))?;
+        }
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Reads every setting through `get` (the environment, or a map in tests).
+    ///
+    /// ```
+    /// let vars = std::collections::HashMap::from([
+    ///     ("SECRET_KEY", "k"), ("DATABASE_USER", "u"), ("DATABASE_NAME", "d"), ("MULEARN_RS_BOARD_REFRESH_SECS", "5"),
+    /// ]);
+    /// let s = platform::config::Settings::from_lookup(|k| vars.get(k).map(|v| (*v).to_owned())).unwrap();
+    /// assert_eq!((s.db_name.as_str(), s.db_port, s.board_refresh.as_secs()), ("d", 3306, 5));
+    /// ```
+    ///
+    /// # Errors
+    /// A required variable is missing, `SECRET_KEY` is empty, or a number does not parse.
+    pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        let v = Vars(get);
+        let secret_key = v.var("SECRET_KEY")?;
+        if secret_key.is_empty() {
+            bail!("SECRET_KEY is empty");
+        }
+        let redis = match (v.non_empty("REDIS_HOST"), (v.0)("REDIS_PORT")) {
+            (Some(h), Some(p)) => Some(format!("redis://{h}:{p}/1")),
+            _ => None,
+        };
+        Ok(Self {
+            bind: v.parse_or("MULEARN_RS_BIND", SocketAddr::from(([127, 0, 0, 1], 8200)))?,
+            db_host: v.var_or("DATABASE_HOST", "127.0.0.1"),
+            db_port: v.parse_or("DATABASE_PORT", 3306)?,
+            db_user: v.var("DATABASE_USER")?,
+            db_password: Secret(v.var_or("DATABASE_PASSWORD", "")),
+            db_name: v.var("DATABASE_NAME")?,
+            db_max_connections: v.parse_or("MULEARN_RS_DB_MAX_CONNECTIONS", 32)?,
+            db_statement_timeout_ms: v.parse_or("MULEARN_RS_DB_STATEMENT_TIMEOUT_MS", 10_000)?,
+            secret_key: Secret(secret_key),
+            be_domain_name: v.var_or("BE_DOMAIN_NAME", ""),
+            fr_domain_name: v.var_or("FR_DOMAIN_NAME", ""),
+            auth_domain: v.var_or("AUTH_DOMAIN", ""),
+            media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),
+            discord_webhook: v.non_empty("DISCORD_WEBHOOK_LINK").map(Secret),
+            django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or(redis),
+            board_refresh: Duration::from_secs(v.parse_or("MULEARN_RS_BOARD_REFRESH_SECS", 60)?),
+            request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secret_is_redacted_in_debug() {
+        let s = Secret::new("hunter2");
+        assert_eq!(format!("{s:?}"), "<redacted>");
+        assert_eq!(s.expose(), "hunter2");
+    }
+
+    fn settings(pairs: &[(&str, &str)]) -> Result<Settings> {
+        let base = [("SECRET_KEY", "k"), ("DATABASE_USER", "u"), ("DATABASE_NAME", "d")];
+        let map: std::collections::HashMap<&str, &str> = base.into_iter().chain(pairs.iter().copied()).collect();
+        Settings::from_lookup(|k| map.get(k).map(|v| (*v).to_owned()))
+    }
+
+    #[test]
+    fn defaults_and_redis_follow_django_names() {
+        let s = settings(&[]).unwrap();
+        assert_eq!(s.bind, SocketAddr::from(([127, 0, 0, 1], 8200)));
+        assert_eq!((s.db_max_connections, s.db_statement_timeout_ms), (32, 10_000));
+        assert_eq!(s.request_timeout, Duration::from_secs(30));
+        assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none());
+        let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "6379"), ("DISCORD_WEBHOOK_LINK", "")]).unwrap();
+        assert_eq!(s.django_cache_redis.as_deref(), Some("redis://r:6379/1"));
+        assert!(s.discord_webhook.is_none());
+        let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "1"), ("MULEARN_RS_DJANGO_CACHE_REDIS", "redis://x/1")])
+            .unwrap();
+        assert_eq!(s.django_cache_redis.as_deref(), Some("redis://x/1"));
+    }
+
+    #[test]
+    fn bad_values_are_refused() {
+        assert!(settings(&[("SECRET_KEY", "")]).unwrap_err().to_string().contains("SECRET_KEY is empty"));
+        assert!(settings(&[("DATABASE_PORT", "x")]).unwrap_err().to_string().contains("DATABASE_PORT"));
+        let missing = Settings::from_lookup(|k| (k == "SECRET_KEY").then(|| "k".to_owned())).unwrap_err();
+        assert!(missing.to_string().contains("DATABASE_USER"));
+    }
+}

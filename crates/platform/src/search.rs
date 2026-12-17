@@ -1,0 +1,60 @@
+//! One text-matching rule for every search box.
+//!
+//! Django matched leaderboard searches two ways: in SQL with the MySQL
+//! collation `utf8mb4_0900_ai_ci` (accent- and case-insensitive) and on cached
+//! lists with Python `casefold` (case-insensitive only), so "jose" found José
+//! on one board and not on the other. [`fold`] approximates the collation's
+//! primary strength (decompose, drop accents, lowercase, `ß` → `ss`) and is
+//! used for every board.
+
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+/// Folds text for accent- and case-insensitive substring search.
+///
+/// ```
+/// use platform::search::fold;
+/// assert_eq!(fold("José ÑÚÑEZ"), "jose nunez");
+/// assert_eq!(fold("Straße"), "strasse");
+/// assert!(fold("Collegé of Engg").contains(&fold("COLLEGE")));
+/// ```
+pub fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.nfkd().filter(|c| !is_combining_mark(*c)) {
+        match c {
+            'ß' | 'ẞ' => out.push_str("ss"),
+            _ => out.extend(c.to_lowercase()),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn fold_is_idempotent(s in "\\PC{0,30}") {
+            let once = fold(&s);
+            prop_assert_eq!(fold(&once), once);
+        }
+
+        #[test]
+        fn ascii_fold_is_lowercase(s in "[ -~]{0,30}") {
+            prop_assert_eq!(fold(&s), s.to_ascii_lowercase());
+        }
+
+        #[test]
+        fn every_substring_matches(s in "\\PC{1,20}", a in 0usize..20, b in 0usize..20) {
+            let chars: Vec<char> = s.chars().collect();
+            let (a, b) = (a.min(chars.len()), b.min(chars.len()));
+            let (lo, hi) = (a.min(b), a.max(b));
+            let sub: String = chars[lo..hi].iter().collect();
+            // A substring of the original may fold differently at its edges only
+            // when it splits a decomposition; whole-char ASCII substrings always match.
+            if sub.is_ascii() { prop_assert!(fold(&s).contains(&fold(&sub))); }
+        }
+    }
+}

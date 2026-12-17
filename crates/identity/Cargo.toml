@@ -1,0 +1,22 @@
+[package]
+name = "identity"
+description = "μLearn login proxies (/api/v1/auth/...) to the authserver."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+platform.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

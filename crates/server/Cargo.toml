@@ -1,0 +1,43 @@
+[package]
+name = "server"
+description = "The mulearn-api binary."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "mulearn-api"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+identity.workspace = true
+leaderboard.workspace = true
+metrics-exporter-prometheus.workspace = true
+platform.workspace = true
+profile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+dotenvy.workspace = true
+hmac.workspace = true
+http-body-util.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tower.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

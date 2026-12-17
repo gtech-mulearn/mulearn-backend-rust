@@ -1,0 +1,42 @@
+//! The μLearn Rust API as a library, so `main` and the integration tests
+//! serve the exact same router.
+#![forbid(unsafe_code)]
+
+use axum::Router;
+use metrics_exporter_prometheus::PrometheusHandle;
+use platform::Core;
+use platform::http::{OpsState, not_found, ops_router, with_layers};
+use tokio::net::TcpListener;
+
+/// Every migrated route behind the standard layers. The operational routes
+/// (`/healthz`, `/readyz`, `/metrics`) are added by [`serve`].
+pub fn api(core: &Core) -> Router {
+    let boards = leaderboard::LeaderboardState::new(core.clone());
+    let profile_state = profile::ProfileState::new(core.clone(), boards.boards.clone());
+    let api = Router::new()
+        .merge(leaderboard::router(boards))
+        .merge(profile::router(profile_state))
+        .merge(identity::router(core.clone()))
+        .fallback(not_found);
+    with_layers(api, core.settings.request_timeout)
+}
+
+/// Serves the API and the operational routes on `listener` until `shutdown`
+/// resolves; in-flight requests finish, then the pool closes.
+///
+/// # Errors
+/// The listener fails.
+pub async fn serve(
+    listener: TcpListener,
+    core: Core,
+    metrics: PrometheusHandle,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
+    let pool = core.pool.clone();
+    let app = api(&core).merge(ops_router(OpsState { pool: pool.clone(), metrics }));
+    tracing::info!(bind = %listener.local_addr()?, "mulearn-api listening");
+    axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
+    pool.close().await;
+    tracing::info!("mulearn-api stopped");
+    Ok(())
+}

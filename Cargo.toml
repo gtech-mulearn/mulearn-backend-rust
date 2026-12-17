@@ -1,0 +1,93 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/platform",
+    "crates/leaderboard",
+    "crates/profile",
+    "crates/identity",
+    "crates/server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+platform = { path = "crates/platform" }
+leaderboard = { path = "crates/leaderboard" }
+profile = { path = "crates/profile" }
+identity = { path = "crates/identity" }
+
+anyhow = "1.0.105"
+arc-swap = "1"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "macros", "multipart", "matched-path", "original-uri"] }
+base64 = "0.22"
+bytes = "1.12"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+dotenvy = "0.15"
+form_urlencoded = "1"
+hmac = "0.12"
+http = "1"
+http-body-util = "0.1.5"
+log = "0.4"
+metrics = "0.24"
+metrics-exporter-prometheus = { version = "0.17", default-features = false }
+memchr = "2.8.4"
+moka = { version = "0.12.16", features = ["future"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+proptest = "1.12.0"
+rand = "0.9"
+redis = { version = "1.8.5", default-features = false, features = ["tokio-comp", "aio", "connection-manager"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "mysql", "chrono", "macros"] }
+subtle = "2.6.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }
+tower = { version = "0.5.3", features = ["util", "timeout", "limit", "load-shed"] }
+tower-http = { version = "0.6", features = ["trace", "request-id", "propagate-header", "catch-panic", "timeout", "compression-gzip", "sensitive-headers", "normalize-path"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
+unicode-normalization = "0.1.26"
+uuid = { version = "1.29", features = ["v4"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+similar_names = "allow"
+doc_markdown = "allow"
+
+# Dependencies (hashing, JSON, TLS) optimised in dev and test builds so tests
+# that hash Django passwords finish in seconds; workspace crates stay at -O0.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+debug = "line-tables-only"
+
+# Final, PGO-ready build: `cargo build --profile dist`.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+panic = "abort"

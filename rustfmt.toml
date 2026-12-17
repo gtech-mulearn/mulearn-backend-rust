@@ -1,0 +1,3 @@
+# The workspace is written at 120 columns; "Max" keeps short calls and let-else on one line.
+max_width = 120
+use_small_heuristics = "Max"
