@@ -1,0 +1,184 @@
+{
+ "label": "soa_simd release (re-run)",
+ "base": "http://127.0.0.1:8200/api/v1",
+ "concurrency": 16,
+ "scale": 1.0,
+ "fixtures": "/mnt/ntfs-test/Dev/work/Mulearn/dashboard migration/mulearn-rs/bench/results/bench_fixtures.json",
+ "idle_rss_mb": 51.7,
+ "peak_rss_mb": 52.7,
+ "total_wall_s": 4.863,
+ "scenarios": {
+  "students_top20": {
+   "wall_s": 0.053,
+   "rps": 88993.3,
+   "success_rate": 1.0,
+   "mean_ms": 0.16,
+   "p50_ms": 0.14,
+   "p95_ms": 0.32,
+   "p99_ms": 0.68,
+   "status": {
+    "200": 4000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 4000
+  },
+  "students_paged": {
+   "wall_s": 0.011,
+   "rps": 19810.5,
+   "success_rate": 1.0,
+   "mean_ms": 0.24,
+   "p50_ms": 0.16,
+   "p95_ms": 0.61,
+   "p99_ms": 0.88,
+   "status": {
+    "200": 120
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 120
+  },
+  "students_search": {
+   "wall_s": 0.016,
+   "rps": 11579.1,
+   "success_rate": 1.0,
+   "mean_ms": 0.82,
+   "p50_ms": 0.68,
+   "p95_ms": 2.13,
+   "p99_ms": 2.3,
+   "status": {
+    "200": 120
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 120
+  },
+  "monthly_search": {
+   "wall_s": 0.077,
+   "rps": 28901.4,
+   "success_rate": 1.0,
+   "mean_ms": 0.52,
+   "p50_ms": 0.45,
+   "p95_ms": 1.07,
+   "p99_ms": 1.53,
+   "status": {
+    "200": 2000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 2000
+  },
+  "college_paged": {
+   "wall_s": 0.036,
+   "rps": 68503.3,
+   "success_rate": 1.0,
+   "mean_ms": 0.2,
+   "p50_ms": 0.17,
+   "p95_ms": 0.42,
+   "p99_ms": 0.63,
+   "status": {
+    "200": 2000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 2000
+  },
+  "college_monthly_top": {
+   "wall_s": 0.056,
+   "rps": 83157.4,
+   "success_rate": 1.0,
+   "mean_ms": 0.17,
+   "p50_ms": 0.14,
+   "p95_ms": 0.37,
+   "p99_ms": 0.59,
+   "status": {
+    "200": 4000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 4000
+  },
+  "public_profile": {
+   "wall_s": 1.662,
+   "rps": 1208.9,
+   "success_rate": 1.0,
+   "mean_ms": 13.14,
+   "p50_ms": 12.9,
+   "p95_ms": 17.0,
+   "p99_ms": 19.47,
+   "status": {
+    "200": 2000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 2000
+  },
+  "own_profile": {
+   "wall_s": 1.91,
+   "rps": 1051.0,
+   "success_rate": 1.0,
+   "mean_ms": 15.11,
+   "p50_ms": 14.95,
+   "p95_ms": 19.32,
+   "p99_ms": 21.5,
+   "status": {
+    "200": 2000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 2000
+  },
+  "user_levels": {
+   "wall_s": 0.329,
+   "rps": 3122.1,
+   "success_rate": 1.0,
+   "mean_ms": 5.01,
+   "p50_ms": 4.88,
+   "p95_ms": 6.62,
+   "p99_ms": 7.63,
+   "status": {
+    "200": 1000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 1000
+  },
+  "user_log": {
+   "wall_s": 0.674,
+   "rps": 2996.0,
+   "success_rate": 1.0,
+   "mean_ms": 5.27,
+   "p50_ms": 5.21,
+   "p95_ms": 7.0,
+   "p99_ms": 8.0,
+   "status": {
+    "200": 2000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 2000
+  },
+  "ig_mentor": {
+   "wall_s": 0.039,
+   "rps": 64605.8,
+   "success_rate": 1.0,
+   "mean_ms": 0.21,
+   "p50_ms": 0.17,
+   "p95_ms": 0.46,
+   "p99_ms": 0.85,
+   "status": {
+    "200": 2000
+   },
+   "errors": {},
+   "ok_2xx": 1.0,
+   "n": 2000
+  }
+ },
+ "at": "2026-12-17T17:53:36+0530",
+ "all_total_wall_s": [
+  5.166,
+  4.863,
+  4.454
+ ],
+ "note": "median of 3 runs, RUST_LOG default (warn)"
+}

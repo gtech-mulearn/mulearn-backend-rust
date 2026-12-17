@@ -1,0 +1,27 @@
+{
+ "label": "legacy_baseline_cold",
+ "base": "http://127.0.0.1:8100/api/v1",
+ "scenarios": {
+  "students_top20": {
+   "status": 200,
+   "cold_ms": 1666.5,
+   "second_ms": 4.9
+  },
+  "students_paged": {
+   "status": 200,
+   "cold_ms": 3036.9,
+   "second_ms": 4037.7
+  },
+  "monthly_search": {
+   "status": 200,
+   "cold_ms": 18850.3,
+   "second_ms": 79.2
+  },
+  "college_monthly_top": {
+   "status": 200,
+   "cold_ms": 75356.5,
+   "second_ms": 2.3
+  }
+ },
+ "at": "2026-12-17T14:07:19+0530"
+}
