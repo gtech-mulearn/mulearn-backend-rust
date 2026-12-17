@@ -27,8 +27,9 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0021](0021-permissions-named-in-code-roles-as-data-later.md) | Check named permissions, not role titles; make roles and permissions editable after the migration | Interim rule accepted; editable roles deferred (owner, 2026-12-17) |
 | [0022](0022-public-learning-circle-routes-retired.md) | The public learning-circle routes are retired: they are not ported | Accepted (owner, 2026-12-17) |
 | [0023](0023-location-delete-refused-while-in-use.md) | A location cannot be deleted while anything uses it | Accepted (owner, 2026-12-17) |
-| [0024](0024-day-and-month-boundaries-in-ist.md) | Days and months that users see follow Indian time (wave 1) | Accepted (owner for career lab; team for calendars) |
+| [0024](0024-day-and-month-boundaries-in-ist.md) | Days and months that users see follow Indian time (wave 1) | Superseded by 0026 (owner corrected to UTC, 2026-12-17) |
 | [0025](0025-calendars-no-default-window-strict-month.md) | Calendars: no default window, and a malformed month is an error | Accepted (owner: no window; team: the rest) |
+| [0026](0026-days-and-months-stay-utc.md) | Days and months stay in UTC, as Django computes them | Accepted (owner, 2026-12-17); supersedes 0024 |
 
 ## Template
 

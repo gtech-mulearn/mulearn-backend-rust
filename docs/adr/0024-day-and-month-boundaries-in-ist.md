@@ -1,6 +1,6 @@
 # 0024. Days and months that users see follow Indian time (wave 1)
 
-- Status: Accepted. Career lab: owner, 2026-12-17. Calendars: chosen by the migration team under the owner's delegation, 2026-12-17.
+- Status: Superseded by [ADR 0026](0026-days-and-months-stay-utc.md) on 2026-12-17. The owner corrected the answer the same day: UTC, not IST. Kept for the record; nothing was built on it.
 - Date: 2026-12-17
 - Deciders: product owner, migration team
 

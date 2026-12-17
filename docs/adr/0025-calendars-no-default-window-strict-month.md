@@ -1,6 +1,6 @@
 # 0025. Calendars: no default window, and a malformed month is an error
 
-- Status: Accepted. No default window: owner, 2026-12-17. The rest: chosen by the migration team under the owner's delegation.
+- Status: Accepted. No default window: owner, 2026-12-17. The rest: chosen by the migration team under the owner's delegation. Amended 2026-12-17: month bounds stay UTC ([ADR 0026](0026-days-and-months-stay-utc.md)).
 - Date: 2026-12-17
 - Deciders: product owner, migration team
 
@@ -22,11 +22,11 @@ Asked whether calendars without `month` should get a default window or a cap, th
 - **The cost stays bounded without changing answers.** Each public calendar answer is cached per entity and month for 60 s (the staleness accepted in ADR 0016), built once even when many requests arrive together (`cache::Flight`). The per-client throttle applies. The sessions' participants are loaded with one query, not one per session.
 - **A malformed month is a 400.** `month` must be `YYYY-MM` or `YYYY-M`, with a month from 1 to 12. Anything else answers the failure envelope with "Invalid month provided.", the dashboard calendar's own message. An empty `month=` still means "no month", as in Django. A caller that sends a month wants that month, never the whole history.
 - **Stable order:** `ORDER BY starts_at, id`.
-- Month bounds are IST ([ADR 0024](0024-day-and-month-boundaries-in-ist.md)).
+- Month bounds stay UTC, as in Django ([ADR 0026](0026-days-and-months-stay-utc.md)).
 
 ## Consequences
 
-- No existing valid call changes, apart from the IST month bounds and the tiebreak.
+- No existing valid call changes, apart from the tiebreak.
 - A caller that sends a bad month now gets an error and not the whole history. None of the seven public calendars has a caller in the workspace. The marketing site was not searched, so the production access logs should be checked for `month` values before cutover.
 - Parity classes the malformed-month answers as INTENDED under W1-B9.
 

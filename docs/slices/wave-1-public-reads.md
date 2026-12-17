@@ -1,6 +1,6 @@
 # Wave 1: public reads (plan)
 
-- Status: discovery and blueprint done on 2026-12-17. The owner answered four of the eleven questions the same day (ADRs 0022–0025). The wave is paused until the owner resumes it; the remaining questions are in [Decisions needed](#decisions-needed).
+- Status: discovery and blueprint done on 2026-12-17. The owner answered four of the eleven questions the same day (ADRs 0022, 0023, 0025 and 0026). The wave is paused until the owner resumes it; the remaining questions are in [Decisions needed](#decisions-needed).
 - Legacy: `mulearnbackend` `dev` at 61d7c949.
 - Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)), so 49 routes and 76 operations are ported.
 
@@ -73,7 +73,7 @@ New platform pieces, which every later wave also needs:
 | W1-B11 | The dashboard calendar answers 401, not 403/1000, for a bad token | Decision |
 | W1-B12 | Public jobs list expired postings | Filtered on `expires_at` |
 | W1-B13 | Public jobs run about 4 queries per row | Joins and batches |
-| W1-B14 | Career lab uses the UTC date (a posting stays "ongoing" until 05:30 IST the day after its last day), has an unstable order and runs 2 queries per row | IST date ([ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md)); `id` tiebreak; joins |
+| W1-B14 | Career lab has an unstable order and runs 2 queries per row | `id` tiebreak; joins. The UTC date is kept, as Django ([ADR 0026](../adr/0026-days-and-months-stay-utc.md)) |
 | W1-B15 | IG detail loads every membership row (8,540 for one IG) and about 91 extra queries | One mentor query |
 | W1-B16 | Filter lists are unordered; departments are not filtered by district | `ORDER BY name, id`; decision on a missing id |
 | W1-B17 | Leaderboard ties have no tiebreak | `id` as the final key |
@@ -103,7 +103,7 @@ New platform pieces, which every later wave also needs:
 1. Cheap cached reads: app version, location dropdowns, public filter lists, levels, IG list, global count, profile picture.
 2. Public content reads with callers: public events, IG list and detail, jobs.
 3. The remaining public reads.
-4. Calendars, after the W1-B8 and W1-B33 decisions (W1-B9: [ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md); month bounds in IST: [ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md)). The dashboard calendar goes last in this group because both clients call it.
+4. Calendars, after the W1-B8 and W1-B33 decisions (W1-B9: [ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md); month bounds stay UTC: [ADR 0026](../adr/0026-days-and-months-stay-utc.md)). The dashboard calendar goes last in this group because both clients call it.
 5. College lists.
 6. Admin location and community-partner routes. Location DELETE refuses a row that is in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
 7. `change-college`, after the W1-B28 decision, because both clients call it.
@@ -111,7 +111,6 @@ New platform pieces, which every later wave also needs:
 ## Test, parity and benchmark plan
 
 - **Unit and property tests:**
-  - IST today, day and month bounds (ADR 0024);
   - calendar buckets (exactly one bucket for any clock);
   - the sort-map rules;
   - month parsing;
@@ -137,7 +136,7 @@ Answered on 2026-12-17:
 - **Learning-circle family (W1-B1):** retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)). The dashboard's `dashboard/learningcircle/…` routes are not affected.
 - **Calendars without `month` (W1-B9):** no default window and no cap; a malformed month is a 400 ([ADR 0025](../adr/0025-calendars-no-default-window-strict-month.md)).
 - **Location DELETE (W1-B6):** refused while in use ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
-- **Career lab day boundary (W1-B14):** IST ([ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md)). Calendar months follow IST too.
+- **Career lab day boundary (W1-B14):** UTC, as Django ([ADR 0026](../adr/0026-days-and-months-stay-utc.md)). Calendar months and the wave 0 monthly leaderboards stay UTC too. (ADR 0024 first recorded IST by mistake; it is superseded.)
 
 Still open:
 
@@ -148,4 +147,3 @@ Still open:
 - Q7. **Dashboard calendar with a bad token (W1-B11):** 401, or 403 with `statusCode: 1000` like every other route?
 - Q9. **Community-partner writes (W1-B29):** a security decision. The question is in the confidential wave-1 blueprint.
 - Q11. **Public pages (W1-B34):** a security decision. The question is in the confidential wave-1 blueprint.
-- Q12. **Monthly leaderboards (wave 0):** they still use the UTC month, as Django does. Move them to the IST month too ([ADR 0024](../adr/0024-day-and-month-boundaries-in-ist.md))? It changes which karma counts in which month.
