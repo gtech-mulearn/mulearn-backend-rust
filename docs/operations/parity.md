@@ -28,11 +28,13 @@ MULEARN_RS_BIN=$HOME/.cache/mulearn-rs/target-pgo-use/dist/mulearn-api scripts/p
 
 ## Reading the result
 
+Every request carries a browser `Origin`, as the dashboard's do. Besides the status, the body, the rows a write leaves and the Discord messages, the harness compares these response headers: `access-control-allow-origin`, the preflight headers (allowed methods and headers as sets, max age) and the four security headers. It also sends three preflights (a login route, a public board, a path Rust does not serve) and one request with no `Origin` ([ADR 0019](../adr/0019-cors-and-security-headers-as-django.md)).
+
 - **MATCH:** identical after normalisation (key order, role lists as sets, tie groups as sets, floats within 1e-9).
 - **INTENDED:** explained by a catalogued fix (a latent-bug number) or an accepted difference. Each rule rechecks the data behind it, for example by recomputing a karma sum in SQL. A status code alone never makes a difference INTENDED.
-- **REGRESSION:** anything else. Bisect, fix, and rerun, up to 5 iterations per wave.
+- **REGRESSION:** anything else, and any header difference: no rule may explain one. Bisect, fix, and rerun, up to 5 iterations per wave.
 
-Wave 0 result: 5 seeds, 1,335 requests, 1,135 MATCH, 200 INTENDED, 0 REGRESSION (release binary, with B23 and B25). The PGO binary built before those two fixes also passed: 1,325 requests, 0 REGRESSION.
+Wave 0 result: 5 seeds, 1,345 requests, 1,146 MATCH, 199 INTENDED, 0 REGRESSION (release binary, 2026-12-17, with the request id, the browser headers and Wadhwani removed). Each seed sends the 4 browser cases and no longer the 2 Wadhwani boards. The first run with header checks found 15 regressions: Rust sent the security headers on preflights, Django does not. That was fixed before this run. Earlier runs: 1,335 requests with B23 and B25, and the PGO binary built before those two fixes, 1,325 requests, both 0 REGRESSION.
 
 `scripts/serve_rust.sh` refuses a release or dist binary older than the sources, so a run cannot test stale code by mistake.
 

@@ -11,7 +11,8 @@
 //!
 //! Upstream answers are trusted only when they are JSON objects; anything
 //! else is the route's failure message (Django's rules, kept as they are).
-//! The connect timeout is 5 s and the whole call 30 s.
+//! The connect timeout is 5 s and the whole call 30 s. Each call carries the
+//! request's `x-request-id`, so the authserver's logs can be matched to ours.
 #![forbid(unsafe_code)]
 
 use axum::Router;
@@ -22,6 +23,7 @@ use axum::routing::post;
 use bytes::Bytes;
 use platform::envelope::{self, Message};
 use platform::form::Body;
+use platform::request_id::{self, RequestId};
 use platform::{ApiError, ApiResult, Core};
 use serde_json::{Map, Value};
 
@@ -65,9 +67,16 @@ pub fn interpret(status: u16, body: Option<Value>, failure: &str) -> Outcome {
     Outcome::Granted(data.get("response").cloned().unwrap_or(Value::Null))
 }
 
-async fn forward(core: &Core, path: &str, payload: Value, failure: &str, success: Option<&str>) -> ApiResult<Response> {
+async fn forward(
+    core: &Core,
+    rid: &RequestId,
+    path: &str,
+    payload: Value,
+    failure: &str,
+    success: Option<&str>,
+) -> ApiResult<Response> {
     let url = format!("{}{path}", core.settings.auth_domain);
-    let sent = core.http.post(url).json(&payload).send().await;
+    let sent = core.http.post(url).header(request_id::HEADER, rid.header_value()).json(&payload).send().await;
     let reply = match sent {
         Ok(r) => r,
         Err(e) if e.is_timeout() => return Err(ApiError::bad("Authentication server timeout")),
@@ -108,25 +117,40 @@ fn payload(pairs: &[(&str, &Value)]) -> Value {
 }
 
 /// `POST user-authentication/`.
-pub async fn user_authentication(State(core): State<Core>, headers: HeaderMap, body: Bytes) -> ApiResult<Response> {
+pub async fn user_authentication(
+    State(core): State<Core>,
+    rid: RequestId,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Response> {
     let body = Body::parse(&headers, &body)?;
     let (Some(email), Some(password)) = (body.truthy("emailOrMuid"), body.truthy("password")) else {
         return Err(ApiError::bad("Email and password are required"));
     };
     let p = payload(&[("emailOrMuid", email), ("password", password)]);
-    forward(&core, "/api/v1/auth/user-authentication/", p, "Authentication failed", Some("Access Granted")).await
+    forward(&core, &rid, "/api/v1/auth/user-authentication/", p, "Authentication failed", Some("Access Granted")).await
 }
 
 /// `POST google-mobile/`.
-pub async fn google_mobile(State(core): State<Core>, headers: HeaderMap, body: Bytes) -> ApiResult<Response> {
+pub async fn google_mobile(
+    State(core): State<Core>,
+    rid: RequestId,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Response> {
     let body = Body::parse(&headers, &body)?;
     let token = first_truthy(&body, &["id_token", "idToken"]).ok_or_else(|| ApiError::bad("ID token is required"))?;
     let p = payload(&[("id_token", token)]);
-    forward(&core, "/api/v1/auth/google-mobile/", p, "Authentication failed", Some("Access Granted")).await
+    forward(&core, &rid, "/api/v1/auth/google-mobile/", p, "Authentication failed", Some("Access Granted")).await
 }
 
 /// `POST apple-mobile/`.
-pub async fn apple_mobile(State(core): State<Core>, headers: HeaderMap, body: Bytes) -> ApiResult<Response> {
+pub async fn apple_mobile(
+    State(core): State<Core>,
+    rid: RequestId,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Response> {
     let body = Body::parse(&headers, &body)?;
     let token = first_truthy(&body, &["identity_token", "identityToken"])
         .ok_or_else(|| ApiError::bad("Identity token is required"))?;
@@ -134,16 +158,29 @@ pub async fn apple_mobile(State(core): State<Core>, headers: HeaderMap, body: By
     if let Some(email) = body.truthy("email") {
         pairs.push(("email", email));
     }
-    forward(&core, "/api/v1/auth/apple-mobile/", payload(&pairs), "Authentication failed", Some("Access Granted")).await
+    forward(&core, &rid, "/api/v1/auth/apple-mobile/", payload(&pairs), "Authentication failed", Some("Access Granted"))
+        .await
 }
 
 /// `POST refresh-token/`.
-pub async fn refresh_token(State(core): State<Core>, headers: HeaderMap, body: Bytes) -> ApiResult<Response> {
+pub async fn refresh_token(
+    State(core): State<Core>,
+    rid: RequestId,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Response> {
     let body = Body::parse(&headers, &body)?;
     let token = first_truthy(&body, &["refreshToken", "refresh_token"])
         .ok_or_else(|| ApiError::bad("Refresh token is required"))?;
-    forward(&core, "/api/v1/auth/get-access-token/", payload(&[("refreshToken", token)]), "Token refresh failed", None)
-        .await
+    forward(
+        &core,
+        &rid,
+        "/api/v1/auth/get-access-token/",
+        payload(&[("refreshToken", token)]),
+        "Token refresh failed",
+        None,
+    )
+    .await
 }
 
 /// Every login proxy route.

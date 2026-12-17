@@ -8,8 +8,10 @@ Rust runs beside Django on the same MySQL database, with no schema change and no
 upstream django { server 127.0.0.1:8000; keepalive 32; }
 upstream rust   { server 127.0.0.1:8200; keepalive 64; }
 
+# Regexes are tried in order and the first match wins: keep the Django exceptions above the Rust lines.
 map "$request_method $uri" $mulearn_backend {
     default                                                                        django;
+    "~^GET /api/v1/leaderboard/wadhwani-"                                          django;  # retired, not ported (ADR 0020)
     "~^GET /api/v1/leaderboard/"                                                   rust;
     "~^POST /api/v1/auth/(user-authentication|google-mobile|apple-mobile|refresh-token)/$" rust;
     "~^(GET|PATCH) /api/v1/dashboard/profile/$"                                    rust;  # DELETE stays (ADR 0012)
@@ -23,12 +25,22 @@ map "$request_method $uri" $mulearn_backend {
     # cover-pic/ stays on Django until covers move to R2 (ADR 0015)
 }
 
+log_format mulearn '$remote_addr [$time_local] "$request" $status $body_bytes_sent '
+                   '$request_time rid=$request_id backend=$mulearn_backend';
+
 location /api/ {
     proxy_pass http://$mulearn_backend;
-    proxy_set_header X-Request-Id $request_id;
+    proxy_set_header X-Request-Id $request_id;   # overwrites any id the client sent (ADR 0018)
     proxy_set_header Host $host;
+    proxy_hide_header X-Request-Id;              # one copy on the response, from either backend
+    add_header X-Request-Id $request_id always;
+    access_log /var/log/nginx/mulearn-api.log mulearn;
 }
 ```
+
+- **Request ids** ([ADR 0018](../adr/0018-request-id-on-every-request.md)): nginx makes one id per request, sends it to whichever backend serves the route, logs it with the backend's name and returns it to the client. Rust keeps it and logs it on every line; Django does not log it, so for Django routes nginx's log is the record.
+- **CORS** ([ADR 0019](../adr/0019-cors-and-security-headers-as-django.md)): nginx adds no CORS headers. Both backends send their own, and two `access-control-allow-origin` headers would make browsers refuse the answer. Preflights (`OPTIONS`) match no Rust line, so Django answers them; it answers every path the same way Rust does.
+- **Ops routes:** `/healthz`, `/readyz` and `/metrics` are outside `/api/`, so this block does not expose them. The load balancer and Prometheus reach Rust's port directly.
 
 ## Before the first route moves
 

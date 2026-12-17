@@ -5,11 +5,14 @@
 //! request. Here a handler only enqueues the message (bounded queue); one
 //! background task delivers it with the same retry rules and logs failures.
 //! A full queue drops the message and counts it rather than slowing requests.
+//! Each message is delivered inside the tracing span of the request that
+//! queued it, so a failure is logged with that request's id.
 //! A transactional outbox is the next step for guaranteed delivery.
 
 use std::time::Duration;
 
 use tokio::sync::mpsc;
+use tracing::{Instrument as _, Span};
 
 use crate::config::Secret;
 
@@ -34,7 +37,7 @@ pub fn content(category: &str, action: &str, values: &[&str]) -> String {
 /// Handle used by request handlers to queue Discord sync messages.
 #[derive(Clone, Debug)]
 pub struct Webhooks {
-    tx: Option<mpsc::Sender<String>>,
+    tx: Option<mpsc::Sender<(String, Span)>>,
 }
 
 impl Webhooks {
@@ -57,48 +60,53 @@ impl Webhooks {
             metrics::counter!("mulearn_webhook_skipped_total").increment(1);
             return;
         };
-        if tx.try_send(content(category, action, values)).is_err() {
+        if tx.try_send((content(category, action, values), Span::current())).is_err() {
             metrics::counter!("mulearn_webhook_dropped_total").increment(1);
             tracing::error!(category, action, "discord sync queue full; message dropped");
         }
     }
 }
 
-async fn deliver(url: Secret, client: reqwest::Client, mut rx: mpsc::Receiver<String>) {
-    while let Some(text) = rx.recv().await {
-        let mut attempt = 1;
-        loop {
-            let sent = client
-                .post(url.expose())
-                .timeout(Duration::from_secs(8))
-                .json(&serde_json::json!({ "content": text }))
-                .send()
-                .await;
-            match sent {
-                Ok(r) if r.status().is_success() => {
-                    metrics::counter!("mulearn_webhook_sent_total").increment(1);
-                    break;
-                }
-                Ok(r) if r.status().as_u16() == 429 && attempt < ATTEMPTS => {
-                    let wait = r
-                        .headers()
-                        .get("retry-after")
-                        .and_then(|v| v.to_str().ok())
-                        .and_then(|v| v.parse::<f64>().ok())
-                        .map_or(Duration::from_secs(1), Duration::from_secs_f64);
-                    tokio::time::sleep(wait.min(MAX_WAIT)).await;
-                    attempt += 1;
-                }
-                Ok(r) => {
-                    tracing::error!(status = r.status().as_u16(), "discord sync rejected");
-                    metrics::counter!("mulearn_webhook_failed_total").increment(1);
-                    break;
-                }
-                Err(err) => {
-                    tracing::error!(error = %err, "discord sync failed to send");
-                    metrics::counter!("mulearn_webhook_failed_total").increment(1);
-                    break;
-                }
+async fn deliver(url: Secret, client: reqwest::Client, mut rx: mpsc::Receiver<(String, Span)>) {
+    while let Some((text, span)) = rx.recv().await {
+        send(&url, &client, &text).instrument(span).await;
+    }
+}
+
+/// One message, up to [`ATTEMPTS`] tries.
+async fn send(url: &Secret, client: &reqwest::Client, text: &str) {
+    let mut attempt = 1;
+    loop {
+        let sent = client
+            .post(url.expose())
+            .timeout(Duration::from_secs(8))
+            .json(&serde_json::json!({ "content": text }))
+            .send()
+            .await;
+        match sent {
+            Ok(r) if r.status().is_success() => {
+                metrics::counter!("mulearn_webhook_sent_total").increment(1);
+                break;
+            }
+            Ok(r) if r.status().as_u16() == 429 && attempt < ATTEMPTS => {
+                let wait = r
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .map_or(Duration::from_secs(1), Duration::from_secs_f64);
+                tokio::time::sleep(wait.min(MAX_WAIT)).await;
+                attempt += 1;
+            }
+            Ok(r) => {
+                tracing::error!(status = r.status().as_u16(), "discord sync rejected");
+                metrics::counter!("mulearn_webhook_failed_total").increment(1);
+                break;
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "discord sync failed to send");
+                metrics::counter!("mulearn_webhook_failed_total").increment(1);
+                break;
             }
         }
     }

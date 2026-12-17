@@ -45,6 +45,17 @@ async fn token_proxies_forward_the_right_field_names() {
     let g = t.json("POST", "auth/google-mobile/", None, &json!({"idToken": "g-1"})).await;
     assert_eq!(g.general(), Some("Access Granted"));
     assert_eq!(g.ok()["forwarded"], json!({"id_token": "g-1"}));
+    assert_eq!(g.ok()["requestId"], g.headers["x-request-id"].to_str().unwrap(), "the generated id goes upstream");
+    let traced = t
+        .call(
+            crate::common::request("POST", "auth/google-mobile/", None)
+                .header("content-type", "application/json")
+                .header("x-request-id", "nginx-rid-7")
+                .body(axum::body::Body::from(r#"{"idToken": "g-2"}"#))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(traced.ok()["requestId"], "nginx-rid-7", "nginx's id goes upstream");
     t.json("POST", "auth/google-mobile/", None, &json!({})).await.assert_bad("ID token is required");
 
     let a = t.json("POST", "auth/apple-mobile/", None, &json!({"identityToken": "a-1", "email": "me@x.test"})).await;

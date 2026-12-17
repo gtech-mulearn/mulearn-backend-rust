@@ -98,8 +98,10 @@ async fn fake_login(Json(body): Json<Value>) -> Response {
     }
 }
 
-async fn fake_echo(Json(body): Json<Value>) -> Json<Value> {
-    Json(json!({"hasError": false, "statusCode": 200, "message": {"general": []}, "response": {"forwarded": body}}))
+async fn fake_echo(headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
+    let rid = headers.get("x-request-id").and_then(|v| v.to_str().ok());
+    Json(json!({"hasError": false, "statusCode": 200, "message": {"general": []},
+                "response": {"forwarded": body, "requestId": rid}}))
 }
 
 /// The first delivery is throttled (429 + Retry-After) to exercise the retry.

@@ -57,6 +57,13 @@ EPSILON = 1e-9
 UPSTREAM_PORT = 8199
 TIE_KEYS = ("completed_sessions", "total_karma", "karma")
 P = "/api/v1/dashboard/profile"
+# Every request carries a browser Origin, as the dashboard's do; these response headers must match too
+# (CORS and the security headers). List-valued ones compare as sets.
+ORIGIN = "https://app.mulearn.org"
+CONTRACT_HEADERS = ("access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers",
+                    "access-control-max-age", "x-frame-options", "x-content-type-options", "referrer-policy",
+                    "cross-origin-opener-policy")
+LIST_HEADERS = ("access-control-allow-methods", "access-control-allow-headers")
 L = "/api/v1/leaderboard"
 
 
@@ -138,8 +145,20 @@ class UpstreamHandler(http.server.BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- HTTP
 
+def contract_headers(raw) -> dict:
+    out = {}
+    for name in CONTRACT_HEADERS:
+        value = raw.get(name)
+        if value is not None and name in LIST_HEADERS:
+            value = ", ".join(sorted(v.strip().lower() for v in value.split(",")))
+        out[name] = value
+    return out
+
+
 def call(base: str, req: dict) -> dict:
-    headers = {}
+    headers = {} if req.get("no_origin") else {"Origin": ORIGIN}
+    if req.get("preflight"):
+        headers["Access-Control-Request-Method"], headers["Access-Control-Request-Headers"] = req["preflight"]
     if req.get("token"):
         headers["Authorization"] = f"Bearer {req['token']}"
     data = None
@@ -156,14 +175,14 @@ def call(base: str, req: dict) -> dict:
     r = urllib.request.Request(base + req["path"], data=data, method=req["method"], headers=headers)
     try:
         with urllib.request.urlopen(r, timeout=180) as res:
-            status, raw = res.status, res.read()
+            status, raw, got = res.status, res.read(), contract_headers(res.headers)
     except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read()
+        status, raw, got = e.code, e.read(), contract_headers(e.headers)
     try:
         body = json.loads(raw)
     except ValueError:
         body = {"<non-json>": raw[:200].decode(errors="replace")}
-    return {"status": status, "json": body}
+    return {"status": status, "json": body, "headers": got}
 
 
 # ---------------------------------------------------------------- normalisation and diff
@@ -372,6 +391,12 @@ def read_requests(fx: dict, seed: int) -> list[dict]:
     add("auth:refresh-missing", "POST", "/api/v1/auth/refresh-token/", body={})
     add("auth:refresh-badjson", "POST", "/api/v1/auth/refresh-token/", body=b"{not json")
     add("unknown-route", "GET", "/api/v1/dashboard/profile/no-such-route/")
+
+    # Browsers: preflights (login route, public board, a path Rust does not serve) and a request with no Origin.
+    add("preflight:login-route", "OPTIONS", f"{P}/user-profile/", preflight=("PATCH", "authorization,content-type"))
+    add("preflight:board", "OPTIONS", f"{L}/students/", preflight=("GET", "authorization"))
+    add("preflight:unknown", "OPTIONS", "/api/v1/dashboard/profile/no-such-route/", preflight=("POST", "content-type"))
+    add("no-origin:board", "GET", f"{L}/students/?perPage=5", no_origin=True)
     return reqs
 
 
@@ -487,10 +512,18 @@ def general(res: dict) -> list:
     return (j.get("message") or {}).get("general", []) if isinstance(j, dict) else []
 
 
+def header_diffs(dj: dict, rs: dict) -> list[dict]:
+    return [{"path": f"<header:{k}>", "dj": v, "rs": rs["headers"][k]} for k, v in dj["headers"].items()
+            if rs["headers"][k] != v]
+
+
 def classify(req: dict, dj: dict, rs: dict, diffs: list[dict], ctx: dict) -> tuple[str, list[str]]:
-    """INTENDED only if one rule explains the whole request; returns the rule codes."""
+    """INTENDED only if one rule explains the whole request; returns the rule codes. No rule explains a
+    header difference: browsers would see it."""
     if not diffs:
         return "MATCH", []
+    if any(d["path"].startswith("<header:") for d in diffs):
+        return "REGRESSION", ["response headers differ"]
     for code, rule in RULES:
         why = rule(req, dj, rs, diffs, ctx)
         if why:
@@ -798,6 +831,7 @@ def run_reads(args, seed: int, fx: dict) -> list[dict]:
         dj, rs = call(args.django, req), call(args.rust, req)
         diffs = [{"path": ".status", "dj": dj["status"], "rs": rs["status"]}] if dj["status"] != rs["status"] else []
         diffs += diff(norm(dj["json"]), norm(rs["json"]), "")
+        diffs += header_diffs(dj, rs)
         verdict, why = classify(req, dj, rs, diffs, ctx)
         results.append({"phase": "read", "name": req["name"], "method": req["method"], "path": req["path"],
                         "verdict": verdict, "why": why, "diffs": diffs[:20], "status": [dj["status"], rs["status"]]})
@@ -815,6 +849,7 @@ def run_writes(args, seed: int, fx: dict, upstream: Upstream) -> list[dict]:
         dj, rs = call(args.django, req), call(args.rust, req)
         diffs = [{"path": ".status", "dj": dj["status"], "rs": rs["status"]}] if dj["status"] != rs["status"] else []
         diffs += diff(norm(dj["json"]), norm(rs["json"]), "")
+        diffs += header_diffs(dj, rs)
         for check in req["check"]:
             a, b = rows_for(args.dj_db, check, req["meta"]["user"]), rows_for(args.rs_db, check, req["meta"]["user"])
             if a != b:

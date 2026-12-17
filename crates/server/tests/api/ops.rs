@@ -55,6 +55,7 @@ async fn health_readiness_and_metrics() {
     for (path, want) in [("/healthz", "ok"), ("/readyz", "ready")] {
         let res = ops.clone().oneshot(request("GET", path, None).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()["x-request-id"].len(), 36, "{path} has a request id");
         assert_eq!(res.into_body().collect().await.unwrap().to_bytes(), want);
     }
     let res = ops.clone().oneshot(request("GET", "/metrics", None).body(Body::empty()).unwrap()).await.unwrap();
@@ -80,4 +81,80 @@ async fn unknown_routes_get_the_json_404_and_a_request_id() {
 
     let res = t.json("DELETE", "leaderboard/students/", None, &serde_json::json!({})).await;
     assert_eq!(res.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+const ORIGIN: &str = "https://app.mulearn.org";
+
+#[tokio::test]
+async fn request_ids_are_kept_only_when_safe() {
+    let Some(t) = TestApp::start().await else { return };
+    let long = "a".repeat(65);
+    for bad in ["", "has space", "quote\"", long.as_str()] {
+        let req = request("GET", "leaderboard/college/", None).header("x-request-id", bad).body(Body::empty()).unwrap();
+        let res = t.call(req).await;
+        let id = res.headers["x-request-id"].to_str().unwrap();
+        assert_eq!(id.len(), 36, "{bad:?} is replaced by a new id");
+    }
+    // Refused tokens and other errors carry the id too.
+    let req = request("GET", "dashboard/profile/user-profile/", Some("not-a-token"))
+        .header("x-request-id", "abc-123")
+        .body(Body::empty())
+        .unwrap();
+    let res = t.call(req).await;
+    assert_eq!(res.json["statusCode"], 1000, "{}", res.json);
+    assert_eq!(res.headers["x-request-id"], "abc-123");
+}
+
+#[tokio::test]
+async fn browsers_get_djangos_cors_and_security_headers() {
+    let Some(t) = TestApp::start().await else { return };
+    let security = [
+        ("x-frame-options", "DENY"),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "same-origin"),
+        ("cross-origin-opener-policy", "same-origin"),
+    ];
+
+    let req = request("GET", "leaderboard/college/", None).header("origin", ORIGIN).body(Body::empty()).unwrap();
+    let res = t.call(req).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.headers["access-control-allow-origin"], "*");
+    assert_eq!(res.headers["access-control-expose-headers"], "x-request-id");
+    assert!(res.headers.get("access-control-allow-methods").is_none(), "only preflights list methods");
+    for (name, value) in security {
+        assert_eq!(res.headers[name], value, "{name}");
+    }
+
+    // No Origin (not a browser): no CORS headers, security headers still sent.
+    let res = t.get("leaderboard/college/", None).await;
+    assert!(res.headers.get("access-control-allow-origin").is_none());
+    assert_eq!(res.headers["x-frame-options"], "DENY");
+
+    // Refused tokens and unknown routes: the browser must be able to read the error.
+    for (path, token) in [("dashboard/profile/user-profile/", Some("not-a-token")), ("not-migrated/", None)] {
+        let req = request("GET", path, token).header("origin", ORIGIN).body(Body::empty()).unwrap();
+        let res = t.call(req).await;
+        assert!(res.status.is_client_error(), "{path}: {}", res.status);
+        assert_eq!(res.headers["access-control-allow-origin"], "*", "{path}");
+        assert_eq!(res.headers["x-content-type-options"], "nosniff", "{path}");
+    }
+
+    // Preflights: answered before routing or login, on any path.
+    for path in ["dashboard/profile/user-profile/", "leaderboard/college/", "not-migrated/"] {
+        let req = request("OPTIONS", path, None)
+            .header("origin", ORIGIN)
+            .header("access-control-request-method", "PATCH")
+            .header("access-control-request-headers", "authorization,content-type")
+            .body(Body::empty())
+            .unwrap();
+        let res = t.call(req).await;
+        assert_eq!(res.status, StatusCode::OK, "{path}");
+        assert!(res.bytes.is_empty(), "{path}");
+        assert_eq!(res.headers["access-control-allow-origin"], "*");
+        assert_eq!(res.headers["access-control-allow-methods"], platform::browser::ALLOW_METHODS);
+        assert_eq!(res.headers["access-control-allow-headers"], platform::browser::ALLOW_HEADERS);
+        assert_eq!(res.headers["access-control-max-age"], platform::browser::MAX_AGE);
+        assert!(res.headers.get("x-frame-options").is_none(), "Django sends no security headers on a preflight");
+        assert_eq!(res.headers["x-request-id"].len(), 36);
+    }
 }

@@ -26,7 +26,7 @@ The body may be JSON, a URL-encoded form or multipart, as with every Django view
    | apple-mobile | `Identity token is required` |
    | refresh-token | `Refresh token is required` |
 
-2. **Send** `POST <AUTH_DOMAIN><path>` with a JSON body. It uses the shared HTTP client: 5 s to connect, 30 s for the whole call ([http-and-telemetry.md](../platform/http-and-telemetry.md)).
+2. **Send** `POST <AUTH_DOMAIN><path>` with a JSON body and the request's `x-request-id` header, so the authserver's logs can be matched to ours ([ADR 0018](../../adr/0018-request-id-on-every-request.md)). It uses the shared HTTP client: 5 s to connect, 30 s for the whole call ([http-and-telemetry.md](../platform/http-and-telemetry.md)).
 3. **Interpret the answer** (`interpret`, `crates/identity/src/lib.rs:50`), with Django's rules:
    - The body is not JSON, or the authserver cannot be reached: 400 `Authentication server error. Please try again.`
    - A timeout: 400 `Authentication server timeout`.

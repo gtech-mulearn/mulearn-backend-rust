@@ -124,6 +124,7 @@ where
         let service = AuthService::from_ref(state);
         let raw = parts.headers.get(AUTHORIZATION).map(axum::http::HeaderValue::as_bytes);
         let user = service.authenticate(raw).await?;
+        tracing::Span::current().record("user_id", user.id());
         parts.extensions.insert(user.clone());
         Ok(user)
     }

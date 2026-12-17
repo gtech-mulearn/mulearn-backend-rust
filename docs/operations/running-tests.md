@@ -31,7 +31,7 @@ To use another test database, set `MULEARN_RS_TEST_DB=mu_test_other`.
 cargo llvm-cov --workspace --summary-only
 ```
 
-Stable Rust measures lines and regions; branch coverage needs nightly. The wave 0 result (measured 2026-12-17, after the B23 and B25 fixes) was 95.9 % lines and 92.1 % regions. `server/src/main.rs` (signal handling only) is excluded; `serve()` is tested on a real socket.
+Stable Rust measures lines and regions; branch coverage needs nightly. The wave 0 result (measured 2026-12-17, with the request id and browser headers) was 96.0 % lines and 92.3 % regions. `server/src/main.rs` (signal handling only) is excluded; `serve()` is tested on a real socket.
 
 ## Concurrency tests
 

@@ -25,6 +25,7 @@ Wave 0 sends three:
 
 - `Webhooks::general_update(category, action, values)` only enqueues, into a bounded queue of 4,096 messages.
 - A full queue drops the message, logs an error and counts `mulearn_webhook_dropped_total`, rather than slowing requests.
+- Each message carries the tracing span of the request that queued it, and is delivered inside that span. A rejected or failed delivery is logged with the request's id and user id ([ADR 0018](../../adr/0018-request-id-on-every-request.md)).
 - Sent, failed and skipped messages are counted too.
 - Without `DISCORD_WEBHOOK_LINK`, messages are skipped.
 

@@ -7,10 +7,12 @@
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule.
 //! * [`db`], [`media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture URLs,
 //!   Django password hashes, Discord sync queue, datetime text.
-//! * [`http`] and [`telemetry`]: request ids, deadlines, metrics, health probes, logs.
+//! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
+//!   deadlines, metrics, health probes, logs.
 #![forbid(unsafe_code)]
 
 pub mod auth;
+pub mod browser;
 pub mod config;
 pub mod db;
 pub mod envelope;
@@ -19,6 +21,7 @@ pub mod http;
 pub mod media;
 pub mod pagination;
 pub mod password;
+pub mod request_id;
 pub mod search;
 pub mod state;
 pub mod telemetry;
