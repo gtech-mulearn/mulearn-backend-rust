@@ -1,0 +1,46 @@
+# Configuration
+
+`mulearn-api` reads environment variables. If `MULEARN_RS_ENV_FILE` names a file, that file is loaded first, but a variable already set in the environment wins. This lets one `.env` drive Django and Rust during the cutover, with Rust-only overrides on top.
+
+Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`) are wrapped in a type whose debug output is `<redacted>`, so they never reach logs.
+
+## Shared with Django
+
+| Variable | Required | Default | Use |
+|---|---|---|---|
+| `SECRET_KEY` | yes | | Verifies access tokens (HS256). Must equal Django's and the authserver's key. |
+| `DATABASE_HOST` | no | `127.0.0.1` | MySQL host. |
+| `DATABASE_PORT` | no | `3306` | MySQL port. |
+| `DATABASE_USER` | yes | | MySQL user. |
+| `DATABASE_PASSWORD` | no | empty | MySQL password. |
+| `DATABASE_NAME` | yes | | Schema name. |
+| `AUTH_DOMAIN` | no | empty | Authserver base URL for the login proxies. |
+| `BE_DOMAIN_NAME` | no | empty | Prefix of picture URLs (`{BE_DOMAIN_NAME}/muback-media/...`). |
+| `FR_DOMAIN_NAME` | no | empty | Dashboard base URL, used in links the API builds. |
+| `DISCORD_WEBHOOK_LINK` | no | unset | Bot sync webhook. Unset or empty means no messages are sent. |
+| `REDIS_HOST`, `REDIS_PORT` | no | unset | Django's cache Redis. Rust uses database 1 there for one thing: bumping Django's IG-list cache version after an IG edit. |
+
+## Rust only
+
+| Variable | Default | Use |
+|---|---|---|
+| `MULEARN_RS_ENV_FILE` | unset | A `.env` file to load first. |
+| `MULEARN_RS_BIND` | `127.0.0.1:8200` | Listen address. |
+| `MULEARN_RS_DB_MAX_CONNECTIONS` | `32` | Size of the one MySQL pool. Django opened a connection per request. |
+| `MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` | `10000` | Server-side deadline for each SELECT (`max_execution_time`). |
+| `MULEARN_RS_REQUEST_TIMEOUT_SECS` | `30` | Deadline for a whole request; past it the answer is 504. |
+| `MULEARN_RS_BOARD_REFRESH_SECS` | `60` | How often the ranked leaderboard snapshot is rebuilt. This bounds how stale boards and profile ranks can be ([ADR 0016](../adr/0016-sixty-second-freshness.md)). |
+| `MULEARN_RS_MEDIA_ROOT` | `media` | Directory of profile and cover pictures (Django's `MEDIA_ROOT`). |
+| `MULEARN_RS_DJANGO_CACHE_REDIS` | from `REDIS_HOST`/`REDIS_PORT`, database 1 | Overrides the Redis URL for the IG-list cache bump. |
+| `MULEARN_RS_LOG_FORMAT` | text | `json` for production logs on stdout. |
+| `RUST_LOG` | `info` | Log filter, e.g. `warn,platform=info`. |
+
+## Operational endpoints
+
+| Path | Answer |
+|---|---|
+| `/healthz` | `ok` while the process runs. |
+| `/readyz` | `ready` (200) when MySQL answers `SELECT 1` within 2 s, 503 otherwise. |
+| `/metrics` | Prometheus text: `mulearn_http_requests_total{route,method,status}`, `mulearn_http_request_seconds{route,method}`, `mulearn_token_rejected_total{reason}`, `mulearn_internal_errors_total`, `mulearn_panics_total`, `mulearn_leaderboard_build_seconds`, `mulearn_leaderboard_build_failures_total`, and `mulearn_webhook_{sent,failed,dropped,skipped}_total`. |
+
+nginx should not expose `/metrics` publicly.

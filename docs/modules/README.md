@@ -1,0 +1,43 @@
+# Modules
+
+Each crate is a module. Each page in a module's folder documents one service inside it.
+
+| Module | Routes | Who can call | Docs |
+|---|---|---|---|
+| `platform` | `/healthz`, `/readyz`, `/metrics` only | operations | [platform/](platform/README.md) |
+| `identity` | `auth/user-authentication/`, `google-mobile/`, `apple-mobile/`, `refresh-token/` | anyone (public) | [identity/](identity/README.md) |
+| `leaderboard` | `leaderboard/*`, 9 operations | anyone (public) | [leaderboard/](leaderboard/README.md) |
+| `profile` | `dashboard/profile/*`, 21 operations | own data: logged-in owner; public profiles: anyone | [profile/](profile/README.md) |
+| `server` | wires the above | n/a | [server/](server/README.md) |
+
+## How to read a service page
+
+Each service page has the same sections:
+- **Routes**: method, path, who may call it.
+- **Behaviour**: what it reads and writes, step by step.
+- **Roles**: how the caller's roles, or the subject's roles, change the result. The full role catalogue is in [roles/](../roles/README.md).
+- **Data**: tables read and written.
+- **Caching and freshness**.
+- **Changes from Django**: fixed latent bugs, by number.
+- **Tests**: where the behaviour is pinned.
+
+## Access words used everywhere
+
+| Word | Meaning in code | Meaning for the caller |
+|---|---|---|
+| **public** | The handler takes no `AuthUser` | Anyone, with or without a token. A bad or expired token is ignored. |
+| **login** | The handler takes `AuthUser` | A valid access token for an account that exists and is not suspended. Otherwise 403 + `statusCode: 1000`. |
+| **owner** | login, and the handler only reads or writes the caller's own rows (`user.id()`) | The data is always the caller's. No route takes another user's id for writing. |
+| **public profile** | public, and the subject's `user_settings.is_public` must be true | Anyone can read the data of a user who made their profile public. Otherwise 400 `Private Profile`. Suspended or unknown users give 400 `Invalid muid`. |
+| **role rule** | an explicit check on verified role links or scope grants | Described per route. Wave 0 has no role-gated route. Roles only change the content of some answers. |
+
+## Checklist for a new module
+
+1. One crate: `lib.rs` (router, state), SQL in `repo.rs` or per-feature modules, pure domain functions, thin handlers.
+2. Every handler is either public or takes `AuthUser`. Role rules are explicit code that reads verified links.
+3. Every write that changes several of a user's rows locks the user's row first ([ADR 0017](../adr/0017-lock-user-row-in-profile-writes.md)).
+4. Every list has a deterministic `ORDER BY`, with a unique last key.
+5. Every error is an `ApiError` with Django's text. Every success is the envelope.
+6. Files ≤ 400 lines. `//!` docs on every module, `///` on every public item, with runnable examples where useful.
+7. Integration tests on `mu_test`, parity generators and rules in `tools/parity.py`, scenarios in `tools/bench_ops.py`.
+8. A page here per service, and the module's rows in [roles/permission-matrix.md](../roles/permission-matrix.md).

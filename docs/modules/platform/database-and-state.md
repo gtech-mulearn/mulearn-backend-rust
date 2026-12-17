@@ -1,0 +1,32 @@
+# Configuration, database and shared state (`config.rs`, `db.rs`, `state.rs`)
+
+## Configuration
+
+`Settings::from_env()` loads `MULEARN_RS_ENV_FILE` if set, then reads the environment. Variables already set win over the file. Every variable and default is listed in [architecture/configuration.md](../../architecture/configuration.md).
+
+## The pool
+
+Django opened a new MySQL connection for every request (`CONN_MAX_AGE = 0`, P4). Rust shares one pool:
+
+| Setting | Value |
+|---|---|
+| Size | `MULEARN_RS_DB_MAX_CONNECTIONS`, default 32 |
+| Acquire timeout | 5 s |
+| Idle timeout | 5 min |
+| Max lifetime | 30 min |
+| On connect | session time zone UTC, utf8mb4, `max_execution_time = MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` (10 s) |
+
+The statement deadline means one slow SELECT cannot hold a connection forever. Slow statements are logged by sqlx with the statement text.
+
+## Shared state
+
+`Core` is cloned into every domain router. It holds:
+- `pool`: the MySQL pool;
+- `auth`: `AuthService`, the token verifier with the account-state cache;
+- `media`: `MediaStore`;
+- `webhooks`: the Discord dispatcher;
+- `http`: one reqwest client (5 s connect, 30 s total) for the authserver;
+- `django_cache`: an optional Redis connection, used only to bump Django's IG-list cache version;
+- `settings`.
+
+Each domain adds its own state on top: the leaderboard `Boards` refresher, the profile caches.
