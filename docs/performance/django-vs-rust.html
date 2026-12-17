@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>μLearn backend: Django vs Rust performance</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --hover: rgba(11, 11, 11, 0.04);
+  --django: #84b9f3;
+  --rust: #1b64be;
+  --warning: #fbb315;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --hover: rgba(255, 255, 255, 0.05);
+    --django: #1757ac;
+    --rust: #84b9f3;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface-1: #191919;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.10);
+  --hover: rgba(255, 255, 255, 0.05);
+  --django: #1757ac;
+  --rust: #84b9f3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  background: var(--page);
+  color: var(--text-primary);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  padding: 32px 20px 64px;
+}
+main { max-width: 1080px; margin: 0 auto; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; font-weight: 650; }
+h2 { font-size: 19px; margin: 40px 0 4px; font-weight: 650; }
+p.lede, p.sub { color: var(--text-secondary); margin: 0 0 16px; max-width: 760px; }
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px 14px;
+  margin: 12px 0;
+}
+.card h3 { font-size: 15px; margin: 0; font-weight: 600; }
+.card .caption { color: var(--text-secondary); font-size: 13px; margin: 2px 0 10px; }
+.kpis { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 12px; margin: 20px 0 8px; }
+@media (max-width: 760px) { .kpis { grid-template-columns: 1fr 1fr; } .kpis .hero-tile { grid-column: 1 / -1; } }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile .label { color: var(--text-secondary); font-size: 13px; }
+.tile .value { font-size: 26px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
+.tile .detail { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+.hero-tile .value { font-size: 56px; line-height: 1.05; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); margin: 0 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.controls { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
+.controls button {
+  font: inherit; font-size: 13px; color: var(--text-primary); background: transparent;
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+}
+.controls button[aria-pressed="true"] { border-color: var(--rust); box-shadow: inset 0 0 0 1px var(--rust); font-weight: 600; }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text-primary); }
+.chart text.muted { fill: var(--text-secondary); }
+.chart text.tick { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chart text.group { font-weight: 600; font-size: 12.5px; }
+.chart .row:focus { outline: none; }
+.chart .row:focus .hit, .chart .row:hover .hit { fill: var(--hover); }
+.chart .row:focus-visible .hit { stroke: var(--rust); stroke-width: 1.5; }
+.tooltip {
+  position: fixed; pointer-events: none; z-index: 10; min-width: 200px; max-width: 320px;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+  display: none;
+}
+.tooltip .t-title { font-weight: 600; margin-bottom: 4px; }
+.tooltip .t-row { display: flex; align-items: center; gap: 8px; }
+.tooltip .t-row b { font-variant-numeric: tabular-nums; }
+.tooltip .t-key { width: 12px; height: 2px; display: inline-block; }
+.tooltip .t-sub { color: var(--text-secondary); }
+.tooltip .t-note { color: var(--text-secondary); margin-top: 6px; }
+details { margin-top: 8px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 12.5px; margin-top: 8px; width: 100%; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; }
+.note-mark { color: var(--text-secondary); }
+.warn-icon { color: var(--warning); }
+ul.method { color: var(--text-secondary); padding-left: 20px; max-width: 820px; }
+ul.method li { margin: 4px 0; }
+code { font-size: 0.92em; }
+@media (forced-colors: active) {
+  .legend i, .tooltip .t-key { forced-color-adjust: none; }
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main>
+  <h1>μLearn backend: Django vs Rust</h1>
+  <p class="lede" id="lede"></p>
+
+  <div class="kpis" id="kpis"></div>
+
+  <h2>The fixed workload, stage by stage</h2>
+  <p class="sub">The same 11 request mixes at 16 concurrent clients against each build, on the 50,001-user benchmark database. Wall time to finish all of them, log scale.</p>
+  <div class="card">
+    <h3>Wall time of the workload</h3>
+    <div class="caption">Lower is better. Each Rust stage adds one optimisation to the one before.</div>
+    <div class="chart" id="stages"></div>
+    <details><summary>Table view</summary><div class="table-wrap" id="stages-table"></div></details>
+  </div>
+  <div class="card">
+    <h3>Each request mix: Django dev against the final Rust build</h3>
+    <div class="caption">Seconds to finish the mix, log scale; the number at the right is how many times faster Rust is.</div>
+    <div class="legend" data-legend></div>
+    <div class="chart" id="scenarios"></div>
+    <details><summary>Table view</summary><div class="table-wrap" id="scenarios-table"></div></details>
+  </div>
+
+  <h2>Every operation</h2>
+  <p class="sub" id="ops-sub"></p>
+  <div class="card">
+    <h3>Per operation, Django dev against Rust</h3>
+    <div class="caption" id="ops-caption"></div>
+    <div class="controls" role="group" aria-label="Measure" id="ops-controls"></div>
+    <div class="legend" data-legend></div>
+    <div class="chart" id="ops"></div>
+    <details><summary>Table view</summary><div class="table-wrap" id="ops-table"></div></details>
+  </div>
+
+  <h2>By module and service</h2>
+  <p class="sub">Geometric mean of the throughput gain over the operations in each group, log scale from ×1 (no change).</p>
+  <div class="card">
+    <h3>Modules</h3>
+    <div class="chart" id="modules"></div>
+    <h3 style="margin-top:18px">Services</h3>
+    <div class="chart" id="services"></div>
+    <details><summary>Table view</summary><div class="table-wrap" id="rollup-table"></div></details>
+  </div>
+
+  <h2>Functions</h2>
+  <p class="sub" id="micro-sub"></p>
+  <div class="card">
+    <h3>Time per call: Django's function against its Rust port</h3>
+    <div class="caption">Lower is better, log scale. <span class="note-mark">≠</span> marks a case where the two sides do different work; the reason is in the tooltip and the table.</div>
+    <div class="legend" data-legend-py></div>
+    <div class="chart" id="micro"></div>
+    <details><summary>Table view</summary><div class="table-wrap" id="micro-table"></div></details>
+  </div>
+
+  <h2>Memory</h2>
+  <div class="card">
+    <h3>Peak resident memory during the fixed workload</h3>
+    <div class="caption">All Django worker processes together against the single Rust process.</div>
+    <div class="chart" id="memory"></div>
+    <details><summary>Table view</summary><div class="table-wrap" id="memory-table"></div></details>
+  </div>
+  <p class="sub" id="memory-note"></p>
+
+  <h2>How this was measured</h2>
+  <ul class="method" id="method"></ul>
+</main>
+<div class="tooltip" id="tooltip" role="status" aria-live="polite"></div>
+</div>
+<script>
+"use strict";
+const DATA = {"meta":{"machine":"AMD Ryzen 5 5500U, 6 cores / 12 threads, Linux","db":"MySQL 8.4 (local copy)","ops_at":"2026-12-17 19:03 IST","ops_db":"mu_parity_perf","concurrency":16,"duration_s":8.0,"micro_at":"2026-12-17 13:56 UTC","python":"3.10.22","django":"4.2.7","board_rows":36119},"headline":{"workload_x":140.9831013916501,"ops_geomean":31.257593258974428,"ops":38,"rss_dj":2360.7,"rss_rs":47.8,"cpu_median_x":55.09235474006116,"run_rss_dj":2279.4,"run_rss_rs":393.4},"stages":[{"label":"Django dev","detail":"gunicorn, 12 workers \u00d7 4 threads","who":"django","wall_s":567.316,"peak_rss_mb":2360.7,"idle_rss_mb":1834.7},{"label":"Rust: first safe port","detail":"release build","who":"rust","wall_s":17.07,"peak_rss_mb":143.4,"idle_rss_mb":131.7},{"label":"Rust: boards as columns","detail":"structure of arrays, release build","who":"rust","wall_s":5.213,"peak_rss_mb":90.5,"idle_rss_mb":76.5},{"label":"Rust: fat LTO","detail":"one codegen unit, median of 5","who":"rust","wall_s":4.159,"peak_rss_mb":47.7,"idle_rss_mb":38.9},{"label":"Rust: fat LTO + PGO","detail":"profile-guided, median of 5","who":"rust","wall_s":4.024,"peak_rss_mb":47.8,"idle_rss_mb":38.4}],"scenarios":[{"label":"Student board, top 20","dj_s":1.344,"rs_s":0.052},{"label":"Student board, paged","dj_s":41.805,"rs_s":0.013},{"label":"Student board, searched","dj_s":51.017,"rs_s":0.017},{"label":"Monthly student board, searched","dj_s":31.07,"rs_s":0.075},{"label":"College board, paged","dj_s":2.207,"rs_s":0.042},{"label":"Monthly college board, top 20","dj_s":1.337,"rs_s":0.059},{"label":"Public profile","dj_s":175.302,"rs_s":1.426},{"label":"Own profile","dj_s":248.116,"rs_s":1.476},{"label":"Levels","dj_s":3.706,"rs_s":0.264},{"label":"Karma log","dj_s":3.826,"rs_s":0.571},{"label":"IG mentor board","dj_s":7.586,"rs_s":0.029}],"ops":[{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/students/","variant":"top 20","kind":"read","auth":false,"dj":{"rps":2004.7,"p50":4.785,"p95":18.356,"p99":24.654,"cpu":3.9502,"ok":1.0,"n":16060},"rs":{"rps":108145.0,"p50":0.125,"p95":0.293,"p99":0.454,"cpu":0.0264,"ok":1.0,"n":865490},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/students/","variant":"page","kind":"read","auth":false,"dj":{"rps":2.5,"p50":5918.367,"p95":7763.009,"p99":7914.709,"cpu":19.6875,"ok":1.0,"n":32},"rs":{"rps":65729.0,"p50":0.198,"p95":0.512,"p99":0.888,"cpu":0.0658,"ok":1.0,"n":526120},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/students/","variant":"search","kind":"read","auth":false,"dj":{"rps":1.7,"p50":7831.399,"p95":9721.381,"p99":9786.595,"cpu":24.5455,"ok":1.0,"n":22},"rs":{"rps":23702.3,"p50":0.578,"p95":1.373,"p99":2.121,"cpu":0.3045,"ok":1.0,"n":189704},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/students-monthly/","variant":"top 20","kind":"read","auth":false,"dj":{"rps":2524.2,"p50":5.742,"p95":11.51,"p99":15.309,"cpu":3.1156,"ok":1.0,"n":20221},"rs":{"rps":106793.6,"p50":0.126,"p95":0.298,"p99":0.476,"cpu":0.0256,"ok":1.0,"n":854716},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/students-monthly/","variant":"search","kind":"read","auth":false,"dj":{"rps":51.4,"p50":279.377,"p95":678.805,"p99":910.209,"cpu":151.3679,"ok":1.0,"n":424},"rs":{"rps":31597.3,"p50":0.432,"p95":1.021,"p99":1.595,"cpu":0.2149,"ok":1.0,"n":252873},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/college/","variant":"top 20","kind":"read","auth":false,"dj":{"rps":1025.2,"p50":13.835,"p95":28.459,"p99":35.215,"cpu":5.342,"ok":1.0,"n":8216},"rs":{"rps":108311.0,"p50":0.124,"p95":0.292,"p99":0.462,"cpu":0.0247,"ok":1.0,"n":866898},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/college/","variant":"page","kind":"read","auth":false,"dj":{"rps":697.8,"p50":21.878,"p95":34.428,"p99":40.248,"cpu":7.4446,"ok":1.0,"n":5596},"rs":{"rps":92013.8,"p50":0.147,"p95":0.338,"p99":0.564,"cpu":0.0381,"ok":1.0,"n":736598},"note":""},{"module":"leaderboard","service":"boards","method":"GET","route":"leaderboard/college-monthly/","variant":"top 20","kind":"read","auth":false,"dj":{"rps":2464.6,"p50":4.387,"p95":20.68,"p99":27.305,"cpu":3.1184,"ok":1.0,"n":19747},"rs":{"rps":109732.1,"p50":0.123,"p95":0.289,"p99":0.437,"cpu":0.0241,"ok":1.0,"n":878359},"note":""},{"module":"leaderboard","service":"wadhwani","method":"GET","route":"leaderboard/wadhwani-college/","variant":"","kind":"read","auth":false,"dj":{"rps":2688.5,"p50":5.554,"p95":10.112,"p99":12.632,"cpu":3.0314,"ok":1.0,"n":21528},"rs":{"rps":113266.8,"p50":0.119,"p95":0.276,"p99":0.428,"cpu":0.0248,"ok":1.0,"n":906634},"note":""},{"module":"leaderboard","service":"wadhwani","method":"GET","route":"leaderboard/wadhwani-zonal/","variant":"","kind":"read","auth":false,"dj":{"rps":2336.4,"p50":5.94,"p95":13.493,"p99":18.481,"cpu":3.0615,"ok":1.0,"n":18713},"rs":{"rps":107774.3,"p50":0.125,"p95":0.294,"p99":0.46,"cpu":0.0253,"ok":1.0,"n":862669},"note":""},{"module":"leaderboard","service":"mentor","method":"GET","route":"leaderboard/ig-mentor/{id}/","variant":"","kind":"read","auth":false,"dj":{"rps":140.6,"p50":107.076,"p95":160.988,"p99":183.986,"cpu":38.0071,"ok":1.0,"n":1134},"rs":{"rps":93324.0,"p50":0.141,"p95":0.349,"p99":0.622,"cpu":0.0299,"ok":1.0,"n":746874},"note":""},{"module":"leaderboard","service":"mentor","method":"GET","route":"leaderboard/campus-mentor/{id}/","variant":"","kind":"read","auth":false,"dj":{"rps":145.3,"p50":100.081,"p95":154.723,"p99":396.167,"cpu":38.0102,"ok":1.0,"n":1171},"rs":{"rps":97520.3,"p50":0.137,"p95":0.326,"p99":0.548,"cpu":0.0308,"ok":1.0,"n":780538},"note":""},{"module":"leaderboard","service":"mentor","method":"GET","route":"leaderboard/company-mentor/{id}/","variant":"","kind":"read","auth":false,"dj":{"rps":87.9,"p50":121.297,"p95":338.776,"p99":1772.915,"cpu":63.31,"ok":1.0,"n":713},"rs":{"rps":95055.4,"p50":0.142,"p95":0.332,"p99":0.539,"cpu":0.034,"ok":1.0,"n":760813},"note":"rerun at 2026-12-17T19:20:29+0530 with the fixture fixed (company.id, not its org_id)"},{"module":"identity","service":"proxy","method":"POST","route":"auth/user-authentication/","variant":"","kind":"proxy","auth":false,"dj":{"rps":952.1,"p50":10.139,"p95":22.682,"p99":31.485,"cpu":4.9299,"ok":1.0,"n":8207},"rs":{"rps":2178.2,"p50":2.734,"p95":3.709,"p99":5.107,"cpu":0.2831,"ok":1.0,"n":19465},"note":"Proxy: both sides wait on the same local fake authserver, so this mostly measures it."},{"module":"identity","service":"proxy","method":"POST","route":"auth/google-mobile/","variant":"","kind":"proxy","auth":false,"dj":{"rps":1065.3,"p50":9.266,"p95":13.877,"p99":18.974,"cpu":4.8645,"ok":1.0,"n":9076},"rs":{"rps":2261.9,"p50":2.683,"p95":3.633,"p99":4.32,"cpu":0.272,"ok":1.0,"n":20144},"note":"Proxy: both sides wait on the same local fake authserver, so this mostly measures it."},{"module":"identity","service":"proxy","method":"POST","route":"auth/apple-mobile/","variant":"","kind":"proxy","auth":false,"dj":{"rps":1022.1,"p50":8.876,"p95":13.864,"p99":19.585,"cpu":4.8662,"ok":1.0,"n":9157},"rs":{"rps":2101.6,"p50":2.802,"p95":3.972,"p99":5.033,"cpu":0.2894,"ok":1.0,"n":18868},"note":"Proxy: both sides wait on the same local fake authserver, so this mostly measures it."},{"module":"identity","service":"proxy","method":"POST","route":"auth/refresh-token/","variant":"","kind":"proxy","auth":false,"dj":{"rps":1014.7,"p50":8.807,"p95":12.747,"p99":18.354,"cpu":4.8626,"ok":1.0,"n":8989},"rs":{"rps":2270.8,"p50":2.711,"p95":3.567,"p99":4.077,"cpu":0.2811,"ok":1.0,"n":20101},"note":"Proxy: both sides wait on the same local fake authserver, so this mostly measures it."},{"module":"profile","service":"account","method":"GET","route":"dashboard/profile/","variant":"","kind":"read","auth":true,"dj":{"rps":326.5,"p50":40.015,"p95":84.085,"p99":100.183,"cpu":21.0027,"ok":1.0,"n":2623},"rs":{"rps":3947.3,"p50":3.993,"p95":4.945,"p99":5.602,"cpu":0.356,"ok":1.0,"n":31604},"note":""},{"module":"profile","service":"account","method":"PATCH","route":"dashboard/profile/","variant":"","kind":"write","auth":true,"dj":{"rps":145.4,"p50":94.385,"p95":184.854,"p99":238.547,"cpu":46.1073,"ok":1.0,"n":1174},"rs":{"rps":948.0,"p50":16.534,"p95":20.42,"p99":24.357,"cpu":0.9762,"ok":1.0,"n":7601},"note":""},{"module":"profile","service":"account","method":"PUT","route":"dashboard/profile/share-user-profile/","variant":"","kind":"write","auth":true,"dj":{"rps":574.2,"p50":23.111,"p95":50.025,"p99":59.42,"cpu":9.7853,"ok":1.0,"n":4611},"rs":{"rps":3385.6,"p50":4.559,"p95":5.794,"p99":10.724,"cpu":0.2126,"ok":1.0,"n":27097},"note":""},{"module":"profile","service":"account","method":"POST","route":"dashboard/profile/change-password/","variant":"","kind":"write","auth":true,"dj":{"rps":24.2,"p50":611.278,"p95":989.107,"p99":1182.158,"cpu":395.7143,"ok":1.0,"n":203},"rs":{"rps":56.9,"p50":266.417,"p95":399.494,"p99":474.208,"cpu":184.7742,"ok":1.0,"n":465},"note":"Bound by PBKDF2 (600,000 iterations) on both sides."},{"module":"profile","service":"profile","method":"GET","route":"dashboard/profile/user-profile/","variant":"own","kind":"read","auth":true,"dj":{"rps":6.8,"p50":2164.387,"p95":3084.776,"p99":3244.948,"cpu":46.6129,"ok":1.0,"n":62},"rs":{"rps":1321.3,"p50":11.884,"p95":15.245,"p99":17.635,"cpu":1.1739,"ok":1.0,"n":10589},"note":""},{"module":"profile","service":"profile","method":"GET","route":"dashboard/profile/user-profile/{muid}/","variant":"public","kind":"read","auth":false,"dj":{"rps":9.0,"p50":1848.708,"p95":3219.096,"p99":3881.923,"cpu":44.023,"ok":0.9655,"n":87},"rs":{"rps":1399.4,"p50":11.147,"p95":14.546,"p99":16.964,"cpu":1.0731,"ok":1.0,"n":11211},"note":"Django answered 500 to 3.4% of requests under this load."},{"module":"profile","service":"activity","method":"GET","route":"dashboard/profile/user-log/","variant":"own","kind":"read","auth":true,"dj":{"rps":657.2,"p50":18.78,"p95":48.454,"p99":60.213,"cpu":9.7324,"ok":1.0,"n":5270},"rs":{"rps":8260.9,"p50":1.855,"p95":2.809,"p99":3.43,"cpu":0.2131,"ok":1.0,"n":66112},"note":""},{"module":"profile","service":"activity","method":"GET","route":"dashboard/profile/user-log/{muid}/","variant":"public","kind":"read","auth":false,"dj":{"rps":429.5,"p50":33.117,"p95":60.772,"p99":73.633,"cpu":15.8834,"ok":1.0,"n":3447},"rs":{"rps":3502.4,"p50":4.433,"p95":6.201,"p99":7.277,"cpu":0.3966,"ok":1.0,"n":28039},"note":""},{"module":"profile","service":"activity","method":"GET","route":"dashboard/profile/badges/{muid}","variant":"","kind":"read","auth":false,"dj":{"rps":727.5,"p50":19.174,"p95":39.792,"p99":49.912,"cpu":7.4105,"ok":1.0,"n":5835},"rs":{"rps":4302.5,"p50":3.629,"p95":5.046,"p99":5.832,"cpu":0.2232,"ok":1.0,"n":34449},"note":""},{"module":"profile","service":"levels","method":"GET","route":"dashboard/profile/get-user-levels/","variant":"own","kind":"read","auth":true,"dj":{"rps":161.5,"p50":89.955,"p95":167.41,"p99":400.197,"cpu":28.4235,"ok":1.0,"n":1313},"rs":{"rps":4876.3,"p50":3.118,"p95":4.663,"p99":6.019,"cpu":0.381,"ok":1.0,"n":39033},"note":""},{"module":"profile","service":"levels","method":"GET","route":"dashboard/profile/get-user-levels/{muid}/","variant":"public","kind":"read","auth":false,"dj":{"rps":210.2,"p50":55.376,"p95":130.065,"p99":438.101,"cpu":32.4473,"ok":1.0,"n":1708},"rs":{"rps":3469.0,"p50":4.405,"p95":6.223,"p99":8.128,"cpu":0.4318,"ok":1.0,"n":27769},"note":""},{"module":"profile","service":"levels","method":"GET","route":"dashboard/profile/user-level-feed/","variant":"","kind":"read","auth":true,"dj":{"rps":636.7,"p50":20.457,"p95":47.441,"p99":56.735,"cpu":9.2857,"ok":1.0,"n":5110},"rs":{"rps":5686.8,"p50":2.725,"p95":3.636,"p99":4.309,"cpu":0.2309,"ok":1.0,"n":45527},"note":""},{"module":"profile","service":"socials","method":"GET","route":"dashboard/profile/socials/","variant":"own","kind":"read","auth":true,"dj":{"rps":698.2,"p50":21.111,"p95":37.452,"p99":47.307,"cpu":9.1536,"ok":1.0,"n":5600},"rs":{"rps":10827.8,"p50":1.355,"p95":2.305,"p99":3.279,"cpu":0.1646,"ok":1.0,"n":86680},"note":""},{"module":"profile","service":"socials","method":"GET","route":"dashboard/profile/socials/{muid}/","variant":"public","kind":"read","auth":false,"dj":{"rps":404.8,"p50":31.614,"p95":79.284,"p99":94.628,"cpu":11.6682,"ok":1.0,"n":3261},"rs":{"rps":5808.7,"p50":2.641,"p95":3.618,"p99":4.538,"cpu":0.2327,"ok":1.0,"n":46489},"note":""},{"module":"profile","service":"socials","method":"PUT","route":"dashboard/profile/socials/edit/","variant":"","kind":"write","auth":true,"dj":{"rps":337.4,"p50":38.091,"p95":80.504,"p99":90.289,"cpu":10.7599,"ok":1.0,"n":2711},"rs":{"rps":1711.9,"p50":8.923,"p95":12.554,"p99":17.669,"cpu":0.2705,"ok":1.0,"n":13716},"note":""},{"module":"profile","service":"interests","method":"GET","route":"dashboard/profile/ig-edit/","variant":"","kind":"read","auth":true,"dj":{"rps":674.1,"p50":21.878,"p95":36.226,"p99":68.988,"cpu":9.0076,"ok":1.0,"n":5411},"rs":{"rps":9805.1,"p50":1.55,"p95":2.363,"p99":2.996,"cpu":0.1635,"ok":1.0,"n":78480},"note":""},{"module":"profile","service":"interests","method":"PATCH","route":"dashboard/profile/ig-edit/","variant":"","kind":"write","auth":true,"dj":{"rps":89.4,"p50":173.16,"p95":277.669,"p99":391.528,"cpu":48.6264,"ok":0.375,"n":728},"rs":{"rps":220.3,"p50":54.243,"p95":161.333,"p99":218.889,"cpu":1.3408,"ok":1.0,"n":1775},"note":"Django answered 500 to 62% of requests: parallel saves deadlock (B24)."},{"module":"profile","service":"feed","method":"GET","route":"dashboard/profile/karma-feed/","variant":"","kind":"read","auth":true,"dj":{"rps":2529.7,"p50":5.673,"p95":11.702,"p99":15.259,"cpu":3.1298,"ok":1.0,"n":20260},"rs":{"rps":108618.1,"p50":0.124,"p95":0.287,"p99":0.46,"cpu":0.0263,"ok":1.0,"n":869614},"note":""},{"module":"profile","service":"cover","method":"GET","route":"dashboard/profile/cover-pic/","variant":"","kind":"read","auth":true,"dj":{"rps":743.2,"p50":19.323,"p95":35.385,"p99":41.592,"cpu":8.1541,"ok":1.0,"n":5959},"rs":{"rps":10103.8,"p50":1.499,"p95":2.397,"p99":2.983,"cpu":0.2436,"ok":1.0,"n":80857},"note":""},{"module":"profile","service":"cover","method":"POST","route":"dashboard/profile/cover-pic/","variant":"","kind":"write","auth":true,"dj":{"rps":545.7,"p50":25.99,"p95":51.018,"p99":61.372,"cpu":10.3815,"ok":0.8783,"n":4378},"rs":{"rps":2741.7,"p50":5.889,"p95":7.326,"p99":8.477,"cpu":0.5964,"ok":1.0,"n":21950},"note":"Django answered 500 to 12% of requests under this load."},{"module":"profile","service":"cover","method":"DELETE","route":"dashboard/profile/cover-pic/","variant":"","kind":"write","auth":true,"dj":{"rps":440.4,"p50":8.295,"p95":13.524,"p99":15.783,"cpu":12.6513,"ok":1.0,"n":1520},"rs":{"rps":4013.1,"p50":0.959,"p95":1.402,"p99":1.746,"cpu":0.8599,"ok":1.0,"n":10943},"note":""}],"modules":[{"label":"leaderboard","ops":13,"x":314.8408023219989},{"label":"profile","ops":21,"x":12.429889545379279},{"label":"identity","ops":4,"x":2.174345929408473}],"services":[{"label":"leaderboard \u00b7 mentor","ops":3,"x":783.9260910312943},{"label":"leaderboard \u00b7 boards","ops":8,"x":365.5734496636887},{"label":"profile \u00b7 profile","ops":2,"x":173.8184773604216},{"label":"leaderboard \u00b7 wadhwani","ops":2,"x":44.083929757077875},{"label":"profile \u00b7 feed","ops":1,"x":42.937146697236834},{"label":"profile \u00b7 levels","ops":3,"x":16.44905152318506},{"label":"profile \u00b7 socials","ops":3,"x":10.413036226791286},{"label":"profile \u00b7 cover","ops":3,"x":8.53806054050238},{"label":"profile \u00b7 activity","ops":3,"x":8.463306889669905},{"label":"profile \u00b7 interests","ops":2,"x":5.986904619885764},{"label":"profile \u00b7 account","ops":4,"x":5.749532848119761},{"label":"identity \u00b7 proxy","ops":4,"x":2.174345929408473}],"micro":[{"case":"token_verify","label":"Verify an access token","fair":true,"note":"","py_ns":109423.0,"rs_ns":2751.6},{"case":"password_check","label":"Check a password (PBKDF2, 600,000 iterations)","fair":true,"note":"Bound by the hash itself; both sides run the same algorithm.","py_ns":93255309.6,"rs_ns":66108099.4},{"case":"form_validate","label":"Validate the profile form fields","fair":true,"note":"","py_ns":17861.5,"rs_ns":1140.2},{"case":"page_window","label":"Compute a page window","fair":true,"note":"","py_ns":3683.3,"rs_ns":434.1},{"case":"search_fold","label":"Fold 1,000 names for search","fair":false,"note":"Rust also strips accents (one rule for every board, B7); Python only casefolds.","py_ns":89087.2,"rs_ns":108949.5},{"case":"board_build","label":"Build the 50k-row student board","fair":false,"note":"Rust also builds the columns and the folded search buffer, once a minute in the background. Django pays for search on every request instead (see the search case).","py_ns":12843573.6,"rs_ns":31839786.4},{"case":"board_page","label":"Serve page 37 of the student board","fair":false,"note":"Rust builds the 20 response rows; the Django case only slices its cached list.","py_ns":4565.1,"rs_ns":14141.3},{"case":"board_search","label":"Search the student board","fair":true,"note":"","py_ns":42900514.5,"rs_ns":144416.3},{"case":"envelope_top20","label":"Serialise the top-20 response","fair":true,"note":"","py_ns":40832.4,"rs_ns":3674.1},{"case":"profile_rank","label":"Rank one user on the profile page","fair":false,"note":"Different by design: Django counts in SQL on every profile view, Rust reads the in-memory snapshot (ADR 0006).","py_ns":610291808.0,"rs_ns":29.3}],"parity":{"seeds":5,"requests":1335,"MATCH":1135,"INTENDED":200}};
+const SVGNS = "http://www.w3.org/2000/svg";
+
+// ------------------------------------------------------------------ formatting
+const nf = (d) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+function compact(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return nf(a >= 1e7 ? 0 : 1).format(v / 1e6) + "M";
+  if (a >= 1e4) return nf(a >= 1e5 ? 0 : 1).format(v / 1e3) + "K";
+  if (a >= 100) return nf(0).format(v);
+  if (a >= 10) return nf(1).format(v);
+  return nf(a >= 1 ? 2 : 3).format(v);
+}
+const fmtRps = (v) => compact(v) + " req/s";
+function fmtMs(v) { return v >= 1000 ? nf(2).format(v / 1000) + " s" : (v >= 100 ? nf(0) : v >= 10 ? nf(1) : nf(2)).format(v) + " ms"; }
+function fmtS(v) { return (v >= 100 ? nf(1) : v >= 1 ? nf(2) : nf(3)).format(v) + " s"; }
+function fmtNs(v) {
+  if (v >= 1e9) return nf(v >= 1e10 ? 0 : 1).format(v / 1e9) + " s";
+  if (v >= 1e6) return (v >= 1e8 ? nf(0) : nf(1)).format(v / 1e6) + " ms";
+  if (v >= 1e3) return (v >= 1e5 ? nf(0) : nf(1)).format(v / 1e3) + " µs";
+  return nf(1).format(v) + " ns";
+}
+function fmtX(x) {
+  if (x >= 1e6) return "×" + nf(1).format(x / 1e6) + "M";
+  if (x >= 1000) return "×" + nf(0).format(x);
+  if (x >= 10) return "×" + nf(0).format(x);
+  return "×" + nf(x >= 1 ? 1 : 2).format(x);
+}
+const fmtMB = (v) => nf(v >= 100 ? 0 : 1).format(v) + " MB";
+const pct = (v) => nf(v === 1 ? 0 : 1).format(v * 100) + "%";
+
+// ------------------------------------------------------------------ dom helpers
+function el(tag, attrs = {}, parent) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function text(parent, x, y, s, attrs = {}) {
+  const t = el("text", { x, y, ...attrs }, parent);
+  t.textContent = s;
+  return t;
+}
+function fitText(t, maxW) {
+  if (t.getComputedTextLength() <= maxW) return;
+  const full = t.textContent;
+  t.appendChild(el("title")).textContent = full;
+  let s = full;
+  while (s.length > 4 && t.getComputedTextLength() > maxW) {
+    s = s.slice(0, -2);
+    t.firstChild.nodeValue = s + "…";
+  }
+}
+function h(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+
+// ------------------------------------------------------------------ tooltip
+const tip = document.getElementById("tooltip");
+function showTip(evt, build, anchor) {
+  tip.replaceChildren();
+  build(tip);
+  tip.style.display = "block";
+  let x, y;
+  if (evt && evt.clientX !== undefined && evt.type !== "focus") { x = evt.clientX + 14; y = evt.clientY + 14; }
+  else { const r = anchor.getBoundingClientRect(); x = r.left + r.width * 0.55; y = r.bottom + 6; }
+  const w = tip.offsetWidth, hgt = tip.offsetHeight;
+  if (x + w > innerWidth - 8) x = Math.max(8, x - w - 28);
+  if (y + hgt > innerHeight - 8) y = Math.max(8, y - hgt - 28);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+function tipTitle(t, s, sub) {
+  const d = h("div", { class: "t-title", text: s });
+  t.append(d);
+  if (sub) t.append(h("div", { class: "t-sub", text: sub }));
+}
+function tipRow(t, color, value, name) {
+  const key = h("span", { class: "t-key" });
+  key.style.background = color;
+  t.append(h("div", { class: "t-row" }, key, h("b", { text: value }), h("span", { class: "t-sub", text: name })));
+}
+function tipNote(t, s) { if (s) t.append(h("div", { class: "t-note", text: s })); }
+const css = (name) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(name).trim();
+
+// ------------------------------------------------------------------ scales
+function logScale(min, max, x0, x1) {
+  const lo = Math.floor(Math.log10(min)), hi = Math.ceil(Math.log10(max));
+  const f = (v) => x0 + (Math.log10(v) - lo) / (hi - lo) * (x1 - x0);
+  const ticks = [];
+  for (let k = lo; k <= hi; k++) ticks.push(10 ** k);
+  return { f, ticks };
+}
+
+// ------------------------------------------------------------------ charts
+// rows: {label, sub?, group?, a?, b?, who?, note?, flag?}; a = Django, b = Rust.
+function dumbbell(host, rows, o) {
+  const draw = () => {
+    host.replaceChildren();
+    const W = host.clientWidth, narrow = W < 600;
+    const rowH = narrow ? 44 : 26, groupH = 30, top = 4, axisH = 24;
+    const labelW = narrow ? 0 : Math.min(360, W * 0.38), ratioW = o.ratio === false ? 72 : 64;
+    const x0 = labelW + 10, x1 = W - ratioW - 8;
+    const vals = rows.flatMap((r) => [r.a, r.b]).filter((v) => v != null && v > 0);
+    const sc = logScale(Math.min(...vals), Math.max(...vals), x0, x1);
+    const nGroups = new Set(rows.map((r) => r.group).filter(Boolean)).size;
+    const H = top + rows.length * rowH + nGroups * groupH + axisH;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": o.aria }, host);
+    const grid = el("g", {}, svg), marks = el("g", {}, svg);
+    let y = top, lastGroup = null;
+    for (const r of rows) {
+      if (r.group && r.group !== lastGroup) {
+        lastGroup = r.group;
+        text(marks, 0, y + groupH - 9, r.group, { class: "group" });
+        y += groupH;
+      }
+      const g = el("g", { class: "row", tabindex: 0, role: "listitem", "aria-label": o.aria_row(r) }, marks);
+      el("rect", { class: "hit", x: 0, y, width: W, height: rowH, rx: 4, fill: "transparent" }, g);
+      const cy = narrow ? y + rowH - 12 : y + rowH / 2;
+      const lab = text(g, narrow ? 0 : 0, narrow ? y + 15 : cy + 4, r.label);
+      fitText(lab, narrow ? W - ratioW : labelW - 4);
+      if (r.flag) text(g, narrow ? W - ratioW - 14 : labelW - 2, narrow ? y + 15 : cy + 4, r.flag, { class: "muted", "text-anchor": "end" });
+      const xa = r.a != null ? sc.f(r.a) : null, xb = r.b != null ? sc.f(r.b) : null;
+      if (xa != null && xb != null) {
+        el("line", { x1: xa, x2: xb, y1: cy, y2: cy, stroke: css("--axis"), "stroke-width": 2, "stroke-linecap": "round" }, g);
+      }
+      for (const [x, who] of [[xa, "django"], [xb, "rust"]]) {
+        if (x == null) continue;
+        el("circle", { cx: x, cy, r: 5.5, fill: css(`--${r.who || who}`), stroke: css("--surface-1"), "stroke-width": 2 }, g);
+      }
+      if (o.ratio !== false && r.a && r.b) {
+        const x = o.better === "lower" ? r.a / r.b : r.b / r.a;
+        text(g, W, cy + 4, fmtX(x), { "text-anchor": "end", "font-weight": 600 });
+      } else if (o.ratio === false) {
+        text(g, W, cy + 4, o.fmt(r.a ?? r.b), { "text-anchor": "end" });
+      }
+      const show = (e) => showTip(e, (t) => o.tip(t, r), g);
+      g.addEventListener("pointermove", show);
+      g.addEventListener("pointerleave", hideTip);
+      g.addEventListener("focus", show);
+      g.addEventListener("blur", hideTip);
+      y += rowH;
+    }
+    for (const t of sc.ticks) {
+      const x = sc.f(t);
+      el("line", { x1: x, x2: x, y1: top, y2: y, stroke: css("--grid"), "stroke-width": 1 }, grid);
+      text(grid, x, y + 16, o.tick(t), { class: "tick", "text-anchor": "middle" });
+    }
+    el("line", { x1: x0, x2: x1, y1: y, y2: y, stroke: css("--axis"), "stroke-width": 1 }, grid);
+    svg.setAttribute("role", "list");
+  };
+  draw();
+  watch(host, draw);
+}
+
+// rows: {label, v, who?, note?}; bars grow from `base` (1 on a log scale, 0 on a linear one).
+function bars(host, rows, o) {
+  const draw = () => {
+    host.replaceChildren();
+    const W = host.clientWidth, narrow = W < 600;
+    const rowH = narrow ? 40 : 28, top = 4, axisH = o.axis === false ? 6 : 24;
+    const labelW = narrow ? 0 : Math.min(300, W * 0.32), valW = 84;
+    const x0 = labelW + 10, x1 = W - valW;
+    const max = Math.max(...rows.map((r) => r.v));
+    const sc = o.log ? logScale(1, max, x0, x1)
+      : { f: (v) => x0 + v / (max * 1.02) * (x1 - x0), ticks: [] };
+    const H = top + rows.length * rowH + axisH;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "list", "aria-label": o.aria }, host);
+    const grid = el("g", {}, svg), marks = el("g", {}, svg);
+    let y = top;
+    for (const r of rows) {
+      const g = el("g", { class: "row", tabindex: 0, role: "listitem", "aria-label": `${r.label}: ${o.fmt(r.v)}` }, marks);
+      el("rect", { class: "hit", x: 0, y, width: W, height: rowH, rx: 4, fill: "transparent" }, g);
+      const by = narrow ? y + rowH - 16 : y + (rowH - 14) / 2;
+      const lab = text(g, 0, narrow ? y + 14 : y + rowH / 2 + 4, r.label);
+      fitText(lab, narrow ? W - valW : labelW - 4);
+      const xe = sc.f(Math.max(r.v, o.log ? 1 : 0)), w = Math.max(2, xe - x0);
+      // 4px rounded data end, square at the baseline
+      const rr = Math.min(4, w / 2), bh = 14;
+      el("path", {
+        d: `M${x0},${by} H${x0 + w - rr} Q${x0 + w},${by} ${x0 + w},${by + rr} V${by + bh - rr} Q${x0 + w},${by + bh} ${x0 + w - rr},${by + bh} H${x0} Z`,
+        fill: css(`--${r.who || "rust"}`),
+      }, g);
+      text(g, x0 + w + 6, by + 11, o.fmt(r.v), { "font-weight": 600 });
+      if (o.tip) {
+        const show = (e) => showTip(e, (t) => o.tip(t, r), g);
+        g.addEventListener("pointermove", show);
+        g.addEventListener("pointerleave", hideTip);
+        g.addEventListener("focus", show);
+        g.addEventListener("blur", hideTip);
+      }
+      y += rowH;
+    }
+    el("line", { x1: x0, x2: x0, y1: top, y2: y, stroke: css("--axis"), "stroke-width": 1 }, grid);
+    if (o.axis !== false) {
+      for (const t of sc.ticks) {
+        const x = sc.f(t);
+        if (t > 1) el("line", { x1: x, x2: x, y1: top, y2: y, stroke: css("--grid"), "stroke-width": 1 }, grid);
+        text(grid, x, y + 16, o.tick(t), { class: "tick", "text-anchor": "middle" });
+      }
+    }
+  };
+  draw();
+  watch(host, draw);
+}
+
+function watch(host, draw) {
+  let w = host.clientWidth;
+  new ResizeObserver(() => { if (host.clientWidth !== w) { w = host.clientWidth; draw(); } }).observe(host);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+}
+
+function table(hostId, head, rows) {
+  const t = h("table");
+  const tr = h("tr");
+  head.forEach(([label, num]) => tr.append(h("th", { class: num ? "num" : "", text: label, scope: "col" })));
+  t.append(h("thead", {}, tr));
+  const tb = h("tbody");
+  for (const r of rows) {
+    const row = h("tr");
+    r.forEach((c, i) => row.append(h("td", { class: head[i][1] ? "num" : "", text: c ?? "" })));
+    tb.append(row);
+  }
+  t.append(tb);
+  document.getElementById(hostId).append(t);
+}
+
+function legend(sel, a, b) {
+  for (const n of document.querySelectorAll(sel)) {
+    for (const [name, v] of [[a, "--django"], [b, "--rust"]]) {
+      const i = h("i");
+      i.style.background = `var(${v})`;
+      n.append(h("span", {}, i, name));
+    }
+  }
+}
+
+// ------------------------------------------------------------------ page
+const D = DATA, H = D.headline, M = D.meta;
+document.getElementById("lede").textContent =
+  `Wave 0 of the migration: the authserver proxies, the leaderboards and 21 profile operations (${H.ops} measured operations). ` +
+  `Django dev against the Rust service on the same MySQL copy and the same machine (${M.machine}).`;
+
+const kpis = document.getElementById("kpis");
+function tile(label, value, detail, hero) {
+  kpis.append(h("div", { class: "tile" + (hero ? " hero-tile" : "") },
+    h("div", { class: "label", text: label }), h("div", { class: "value", text: value }), h("div", { class: "detail", text: detail })));
+}
+const st = D.stages;
+tile("Faster on the fixed workload", nf(0).format(H.workload_x) + "×",
+  `${fmtS(st[0].wall_s)} with Django dev, ${fmtS(st[st.length - 1].wall_s)} with the final Rust build`, true);
+tile("Throughput gain per operation", fmtX(H.ops_geomean), `geometric mean over ${H.ops} operations`);
+tile("Peak memory on the workload", `${fmtMB(H.rss_rs)}`, `against ${fmtMB(H.rss_dj)} for Django's workers`);
+if (D.parity) {
+  tile("Parity regressions", nf(0).format(D.parity.REGRESSION || 0),
+    `${nf(0).format(D.parity.requests)} requests over ${D.parity.seeds} seeds: ${nf(0).format(D.parity.MATCH || 0)} match, ${nf(0).format(D.parity.INTENDED || 0)} intended fixes`);
+} else {
+  tile("CPU time per request", fmtX(H.cpu_median_x), "median over the operations");
+}
+
+legend("[data-legend]", "Django dev", "Rust");
+legend("[data-legend-py]", "Django (Python " + (M.python || "") + ")", "Rust");
+
+// Stages
+dumbbell(document.getElementById("stages"),
+  st.map((s) => s.who === "django" ? { label: s.label, a: s.wall_s, who: "django", s } : { label: s.label, b: s.wall_s, who: "rust", s }),
+  {
+    ratio: false, fmt: fmtS, tick: (t) => compact(t) + " s", aria: "Wall time of the workload per build",
+    aria_row: (r) => `${r.label}: ${fmtS(r.s.wall_s)}`,
+    tip: (t, r) => { tipTitle(t, r.label, r.s.detail); tipRow(t, css(`--${r.who}`), fmtS(r.s.wall_s), "wall time");
+      tipRow(t, css(`--${r.who}`), fmtMB(r.s.peak_rss_mb), "peak memory");
+      if (r.who === "rust") tipNote(t, `${nf(0).format(st[0].wall_s / r.s.wall_s)}× faster than Django dev`); },
+  });
+table("stages-table", [["Build", 0], ["Detail", 0], ["Wall time", 1], ["Peak memory", 1], ["Idle memory", 1], ["vs Django", 1]],
+  st.map((s) => [s.label, s.detail, fmtS(s.wall_s), fmtMB(s.peak_rss_mb), fmtMB(s.idle_rss_mb), s.who === "django" ? "" : fmtX(st[0].wall_s / s.wall_s)]));
+
+// Scenarios
+const scen = [...D.scenarios].sort((p, q) => q.dj_s / q.rs_s - p.dj_s / p.rs_s);
+dumbbell(document.getElementById("scenarios"), scen.map((s) => ({ label: s.label, a: s.dj_s, b: s.rs_s, s })), {
+  better: "lower", tick: (t) => compact(t) + " s", aria: "Seconds per request mix, Django dev and Rust",
+  aria_row: (r) => `${r.label}: Django ${fmtS(r.a)}, Rust ${fmtS(r.b)}`,
+  tip: (t, r) => { tipTitle(t, r.label); tipRow(t, css("--django"), fmtS(r.a), "Django dev"); tipRow(t, css("--rust"), fmtS(r.b), "Rust");
+    tipNote(t, fmtX(r.a / r.b) + " faster"); },
+});
+table("scenarios-table", [["Request mix", 0], ["Django dev", 1], ["Rust", 1], ["Faster", 1]],
+  scen.map((s) => [s.label, fmtS(s.dj_s), fmtS(s.rs_s), fmtX(s.dj_s / s.rs_s)]));
+
+// Operations
+document.getElementById("ops-sub").textContent =
+  `Each operation is called for ${nf(0).format(M.duration_s)} s by ${M.concurrency} concurrent clients, first on Django dev, then on Rust, ` +
+  `on a fresh copy of the benchmark database. Throughput counts every answer, including errors; the tooltip and the table give the share of 2xx answers.`;
+const MEASURES = {
+  rps: { name: "Throughput", key: "rps", better: "higher", fmt: fmtRps, tick: compact, cap: "Requests per second, log scale. Higher is better." },
+  p50: { name: "Median latency", key: "p50", better: "lower", fmt: fmtMs, tick: (t) => compact(t) + " ms", cap: "Median time to answer, log scale. Lower is better." },
+  p99: { name: "99th percentile", key: "p99", better: "lower", fmt: fmtMs, tick: (t) => compact(t) + " ms", cap: "99th-percentile time to answer, log scale. Lower is better." },
+  cpu: { name: "CPU per request", key: "cpu", better: "lower", fmt: fmtMs, tick: (t) => compact(t) + " ms", cap: "Server CPU time per answered request, log scale. Lower is better." },
+};
+const opLabel = (o) => `${o.method} ${o.route}${o.variant ? " · " + o.variant : ""}`;
+const MODULE_NAMES = { leaderboard: "Leaderboard", identity: "Identity (authserver proxies)", profile: "Profile" };
+let measure = "rps";
+const controls = document.getElementById("ops-controls");
+for (const [k, m] of Object.entries(MEASURES)) {
+  const b = h("button", { type: "button", "aria-pressed": String(k === measure), text: m.name });
+  b.addEventListener("click", () => { measure = k; for (const x of controls.children) x.setAttribute("aria-pressed", String(x === b)); drawOps(); });
+  controls.append(b);
+}
+function drawOps() {
+  const m = MEASURES[measure];
+  document.getElementById("ops-caption").textContent = m.cap + " The number at the right is the gain.";
+  const rows = D.ops.map((o) => ({
+    label: opLabel(o), group: MODULE_NAMES[o.module] || o.module, a: o.dj[m.key], b: o.rs[m.key], o,
+    flag: o.dj.ok < 0.999 || o.rs.ok < 0.999 ? "⚠" : (o.note ? "*" : ""),
+  }));
+  dumbbell(document.getElementById("ops"), rows, {
+    better: m.better, tick: m.tick, aria: `${m.name} per operation, Django dev and Rust`,
+    aria_row: (r) => `${r.label}: Django ${m.fmt(r.a)}, Rust ${m.fmt(r.b)}`,
+    tip: (t, r) => {
+      tipTitle(t, r.label, `${r.o.module} · ${r.o.service} · ${r.o.auth ? "login" : "no login"} · ${r.o.kind}`);
+      tipRow(t, css("--django"), m.fmt(r.a), `Django dev, ${pct(r.o.dj.ok)} 2xx`);
+      tipRow(t, css("--rust"), m.fmt(r.b), `Rust, ${pct(r.o.rs.ok)} 2xx`);
+      tipNote(t, (m.better === "lower" ? fmtX(r.a / r.b) : fmtX(r.b / r.a)) + (m.better === "lower" ? " less" : " more"));
+      tipNote(t, r.o.note);
+    },
+  });
+}
+drawOps();
+table("ops-table",
+  [["Operation", 0], ["Module · service", 0], ["Django req/s", 1], ["Rust req/s", 1], ["Gain", 1], ["Django p50", 1], ["Rust p50", 1],
+   ["Django p99", 1], ["Rust p99", 1], ["Django CPU/req", 1], ["Rust CPU/req", 1], ["Django 2xx", 1], ["Rust 2xx", 1], ["Note", 0]],
+  D.ops.map((o) => [opLabel(o), `${o.module} · ${o.service}`, compact(o.dj.rps), compact(o.rs.rps), fmtX(o.rs.rps / o.dj.rps),
+    fmtMs(o.dj.p50), fmtMs(o.rs.p50), fmtMs(o.dj.p99), fmtMs(o.rs.p99), fmtMs(o.dj.cpu), fmtMs(o.rs.cpu), pct(o.dj.ok), pct(o.rs.ok), o.note]));
+
+// Rollups
+const rollTip = (t, r) => { tipTitle(t, r.label, `${r.ops} operation${r.ops === 1 ? "" : "s"}`); tipRow(t, css("--rust"), fmtX(r.v), "geometric mean throughput gain"); };
+bars(document.getElementById("modules"), D.modules.map((r) => ({ label: MODULE_NAMES[r.label] || r.label, v: r.x, ops: r.ops })),
+  { log: true, fmt: fmtX, tick: (t) => "×" + compact(t), aria: "Throughput gain per module", tip: rollTip });
+bars(document.getElementById("services"), D.services.map((r) => ({ label: r.label, v: r.x, ops: r.ops })),
+  { log: true, fmt: fmtX, tick: (t) => "×" + compact(t), aria: "Throughput gain per service", tip: rollTip });
+table("rollup-table", [["Group", 0], ["Operations", 1], ["Geometric mean gain", 1]],
+  [...D.modules.map((r) => [MODULE_NAMES[r.label] || r.label, String(r.ops), fmtX(r.x)]),
+   ...D.services.map((r) => [r.label, String(r.ops), fmtX(r.x)])]);
+
+// Functions
+document.getElementById("micro-sub").textContent =
+  `Each Django function is imported from dev's own code and timed in the Django virtualenv (Python ${M.python}, Django ${M.django}); ` +
+  `each Rust port is timed in a release build. Both read the same exported data (the ${nf(0).format(M.board_rows)}-row student board) ` +
+  `and use the same method: calibrated batches, 11 of them, median time per call.`;
+dumbbell(document.getElementById("micro"), D.micro.map((m) => ({ label: m.label, a: m.py_ns, b: m.rs_ns, flag: m.fair ? "" : "≠", m })), {
+  better: "lower", tick: (t) => fmtNs(t).replace(".0 ", " "), aria: "Time per call, Django and Rust",
+  aria_row: (r) => `${r.label}: Django ${fmtNs(r.a)}, Rust ${fmtNs(r.b)}${r.m.fair ? "" : ", different work"}`,
+  tip: (t, r) => { tipTitle(t, r.label, r.m.case); tipRow(t, css("--django"), fmtNs(r.a), "Django"); tipRow(t, css("--rust"), fmtNs(r.b), "Rust");
+    tipNote(t, r.a >= r.b ? fmtX(r.a / r.b) + " faster" : `Rust takes ${fmtX(r.b / r.a).slice(1)}× as long`); tipNote(t, r.m.note); },
+});
+table("micro-table", [["Function", 0], ["Case", 0], ["Django", 1], ["Rust", 1], ["Ratio", 1], ["Same work", 0], ["Note", 0]],
+  D.micro.map((m) => [m.label, m.case, fmtNs(m.py_ns), fmtNs(m.rs_ns), fmtX(m.py_ns / m.rs_ns), m.fair ? "yes" : "no", m.note]));
+
+// Memory
+bars(document.getElementById("memory"), st.map((s) => ({ label: s.label, v: s.peak_rss_mb, who: s.who })),
+  { log: false, axis: false, fmt: fmtMB, aria: "Peak memory per build" });
+table("memory-table", [["Build", 0], ["Peak memory", 1], ["Idle memory", 1]], st.map((s) => [s.label, fmtMB(s.peak_rss_mb), fmtMB(s.idle_rss_mb)]));
+document.getElementById("memory-note").textContent =
+  `In the longer per-operation run, which also exercises every cache and every write, the process peaks were ` +
+  `${fmtMB(H.run_rss_dj)} for Django's workers and ${fmtMB(H.run_rss_rs)} for Rust.`;
+
+// Method
+const method = [
+  `Machine: ${M.machine}. Database: ${M.db}, a local copy of the dev database plus seeded data; nothing touched a shared server.`,
+  `Django dev ran under gunicorn with 12 workers × 4 threads and its Redis cache; Rust ran as one process. Both used the same database copy, the same Redis and the same local fakes for the authserver and the Discord webhook.`,
+  `Fixed workload: 11 request mixes at 16 concurrent clients; Rust stages from the first safe port to fat LTO with profile-guided optimisation. The last two stages are the median of 5 interleaved runs.`,
+  `Per-operation run: ${M.ops_db}, ${nf(0).format(M.duration_s)} s per operation per server, ${M.concurrency} clients, the PGO build. CPU time per request is the server's CPU time over the run divided by the requests it answered.`,
+  `Leaderboards and ranks in Rust come from an in-memory snapshot rebuilt every 60 s (ADR 0006, ADR 0016); Django ranks with SQL on every request. Mentor boards are cached for 60 s per id.`,
+  `Rows marked ⚠ had error answers on one side: Django answered some requests with 500 under this load (see each row's note). Rows marked * carry a note.`,
+  `Function cases marked ≠ compare different work on purpose or by construction; their ratio is not a like-for-like speedup.`,
+  `Results: bench/results/ (bench_*_warm.json, ops.json, micro_py.json, micro_rs.json, parity.json). This page: tools/perf_report.py. Per-operation run ${M.ops_at}; function run ${M.micro_at}.`,
+];
+const ul = document.getElementById("method");
+for (const s of method) ul.append(h("li", { text: s }));
+</script>
+</body>
+</html>
