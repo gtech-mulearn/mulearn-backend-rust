@@ -14,6 +14,7 @@
 //! `mu_test*`. Write tests each use their own users, so they run in parallel.
 
 mod common;
+mod concurrency;
 mod identity;
 mod leaderboard;
 mod ops;

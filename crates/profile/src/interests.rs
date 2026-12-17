@@ -120,6 +120,7 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
 
 async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
+    users::lock(&mut tx, user_id).await?;
     let old = ig_ids(&mut tx, user_id).await?;
     sqlx::query("DELETE FROM user_ig_link WHERE user_id = ? AND assignment_type = 'LEARNER'")
         .bind(user_id)
