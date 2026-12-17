@@ -31,8 +31,8 @@ The legacy code these routes live in (12 Django app folders, wider than the wave
 | Group | Access | Rust mechanism |
 |---|---|---|
 | public reads, calendars, app version, dropdown lists, college lists, partner reads | public | no extractor; `MaybeUser` where a token changes the answer (jobs eligibility, meeting links, the dashboard calendar) |
-| location create, edit, delete | role: Admins | `Verified<Admin>` |
-| community-partner writes | role: Admins, Associate or IG Lead | `Verified<…>`, scoped as decided for W1-B29 |
+| location create, edit, delete | role: Admins | permission `location.write` ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)), granted to Admins |
+| community-partner writes | role: Admins, Associate or IG Lead | permission `community_partner.write`, granted to those roles, scoped as decided for W1-B29 |
 | learning-circle reports and enrolment exports | capability: LC Reports | only if these routes are rebuilt |
 | `change-college` | login (owner) | `AuthUser`, with the user row locked |
 
@@ -49,7 +49,7 @@ Four new crates:
 
 New platform pieces, which every later wave also needs:
 - `auth::MaybeUser`: optional login.
-- `roles`: verified roles cached 60 s, and the `Verified<R>` extractor.
+- `permission`: named permissions and the one table mapping each to the verified roles and capabilities that grant it today, with scopes ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). Handlers never compare role titles. Verified roles are read from the database and cached 60 s.
 - `cache::Flight`: a TTL cache that builds each entry once.
 - `throttle`: a per-client limiter keyed on the address nginx sets.
 - Media helpers for IG and event images.

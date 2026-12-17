@@ -1,13 +1,13 @@
 # Wave 0: auth proxies, profile and leaderboard
 
-The first slice moved to Rust: the four login and token routes, the nine public leaderboards and 21 profile operations. 34 operations in all, on 30 paths. It is done: tested, checked against Django request by request, and benchmarked. Two route groups stay on Django for now (see [Cutover status](#cutover-status)).
+The first slice moved to Rust: the four login and token routes, seven public leaderboards and 21 profile operations. 32 operations in all, on 28 paths. Two more boards (Wadhwani) were ported and then dropped when the programme ended ([ADR 0020](../adr/0020-wadhwani-is-retired.md)). It is done: tested, checked against Django request by request, and benchmarked. Two route groups stay on Django for now (see [Cutover status](#cutover-status)).
 
 ## Scope
 
 | Module | Ops | Page | Access |
 |---|---|---|---|
 | identity (proxies to the authserver) | 4 | [modules/identity](../modules/identity/README.md) | public |
-| leaderboard | 9 | [modules/leaderboard](../modules/leaderboard/README.md) | public |
+| leaderboard | 7 | [modules/leaderboard](../modules/leaderboard/README.md) | public |
 | profile | 21 | [modules/profile](../modules/profile/README.md) | 15 login (own data), 6 public |
 
 Every route, its access and how roles change its answer are listed in [permission-matrix.md, part 1](../roles/permission-matrix.md#1-routes-served-by-rust-wave-0).
@@ -40,7 +40,7 @@ Every difference is a logged bug, fixed in Rust, and classed INTENDED by a parit
 | B14 | A cleared mobile was stored as `""` and broke the unique index | Stored as `NULL` |
 | B15 | Social-link karma could be awarded twice by parallel saves | One transaction with the socials row locked |
 | B16 | Badges counted logs before review | Approved logs only |
-| B17 | Wadhwani boards counted duplicate memberships | Each approved award counts once |
+| B17 | Wadhwani boards counted duplicate memberships | Fixed, then not ported: the boards were retired (ADR 0020) |
 | B18 | Cover uploads | The upload is validated and written atomically |
 | B19 | ig-edit ran as many separate statements | One transaction |
 | B20 | `pageIndex` 0 or below returned the last page | Page 1 |
@@ -63,18 +63,22 @@ Details of the security fixes are in the local confidential blueprint. They are 
 | [0015](../adr/0015-covers-move-to-r2-media-worker.md) | Cover pictures move to the R2 media worker |
 | [0016](../adr/0016-sixty-second-freshness.md) | Up to 60 s staleness is acceptable for boards and ranks |
 | [0017](../adr/0017-lock-user-row-in-profile-writes.md) | Every profile write locks the user row first |
+| [0018](../adr/0018-request-id-on-every-request.md) | Every request carries a request id, end to end |
+| [0019](../adr/0019-cors-and-security-headers-as-django.md) | Answer CORS and send the security headers exactly as Django does |
+| [0020](../adr/0020-wadhwani-is-retired.md) | The Wadhwani programme is retired: its routes are not ported |
+| [0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md) | Check named permissions, not role titles; editable roles after the migration |
 
 ## Verification
 
-**Tests.** 125 tests: unit, property (`proptest`), doc and integration. The integration tests run the whole router against `mu_test`, with fakes for the authserver and the Discord webhook ([running-tests.md](../operations/running-tests.md)). Line coverage 95.9 %, region coverage 92.1 % (`server/src/main.rs` excluded). `clippy --all-targets -D warnings` (pedantic) is clean and `unsafe_code` is forbidden.
+**Tests.** 130 tests: unit, property (`proptest`), doc and integration. The integration tests run the whole router against `mu_test`, with fakes for the authserver and the Discord webhook ([running-tests.md](../operations/running-tests.md)). Line coverage 96.0 %, region coverage 92.3 % (`server/src/main.rs` excluded). `clippy --all-targets -D warnings` (pedantic) is clean and `unsafe_code` is forbidden.
 
 **Parity.** Five request seeds against Django `dev` on two identical copies of `mu_parity`, reads and writes, with the rows each write leaves and the Discord messages each server sends ([parity.md](../operations/parity.md)):
 
 | Seeds | Requests | MATCH | INTENDED | REGRESSION |
 |---|---|---|---|---|
-| 5 | 1,335 | 1,135 | 200 | 0 |
+| 5 | 1,345 | 1,146 | 199 | 0 |
 
-The INTENDED answers come from rules B1–B7, B12, B14, B16, B20–B22, B25 and the accepted differences D1 and D2. This run used the release binary. Before B23 and B25 landed, the PGO binary also passed with 0 regressions (1,325 requests).
+The INTENDED answers come from rules B1–B7, B12, B14, B16, B20–B22, B25 and the accepted differences D1 and D2. This run used the release binary and compared the CORS and security headers too ([ADR 0019](../adr/0019-cors-and-security-headers-as-django.md)). Earlier runs also passed with 0 regressions: 1,335 requests before the browser cases replaced the Wadhwani boards, and 1,325 requests on the PGO binary before B23 and B25 landed.
 
 **Benchmarks.** On a Ryzen 5 5500U, against Django `dev` under gunicorn on the same MySQL copy ([benchmarks.md](../operations/benchmarks.md), [performance](../performance/README.md)):
 
@@ -86,7 +90,7 @@ The INTENDED answers come from rules B1–B7, B12, B14, B16, B20–B22, B25 and 
 | Rust, fat LTO | 4.16 s | |
 | Rust, fat LTO + PGO | 4.02 s | 47.8 MB |
 
-That is 141× faster on the workload. Per operation, at 16 concurrent clients, throughput gains run from about ×2 (the authserver proxies, which wait on the upstream, and change-password, bound by 600,000 PBKDF2 iterations) to over ×10,000 (paged and searched student boards, which Django ranked with a window query on every request). The geometric mean over 38 operations is ×31. The [performance page](../performance/README.md) has every operation, module and function.
+That is 141× faster on the workload. Per operation, at 16 concurrent clients, throughput gains run from about ×2 (the authserver proxies, which wait on the upstream, and change-password, bound by 600,000 PBKDF2 iterations) to over ×10,000 (paged and searched student boards, which Django ranked with a window query on every request). The geometric mean over 36 operations is ×30.7 (×31.3 over 38 before the two Wadhwani boards were dropped). The [performance page](../performance/README.md) has every operation, module and function.
 
 ## Cutover status
 
@@ -103,5 +107,4 @@ The nginx map, the order and the rollback are in [cutover-and-rollback.md](../op
 
 1. `badges/{muid}` ignores the privacy switch, in Django and in Rust. Should a private profile hide its badges?
 2. `user_settings.user_id` has no unique index (wallet and level links have one). The profile read picks the settings row without an order, so a user with two settings rows could get different privacy answers from different routes. No user on dev has two today.
-3. The monthly college board and the Wadhwani boards include suspended users, as Django does. Intended?
-4. Django's Wadhwani zonal query may group per college rather than per zone. Parity matched on the local copies, which have few awards. To be checked against production-shaped data.
+3. The monthly college board includes suspended users, as Django does. Intended?

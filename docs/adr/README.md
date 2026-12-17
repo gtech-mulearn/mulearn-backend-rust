@@ -21,6 +21,10 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0015](0015-covers-move-to-r2-media-worker.md) | Cover pictures move to the R2 media worker | Accepted (owner, 2026-12-17) |
 | [0016](0016-sixty-second-freshness.md) | Up to 60 s staleness is acceptable for boards, ranks and board pictures | Accepted (owner, 2026-12-17) |
 | [0017](0017-lock-user-row-in-profile-writes.md) | Every profile write locks the user's row first | Accepted |
+| [0018](0018-request-id-on-every-request.md) | Every request carries a request id, end to end | Accepted (owner, 2026-12-17) |
+| [0019](0019-cors-and-security-headers-as-django.md) | Answer CORS and send the security headers exactly as Django does | Accepted |
+| [0020](0020-wadhwani-is-retired.md) | The Wadhwani programme is retired: its routes are not ported | Accepted (owner, 2026-12-17) |
+| [0021](0021-permissions-named-in-code-roles-as-data-later.md) | Check named permissions, not role titles; make roles and permissions editable after the migration | Interim rule accepted; editable roles deferred (owner, 2026-12-17) |
 
 ## Template
 
