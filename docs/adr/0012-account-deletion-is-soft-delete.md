@@ -35,7 +35,7 @@ When Rust ports `DELETE ""` (wave 2), it is a soft delete. It never runs a SQL `
 
 **At request time, in one transaction:**
 
-1. Require re-authentication: the current password, or an OTP for accounts without a password. This closes B11.
+1. Require re-authentication: the current password, or an OTP for accounts without a password.
 2. Set `suspended_at = now()` and `suspended_by = <self>`. Every existing hide, login refusal and token refusal then applies within the 60 s account-state cache (ADR 0005).
 3. Set `deleted_at = now()` and `deleted_by = <self>`. This tells a self-deletion apart from an admin suspension, and starts the grace clock.
    - Both columns always point at the user themself. Their database foreign keys are `ON DELETE CASCADE`, so pointing them at another account would tie this row's life to that account.
@@ -72,6 +72,6 @@ No schema change is needed (ADR 0007). Django only has to map the two `deleted_*
 
 ## Alternatives considered
 
-- **Keep the hard delete and add re-authentication.** This fixes B11 but keeps the cross-user cascade, the rewritten audit columns and the half-way failures.
+- **Keep the hard delete and add re-authentication.** This keeps the cross-user cascade, the rewritten audit columns and the half-way failures.
 - **Soft delete without a purge.** This breaks the "permanent" promise and would not satisfy an erasure request.
 - **A new `account_deletion` table.** It is cleaner, but it is a schema change, and the existing columns are enough.

@@ -24,7 +24,7 @@
 - There is always at least one page, even for zero rows.
 - The function is pure and covered by property tests: every range lies inside `0..count`, and `isNext`/`isPrev`/`nextPage` agree with the page number.
 
-**Fix (B20):** Django sliced with a negative offset when `pageIndex` was 0 or below, so it returned the end of the board with `isPrev: true` and no `nextPage`. Rust returns page 1. The parity harness found this.
+**Fix (B20):** Django's paginator treats a `pageIndex` of 0 or below as an empty page, and `CommonUtils` then answers with the last page, so a client asking for page 0 got the end of the board with `isPrev: true` and no `nextPage`. Rust returns page 1. The parity harness found this.
 
 ## Search folding
 

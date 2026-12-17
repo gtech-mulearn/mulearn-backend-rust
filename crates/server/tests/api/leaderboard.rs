@@ -52,8 +52,8 @@ async fn student_boards_rank_page_and_search() {
         let hit = rows(&found["data"]).iter().find(|r| r["muid"] == probe["muid"]).expect("search finds the row");
         assert_eq!(hit["rank"], probe["rank"]);
 
-        // A page past the end is the last page (Django raised 404 and the
-        // view answered 500); a bad pageIndex is page 1.
+        // A page past the end is the last page, as in Django; a pageIndex
+        // that is not a number is page 1.
         let last = t.get(&format!("leaderboard/{board}/?pageIndex=99999&perPage=5"), None).await;
         assert_eq!(last.ok()["pagination"]["isNext"], false);
         let first = t.get(&format!("leaderboard/{board}/?pageIndex=x"), None).await;

@@ -10,9 +10,9 @@ Wave 0 sends three:
 
 | Route | Message |
 |---|---|
-| `PATCH dashboard/profile/` (name changed) | `user-name<|=|>update<|=|><user_id>` |
+| `PATCH dashboard/profile/` (every successful save, whatever changed) | `user-name<|=|>update<|=|><user_id>` |
 | `PATCH dashboard/profile/ig-edit/` | `user<|=|>update<|=|><user_id>` |
-| `PUT dashboard/profile/socials/edit/` (karma awarded or taken back) | `karma-info<|=|>update<|=|><karma log id>` |
+| `PUT dashboard/profile/socials/edit/` (one per new karma log; nothing when karma is taken back) | `karma-info<|=|>update<|=|><karma log id>` |
 
 ## Delivery
 

@@ -11,7 +11,7 @@ The first blueprint proposed retiring six operations under `/api/v1/dashboard/pr
 | Route | Django view | Today |
 |---|---|---|
 | `GET share-user-profile/` | `ShareUserProfileAPI.get` | Login. Every call answers 500: the method returns nothing when there is no uuid. |
-| `GET share-user-profile/<uuid>/` | same | Login. Has side effects (B9). |
+| `GET share-user-profile/<uuid>/` | same | Login. B9. |
 | `PUT share-user-profile/<uuid>/` | `ShareUserProfileAPI.put` | Every call answers 500: the method does not accept the uuid argument. |
 | `GET rank/<muid>/` | `UserRankAPI` | Public. B10. A user without a wallet gets a 500. |
 | `GET permute/<muid>/` | `UserPermuteAPI` | Public. B10. Picks the college in no fixed order. |
