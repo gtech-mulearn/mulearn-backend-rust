@@ -1,0 +1,35 @@
+{
+ "about": "Wave 1 (public reads) GET workload on a copy of mu_bench (seed 42). These 20 scenarios work on unseeded data. external/user and campus-details are left out: their per-IP throttles (100/min, 60/min) would turn a load test into a 429 test. Events, jobs, career-lab, the college list and community partners need seeded copies first. Ids are mu_bench rows; tools/bench_wave1.py checks that each one exists before it runs.",
+ "concurrency": 16,
+ "ids": {
+  "country": ["country", "bdd640fb-0667-4ad1-9c80-317fa3b1799d"],
+  "state": ["state", "23b8c1e9-3924-46de-beb1-3b9046685257"],
+  "district": ["district", "5304317f-af42-412f-b838-b3268e944239"],
+  "ig": ["interest_group", "01d74256-3860-4ab6-96a4-02f23ae8cc93"],
+  "company_org": ["organization", "5e368127-cca1-445c-9fdd-980a45f18619"],
+  "ig_entity": ["interest_group", "1825bc54-30be-445f-a835-14f2ceb81f9d"],
+  "campus_entity": ["organization", "36b82481-7b3a-4e3e-bc52-fa17680ac07a"]
+ },
+ "scenarios": [
+  {"name": "app_version", "group": "cached", "n": 2000, "path": "api/v1/app/version/"},
+  {"name": "global_count", "group": "cached", "n": 2000, "path": "api/v1/public/global-count/"},
+  {"name": "ig_list", "group": "cached", "n": 2000, "path": "api/v1/public/ig/list/"},
+  {"name": "location_countries", "group": "cached", "n": 2000, "path": "api/v1/dashboard/location/countries/list/"},
+  {"name": "location_states", "group": "cached", "n": 2000, "path": "api/v1/dashboard/location/states/list/"},
+  {"name": "location_zones", "group": "cached", "n": 2000, "path": "api/v1/dashboard/location/zones/list/"},
+  {"name": "top100", "group": "cached", "n": 2000, "path": "api/v1/public/leaderboard/top-100/"},
+  {"name": "levels", "group": "cheap", "n": 1000, "path": "api/v1/public/list/levels/"},
+  {"name": "list_ig", "group": "cheap", "n": 1000, "path": "api/v1/public/list-ig/"},
+  {"name": "list_country", "group": "cheap", "n": 1000, "path": "api/v1/public/list/country/"},
+  {"name": "list_state", "group": "cheap", "n": 1000, "path": "api/v1/public/list/state/?country_id={country}"},
+  {"name": "list_district", "group": "cheap", "n": 1000, "path": "api/v1/public/list/district/?state_id={state}"},
+  {"name": "list_college", "group": "cheap", "n": 1000, "path": "api/v1/public/list/college/?district_id={district}"},
+  {"name": "profile_pic", "group": "cheap", "n": 1000, "path": "api/v1/public/profile-pic/amal-krishnan-44621@mulearn/"},
+  {"name": "ig_detail", "group": "heavy", "n": 160, "path": "api/v1/public/ig/{ig}/"},
+  {"name": "ig_top100", "group": "heavy", "n": 160, "path": "api/v1/public/list-ig-top100/?ig_name=Mobile%20Development&ig_name=Product%20Management"},
+  {"name": "company_sessions", "group": "heavy", "n": 160, "path": "api/v1/calendar/company/{company_org}/sessions/"},
+  {"name": "company_sessions_month", "group": "heavy", "n": 160, "path": "api/v1/calendar/company/{company_org}/sessions/?month=2026-12"},
+  {"name": "ig_mentor_sessions", "group": "heavy", "n": 160, "path": "api/v1/calendar/ig-mentor/{ig_entity}/sessions/"},
+  {"name": "campus_mentor_sessions_month", "group": "heavy", "n": 160, "path": "api/v1/calendar/campus-mentor/{campus_entity}/sessions/?month=2026-12"}
+ ]
+}
