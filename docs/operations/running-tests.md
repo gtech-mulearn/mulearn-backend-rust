@@ -1,0 +1,38 @@
+# Running tests
+
+```sh
+source ~/.cargo/env
+export CARGO_TARGET_DIR=$HOME/.cache/mulearn-rs/target
+
+cargo fmt --all -- --check                      # rustfmt, 120 columns
+cargo clippy --workspace --all-targets          # all + pedantic; must be 0 warnings
+MULEARN_RS_TEST_ENV_FILE="$PWD/../mulearnbackend/.env" cargo test --workspace
+```
+
+## What runs
+
+| Kind | Where | Needs a database? |
+|---|---|---|
+| Unit tests | `#[cfg(test)]` in every crate | No |
+| Property tests (`proptest`) | pagination windows, search folding, rank monotonicity | No |
+| Doc tests | `///` examples on public functions | No |
+| Integration tests | `crates/server/tests/api/*.rs` | Yes: `mu_test` |
+
+The integration tests skip themselves when `MULEARN_RS_TEST_ENV_FILE` is not set, so a plain `cargo test` stays offline. When it is set, the harness:
+- refuses any database host other than localhost, and any database not named `mu_test*`;
+- starts a fake authserver and a fake Discord webhook on ephemeral local ports;
+- signs tokens with a test key.
+
+To use another test database, set `MULEARN_RS_TEST_DB=mu_test_other`.
+
+## Coverage
+
+```sh
+cargo llvm-cov --workspace --summary-only
+```
+
+Stable Rust measures lines and regions; branch coverage needs nightly. The wave 0 result (measured 2026-12-17, after the B23 and B25 fixes) was 95.9 % lines and 92.1 % regions. `server/src/main.rs` (signal handling only) is excluded; `serve()` is tested on a real socket.
+
+## Concurrency tests
+
+`crates/server/tests/api/concurrency.rs` fires 12 identical requests at once for each profile write (ig-edit, socials edit, PATCH communities) and checks that every one succeeds and that no rows are duplicated. They fail without the user-row lock ([ADR 0017](../adr/0017-lock-user-row-in-profile-writes.md)).

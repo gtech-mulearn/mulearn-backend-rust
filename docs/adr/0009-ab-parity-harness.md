@@ -27,7 +27,7 @@ The harness tests itself:
 
 ## Consequences
 
-- Wave 0: 5 seeds, 1,325 requests, 0 regressions. The harness found two real bugs (B20: negative page offsets; B22: 500 on change-password for accounts without a password) and one Rust regression (the UUID error message).
+- Wave 0: 5 seeds, 1,335 requests, 0 regressions (1,325 before B23 and B25 added cases). The harness found two real bugs (B20: page 0 returned the last page; B22: 500 on change-password for accounts without a password) and one Rust regression (the UUID error message).
 - Each wave adds its own request generators and rules to `tools/parity.py`.
 - The harness exercises behaviour, not load. Concurrency bugs are caught by the per-operation benchmark and the concurrency tests ([ADR 0017](0017-lock-user-row-in-profile-writes.md)).
 
