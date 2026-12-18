@@ -7,6 +7,7 @@ members = [
     "crates/identity",
     "crates/catalog",
     "crates/site",
+    "crates/events",
     "crates/server",
 ]
 
@@ -24,6 +25,7 @@ profile = { path = "crates/profile" }
 identity = { path = "crates/identity" }
 catalog = { path = "crates/catalog" }
 site = { path = "crates/site" }
+events = { path = "crates/events" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

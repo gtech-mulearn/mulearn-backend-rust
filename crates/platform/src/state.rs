@@ -63,7 +63,8 @@ impl Core {
         Ok(Self {
             permissions: Permissions::new(pool.clone(), django_cache.clone()),
             auth: AuthService::new(TokenVerifier::new(settings.secret_key.expose().as_bytes()), pool.clone()),
-            media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name),
+            media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name)
+                .with_public_base(&settings.media_public_base_url),
             webhooks: Webhooks::start(settings.discord_webhook.clone(), http.clone()),
             settings: Arc::new(settings),
             pool,

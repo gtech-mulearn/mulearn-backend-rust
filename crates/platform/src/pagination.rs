@@ -41,6 +41,20 @@ pub fn query_last(raw: Option<&str>, key: &str) -> Option<String> {
     })
 }
 
+/// Every value of `key=` in a raw query string, in order (Django `QueryDict.getlist`).
+///
+/// ```
+/// use platform::pagination::query_all;
+/// assert_eq!(query_all(Some("s=a&t=1&s=b%2Cc"), "s"), vec!["a", "b,c"]);
+/// assert!(query_all(None, "s").is_empty());
+/// ```
+pub fn query_all(raw: Option<&str>, key: &str) -> Vec<String> {
+    raw.map(|raw| {
+        form_urlencoded::parse(raw.as_bytes()).filter(|(k, _)| k == key).map(|(_, v)| v.into_owned()).collect()
+    })
+    .unwrap_or_default()
+}
+
 /// Python `int(text)` for page numbers: optional whitespace and sign, digits, underscores.
 fn py_int(text: &str) -> Option<i128> {
     let t = text.trim();

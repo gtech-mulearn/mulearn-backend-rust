@@ -1,10 +1,16 @@
-//! Profile and cover picture URLs.
+//! Picture and image URLs.
 //!
 //! Django serves pictures from `MEDIA_ROOT/user/{profile,cover}/<id>.png` and
 //! returns `"{BE_DOMAIN_NAME}/muback-media/user/profile/<id>.png"` only when
 //! the file exists. Single lookups run in one blocking task per request;
 //! ranked boards list the directory once per rebuild ([`MediaStore::list_ids`])
 //! so serving a page touches no files.
+//!
+//! Interest-group images uploaded before media assets existed live under
+//! `interest_group/{cover,icon}/<id>.png` the same way. Media assets are
+//! served by the media worker at `<MEDIA_PUBLIC_BASE_URL>/v1/media/<id>`
+//! ([`MediaStore::asset_url`]); event images store a path or a full URL
+//! ([`MediaStore::stored_url`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -17,6 +23,10 @@ pub enum Picture {
     Profile,
     /// `user/cover/<id>.png`
     Cover,
+    /// `interest_group/cover/<id>.png`, from before media assets.
+    IgCover,
+    /// `interest_group/icon/<id>.png`, from before media assets.
+    IgIcon,
 }
 
 impl Picture {
@@ -24,6 +34,8 @@ impl Picture {
         match self {
             Self::Profile => "user/profile",
             Self::Cover => "user/cover",
+            Self::IgCover => "interest_group/cover",
+            Self::IgIcon => "interest_group/icon",
         }
     }
 }
@@ -33,6 +45,7 @@ impl Picture {
 pub struct MediaStore {
     root: Arc<PathBuf>,
     base_url: Arc<str>,
+    public_base: Arc<str>,
 }
 
 /// Only plain ids become file names (no `/`, `..` or NUL).
@@ -43,7 +56,47 @@ fn safe_id(id: &str) -> bool {
 impl MediaStore {
     /// A store rooted at `root` whose URLs start with `be_domain_name`.
     pub fn new(root: impl Into<PathBuf>, be_domain_name: &str) -> Self {
-        Self { root: Arc::new(root.into()), base_url: Arc::from(be_domain_name) }
+        Self { root: Arc::new(root.into()), base_url: Arc::from(be_domain_name), public_base: Arc::from("") }
+    }
+
+    /// The same store, with media-asset links under `media_public_base_url`.
+    #[must_use]
+    pub fn with_public_base(mut self, media_public_base_url: &str) -> Self {
+        self.public_base = Arc::from(media_public_base_url.trim_end_matches('/'));
+        self
+    }
+
+    /// The link of a media asset (Django `media_grants.public_url`).
+    ///
+    /// ```
+    /// let m = platform::media::MediaStore::new("/srv", "").with_public_base("https://img.example/");
+    /// assert_eq!(m.asset_url("abc"), "https://img.example/v1/media/abc");
+    /// ```
+    pub fn asset_url(&self, media_id: &str) -> String {
+        format!("{}/v1/media/{media_id}", self.public_base)
+    }
+
+    /// The URL of a stored image field: a full `http(s)` URL is kept, a path
+    /// is served from the media directory, blank is `None`
+    /// (Django `resolve_event_image_url`). With no `BE_DOMAIN_NAME` the URL
+    /// is relative.
+    ///
+    /// ```
+    /// let m = platform::media::MediaStore::new("/srv", "https://api.example/");
+    /// assert_eq!(m.stored_url(Some(" /events/cover/a.png ")).as_deref(), Some("https://api.example/muback-media/events/cover/a.png"));
+    /// assert_eq!(m.stored_url(Some("https://cdn.example/x.png")).as_deref(), Some("https://cdn.example/x.png"));
+    /// assert_eq!(m.stored_url(Some("  ")), None);
+    /// assert_eq!(m.stored_url(None), None);
+    /// ```
+    pub fn stored_url(&self, value: Option<&str>) -> Option<String> {
+        let v = value?.trim();
+        if v.is_empty() {
+            return None;
+        }
+        if v.starts_with("http://") || v.starts_with("https://") {
+            return Some(v.to_owned());
+        }
+        Some(format!("{}/muback-media/{}", self.base_url.trim_end_matches('/'), v.trim_start_matches('/')))
     }
 
     /// The file path for a user's picture, if the id is safe.

@@ -34,6 +34,27 @@ pub fn fold(text: &str) -> String {
     out
 }
 
+/// The `LIKE` pattern Django builds for `field__icontains=text` on MySQL:
+/// `%text%` with backslash, `%` and `_` escaped. The column's collation
+/// (`utf8mb4_0900_ai_ci`) makes the match case- and accent-insensitive.
+///
+/// ```
+/// use platform::search::like_contains;
+/// assert_eq!(like_contains("50%_off\\"), "%50\\%\\_off\\\\%");
+/// ```
+pub fn like_contains(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('%');
+    for c in text.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

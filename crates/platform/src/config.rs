@@ -56,6 +56,9 @@ pub struct Settings {
     pub secret_key: Secret,
     /// Public origin of this API, prefixed to media URLs.
     pub be_domain_name: String,
+    /// Base of media-asset image links, `<base>/v1/media/<media_id>`
+    /// (`MEDIA_PUBLIC_BASE_URL`, Django's setting of the same name; default empty).
+    pub media_public_base_url: String,
     /// Public origin of the dashboard.
     pub fr_domain_name: String,
     /// Authserver origin for the login proxies.
@@ -145,6 +148,7 @@ impl Settings {
             db_statement_timeout_ms: v.parse_or("MULEARN_RS_DB_STATEMENT_TIMEOUT_MS", 10_000)?,
             secret_key: Secret(secret_key),
             be_domain_name: v.var_or("BE_DOMAIN_NAME", ""),
+            media_public_base_url: v.var_or("MEDIA_PUBLIC_BASE_URL", ""),
             fr_domain_name: v.var_or("FR_DOMAIN_NAME", ""),
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
             media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),

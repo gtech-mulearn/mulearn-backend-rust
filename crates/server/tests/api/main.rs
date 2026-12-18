@@ -16,6 +16,7 @@
 mod catalog_lists;
 mod common;
 mod concurrency;
+mod events_public;
 mod extractors;
 mod identity;
 mod leaderboard;

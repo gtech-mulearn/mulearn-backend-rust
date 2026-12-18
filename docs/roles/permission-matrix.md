@@ -75,6 +75,14 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/levels/` | public | No |
 | GET | `public/profile-pic/{muid}/` | public | No |
 
+### Events (wave 1, 3)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `public/events/` | public | No role; a logged-in viewer also sees events scoped to their verified organisations and their IGs (ADR 0030) |
+| GET | `public/events/featured/` | public | Same |
+| GET | `public/events/{id}/` | public | Same |
+
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
 ### Permissions

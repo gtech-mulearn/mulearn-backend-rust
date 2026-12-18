@@ -190,6 +190,7 @@ impl Pending {
         set(&mut vars, "DATABASE_NAME", &db);
         set(&mut vars, "SECRET_KEY", SECRET);
         set(&mut vars, "BE_DOMAIN_NAME", "http://media.test");
+        set(&mut vars, "MEDIA_PUBLIC_BASE_URL", "http://img.test/");
         set(&mut vars, "AUTH_DOMAIN", &upstream.url);
         set(&mut vars, "DISCORD_WEBHOOK_LINK", &format!("{}/webhook", upstream.url));
         set(&mut vars, "MULEARN_RS_MEDIA_ROOT", media.to_str().unwrap());

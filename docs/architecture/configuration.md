@@ -16,6 +16,7 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`) are wrapped 
 | `DATABASE_NAME` | yes | | Schema name. |
 | `AUTH_DOMAIN` | no | empty | Authserver base URL for the login proxies. |
 | `BE_DOMAIN_NAME` | no | empty | Prefix of picture URLs (`{BE_DOMAIN_NAME}/muback-media/...`). |
+| `MEDIA_PUBLIC_BASE_URL` | no (Django: yes) | empty | Prefix of media-asset image links (`<base>/v1/media/<media_id>`), served by the media worker. |
 | `FR_DOMAIN_NAME` | no | empty | Dashboard base URL, used in links the API builds. |
 | `DISCORD_WEBHOOK_LINK` | no | unset | Bot sync webhook. Unset or empty means no messages are sent. |
 | `REDIS_HOST`, `REDIS_PORT` | no | unset | Django's cache Redis. Rust uses database 1 there for one thing: bumping Django's IG-list cache version after an IG edit. |

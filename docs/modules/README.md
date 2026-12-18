@@ -10,6 +10,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `profile` | `dashboard/profile/*`, 21 operations | own data: logged-in owner; public profiles: anyone | [profile/](profile/README.md) |
 | `catalog` | `dashboard/location/*/list/`, `public/list/{country,state,district,college}/` (wave 1) | anyone (public) | [catalog/](catalog/README.md) |
 | `site` | `app/version/`, `public/global-count/`, `list-ig/`, `list/levels/`, `profile-pic/{muid}/` (wave 1) | anyone (public) | [site/](site/README.md) |
+| `events` | `public/events/`, `featured/`, `{id}/` (wave 1) | anyone (public); a login widens what is shown | [events/](events/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page
