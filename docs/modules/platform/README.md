@@ -27,4 +27,4 @@ The token's `roles` claim is parsed but never used for access ([ADR 0005](../../
 
 ## Depends on
 
-tokio, axum, tower-http, sqlx, moka, reqwest (rustls), redis (one Django cache key), serde_json (with `preserve_order`), tracing, metrics, pbkdf2/hmac/sha2, memchr, unicode-normalization.
+tokio, axum, tower-http, sqlx, moka, reqwest (rustls), redis (one Django cache key), serde_json (with `preserve_order`, and `float_roundtrip` so a parsed float is the exact double Python would read), tracing, metrics, pbkdf2/hmac/sha2, memchr, unicode-normalization.
