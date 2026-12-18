@@ -1,0 +1,36 @@
+{
+ "about": "Wave 1 (public reads) GET workload on routes that need the wave 1 layer: a copy of mu_bench (seed 42) with tools/seed_w1.py data made with mu_bench's own recipe (scripts/local_db.sh bench-w1; BENCH_W1_LAYER=1 scripts/bench_wave1.sh). The layer adds 5,000 events, 500 jobs, 500 hiring posts, 450 college rows, 1,250 learning circles, 8 community partners and 1,020 mentorship sessions. Scenarios with \"auth\" send a token for that user: ann-nair-39163, verified in 2 organisations and a member of 6 IGs, so the event reads show scoped events (ADR 0030). Ids are rows of the layered copy; tools/bench_wave1.py checks that each one exists before it runs.",
+ "concurrency": 16,
+ "ids": {
+  "viewer": ["user", "8064c886-1986-4435-8709-555aee17492e"],
+  "event": ["events", "e14568ff-37c0-4f77-8a29-43bf16e382c5"],
+  "hw": ["interest_group", "5741f309-f8db-4169-82ab-8f135521a3fd"],
+  "busy_ig": ["interest_group", "93829b43-922f-415a-a1e3-db63ef7ddc76"],
+  "campus": ["organization", "36b82481-7b3a-4e3e-bc52-fa17680ac07a"],
+  "company": ["organization", "5e368127-cca1-445c-9fdd-980a45f18619"],
+  "college": ["college", "6aa81d49-e2b7-439f-a1a7-383efbf3e69d"],
+  "partner": ["community_partner", "65bb97b8-5ee0-404c-a064-1e806ae45355"]
+ },
+ "scenarios": [
+  {"name": "events_list", "group": "events", "n": 1000, "path": "api/v1/public/events/"},
+  {"name": "events_list_viewer", "group": "events", "n": 500, "auth": "viewer", "path": "api/v1/public/events/"},
+  {"name": "events_search", "group": "events", "n": 500, "path": "api/v1/public/events/?search=Jam&perPage=20"},
+  {"name": "events_featured", "group": "events", "n": 1000, "path": "api/v1/public/events/featured/"},
+  {"name": "event_detail", "group": "events", "n": 1000, "path": "api/v1/public/events/{event}/"},
+  {"name": "jobs", "group": "jobs", "n": 500, "path": "api/v1/public/jobs/"},
+  {"name": "jobs_viewer", "group": "jobs", "n": 300, "auth": "viewer", "path": "api/v1/public/jobs/"},
+  {"name": "career_ongoing", "group": "jobs", "n": 1000, "path": "api/v1/public/career-lab/ongoing/"},
+  {"name": "career_previous", "group": "jobs", "n": 1000, "path": "api/v1/public/career-lab/previous/"},
+  {"name": "colleges", "group": "catalog", "n": 500, "path": "api/v1/dashboard/college/"},
+  {"name": "college_one", "group": "catalog", "n": 1000, "path": "api/v1/dashboard/college/{college}/"},
+  {"name": "partners", "group": "catalog", "n": 1000, "path": "api/v1/dashboard/community-partner/"},
+  {"name": "partner_one", "group": "catalog", "n": 1000, "path": "api/v1/dashboard/community-partner/{partner}/"},
+  {"name": "top100_board", "group": "boards", "n": 500, "path": "api/v1/top100/leaderboard/"},
+  {"name": "ig_detail_rich", "group": "boards", "n": 160, "path": "api/v1/public/ig/{hw}/"},
+  {"name": "calendar_events_month", "group": "calendars", "n": 500, "path": "api/v1/calendar/events/?month=2026-12"},
+  {"name": "calendar_ig_events", "group": "calendars", "n": 500, "path": "api/v1/calendar/ig/{busy_ig}/events/"},
+  {"name": "calendar_campus_events", "group": "calendars", "n": 500, "path": "api/v1/calendar/campus/{campus}/events/"},
+  {"name": "calendar_company_events", "group": "calendars", "n": 500, "path": "api/v1/calendar/company/{company}/events/"},
+  {"name": "dashboard_calendar", "group": "calendars", "n": 500, "auth": "viewer", "path": "api/v1/dashboard/calendar/events/?month=december&year=2026"}
+ ]
+}

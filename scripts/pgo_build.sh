@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Builds the PGO binary (BLUEPRINT.md section 5), the way the pgo_lto stage was measured:
 #   1. an instrumented `dist` build (-Cprofile-generate) in its own target directory;
-#   2. the instrumented server on mu_bench (127.0.0.1:8200), driven by tools/bench.py warm with
-#      three fixture seeds at half scale (about 30k requests), then stopped with SIGTERM so it
-#      writes its profile on the normal shutdown path;
+#   2. the instrumented server (127.0.0.1:8200) on mu_parity_pgo, a copy of mu_bench with the wave 1
+#      layer (local_db.sh bench-w1), driven at half scale by the wave 0 mix (tools/bench.py warm,
+#      three fixture seeds, about 30k requests) and both wave 1 mixes (tools/bench_wave1.py, Rust
+#      only, about 18k requests), then stopped with SIGTERM so it writes its profile on the normal
+#      shutdown path;
 #   3. llvm-profdata merge of the server's profile only. The instrumented build also runs build
 #      scripts and proc-macros, which write their own .profraw files into the same directory; their
 #      profiles describe the compiler's work, not the server's, so they are left out;
@@ -28,11 +30,14 @@ profdata="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm
 if ss -ltn | grep -q ":8200 "; then echo "port 8200 is busy" >&2; exit 2; fi
 
 cd "$ws"
+"$here/local_db.sh" bench-w1 mu_parity_pgo
 rm -rf "$data" && mkdir -p "$data"
 CARGO_TARGET_DIR="$gen" RUSTFLAGS="-Cprofile-generate=$data" cargo build --profile dist -p server
 before="$(ls "$data")"
 
-AUTH_DOMAIN=http://127.0.0.1:8199 DISCORD_WEBHOOK_LINK= MULEARN_RS_BIN="$gen/dist/mulearn-api" BENCH_DB=mu_bench \
+# The training load comes from one address: raise the per-client limits, as the benchmarks do.
+AUTH_DOMAIN=http://127.0.0.1:8199 DISCORD_WEBHOOK_LINK= MULEARN_RS_THROTTLE_FACTOR=100000 \
+    MULEARN_RS_BIN="$gen/dist/mulearn-api" BENCH_DB=mu_parity_pgo \
     "$here/serve_rust.sh" pgo 8200 >"$work/server.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 120); do
@@ -40,10 +45,15 @@ for _ in $(seq 1 120); do
     sleep 1
 done
 cp "$ws/bench/results/bench_fixtures.json" "$work/fx42.json"
-for seed in 7 13; do python3 "$ws/tools/bench.py" prepare --db mu_bench --seed "$seed" --out "$work/fx$seed.json"; done
+for seed in 7 13; do python3 "$ws/tools/bench.py" prepare --db mu_parity_pgo --seed "$seed" --out "$work/fx$seed.json"; done
 for fx in "$work"/fx*.json; do
     python3 "$ws/tools/bench.py" warm --base http://127.0.0.1:8200/api/v1 --fixtures "$fx" \
         --label pgo-train --scale 0.5 --out "$work/train-$(basename "$fx")"
+done
+for mix in wave1_get wave1_seeded; do
+    python3 "$ws/tools/bench_wave1.py" --db mu_parity_pgo --scenarios "$ws/bench/scenarios/$mix.json" --no-django \
+        --rust http://127.0.0.1:8200 --rust-pgrep "^$gen/dist/mulearn-api\$" --scale 0.5 \
+        --label pgo-train --out "$work/train-$mix.json"
 done
 kill -TERM "$pid"
 wait "$pid" || true

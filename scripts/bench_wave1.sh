@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Wave 1 (public reads) workload benchmark (tools/bench_wave1.py):
-#   1. a fresh copy of mu_bench as mu_parity_w1 (skip with BENCH_OPS_REUSE_DB=1);
+#   1. a fresh copy of mu_bench as mu_parity_w1 (skip with BENCH_OPS_REUSE_DB=1); with
+#      BENCH_W1_LAYER=1 the copy also gets the wave 1 layer (local_db.sh bench-w1), which
+#      bench/scenarios/wave1_seeded.json needs;
 #   2. the bench Redis cache db (1) emptied;
 #   3. Django dev on 8101 (gunicorn, 12 workers x 4 threads) and, when BINARY is given,
 #      mulearn-api on 8201, both on mu_parity_w1;
@@ -22,7 +24,10 @@ mkdir -p "$logs"
 for port in 8101 8201 8199; do
     if ss -ltn | grep -q ":$port "; then echo "port $port is busy: stop what runs there first" >&2; exit 2; fi
 done
-[[ "${BENCH_OPS_REUSE_DB:-0}" == 1 ]] || "$here/local_db.sh" clone mu_parity_w1 mu_bench
+if [[ "${BENCH_OPS_REUSE_DB:-0}" != 1 ]]; then
+    if [[ "${BENCH_W1_LAYER:-0}" == 1 ]]; then "$here/local_db.sh" bench-w1 mu_parity_w1
+    else "$here/local_db.sh" clone mu_parity_w1 mu_bench; fi
+fi
 podman exec mulearn-bench-redis redis-cli -n 1 FLUSHDB >/dev/null
 
 pids=()
@@ -30,6 +35,10 @@ cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; wait 
 trap cleanup EXIT
 # Nothing in this workload calls out, but point both servers at a closed local port to be sure.
 export AUTH_DOMAIN=http://127.0.0.1:8199 DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook
+# Every request comes from 127.0.0.1, so Rust's per-client limits (60 a minute on the public
+# calendars) would answer 429. Django has none on these routes: raise Rust's rates so both
+# servers do the same work; the limiter still counts every request.
+export MULEARN_RS_THROTTLE_FACTOR=100000
 BENCH_DB=mu_parity_w1 "$ws/tools/run_django.sh" gunicorn 8101 12 >"$logs/django.log" 2>&1 &
 pids+=($!)
 extra=()

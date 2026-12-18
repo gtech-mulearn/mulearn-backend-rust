@@ -5,6 +5,8 @@
 #                                                  tools/seed_w1.py data
 #   scripts/local_db.sh copy TARGET                copy mu_dev into TARGET only
 #   scripts/local_db.sh clone TARGET SOURCE        copy SOURCE (mu_bench or a mu_test*/mu_parity* db) into TARGET
+#   scripts/local_db.sh bench-w1 TARGET            clone mu_bench into TARGET, then load tools/seed_w1.py data
+#                                                  made with mu_bench's own recipe (BENCH_RECIPE below)
 #
 # Everything runs inside the local mulearn-mysql container (127.0.0.1:3306) through
 # _worktrees/.tools/devclone.sh sql; nothing here can reach the remote dev server. mu_dev is the
@@ -16,11 +18,16 @@
 # seed_w1.py then adds the wave 1 data (events, jobs, hiring, colleges, circles, partners, sessions,
 # role holders, ...): it adds rows to seed.py's tables and rewrites the 27 tables in its TABLES.
 # Both get the same --today, computed once, so a run across midnight UTC cannot split them.
+# seed_w1.py rebuilds seed.py's base in process to learn its ids, so its layer fits a database only
+# when given the --seed, --users and --today that database was seeded with.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 sql() { bash "$root/_worktrees/.tools/devclone.sh" sql "$@"; }
+
+# mu_bench was built by seed.py with these arguments (seed, users, today); bench-w1 layers on them.
+BENCH_RECIPE=(42 50000 2026-12-17)
 
 target="${2:-}"
 [[ "$target" =~ ^mu_(test|parity)[a-z0-9_]*$ ]] || { echo "target must match mu_test* or mu_parity*: '$target'" >&2; exit 2; }
@@ -31,15 +38,24 @@ copy() {
     podman exec mulearn-mysql sh -c \
         'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --set-gtid-purged=OFF "$1" | mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$2"' \
         sh "$source" "$target" 2> >(grep -v "Using a password" >&2)
+    analyze
     echo "copied $source -> $target ($(sql -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$target'") tables)"
 }
 
-case "${1:-}" in
-copy)
-    copy
-    ;;
-clone)
-    source="${3:-}"
+# Fresh statistics: right after a restore or a bulk load InnoDB may still hold near-empty ones, and a
+# join can then get a cross-product plan that runs into the 10 s statement limit (seen once in parity).
+analyze() {
+    sql -N -e "SELECT CONCAT('ANALYZE TABLE \`', table_name, '\`;') FROM information_schema.tables
+               WHERE table_schema = '$target' AND table_type = 'BASE TABLE'" | sql "$target" >/dev/null
+}
+
+# load SCRIPT SEED USERS TODAY: pipe one seeder's SQL into TARGET.
+load() {
+    python3 "$root/mulearn-rs/tools/$1" --seed "$2" --users "$3" --today "$4" | sql --default-character-set=utf8mb4 "$target"
+}
+
+clone_from() {
+    local source="$1"
     # mu_bench (the seed-42, 50k-user benchmark db) may be a source: it is only read.
     [[ "$source" =~ ^mu_(bench|(test|parity)[a-z0-9_]*)$ && "$source" != "$target" ]] || { echo "source must be mu_bench or another mu_test*/mu_parity* db: '$source'" >&2; exit 2; }
     copy "$source"
@@ -48,17 +64,36 @@ clone)
     sql "$target" -e "UPDATE role r JOIN interest_group ig ON ig.name = r.title
                       SET r.description = CONCAT(r.title, ' Interest Group Member')
                       WHERE r.description IS NULL AND r.is_execom_role = 0"
+}
+
+summary() {
+    echo "$1 $target: $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.user") users, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.events") events"
+}
+
+case "${1:-}" in
+copy)
+    copy
+    ;;
+clone)
+    clone_from "${3:-}"
+    ;;
+bench-w1)
+    clone_from mu_bench
+    load seed_w1.py "${BENCH_RECIPE[@]}"
+    analyze
+    summary "layered wave 1 data (seed ${BENCH_RECIPE[0]}, today ${BENCH_RECIPE[2]}) on"
     ;;
 seeded)
     seed="${3:?seed}" users="${4:?users}"
     today="$(date -u +%F)"
     copy
-    python3 "$root/mulearn-rs/tools/seed.py" --seed "$seed" --users "$users" --today "$today" | sql --default-character-set=utf8mb4 "$target"
-    python3 "$root/mulearn-rs/tools/seed_w1.py" --seed "$seed" --users "$users" --today "$today" | sql --default-character-set=utf8mb4 "$target"
-    echo "seeded $target: seed $seed, today $today, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.user") users, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.events") events"
+    load seed.py "$seed" "$users" "$today"
+    load seed_w1.py "$seed" "$users" "$today"
+    analyze
+    summary "seeded (seed $seed, today $today)"
     ;;
 *)
-    sed -n '2,18p' "$0"
+    sed -n '2,22p' "$0"
     exit 2
     ;;
 esac
