@@ -104,6 +104,11 @@ async fn fake_echo(headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
                 "response": {"forwarded": body, "requestId": rid}}))
 }
 
+/// GTA Sandshore's college counts.
+async fn fake_rank() -> Json<Value> {
+    Json(json!({"CET Trivandrum": 2, "MEC": 1, "cettrivandrum": "3"}))
+}
+
 /// The first delivery is throttled (429 + Retry-After) to exercise the retry.
 async fn fake_hook(State(s): State<UpstreamState>, Json(body): Json<Value>) -> Response {
     if s.hook_calls.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -122,6 +127,7 @@ impl Upstream {
             .route("/api/v1/auth/apple-mobile/", post(fake_echo))
             .route("/api/v1/auth/get-access-token/", post(fake_echo))
             .route("/webhook", post(fake_hook))
+            .route("/rank", axum::routing::get(fake_rank))
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -193,6 +199,7 @@ impl Pending {
         set(&mut vars, "MEDIA_PUBLIC_BASE_URL", "http://img.test/");
         set(&mut vars, "AUTH_DOMAIN", &upstream.url);
         set(&mut vars, "DISCORD_WEBHOOK_LINK", &format!("{}/webhook", upstream.url));
+        set(&mut vars, "MULEARN_RS_GTA_RANK_URL", &format!("{}/rank", upstream.url));
         set(&mut vars, "MULEARN_RS_MEDIA_ROOT", media.to_str().unwrap());
         set(&mut vars, "MULEARN_RS_DB_MAX_CONNECTIONS", "6");
         set(&mut vars, "MULEARN_RS_DJANGO_CACHE_REDIS", "redis://127.0.0.1:6390/1");

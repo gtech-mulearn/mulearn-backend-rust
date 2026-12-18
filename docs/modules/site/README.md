@@ -13,6 +13,7 @@ The site module serves the reads behind the public μLearn website and the mobil
 | GET | `public/career-lab/previous/` | public | `career_lab_views.py::PublicPreviousHiringAPI` | `{data, pagination}` of closed hiring posts |
 | GET | `public/external/user/` | public, 100 a minute per client | `external_api_views.py::ExternalUserDetailsAPI` | `{full_name, muid, interest_groups, organizations, profile_pic, karma}` of a public profile |
 | GET | `public/global-count/` | public | `common_views.py::GlobalCountAPI` | landing page counters, below |
+| GET | `public/gta-sandshore/` | public | `common_views.py::GTASANDSHOREAPI` | `{college: count}` from an outside site |
 | GET | `public/list-ig/` | public | `ListIGAPI` | `[{name}]` of the active interest groups |
 | GET | `public/ig/list/` | public | `dash_ig_view.py::PublicInterestGroupListApi` | `{interestGroups: [{id, name, leads, mentors, thinktank, impact_projects}]}` |
 | GET | `public/ig/{pk}/` | public | `IGDetailAPI` | `{interestGroup: {...}}`, one active group's page |
@@ -59,6 +60,16 @@ Every request counts towards the limit, whatever the answer. The client is the a
 | `learning_circle_count` | every learning circle |
 
 The five counts run at the same time.
+
+### `public/gta-sandshore/`
+
+College submission counts for one event, read from an outside site (`MULEARN_RS_GTA_RANK_URL`, by default Django's fixed URL) as a JSON object of counts. Each name loses its spaces and is lowercased; names that become equal are added together, in the order they first appear. Counts are read as Python's `int()` (`"3"` is 3, `1.9` is 1).
+
+- A good answer is kept for 5 minutes and fetched once, however many requests arrive together.
+- When the site fails, or sends something that is not an object of counts, the last good answer is served and the site is tried again a minute later.
+- With no good answer since start-up, the answer is the 500 envelope, also kept for a minute.
+
+Django called the site and rewrote a file on every request, and answered 500 when the file was missing or half-written (W1-B19, [ADR 0027](../../adr/0027-four-little-used-public-routes-kept.md)).
 
 ### `public/list-ig/`
 
@@ -199,7 +210,7 @@ None of these routes checks a role. `global-count` counts Mentor and Enabler rol
 
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. Writes nothing.
 
 ## Caching and freshness
 
@@ -209,6 +220,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | `public/global-count/` | 5 minutes, all five counts built together, one build at a time (Django's `CACHE_TTL`). Django also refreshes parts of its copy when its models are saved; Rust's copy can lag by up to 5 minutes |
 | `public/list-ig/` | none |
 | `public/ig/list/` | 10 minutes, one build at a time. Django keys its copy on the IG list version, which only learner-link changes bump; nothing in this list depends on learners, so Rust holds it for the same 10 minutes without reading the version. Lead, mentor and project changes show within 10 minutes, as on Django |
+| `public/gta-sandshore/` | 5 minutes in memory, one fetch at a time; on failure the last good answer for a minute (ADR 0027) |
 | `public/ig/{pk}/` | none |
 | `public/jobs/` | none |
 | `public/campus-details/{college_code}/` | none; the rank reads totals Django's scheduler refreshes every 15 minutes |
@@ -238,13 +250,14 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B42 | The boards and the external card list the groups a user is in now, not the ones they left; the campus page counts only current members of each group, once each |
 | W1-B24 | The external card's limit cannot answer 500 |
 | W1-B31, W1-B34 | Security fixes on the external card and the campus page (ADR 0033 for W1-B34) |
+| W1-B19 | `gta-sandshore/` keeps the last good answer in memory and calls out at most once per 5 minutes; no file |
 | W1-B44 | The campus page orders social links, execom, chapters and its group and circle lists, and shows same-titled learning circles apart |
 | W1-B45 | The campus page leaves out revoked Campus Lead and execom role links |
 | W1-B43 | `list-ig-top100/` is cached for 60 s |
 
 ## Tests
 
-`crates/server/tests/api/site_reads.rs`: app version keys and case, counts against SQL and the cache, active IG names, levels against SQL (W1-B36), pictures present, absent and unknown μID.
+`crates/server/tests/api/site_reads.rs`: app version keys and case, counts against SQL and the cache, active IG names, levels against SQL (W1-B36), pictures present, absent and unknown μID, GTA Sandshore through the fake upstream. `gta.rs` unit tests drive a fake site: a fresh answer, the last good one while the site fails, recovery, no answer before the first good one, and one fetch for many requests.
 
 `crates/server/tests/api/site_igs.rs`: the IG list's order, keys, mentor and project counts, leads and think tank against SQL (including an unknown μID), no emails, the cached copy; the detail's field order, JSON columns, sponsor, members, mentor companies, sessions and partners against SQL, images (attached, unfinished), not found and inactive; a project's team order, avatars, links and image. Unit tests and a property test (`people.rs`) cover the leads rules and that no email is ever shown.
 

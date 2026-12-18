@@ -1,5 +1,5 @@
-//! Public site reads: app version, landing counts, IG names, levels and
-//! profile pictures.
+//! Public site reads: app version, landing counts, IG names, levels,
+//! profile pictures and GTA Sandshore (through the fake upstream).
 
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -163,4 +163,13 @@ async fn profile_pic_by_muid() {
     let res = t.get(&format!("public/profile-pic/{}/", without.muid), None).await;
     assert_eq!(res.ok(), &json!({"image": null}));
     t.get("public/profile-pic/nobody@nowhere/", None).await.assert_bad("User not found");
+}
+
+#[tokio::test]
+async fn gta_sandshore_groups_the_fetched_counts() {
+    let Some(t) = TestApp::start().await else { return };
+    let res = t.get("public/gta-sandshore/", None).await;
+    let raw = std::str::from_utf8(&res.bytes).unwrap();
+    assert_eq!(res.ok(), &json!({"cettrivandrum": 5, "mec": 1}));
+    assert!(raw.contains(r#""response":{"cettrivandrum":5,"mec":1}"#), "first-seen order: {raw}");
 }

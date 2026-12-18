@@ -65,7 +65,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/district/` | public | No |
 | GET | `public/list/college/` | public | No |
 
-### Site (wave 1, 15)
+### Site (wave 1, 16)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -76,6 +76,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/career-lab/previous/` | public | No |
 | GET | `public/external/user/` | public, 100 a minute per client | No; private profiles answer as missing |
 | GET | `public/global-count/` | public | Counts Mentor and Enabler role links, verified or not |
+| GET | `public/gta-sandshore/` | public | No |
 | GET | `public/list-ig/` | public | No |
 | GET | `public/ig/list/` | public | No |
 | GET | `public/ig/{pk}/` | public | No |

@@ -9,6 +9,7 @@
 //! | `public/career-lab/previous/` | GET | public | [`careers`] |
 //! | `public/external/user/` | GET | public, 100 a minute per client | [`external`] |
 //! | `public/global-count/` | GET | public | [`counts`] |
+//! | `public/gta-sandshore/` | GET | public | [`gta`] |
 //! | `public/list-ig/` | GET | public | [`igs`] |
 //! | `public/ig/list/` | GET | public | [`igs::list`] |
 //! | `public/ig/{pk}/` | GET | public | [`igs::detail`] |
@@ -25,6 +26,7 @@ pub mod campus;
 pub mod careers;
 pub mod counts;
 pub mod external;
+pub mod gta;
 pub mod igs;
 pub mod jobs;
 pub mod levels;
@@ -64,6 +66,8 @@ pub struct SiteState {
     pub external: Limiter,
     /// The public campus page's per-client limit.
     pub campus: Limiter,
+    /// The GTA Sandshore counts (5 minutes, last good answer kept).
+    pub gta: gta::Feed,
 }
 
 impl FromRef<SiteState> for platform::auth::AuthService {
@@ -75,6 +79,7 @@ impl FromRef<SiteState> for platform::auth::AuthService {
 impl SiteState {
     /// State sharing the profile routes' level catalogue.
     pub fn new(core: Core, catalogue: Cache<(), Arc<Catalogue>>) -> Self {
+        let gta = gta::Feed::new(&core.settings.gta_rank_url, core.http.clone(), gta::FRESH, gta::RETRY);
         Self {
             core,
             catalogue,
@@ -85,6 +90,7 @@ impl SiteState {
             programme: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
             external: external::limiter(),
             campus: campus::limiter(),
+            gta,
         }
     }
 }
@@ -117,6 +123,7 @@ pub fn router(state: SiteState) -> Router {
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))
         .route(&format!("{P}/external/user/"), get(external::user))
         .route(&format!("{P}/global-count/"), get(counts::global))
+        .route(&format!("{P}/gta-sandshore/"), get(gta::sandshore))
         .route(&format!("{P}/list-ig/"), get(igs::list_names))
         .route(&format!("{P}/ig/list/"), get(igs::list::list))
         .route(&format!("{P}/ig/{{pk}}/"), get(igs::detail::detail))

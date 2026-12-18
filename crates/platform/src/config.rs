@@ -77,6 +77,9 @@ pub struct Settings {
     /// Proxies in front of the API that append to `X-Forwarded-For`
     /// (`MULEARN_RS_TRUSTED_PROXIES`, default 1: nginx). See [`crate::client_ip`].
     pub trusted_proxies: usize,
+    /// The college counts behind `public/gta-sandshore/`
+    /// (`MULEARN_RS_GTA_RANK_URL`, default Django's fixed URL).
+    pub gta_rank_url: String,
 }
 
 /// Reads settings from any name -> value source.
@@ -157,6 +160,7 @@ impl Settings {
             board_refresh: Duration::from_secs(v.parse_or("MULEARN_RS_BOARD_REFRESH_SECS", 60)?),
             request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
             trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
+            gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
         })
     }
 }
