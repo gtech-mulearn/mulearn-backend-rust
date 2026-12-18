@@ -52,11 +52,11 @@ None. Access rules live in the modules. See [roles/permission-matrix.md](../../r
 
 | File | Tests | Covers |
 |---|---|---|
-| `common.rs` | harness | Router on `mu_test`, fake upstreams, token minting, fixture lookups |
+| `common/` | harness | `mod.rs`: the router on `mu_test`, requests, `settled` and `at_once`; `upstream.rs`: the fake authserver and Discord webhook; `fixtures.rs`: token minting, fixture lookups |
 | `identity.rs` | 3 | Login proxies |
 | `leaderboard.rs` | 5 | Boards, paging, search, mentor boards; the retired Wadhwani paths answer 404 |
 | `profile_read.rs` | 4 | Own and public profiles, logs, levels, badges, feed |
-| `profile_write.rs` | 9 | PATCH, ig-edit, socials, change-password, share toggle, cover |
+| `profile_write/` | 10 | `account.rs`: PATCH, change-password, share toggle; `interest_groups.rs`: ig-edit; `socials_and_covers.rs`: socials, cover |
 | `concurrency.rs` | 3 | 12 simultaneous identical writes per route; no deadlock, no duplicate rows ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)) |
 | `ops.rs` | 3 | Serving on a real socket until shutdown; `/healthz`, `/readyz`, `/metrics`; the JSON 404 fallback with an `x-request-id` |
 

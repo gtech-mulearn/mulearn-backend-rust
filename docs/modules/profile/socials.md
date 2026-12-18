@@ -95,7 +95,7 @@ Validation and the award rules otherwise follow `LinkSocials` (`profile_serializ
 
 | Test | File | Pins |
 |---|---|---|
-| `socials_award_and_take_back_karma` | `profile_write.rs` | +20 on a first link, the `karma-info` webhook with the new log id, trimming, no award for a changed link, −20 on clearing, length errors per field, `""` for every field without a row, a first save creating the row |
+| `socials_award_and_take_back_karma` | `profile_write/socials_and_covers.rs` | +20 on a first link, the `karma-info` webhook with the new log id, trimming, no award for a changed link, −20 on clearing, length errors per field, `""` for every field without a row, a first save creating the row |
 | `parallel_social_saves_keep_one_row` | `concurrency.rs` | 12 simultaneous first saves all answer 200 and leave one `socials` row |
 | `logs_levels_socials_and_badges` | `profile_read.rs` | nine keys; own and public answers agree |
 | `validates_only_given_fields`, `blank_means_none_or_empty` | `socials.rs` (unit) | only sent fields are validated; `null` and `""` are blank |

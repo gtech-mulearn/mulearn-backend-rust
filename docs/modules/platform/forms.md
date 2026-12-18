@@ -47,4 +47,4 @@ DRF's `CharField` trims by default, so Django's change-password trims the curren
 
 ## Tests
 
-`form_tests.rs` and the tests in `py.rs` (unit), doc-tests on each function, and the write tests in `crates/server/tests/api/profile_write.rs` and `catalog_locations.rs`, which send DRF's edge cases: lists for strings and ids, booleans for numbers, blanks, long values, form-encoded bodies.
+`form_tests.rs` and the tests in `py.rs` (unit), doc-tests on each function, and the write tests in `crates/server/tests/api/profile_write/account.rs` and `catalog_locations/`, which send DRF's edge cases: lists for strings and ids, booleans for numbers, blanks, long values, form-encoded bodies.

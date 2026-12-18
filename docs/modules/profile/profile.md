@@ -116,7 +116,7 @@ None. Two picture files are checked for existence on disk, in one blocking task.
 |---|---|---|
 | `public_and_own_profiles_agree` | `profile_read.rs` | an on-board student has a rank and a college, `Student` in `roles`, picture URLs, own equals public, `Private Profile`, `Invalid muid` for unknown and suspended muids |
 | `tokens_are_checked_like_django` | `profile_read.rs` | every token rejection on `user-profile/` answers 403 with `statusCode: 1000` |
-| `sharing_toggles_the_public_profile` | `profile_write.rs` | the public route follows the privacy switch |
+| `sharing_toggles_the_public_profile` | `profile_write/account.rs` | the public route follows the privacy switch |
 | `titles_keep_first_seen_order` | `profile.rs` (unit) | `roles` order and de-duplication |
 | doc-test on `max_interest_groups` | `users.rs` | 3 or 6 |
 

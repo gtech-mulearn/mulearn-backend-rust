@@ -102,9 +102,9 @@ Validation order and messages follow `UserIgEditSerializer.validate_interest_gro
 
 | Test | File | Pins |
 |---|---|---|
-| `interest_groups_are_replaced_in_one_transaction` | `profile_write.rs` | the success message, `GET` order, the `user` webhook, level-1 group levels, duplicate, unknown, non-UUID and too-many errors, a missing field, clearing with `[]` |
-| `interest_groups_save_when_the_django_cache_is_down` | `profile_write.rs` | an unreachable Redis does not fail the save |
-| `interest_groups_only_touch_member_label_roles` | `profile_write.rs` | B23: a member label is granted and removed with its group; links to other roles stay as they were |
+| `interest_groups_are_replaced_in_one_transaction` | `profile_write/interest_groups.rs` | the success message, `GET` order, the `user` webhook, level-1 group levels, duplicate, unknown, non-UUID and too-many errors, a missing field, clearing with `[]` |
+| `interest_groups_save_when_the_django_cache_is_down` | `profile_write/interest_groups.rs` | an unreachable Redis does not fail the save |
+| `interest_groups_only_touch_member_label_roles` | `profile_write/interest_groups.rs` | B23: a member label is granted and removed with its group; links to other roles stay as they were |
 | `parallel_interest_group_saves_all_succeed` | `concurrency.rs` | 12 simultaneous saves all answer 200 and leave one learner link per group |
 | `id_list_errors_match_drf` | `interests.rs` (unit) | required, not a list, UUID forms, per-item errors, empty list |
 | doc-test on `max_interest_groups` | `users.rs` | 3, or 6 from level 5 |

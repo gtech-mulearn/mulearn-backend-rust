@@ -106,6 +106,6 @@ Everything else is read live on each request.
 
 ## Tests
 
-- Integration tests on the local test database: `crates/server/tests/api/profile_read.rs` (4 tests), `profile_write.rs` (9), `concurrency.rs` (3). Each page lists the ones that pin its behaviour.
+- Integration tests on the local test database: `crates/server/tests/api/profile_read.rs` (4 tests), `profile_write/` (10: `account.rs`, `interest_groups.rs`, `socials_and_covers.rs`), `concurrency.rs` (3). Each page lists the ones that pin its behaviour.
 - Unit tests and doc-tests inside the crate.
 - Parity requests and rules for every operation in `tools/parity.py` ([ADR 0009](../../adr/0009-ab-parity-harness.md)).

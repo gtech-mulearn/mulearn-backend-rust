@@ -1,0 +1,99 @@
+//! Signed tokens, users picked from the seed, and small fixtures.
+
+use std::path::Path;
+
+use base64::Engine as _;
+use hmac::{Hmac, Mac};
+use serde_json::{Value, json};
+use sha2::Sha256;
+use sqlx::MySqlPool;
+
+/// HS256 key the test server trusts (never the real `SECRET_KEY`).
+pub const SECRET: &str = "mulearn-rs-integration-test-key";
+
+fn b64(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Signs any payload with [`SECRET`] (HS256).
+pub fn sign(payload: &Value) -> String {
+    let input = format!("{}.{}", b64(br#"{"alg":"HS256","typ":"JWT"}"#), b64(payload.to_string().as_bytes()));
+    let mut mac = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
+    mac.update(input.as_bytes());
+    format!("{input}.{}", b64(&mac.finalize().into_bytes()))
+}
+
+/// A valid main access token for one user (one hour).
+pub fn token(user: &Fixture) -> String {
+    let now = chrono::Utc::now();
+    sign(&json!({
+        "id": user.id,
+        "muid": user.muid,
+        "roles": [],
+        "expiry": (now + chrono::Duration::hours(1)).format("%Y-%m-%d %H:%M:%S+00:00").to_string(),
+        "tokenType": "access",
+        "iat": now.timestamp(),
+    }))
+}
+
+/// A user picked from the seeded data.
+#[derive(Debug, Clone)]
+pub struct Fixture {
+    pub id: String,
+    pub muid: String,
+}
+
+/// Students that appear on the boards: active, in the guild, Student role, a college.
+pub const ON_BOARD: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL AND u.exist_in_guild = 1
+    AND EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id WHERE rl.user_id = u.id AND r.title = 'Student')
+    AND EXISTS (SELECT 1 FROM user_organization_link l JOIN organization o ON o.id = l.org_id
+                WHERE l.user_id = u.id AND o.org_type = 'College')";
+
+/// Active users with a public profile.
+pub const PUBLIC: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
+    AND EXISTS (SELECT 1 FROM user_settings s WHERE s.user_id = u.id AND s.is_public = 1)";
+
+/// The `offset`-th user (by id) matching `filter`. Each test uses its own
+/// offset so parallel tests never write to the same user.
+pub async fn pick(pool: &MySqlPool, filter: &str, offset: u32) -> Fixture {
+    let sql = format!("SELECT u.id, u.muid FROM `user` u WHERE {filter} ORDER BY u.id LIMIT 1 OFFSET {offset}");
+    let (id, muid): (String, String) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap_or_else(|e| panic!("no fixture for {filter} at {offset}: {e}"));
+    Fixture { id, muid }
+}
+
+/// A one-pixel PNG.
+pub const PNG: &[u8] = &[
+    0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8,
+    6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 13, b'I', b'D', b'A', b'T', 0x78, 0x9c, 0x63, 0, 1, 0, 0, 5, 0, 1,
+    0x0d, 0x0a, 0x2d, 0xb4, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, b'B', 0x60, 0x82,
+];
+
+/// Writes `user/<kind>/<id>.png` under the media root.
+pub fn put_picture(media: &Path, kind: &str, id: &str) {
+    let dir = media.join("user").join(kind);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.png")), PNG).unwrap();
+}
+
+/// Percent-encodes every byte but ASCII letters and digits.
+pub fn form_encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+/// The events `user` may see (ADR 0030) as SQL on events `e`, written
+/// independently of `events::visibility` (`None`: anonymous).
+pub fn visible_events(user: Option<&str>) -> String {
+    let Some(id) = user else { return "e.scope = 'global'".to_owned() };
+    let orgs = format!("SELECT org_id FROM user_organization_link WHERE user_id = '{id}' AND verified = 1");
+    let igs = format!("SELECT ig_id FROM user_ig_link WHERE user_id = '{id}'");
+    format!(
+        "(e.scope = 'global' OR (e.scope IN ('campus', 'company') AND e.scope_org_id IN ({orgs}))
+          OR (e.scope = 'ig' AND e.scope_ig_id IN ({igs}))
+          OR (e.scope = 'campus_ig' AND e.scope_org_id IN ({orgs}) AND e.scope_ig_id IN ({igs})))"
+    )
+}

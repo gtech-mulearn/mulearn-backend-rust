@@ -88,7 +88,7 @@ Messages and the response shape match `UserProfileCoverView` (`profile_view.py:1
 
 | Test | File | Pins |
 |---|---|---|
-| `cover_pictures_are_validated_and_replaced` | `profile_write.rs` | no file part, a wrong part name, a non-image type, image type with non-image bytes, the stored bytes and URL, a second upload replacing the file, `GET` after upload, delete twice, `GET` after delete |
-| `oversized_covers_are_refused` | `profile_write.rs` | the 5 MiB limit; JPEG, GIF and WebP signatures accepted |
+| `cover_pictures_are_validated_and_replaced` | `profile_write/socials_and_covers.rs` | no file part, a wrong part name, a non-image type, image type with non-image bytes, the stored bytes and URL, a second upload replacing the file, `GET` after upload, delete twice, `GET` after delete |
+| `oversized_covers_are_refused` | `profile_write/socials_and_covers.rs` | the 5 MiB limit; JPEG, GIF and WebP signatures accepted |
 | `logs_levels_socials_and_badges` | `profile_read.rs` | `cover_pic: null` without a file |
 | doc-test on `is_image` | `cover.rs` | PNG and WebP signatures accepted, other bytes refused |

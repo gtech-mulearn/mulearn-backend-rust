@@ -126,10 +126,10 @@ Validation order and every message match `UserProfileEditSerializer` (`profile_s
 
 | Test | File | Pins |
 |---|---|---|
-| `account_edit_validates_then_saves` | `profile_write.rs` | collected field errors, email clash, `communities` validation, unknown district, trimmed name, empty mobile as `NULL`, duplicate communities dropped, the `user-name` webhook, clearing fields |
-| `account_edit_rejects_each_bad_field_like_drf` | `profile_write.rs` | every DRF message for every field, mobile clash, `gender: ""`, form bodies, `communities=` in a form |
-| `change_password_checks_the_current_one` | `profile_write.rs` | required fields, wrong current password, the length and blank rules, the new password stored as typed, a padded current password matching a trimmed hash |
-| `sharing_toggles_the_public_profile` | `profile_write.rs` | both messages, the public route following the switch, the error in `message`, empty form and empty JSON bodies, `No data available` |
+| `account_edit_validates_then_saves` | `profile_write/account.rs` | collected field errors, email clash, `communities` validation, unknown district, trimmed name, empty mobile as `NULL`, duplicate communities dropped, the `user-name` webhook, clearing fields |
+| `account_edit_rejects_each_bad_field_like_drf` | `profile_write/account.rs` | every DRF message for every field, mobile clash, `gender: ""`, form bodies, `communities=` in a form |
+| `change_password_checks_the_current_one` | `profile_write/account.rs` | required fields, wrong current password, the length and blank rules, the new password stored as typed, a padded current password matching a trimmed hash |
+| `sharing_toggles_the_public_profile` | `profile_write/account.rs` | both messages, the public route following the switch, the error in `message`, empty form and empty JSON bodies, `No data available` |
 | `parallel_community_saves_all_succeed` | `concurrency.rs` | 12 simultaneous `PATCH` with `communities` all succeed, one link per community |
 | `logs_levels_socials_and_badges` | `profile_read.rs` | key order of `GET ""` |
 | `gender_choices` | `account/edit.rs` (unit) | choice errors |
