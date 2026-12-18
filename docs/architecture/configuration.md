@@ -31,6 +31,7 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`) are wrapped 
 | `MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` | `10000` | Server-side deadline for each SELECT (`max_execution_time`). |
 | `MULEARN_RS_REQUEST_TIMEOUT_SECS` | `30` | Deadline for a whole request; past it the answer is 504. |
 | `MULEARN_RS_TRUSTED_PROXIES` | `1` | Proxies in front of Rust that append to `X-Forwarded-For` (nginx alone: 1). The client address for rate limits is the entry this far from the right; `0` uses the socket peer and ignores the header. |
+| `MULEARN_RS_THROTTLE_FACTOR` | `1` | Multiplies every per-client rate limit (public calendars, campus details, external user, coupon check). Load tests that send everything from one address raise it (`scripts/bench_wave1.sh`, `scripts/pgo_build.sh`); production leaves it at 1. `0` counts as 1. |
 | `MULEARN_RS_BOARD_REFRESH_SECS` | `60` | How often the ranked leaderboard snapshot is rebuilt. This bounds how stale boards and profile ranks can be ([ADR 0016](../adr/0016-sixty-second-freshness.md)). |
 | `MULEARN_RS_MEDIA_ROOT` | `media` | Directory of profile and cover pictures (Django's `MEDIA_ROOT`). |
 | `MULEARN_RS_DJANGO_CACHE_REDIS` | from `REDIS_HOST`/`REDIS_PORT`, database 1 | Overrides the Redis URL of Django's cache: the IG-list version bump and the per-user role version. |

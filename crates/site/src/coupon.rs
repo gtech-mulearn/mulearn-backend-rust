@@ -43,18 +43,16 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// 10 a minute per client and per code.
-    pub fn new() -> Self {
-        Self {
-            client: Limiter::new("coupon_client", Rate::per_minute(10)),
-            code: Limiter::new("coupon_code", Rate::per_minute(10)),
-        }
+    /// 10 a minute per client and per code, times `factor` (`Settings::throttle_factor`).
+    pub fn new(factor: u32) -> Self {
+        let rate = Rate::per_minute(10).times(factor);
+        Self { client: Limiter::new("coupon_client", rate), code: Limiter::new("coupon_code", rate) }
     }
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self::new()
+        Self::new(1)
     }
 }
 

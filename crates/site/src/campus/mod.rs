@@ -29,9 +29,10 @@ use serde_json::{Map, Value, json};
 
 use crate::SiteState;
 
-/// The route's limiter (DRF `AnonRateThrottle`, `60/minute`).
-pub fn limiter() -> Limiter {
-    Limiter::new("campus_details", Rate::per_minute(60))
+/// The route's limiter (DRF `AnonRateThrottle`, `60/minute`), its rate multiplied by `factor`
+/// (`Settings::throttle_factor`).
+pub fn limiter(factor: u32) -> Limiter {
+    Limiter::new("campus_details", Rate::per_minute(60).times(factor))
 }
 
 #[derive(sqlx::FromRow)]

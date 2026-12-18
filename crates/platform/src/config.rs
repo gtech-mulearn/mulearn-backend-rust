@@ -77,6 +77,9 @@ pub struct Settings {
     /// Proxies in front of the API that append to `X-Forwarded-For`
     /// (`MULEARN_RS_TRUSTED_PROXIES`, default 1: nginx). See [`crate::client_ip`].
     pub trusted_proxies: usize,
+    /// Multiplies every per-client rate limit (`MULEARN_RS_THROTTLE_FACTOR`, default 1). Load
+    /// tests send everything from one address and raise it; production leaves it at 1.
+    pub throttle_factor: u32,
     /// The college counts behind `public/gta-sandshore/`
     /// (`MULEARN_RS_GTA_RANK_URL`, default Django's fixed URL).
     pub gta_rank_url: String,
@@ -160,6 +163,7 @@ impl Settings {
             board_refresh: Duration::from_secs(v.parse_or("MULEARN_RS_BOARD_REFRESH_SECS", 60)?),
             request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
             trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
+            throttle_factor: v.parse_or::<u32>("MULEARN_RS_THROTTLE_FACTOR", 1)?.max(1),
             gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
         })
     }
@@ -190,6 +194,9 @@ mod tests {
         assert_eq!(s.request_timeout, Duration::from_secs(30));
         assert_eq!(s.trusted_proxies, 1);
         assert_eq!(settings(&[("MULEARN_RS_TRUSTED_PROXIES", "2")]).unwrap().trusted_proxies, 2);
+        assert_eq!(s.throttle_factor, 1);
+        assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "1000")]).unwrap().throttle_factor, 1000);
+        assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "0")]).unwrap().throttle_factor, 1, "never below 1");
         assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none());
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "6379"), ("DISCORD_WEBHOOK_LINK", "")]).unwrap();
         assert_eq!(s.django_cache_redis.as_deref(), Some("redis://r:6379/1"));

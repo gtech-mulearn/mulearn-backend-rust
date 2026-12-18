@@ -30,9 +30,9 @@ use crate::SiteState;
 /// Requests a client may make per minute.
 pub const PER_MINUTE: u32 = 100;
 
-/// The route's limiter.
-pub fn limiter() -> Limiter {
-    Limiter::new("external_user", Rate::per_minute(PER_MINUTE))
+/// The route's limiter, its rate multiplied by `factor` (`Settings::throttle_factor`).
+pub fn limiter(factor: u32) -> Limiter {
+    Limiter::new("external_user", Rate::per_minute(PER_MINUTE).times(factor))
 }
 
 #[derive(sqlx::FromRow)]

@@ -49,6 +49,7 @@ location /api/ {
 - **The same `SECRET_KEY`.** Rust needs the `SECRET_KEY` that the authserver signs with, and the same database credentials, as Django ([configuration.md](../architecture/configuration.md)).
 - **The Django Redis connection.** Rust bumps Django's IG-list cache version after ig-edit, so Django's cached IG lists stay correct, and reads and bumps Django's per-user role version, so a role change in either system takes effect in both at once.
 - **`MULEARN_RS_TRUSTED_PROXIES`** matches the number of proxies that append to `X-Forwarded-For` (see above).
+- **`MULEARN_RS_THROTTLE_FACTOR`** is unset or 1. A higher value is for load tests only: it multiplies every per-client limit.
 - **`/readyz` answers `ready`.** Point the load balancer's health check at it.
 - **Monitoring.** Scrape `/metrics` and alert on:
   - `mulearn_http_requests_total` with status 5xx;

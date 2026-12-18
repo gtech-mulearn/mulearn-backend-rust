@@ -36,6 +36,21 @@ impl Rate {
         Self { limit, period: Duration::from_secs(3600) }
     }
 
+    /// The same period with `factor` times the requests (at least the rate itself), for
+    /// `Settings::throttle_factor`.
+    ///
+    /// ```
+    /// use platform::throttle::Rate;
+    /// assert_eq!(Rate::per_minute(60).times(1000), Rate::per_minute(60_000));
+    /// assert_eq!(Rate::per_minute(60).times(0), Rate::per_minute(60));
+    /// assert_eq!(Rate::per_minute(u32::MAX).times(2).limit, u32::MAX);
+    /// ```
+    #[must_use]
+    pub const fn times(self, factor: u32) -> Self {
+        let factor = if factor == 0 { 1 } else { factor };
+        Self { limit: self.limit.saturating_mul(factor), period: self.period }
+    }
+
     fn interval(self) -> Duration {
         self.period / self.limit.max(1)
     }

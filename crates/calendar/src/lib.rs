@@ -60,6 +60,7 @@ pub struct CalendarState {
 impl CalendarState {
     /// Empty caches.
     pub fn new(core: Core) -> Self {
+        let rate = Rate::per_minute(PER_MINUTE).times(core.settings.throttle_factor);
         Self {
             core,
             sessions: Cache::builder()
@@ -74,7 +75,7 @@ impl CalendarState {
                 .weigher(|_, v: &Option<Bytes>| v.as_ref().map_or(64, |b| u32::try_from(b.len()).unwrap_or(u32::MAX)))
                 .time_to_live(FRESH)
                 .build(),
-            limiter: Limiter::new("public_calendar", Rate::per_minute(PER_MINUTE)),
+            limiter: Limiter::new("public_calendar", rate),
         }
     }
 }

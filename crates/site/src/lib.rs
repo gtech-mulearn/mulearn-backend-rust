@@ -84,6 +84,7 @@ impl SiteState {
     /// State sharing the profile routes' level catalogue.
     pub fn new(core: Core, catalogue: Cache<(), Arc<Catalogue>>) -> Self {
         let gta = gta::Feed::new(&core.settings.gta_rank_url, core.http.clone(), gta::FRESH, gta::RETRY);
+        let factor = core.settings.throttle_factor;
         Self {
             core,
             catalogue,
@@ -92,10 +93,10 @@ impl SiteState {
             top100: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(5)).build(),
             ig_top100: Cache::builder().max_capacity(256).time_to_live(Duration::from_mins(1)).build(),
             programme: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
-            external: external::limiter(),
-            campus: campus::limiter(),
+            external: external::limiter(factor),
+            campus: campus::limiter(factor),
             gta,
-            coupon: coupon::Limits::new(),
+            coupon: coupon::Limits::new(factor),
         }
     }
 }
