@@ -16,7 +16,8 @@ fn assert_missing(res: &crate::common::Res) {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.json);
     assert_eq!(
         res.json,
-        json!({"hasError": true, "statusCode": 404, "message": {"general": ["User not found"]}, "response": {}})
+        // Django's get_failure_response(http_status_code=404): statusCode stays 400.
+        json!({"hasError": true, "statusCode": 400, "message": {"general": ["User not found"]}, "response": {}})
     );
 }
 

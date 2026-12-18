@@ -37,7 +37,7 @@ A profile card for other websites, found by `?muid=` (the last value).
 | Case | Answer |
 |---|---|
 | no `muid`, or an empty one | 400 `muid parameter is required` |
-| no active user with that μID | 404 `User not found` |
+| no active user with that μID | 404 `User not found`; the body's `statusCode` is 400, as Django's `get_failure_response(http_status_code=404)` writes it |
 | a private profile, or no settings row | 404 `User not found` ([ADR 0033](../../adr/0033-private-profiles-on-public-reads.md); Django answered 403, W1-B34) |
 | more than 100 requests in a minute from one client | 429 `Rate limit exceeded. Maximum 100 requests per minute allowed.` with `Retry-After` |
 
@@ -54,7 +54,7 @@ Every request counts towards the limit, whatever the answer. The client is the a
 
 | Key | Value |
 |---|---|
-| `members` | every user |
+| `members` | every user who is not suspended (Django's `User.objects` leaves suspended users out) |
 | `org_type_counts` | `[{org_type, org_count}]` for College, Company and Community, by `org_type` |
 | `enablers_mentors_count` | `[{role__title, role_count}]`: Mentor and Enabler role links, verified or not, by title |
 | `ig_count` | every interest group |

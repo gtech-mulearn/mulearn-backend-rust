@@ -3,7 +3,7 @@
 //!
 //! | Key | Value |
 //! |---|---|
-//! | `members` | every user |
+//! | `members` | every user not suspended (`User.objects` is `ActiveUserManager`) |
 //! | `org_type_counts` | `[{org_type, org_count}]` for College, Company and Community |
 //! | `enablers_mentors_count` | `[{role__title, role_count}]`: Mentor and Enabler links, verified or not |
 //! | `ig_count` | every interest group |
@@ -69,7 +69,7 @@ async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
     )
     .fetch_all(&pool);
     let (members, org_type_counts, enablers_mentors_count, ig_count, learning_circle_count) = tokio::try_join!(
-        count(&pool, "SELECT COUNT(*) FROM `user`"),
+        count(&pool, "SELECT COUNT(*) FROM `user` WHERE suspended_at IS NULL AND suspended_by IS NULL"),
         orgs,
         roles,
         count(&pool, "SELECT COUNT(*) FROM interest_group"),
