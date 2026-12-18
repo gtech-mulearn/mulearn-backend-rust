@@ -4,6 +4,7 @@
 //! |---|---|---|---|
 //! | `app/version/` | GET | public | [`appver`] |
 //! | `top100/leaderboard/` | GET | public | [`boards::programme`] |
+//! | `dashboard/coupon/verify-coupon/` | POST | public, 10 a minute per client and per code | [`coupon`] |
 //! | `public/campus-details/{college_code}/` | GET | public, 60 a minute per client | [`campus`] |
 //! | `public/career-lab/ongoing/` | GET | public | [`careers`] |
 //! | `public/career-lab/previous/` | GET | public | [`careers`] |
@@ -25,6 +26,7 @@ pub mod boards;
 pub mod campus;
 pub mod careers;
 pub mod counts;
+pub mod coupon;
 pub mod external;
 pub mod gta;
 pub mod igs;
@@ -37,7 +39,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::FromRef;
-use axum::routing::get;
+use axum::routing::{get, post};
 use bytes::Bytes;
 use moka::future::Cache;
 use platform::Core;
@@ -68,6 +70,8 @@ pub struct SiteState {
     pub campus: Limiter,
     /// The GTA Sandshore counts (5 minutes, last good answer kept).
     pub gta: gta::Feed,
+    /// The coupon check's limits.
+    pub coupon: coupon::Limits,
 }
 
 impl FromRef<SiteState> for platform::auth::AuthService {
@@ -91,6 +95,7 @@ impl SiteState {
             external: external::limiter(),
             campus: campus::limiter(),
             gta,
+            coupon: coupon::Limits::new(),
         }
     }
 }
@@ -118,6 +123,7 @@ pub fn router(state: SiteState) -> Router {
     Router::new()
         .route("/api/v1/app/version/", get(appver::version))
         .route("/api/v1/top100/leaderboard/", get(boards::programme::leaderboard))
+        .route("/api/v1/dashboard/coupon/verify-coupon/", post(coupon::verify))
         .route(&format!("{P}/campus-details/{{college_code}}/"), get(campus::details))
         .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))

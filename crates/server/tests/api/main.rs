@@ -27,6 +27,7 @@ mod profile_write;
 mod site_boards;
 mod site_campus;
 mod site_careers;
+mod site_coupon;
 mod site_external;
 mod site_igs;
 mod site_jobs;

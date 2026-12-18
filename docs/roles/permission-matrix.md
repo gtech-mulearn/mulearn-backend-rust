@@ -65,11 +65,12 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/district/` | public | No |
 | GET | `public/list/college/` | public | No |
 
-### Site (wave 1, 16)
+### Site (wave 1, 17)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
 | GET | `app/version/` | public | No |
+| POST | `dashboard/coupon/verify-coupon/` | public, 10 a minute per client and per code | No |
 | GET | `top100/leaderboard/` | public | No |
 | GET | `public/campus-details/{college_code}/` | public, 60 a minute per client | Shows members' Campus Lead and execom role links |
 | GET | `public/career-lab/ongoing/` | public | No |

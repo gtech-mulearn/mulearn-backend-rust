@@ -1,12 +1,13 @@
 # Site: public site reads (`crates/site`)
 
-The site module serves the reads behind the public μLearn website and the mobile app's start-up check: counters, interest groups, jobs, the career lab and the public boards. Every route is public.
+The site module serves the reads behind the public μLearn website and the mobile app's start-up check: counters, interest groups, jobs, the career lab and the public boards, plus the coupon check. Every route is public.
 
 ## Routes
 
 | Method | Path | Access | Django view | Answer |
 |---|---|---|---|---|
 | GET | `app/version/` | public | `mobile_app/views.py::AppVersionAPI` | `{android: {min_version, latest_version, store_url}, ios: {...}}` |
+| POST | `dashboard/coupon/verify-coupon/` | public, 10 a minute per client and per code | `coupon_view.py::CouponApi` | Django's fixed discount answer, outside the envelope, below |
 | GET | `top100/leaderboard/` | public | `top100_view.py::Leaderboard` | `[{id, full_name, profile_pic, total_karma, org, dis, state, time_}]`, the TOP100 programme board |
 | GET | `public/campus-details/{college_code}/` | public, 60 a minute per client | `college_details_views.py::CollegeDetailsAPI` | `{campus_details, top_learners, ig_details, lc_details}` of one college |
 | GET | `public/career-lab/ongoing/` | public | `career_lab_views.py::PublicOngoingHiringAPI` | `{data, pagination}` of hiring posts still open |
@@ -127,6 +128,18 @@ Each posting, in Django's key order: `id, company_name, company_logo, title, exp
 
 Karma is 0 without a wallet and the level 0 without one. Values are read as Python's `int()` does; a value that is not an integer is not met. `eligible` is true when every rule is met (also when there are none).
 
+### `dashboard/coupon/verify-coupon/`
+
+Checks that a coupon code exists in `user_coupon_link`, matched as the column's collation matches (case ignored). The body is JSON or form-encoded; `code` is its value (the last one in a form).
+
+| Case | Answer |
+|---|---|
+| no `code`, or a falsy one (`""`, `0`, `null`), or a body that is not an object | 400 `Coupon code is required` (Django answered 500 for a body that is not an object) |
+| a code no row has, or a list or object | 400 `Coupon is invalid` |
+| a known code | 200 `{"discount_type":"percentage","discount_value":100,"ticket":["bb3a795e-060d-4f6d-9bc7-107632589c35"]}`, outside the envelope, as Django (W1-B20, [ADR 0027](../../adr/0027-four-little-used-public-routes-kept.md)) |
+
+Each client may make 10 requests a minute, every answer counted; each code may be tried 10 times a minute whoever asks (case ignored). Both answer DRF's 429 text with `Retry-After` (W1-B32).
+
 ### `public/campus-details/{college_code}/`
 
 A college's public page, found by its code among College organisations; any other code is 400 `College not found`. Members are the users with a verified link to the college. 60 requests a minute per client (DRF's throttle text and `Retry-After`), every answer counted; the client is the address the trusted proxy recorded (W1-B31).
@@ -210,7 +223,7 @@ None of these routes checks a role. `global-count` counts Mentor and Enabler rol
 
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the coupon check `user_coupon_link`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. Writes nothing.
 
 ## Caching and freshness
 
@@ -223,6 +236,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | `public/gta-sandshore/` | 5 minutes in memory, one fetch at a time; on failure the last good answer for a minute (ADR 0027) |
 | `public/ig/{pk}/` | none |
 | `public/jobs/` | none |
+| `dashboard/coupon/verify-coupon/` | none; the limits' counters are in memory, per process |
 | `public/campus-details/{college_code}/` | none; the rank reads totals Django's scheduler refreshes every 15 minutes |
 | `public/career-lab/*` | none |
 | `public/external/user/` | none; the limit's counters are in memory, per process |
@@ -250,6 +264,8 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B42 | The boards and the external card list the groups a user is in now, not the ones they left; the campus page counts only current members of each group, once each |
 | W1-B24 | The external card's limit cannot answer 500 |
 | W1-B31, W1-B34 | Security fixes on the external card and the campus page (ADR 0033 for W1-B34) |
+| W1-B20 | `verify-coupon/` keeps Django's answers, the success shape outside the envelope included |
+| W1-B32 | Security fix on the coupon check |
 | W1-B19 | `gta-sandshore/` keeps the last good answer in memory and calls out at most once per 5 minutes; no file |
 | W1-B44 | The campus page orders social links, execom, chapters and its group and circle lists, and shows same-titled learning circles apart |
 | W1-B45 | The campus page leaves out revoked Campus Lead and execom role links |
@@ -268,5 +284,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 `crates/server/tests/api/site_external.rs`: the card against SQL (keys, karma, picture, current groups, organisations), no or empty `muid`, unknown, private and suspended users; the limit's 101st request, its text and `Retry-After`, spoofed first entries sharing one count, another client counted apart.
 
 `crates/server/tests/api/site_campus.rs`: every section of one college against SQL written apart from the route's (totals, rank, social links, learner lists, groups, circles, chapters, clusters), the key order, an added Campus Lead and execom member, a revoked link left out, an unknown code; the limit's 61st request and another client counted apart.
+
+`crates/server/tests/api/site_coupon.rs`: every 400, the exact success bytes for an added code, a form body's last value matched ignoring case, GET refused; the 11th request from one client and the 11th try of one code from many clients.
 
 `crates/server/tests/api/site_jobs.rs`: listed postings against SQL (expired ones left out), key order, paging, search, every sort, and for an added posting the full eligibility answer (karma met and not met, a non-integer level rule, a missing skill by name, an other rule), anonymous and refused-token viewers. `jobs/eligibility.rs` has unit tests and property tests (eligible exactly when every rule is met; non-integer values never met).

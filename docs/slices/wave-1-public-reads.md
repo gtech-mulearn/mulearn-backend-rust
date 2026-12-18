@@ -43,7 +43,7 @@ Four new crates:
 | Crate | Routes |
 |---|---|
 | `catalog` | location CRUD and dropdowns, public filter lists, college lists, `change-college`, community partners |
-| `site` | global counts, IG list and detail, IG top-100, levels, the public top-100 board, the TOP100 board, GTA Sandshore, profile picture, external user, campus details, jobs, career lab, app version |
+| `site` | global counts, IG list and detail, IG top-100, levels, the public top-100 board, the TOP100 board, GTA Sandshore, profile picture, external user, campus details, jobs, career lab, app version, coupon check |
 | `events` | one visibility rule ([ADR 0030](../adr/0030-one-event-visibility-rule.md)) and the public event reads; it grows in wave 4 |
 | `calendar` | session and event calendars, and the dashboard calendar |
 
