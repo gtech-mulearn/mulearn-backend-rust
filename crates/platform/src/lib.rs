@@ -3,7 +3,9 @@
 //! Domain crates (`leaderboard`, `profile`, `identity`) build on these pieces:
 //!
 //! * [`envelope`]: the `{hasError, statusCode, message, response}` JSON shape and [`envelope::ApiError`].
-//! * [`token`] + [`auth`]: main-app access tokens, checked exactly like Django, and the [`auth::AuthUser`] extractor.
+//! * [`token`] + [`auth`]: main-app access tokens, checked exactly like Django, and the [`auth::AuthUser`],
+//!   [`auth::MaybeUser`] and [`auth::MaybeUserStrict`] extractors.
+//! * [`permission`]: named permissions granted by verified roles (ADR 0021).
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule.
 //! * [`db`], [`media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture URLs,
 //!   Django password hashes, Discord sync queue, datetime text.
@@ -21,6 +23,7 @@ pub mod http;
 pub mod media;
 pub mod pagination;
 pub mod password;
+pub mod permission;
 pub mod request_id;
 pub mod search;
 pub mod state;

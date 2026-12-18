@@ -19,5 +19,6 @@ mod extractors;
 mod identity;
 mod leaderboard;
 mod ops;
+mod permissions;
 mod profile_read;
 mod profile_write;

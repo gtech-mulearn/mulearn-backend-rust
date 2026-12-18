@@ -2242,6 +2242,7 @@ dependencies = [
  "metrics-exporter-prometheus",
  "platform",
  "profile",
+ "redis",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",

@@ -8,6 +8,7 @@ use sqlx::MySqlPool;
 use crate::auth::AuthService;
 use crate::config::Settings;
 use crate::media::MediaStore;
+use crate::permission::Permissions;
 use crate::token::TokenVerifier;
 use crate::webhook::Webhooks;
 
@@ -28,6 +29,8 @@ pub struct Core {
     pub webhooks: Webhooks,
     /// Django's cache (Redis db 1), for cross-system invalidation only.
     pub django_cache: Option<redis::aio::ConnectionManager>,
+    /// Named permission checks (ADR 0021).
+    pub permissions: Permissions,
 }
 
 impl std::fmt::Debug for Core {
@@ -58,6 +61,7 @@ impl Core {
             None => None,
         };
         Ok(Self {
+            permissions: Permissions::new(pool.clone(), django_cache.clone()),
             auth: AuthService::new(TokenVerifier::new(settings.secret_key.expose().as_bytes()), pool.clone()),
             media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name),
             webhooks: Webhooks::start(settings.discord_webhook.clone(), http.clone()),
@@ -72,5 +76,11 @@ impl Core {
 impl FromRef<Core> for AuthService {
     fn from_ref(core: &Core) -> Self {
         core.auth.clone()
+    }
+}
+
+impl FromRef<Core> for Permissions {
+    fn from_ref(core: &Core) -> Self {
+        core.permissions.clone()
     }
 }

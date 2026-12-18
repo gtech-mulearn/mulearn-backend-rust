@@ -31,6 +31,7 @@ bytes.workspace = true
 chrono.workspace = true
 dotenvy.workspace = true
 hmac.workspace = true
+redis.workspace = true
 http-body-util.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

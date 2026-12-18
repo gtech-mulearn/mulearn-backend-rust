@@ -8,6 +8,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 |---|---|---|
 | Envelope and errors | `envelope.rs` | [envelope-and-errors.md](envelope-and-errors.md) |
 | Tokens and authentication | `token.rs`, `auth.rs` | [auth-and-tokens.md](auth-and-tokens.md) |
+| Permissions | `permission.rs` | [permissions.md](permissions.md) |
 | Request bodies and field validation | `form.rs` | [forms.md](forms.md) |
 | Paging and search | `pagination.rs`, `search.rs` | [pagination-and-search.md](pagination-and-search.md) |
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
@@ -18,11 +19,11 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 
 ## Roles
 
-`platform` decides only two things about the caller:
-- whether a valid access token names an active account (`AuthUser`);
-- nothing else. Roles are read by domain crates, from verified role links in the database, when a route needs them.
+`platform` decides two things about the caller:
+- whether a valid access token names an active account (`AuthUser`, `MaybeUser`, `MaybeUserStrict`);
+- whether the caller holds a named permission, and where (`Permissions`, [permissions.md](permissions.md)). Grants come from verified role links in the database.
 
-The token's `roles` claim is parsed but never used for access ([ADR 0005](../../adr/0005-deny-by-default-auth-extractor.md)).
+The token's `roles` claim is parsed but never used for access ([ADR 0005](../../adr/0005-deny-by-default-auth-extractor.md), [ADR 0021](../../adr/0021-permissions-named-in-code-roles-as-data-later.md)).
 
 ## Depends on
 

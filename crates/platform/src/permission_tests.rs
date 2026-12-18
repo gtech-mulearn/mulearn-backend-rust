@@ -1,0 +1,95 @@
+//! Unit tests for [`super`]: the rule table, exact title matching and the
+//! documented matrix. Database and Redis behaviour is tested end to end in
+//! `crates/server/tests/api/permissions.rs`.
+
+use super::*;
+
+#[test]
+fn rules_line_up_with_permissions() {
+    assert_eq!(RULES.len(), Permission::ALL.len());
+    let mut names = BTreeSet::new();
+    for (i, p) in Permission::ALL.iter().enumerate() {
+        assert_eq!(RULES[i].permission, *p, "RULES[{i}] must hold the rule of {p:?}");
+        assert_eq!(p.rule().permission, *p);
+        let (module, action) = p.name().split_once('.').expect("module.action");
+        let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        assert!(ok(module) && ok(action), "{} is not module.action", p.name());
+        assert!(names.insert(p.name()), "duplicate name {}", p.name());
+        assert!(!RULES[i].everywhere.is_empty() || RULES[i].per_ig_lead, "{} is granted to no one", p.name());
+    }
+}
+
+#[test]
+fn data_roles_never_grant_access() {
+    for rule in RULES {
+        for title in rule.everywhere {
+            assert!(!DATA_ROLES.contains(title), "{} is granted through data role {title}", rule.name);
+        }
+    }
+}
+
+#[test]
+fn titles_match_exactly() {
+    let rule = Permission::CommunityPartnerWrite.rule();
+    for (titles, everywhere) in [
+        (&["Admins"][..], true),
+        (&["Associate"], true),
+        (&["IG Lead"], true),
+        (&["admins"], false),
+        (&["Admins "], false),
+        (&["IG lead"], false),
+        (&["Student", "Mentor", "Enabler"], false),
+        (&["AI IGLead"], false),
+    ] {
+        assert_eq!(RoleSet::from_titles(titles.iter().copied()).grants_everywhere(rule), everywhere, "{titles:?}");
+    }
+    let location = Permission::LocationWrite.rule();
+    assert!(!RoleSet::from_titles(["Associate", "IG Lead"]).grants_everywhere(location));
+}
+
+#[test]
+fn per_ig_lead_codes_skip_other_titles() {
+    let roles =
+        RoleSet::from_titles(["AI IGLead", "Web Dev IGLead", "BC CampusIGLead", "CRE CampusIGCoLead", "IGLead"]);
+    assert_eq!(roles.per_ig_lead_codes().collect::<Vec<_>>(), ["AI", "Web Dev"]);
+}
+
+#[test]
+fn access_covers_only_its_groups() {
+    let some = Access::InIgs(BTreeSet::from(["ig-1".to_owned()]));
+    assert!(some.covers_ig("ig-1") && !some.covers_ig("ig-2") && !some.covers_ig("IG-1"));
+    assert!(Access::Everywhere.covers_ig("any"));
+    assert!(!Access::Nowhere.covers_ig("ig-1"));
+}
+
+#[test]
+fn cache_keys_follow_django() {
+    assert_eq!(user_key(" 0F1E-ab "), "0f1eab");
+    assert_eq!(version_key("A-b"), ":1:verified_roles:version:ab");
+}
+
+/// The rows of the `Permissions` table in `docs/roles/permission-matrix.md`.
+fn documented_rows() -> Vec<String> {
+    let doc = include_str!("../../../docs/roles/permission-matrix.md");
+    let start = doc.find("### Permissions").expect("a `### Permissions` section");
+    doc[start..]
+        .lines()
+        .skip_while(|l| !l.starts_with("| `"))
+        .take_while(|l| l.starts_with('|'))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn expected_row(rule: &Rule) -> String {
+    let mut granted: Vec<String> = rule.everywhere.iter().map(|t| format!("{t} (everywhere)")).collect();
+    if rule.per_ig_lead {
+        granted.push("`{code} IGLead` (that IG only)".to_owned());
+    }
+    format!("| `{}` | {} | {} |", rule.name, granted.join(", "), rule.django)
+}
+
+#[test]
+fn matrix_doc_matches_the_table() {
+    let expected: Vec<String> = RULES.iter().map(expected_row).collect();
+    assert_eq!(documented_rows(), expected, "update docs/roles/permission-matrix.md `### Permissions`");
+}

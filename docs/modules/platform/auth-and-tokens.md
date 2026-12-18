@@ -55,7 +55,7 @@ Two more extractors, for the few public routes whose answer changes when the cal
 
 ## Roles
 
-Authentication answers one question: is this an active account with a valid access token? It does not look at roles. The token's `roles` claim can be stale and is not trusted. Routes that depend on roles read `user_role_link` (verified links) or `mentor_scope_grant` themselves. See [roles/README.md](../../roles/README.md#how-access-is-decided).
+Authentication answers one question: is this an active account with a valid access token? It does not look at roles. The token's `roles` claim can be stale and is not trusted. Routes guarded by a role ask `Permissions` for a named permission ([permissions.md](permissions.md)); routes whose data depends on roles read `user_role_link` (verified links) or `mentor_scope_grant` themselves. See [roles/README.md](../../roles/README.md#how-access-is-decided).
 
 ## Changes from Django
 

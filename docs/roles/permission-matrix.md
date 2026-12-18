@@ -53,7 +53,18 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | POST | `dashboard/profile/cover-pic/` | owner | No |
 | DELETE | `dashboard/profile/cover-pic/` | owner | No |
 
-No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead) and the shared `platform::roles` check.
+No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
+
+### Permissions
+
+Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database, matched exactly (case and accents count).
+
+| Permission | Granted to | Django check it copies |
+|---|---|---|
+| `location.write` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
+| `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+
+Data roles (`Student`, `Mentor`, `Enabler`, and interest-group member labels) grant no permission; a test checks the table never uses them.
 
 ## 2. Django: access kind per module
 

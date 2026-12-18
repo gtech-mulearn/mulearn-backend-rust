@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 
 use crate::common::{PUBLIC, Pending, Res, TestApp, pick, request, sign, token};
 
-/// The probe routes answer the caller's id, or `null` for anonymous.
-pub async fn probe_app(extra: Router<platform::Core>) -> Option<TestApp> {
+/// The probe routes answer the caller's id, or `null` for anonymous. `extra`
+/// adds more probes; the app's `Core` is returned with it.
+pub async fn probe_app(extra: Router<platform::Core>) -> Option<(TestApp, platform::Core)> {
     let pending = Pending::new(&[]).await?;
     let core = pending.core().await;
     let app = Router::new()
@@ -21,8 +22,8 @@ pub async fn probe_app(extra: Router<platform::Core>) -> Option<TestApp> {
             get(|MaybeUserStrict(u): MaybeUserStrict| async move { ok(&u.map(|u| u.id().to_owned())) }),
         )
         .merge(extra)
-        .with_state(core);
-    Some(TestApp { app, pool: pending.pool.clone(), media: pending.media.clone(), upstream: pending.upstream })
+        .with_state(core.clone());
+    Some((TestApp { app, pool: pending.pool.clone(), media: pending.media.clone(), upstream: pending.upstream }, core))
 }
 
 fn claims(id: &str, muid: &str, patch: &Value) -> String {
@@ -49,7 +50,7 @@ fn refused(res: &Res) {
 
 #[tokio::test]
 async fn maybe_user_treats_any_refused_token_as_anonymous() {
-    let Some(t) = probe_app(Router::new()).await else { return };
+    let Some((t, _)) = probe_app(Router::new()).await else { return };
     let user = pick(&t.pool, PUBLIC, 11).await;
     let suspended = pick(&t.pool, "u.suspended_at IS NOT NULL", 2).await;
     let path = "/api/v1/probe/maybe/";
@@ -71,7 +72,7 @@ async fn maybe_user_treats_any_refused_token_as_anonymous() {
 
 #[tokio::test]
 async fn strict_maybe_user_refuses_a_bad_token_but_not_a_missing_one() {
-    let Some(t) = probe_app(Router::new()).await else { return };
+    let Some((t, _)) = probe_app(Router::new()).await else { return };
     let user = pick(&t.pool, PUBLIC, 12).await;
     let suspended = pick(&t.pool, "u.suspended_at IS NOT NULL", 3).await;
     let path = "/api/v1/probe/strict/";
