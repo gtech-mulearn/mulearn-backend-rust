@@ -1,6 +1,6 @@
-# Request bodies and field validation (`form.rs`, `py.rs`)
+# Request bodies and field validation (`form/`, `py.rs`)
 
-Write routes must fail with the same 400 bodies Django REST framework produced. `form.rs` reproduces DRF's parsing and field rules, with its messages.
+Write routes must fail with the same 400 bodies Django REST framework produced. `form/` reproduces DRF's parsing and field rules, with its messages: `mod.rs` holds the body and the error map, `fields.rs` the field rules.
 
 ## Parsing a body
 
@@ -24,6 +24,8 @@ Multipart (cover upload) is parsed by axum in the cover handler.
 | `date_field(v)` | `DateField` | ISO `YYYY-MM-DD`. |
 | `uuid_field(v)` | `UUIDField` | Hex with or without dashes, any case. The error is `Must be a valid UUID.`, DRF 3.14's text. |
 | `email_ok(s)` | `EmailValidator` | Django's email rules. |
+| `Body::list(key)`, then `list_items(&items, child)` | `ListField(child=…)` | A form's repeated key is the list; in JSON anything else is `Expected a list of items but got type "str".` (the type as Python names it). Each item goes through `child`; failing items are keyed by their index as a string, `{"2": ["This field may not be null."]}`, as DRF. |
+| `http_url_ok(s)` | none | Rust's own rule for links a page shows: `http://` or `https://` in any case, a host, no white space or control characters. Its error is `INVALID_URL`, Django's `URLValidator` text "Enter a valid URL.". |
 | `primary_key_field(executor, table, v, allow_null)` | `PrimaryKeyRelatedField` | `null` and `""` are null (the null message unless `allow_null`); a boolean is `Incorrect type. Expected pk value, received bool.`; anything else is looked up as Python prints it (a list `[1]` as `"[1]"`, as Django 4.2 does) and answers the stored id or `Invalid pk "<value>" - object does not exist.`. The row is read `FOR SHARE`, so inside a transaction a delete of it waits for the commit. Checked against Django 4.2.7 and DRF 3.14 on 2026-12-19. |
 
 ## Python's value rules (`py.rs`)
@@ -39,7 +41,7 @@ Django's answers depend on a few Python rules, so they live in one place:
 
 `CharSpec::text(n)` is a required text column; `CharSpec::optional(n)` is a `null=True, blank=True` column.
 
-`Errors` collects messages per field in insertion order. It renders either into `response` (`into_response_error`) or into `message` (`into_message_error`), matching where each Django view put `serializer.errors`.
+`Errors` collects messages per field in insertion order; `set` puts a nested error (a list's items) under a field. It renders into `response` (`into_response_error`), into `message` (`into_message_error`), or into `message` beside a general text (`into_message_error_with("Invalid data.")`, Django's `CustomResponse(general_message=…, message=serializer.errors)`), matching where each Django view put `serializer.errors`.
 
 ## Password fields
 
@@ -47,4 +49,4 @@ DRF's `CharField` trims by default, so Django's change-password trims the curren
 
 ## Tests
 
-`form_tests.rs` and the tests in `py.rs` (unit), doc-tests on each function, and the write tests in `crates/server/tests/api/profile_write/account.rs` and `catalog_locations/`, which send DRF's edge cases: lists for strings and ids, booleans for numbers, blanks, long values, form-encoded bodies.
+`form/tests.rs` and the tests in `py.rs` (unit), doc-tests on each function, and the write tests in `crates/server/tests/api/profile_write/` (`account.rs`, `interest_groups.rs`), `catalog_locations/` and `catalog_partners/`, which send DRF's edge cases: lists for strings and ids, booleans for numbers, blanks, long values, form-encoded bodies.

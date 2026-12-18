@@ -22,7 +22,7 @@ Every handler returns `ApiResult<Response>`, which is `Result<Response, ApiError
 | `Token(text)` | 403 | `{"hasError": true, "message": {"general": [text]}, "statusCode": 1000}`: the clients' refresh signal |
 | `NotFound` | 404 | `message.general: ["Not found"]` |
 | `Missing(text)` | 404 | `message.general: [text]`, a view's own 404 |
-| `MethodNotAllowed(method)` | 405 | `message.general: ["Method \"PUT\" not allowed."]`, DRF's text. The router's `method_not_allowed_fallback` answers it for every served path, and axum adds the `Allow` header |
+| `MethodNotAllowed(method)` | 405 | `message.general: ["Method \"PUT\" not allowed."]`, DRF's text. The router's `method_not_allowed_fallback` answers it for every served path, and axum adds the `Allow` header. It comes before any token check: DRF authenticates first, so on a view that needs a login Django answers a missing or bad token's 403 before the 405. No client sends these methods; parity classes the difference as INTENDED |
 | `Unsupported(text)` | 415 | a body type DRF has no parser for |
 | `Throttled(wait)` | 429 | `message.general: ["Request was throttled. Expected available in 7 seconds."]` ("1 second." for one) and a `Retry-After: 7` header, as DRF's `Throttled` |
 | `Limited { text, wait }` | 429 | `message.general: [text]` and `Retry-After`, for a route with its own limit text |

@@ -18,6 +18,18 @@ pub fn drf_datetime(t: NaiveDateTime) -> String {
     }
 }
 
+/// Django's `timezone.now()` as a naive UTC value, to the microsecond: what a
+/// write stores and what its answer shows (MySQL rounds it to the second).
+///
+/// ```
+/// use chrono::Timelike;
+/// assert_eq!(platform::time::now_micros().nanosecond() % 1000, 0);
+/// ```
+pub fn now_micros() -> NaiveDateTime {
+    let now = chrono::Utc::now().naive_utc();
+    now.with_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now)
+}
+
 /// Python `str(aware_datetime)`: space separator and `+00:00`.
 ///
 /// ```

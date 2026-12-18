@@ -1,6 +1,6 @@
 # Catalog: reference data (`crates/catalog`)
 
-The catalog module serves the reference lists the dashboard and the public site use to fill dropdowns (countries, states, zones, districts, colleges and departments), the college list with its figures, and the route a user calls to change their college. It also serves the location admin pages; wave 1 adds community partners here too.
+The catalog module serves the reference lists the dashboard and the public site use to fill dropdowns (countries, states, zones, districts, colleges and departments), the college list with its figures, and the route a user calls to change their college. It also serves the location admin pages and the community partners shown on the interest-group pages.
 
 ## Routes
 
@@ -21,6 +21,11 @@ The catalog module serves the reference lists the dashboard and the public site 
 | POST | `dashboard/location/{level}/` | Admins | the same | the saved fields (below) |
 | PATCH | `dashboard/location/{level}/{id}/` | Admins | the same | the saved fields |
 | DELETE | `dashboard/location/{level}/{id}/` | Admins | the same | `{}`, message "{Level} deleted successfully" |
+| GET | `dashboard/community-partner/` | public | `community_partner/views.py::CommunityPartnerListCreateAPI` | `{data: [partner], pagination}` |
+| GET | `dashboard/community-partner/{id}/` | public | `CommunityPartnerDetailAPI` | `partner` |
+| POST | `dashboard/community-partner/` | `community_partner.write` | `CommunityPartnerListCreateAPI` | `partner` |
+| PATCH | `dashboard/community-partner/{id}/` | `community_partner.write` | `CommunityPartnerDetailAPI` | `partner` |
+| DELETE | `dashboard/community-partner/{id}/` | `community_partner.write` | `CommunityPartnerDetailAPI` | `{}` |
 
 `{level}` is `countries`, `states`, `zones` or `districts`. Other methods answer 405 `Method "X" not allowed.`, as Django. That includes the 12 pairs Django routed but could not serve: PATCH and DELETE without an id, POST with one (W1-B2).
 
@@ -66,17 +71,30 @@ The catalog module serves the reference lists the dashboard and the public site 
   - the parent a create or edit names stays locked (`FOR SHARE`) until the commit, so a delete of that parent waits, then refuses because the new row uses it, or, if it went first, the write answers "Invalid pk";
   - a country create or edit first locks every country row, in id order, so two writes cannot both pass the name check. The table has no unique index; the lock covers Rust's writes, not Django's.
 
+### Community partners
+
+- A partner is `{id, name, logo_key, description, linkedin, github, website, instagram, interest_groups: [{id, name, code}], created_at, updated_at}`, its groups ordered by id. One query reads the groups of every partner on a page.
+- The list is ordered by name, then id (W1-B48). `sortBy` takes `name` and `created_at`, with `-` for descending; an unknown key keeps that order. `search` matches the name, ignoring case and accents as MySQL compares. `ig_id` keeps the partners linked to that group; its last value counts and an empty one is no filter. `pageIndex` and `perPage` page as every list does.
+- An unknown id answers 400 "Community partner not found."; a write looks the partner up before it reads the body, as Django.
+- POST and PATCH take JSON or a form, with DRF's field errors beside `general: ["Invalid data."]`. `name` is required on POST, trimmed, at most 150 characters; `logo_key` and the four links at most 255 and may be blank or null; `description` has no limit. `linkedin`, `github`, `website` and `instagram` must be `http` or `https` links when not blank (W1-B30); a link stored before this rule may be sent back unchanged, because the dashboard sends every field on an edit. PATCH changes only the fields sent.
+- `interest_groups` is a list of group ids: each must exist, compared exactly ("Unknown interest group id(s): a, b."); a repeated id counts once; `null` or `[]` clears the links. When it is sent, the partner's links become exactly those groups: the others are removed, the missing ones added, and links that stay keep their row (W1-B23).
+- Each write runs in one transaction. An edit or delete locks the partner row and its links first (`FOR UPDATE`); the groups a body names stay locked (`FOR SHARE`) until the commit. So two edits of one partner run one after the other, and each answers the partner as it saved it.
+- `created_by` is the caller on POST; `updated_by` and `updated_at` change on every edit. A delete takes the links with it.
+- After a write commits, Django's IG-list version (`ig:list:version`) is bumped, best effort, because Django's dashboard IG list embeds each group's partners.
+
 ## Roles
 
 The location admin routes need `location.read` (GET) or `location.write` (POST, PATCH, DELETE), both granted to Admins; anyone else gets 403 "You do not have the required role to access this page." before the body is parsed. The other lists are public; a token, good or bad, is not looked at. `change-college` needs a login, and holders of a verified, active campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead` or `{code} CampusIGCoLead`) get 400 "Your campus role belongs to your current college. Ask an Admin to change it." unless they keep a membership they already have and lose no verified one at another college. They may change their department, or cancel a pending transfer; they cannot move, complete a transfer, or pick a first college.
 
+Community-partner reads are public. Writes need `community_partner.write`, checked before the body is read: Admins, Associate and "IG Lead" write any partner. A per-IG lead ("{code} IGLead") writes a partner only when every group it is linked to, before and after the change, is one they lead, and it stays linked to at least one; anything else answers 400 "You can change only partners linked to interest groups you lead. Ask an Admin to make this change." ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md), W1-B29). Campus chapter leads of an IG get no partner rights.
+
 ## Data
 
-Reads `country`, `state`, `zone`, `district`, `organization`, `department`, `college`, `user_organization_link`, `user_role_link`, `role`, `learning_circle` and `karma_activity_log`; a location delete also counts `user`, `hackathon`, `user_partner` and `company`. `change-college` writes `user_organization_link`; the location admin routes write `country`, `state`, `zone` and `district`.
+Reads `country`, `state`, `zone`, `district`, `organization`, `department`, `college`, `user_organization_link`, `user_role_link`, `role`, `learning_circle` and `karma_activity_log`; a location delete also counts `user`, `hackathon`, `user_partner` and `company`. The partner routes read `community_partner`, `ig_community_partner_link` and `interest_group`. `change-college` writes `user_organization_link`; the location admin routes write `country`, `state`, `zone` and `district`; the partner routes write `community_partner` and `ig_community_partner_link`.
 
 ## Caching and freshness
 
-The three dropdowns are cached for 60 s as ready envelope bytes, one build at a time ([ADR 0016](../../adr/0016-sixty-second-freshness.md)). A location write through Rust drops them at once on the instance that served it, and in Django's cache; other Rust instances refresh within 60 s. Django keeps its copy for 10 minutes and clears it on its own writes, so while Django still serves some location writes, Rust's answer can be up to 60 s old after one of them. The public lists and the admin lists are read on every request.
+The three dropdowns are cached for 60 s as ready envelope bytes, one build at a time ([ADR 0016](../../adr/0016-sixty-second-freshness.md)). A location write through Rust drops them at once on the instance that served it, and in Django's cache; other Rust instances refresh within 60 s. Django keeps its copy for 10 minutes and clears it on its own writes, so while Django still serves some location writes, Rust's answer can be up to 60 s old after one of them. The public lists, the admin lists and the partners are read on every request. A partner write bumps Django's IG-list version, so Django's IG list shows the change on its next read.
 
 ## Changes from Django
 
@@ -94,6 +112,10 @@ The three dropdowns are cached for 60 s as ready envelope bytes, one build at a 
 | W1-B28 | A moved or new college membership waits for the campus to approve it; campus role holders cannot move (ADR 0028). A move is a new membership row, and a membership already at the requested college is kept |
 | W1-B46 | An alumnus with two Student role links counts once |
 | W1-B47 | A location name over 75 characters is a field error, not a 500; a second country of the same name (ignoring case and accents) is refused |
+| W1-B23 | A partner and its links are written in one transaction; a repeated group id counts once (Django answered 500 after deleting the old links); links that stay keep their row; Django's IG list is told |
+| W1-B29 | Per-IG leads write their own groups' partners ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
+| W1-B30 | Partner links must be `http` or `https` links |
+| W1-B48 | Partners of the same name keep one order: name, then id |
 
 ## Tests
 
@@ -107,6 +129,14 @@ The three dropdowns are cached for 60 s as ready envelope bytes, one build at a 
   - DRF's field errors; the seed's locations kept with their counts; every location column in the schema counted; the 405 pairs;
   - races, each waiting until MySQL shows the lock wait: a delete waiting for an insert that uses the row, a create waiting for a delete of its parent, the same country added four times at once.
   - Test rows are named `w1-loc-…`; other tests pick only seed rows, and the cleanup deletes only rows nothing refers to, so it can never cascade.
+- `crates/server/tests/api/catalog_partners/` (`reads.rs`, `writes.rs`, `scope.rs`, `races.rs`; the oracle in `mod.rs`):
+  - reads: each sort, search ignoring accents, the group filter (repeated, empty, with search), a page of two, one partner with its key order, an unknown id, 405;
+  - writes by an Admin: refused for another user (valid, empty and broken bodies) and without a token; a create with a repeated group, then edits that keep the links' rows, move them, clear them, form bodies, an old link sent back unchanged, a delete with its links; Django's IG-list version raised once per saved write (in a Redis database of the test's own);
+  - DRF's errors for every field, several at once in the serializer's order, unknown and wrong-case group ids, a list or `null` body, and an unknown id before a broken body; nothing saved;
+  - per-IG leads: inside their groups, linked to at least one, refused on a partner shared with another group, a campus IG lead refused;
+  - link edits at once on one partner end with one edit's groups.
+  - Test rows are named `w1-cp-…` and link only IOT, MOB, PM and UIUX; the list checks leave the other tests' rows out.
+- `crates/catalog/src/partners/write.rs` unit test: the per-IG lead rule.
 - `crates/catalog/src/lists.rs` unit test: a dropdown build running across a write is not kept.
 - `crates/catalog/src/locations/mod.rs` unit test: each level's SQL follows the tree.
 - `crates/catalog/src/college_change.rs` unit tests: which membership is kept, and the campus role rule, without a database.

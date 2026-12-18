@@ -97,3 +97,20 @@ pub fn visible_events(user: Option<&str>) -> String {
           OR (e.scope = 'campus_ig' AND e.scope_org_id IN ({orgs}) AND e.scope_ig_id IN ({igs})))"
     )
 }
+
+/// Users who are not suspended (on `user u`).
+pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
+/// The seed's Admins link: verified, active and not given to oneself.
+pub const SEED_ADMIN: &str = "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
+    WHERE rl.user_id = u.id AND r.title = 'Admins' AND rl.verified = 1 AND rl.is_active = 1
+      AND rl.created_by <> rl.user_id)";
+
+/// The seed's Admin.
+pub async fn admin(pool: &MySqlPool) -> Fixture {
+    pick(pool, &format!("{ACTIVE} AND {SEED_ADMIN}"), 0).await
+}
+
+/// An active user who is no Admin.
+pub async fn someone(pool: &MySqlPool) -> Fixture {
+    pick(pool, &format!("{ACTIVE} AND NOT {SEED_ADMIN}"), 0).await
+}

@@ -1,6 +1,6 @@
 # Wave 1: public reads (plan)
 
-- Status: discovery and blueprint done on 2026-12-17. The owner answered all eleven questions the same day (ADRs 0022, 0023 and 0025–0033; see [Decisions](#decisions)). The wave is paused until the owner resumes it.
+- Status: discovery and blueprint done on 2026-12-17. The owner answered all eleven questions the same day (ADRs 0022, 0023 and 0025–0033; see [Decisions](#decisions)). The build started on 2026-12-18; by 2026-12-19 every route group is ported with its tests. Parity and benchmarks come next.
 - Legacy: `mulearnbackend` `dev` at 61d7c949.
 - Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) and `public/beat-test-count/` stays on Django ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), so 48 routes and 75 operations are ported.
 
@@ -32,7 +32,7 @@ The legacy code these routes live in (12 Django app folders, wider than the wave
 |---|---|---|
 | public reads, calendars, app version, dropdown lists, college lists, partner reads | public | no extractor; `MaybeUser` where a token changes the answer (jobs eligibility, meeting links, event visibility, the calendars) |
 | location create, edit, delete | role: Admins | permission `location.write` ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)), granted to Admins |
-| community-partner writes | role: Admins, Associate or IG Lead | permission `community_partner.write`: Admins, Associate and "IG Lead" for any partner; "{code} IGLead" for partners linked only to IGs they lead ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
+| community-partner writes | role: Admins, Associate or IG Lead | permission `community_partner.write`: Admins, Associate and "IG Lead" for any partner; "{code} IGLead" for partners linked only to IGs they lead, and to at least one ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
 | learning-circle reports and enrolment exports | capability: LC Reports | retired, not ported ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) |
 | `change-college` | login (owner) | `AuthUser`, with the user row locked; campus role holders refused; a new college is pending approval ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
 
@@ -56,7 +56,7 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-47 bugs, `W1-B1` to `W1-B47`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+48 bugs, `W1-B1` to `W1-B48`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
@@ -82,7 +82,7 @@ New platform pieces, which every later wave also needs:
 | W1-B20 | Coupon success is a constant outside the envelope | Kept with its shape ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)) |
 | W1-B21 | College list parameters are mislabelled; "sort by org" sorts by id | `sortBy=org` sorts by college name, then id; the dashboard's college-levels page passes it through (team decision). Internal names follow what the values are; URLs do not change |
 | W1-B22 | A bare `except` hides real faults on `change-college` | Unexpected errors become the 500 envelope |
-| W1-B23 | Community-partner IG links are not written atomically | One transaction; duplicates removed; IG list cache bumped after commit |
+| W1-B23 | Community-partner IG links are not written atomically | One transaction; duplicates removed; links that stay keep their row; Django's IG-list version bumped after the commit |
 | W1-B24 | The external API limiter can answer 500 | Atomic counter; a missing settings row means private |
 | W1-B25 | Waiting requests poll in worker threads while a board cache rebuilds (677 ms) | One shared build |
 | W1-B26 | The public event sort map has a dead key and forces a direction | Behaviour kept; dead key dropped |
@@ -100,6 +100,7 @@ New platform pieces, which every later wave also needs:
 | W1-B43 | Found while porting the IG top-100: the public route runs its 1,150 ms query on every request, uncached | Cached 60 s per set of group names |
 | W1-B46 | Found while porting the college list: an alumnus with two Student role links is counted twice | Each alumni membership counts once |
 | W1-B47 | Found while porting the location writes: the serializers declare `label` themselves, so DRF drops the model's rules. A name over 75 characters reaches MySQL and answers 500, and a second country of the same name is saved though the model marks the name unique (the database has no unique index) | DRF's 75-character message; a country name already used (ignoring case and accents, as MySQL compares) is refused with DRF's unique message |
+| W1-B48 | Found while porting the community partners: the list is ordered by name alone, so partners of the same name can swap places between pages | Name, then id |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)

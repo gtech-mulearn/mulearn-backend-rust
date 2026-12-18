@@ -1,6 +1,6 @@
 # 0032. IG leads can edit their own IG's community partners
 
-- Status: Accepted (owner, 2026-12-17)
+- Status: Accepted (owner, 2026-12-17); amended by the migration team on 2026-12-19 (the at-least-one-IG rule below), awaiting the owner's confirmation
 - Date: 2026-12-17
 - Deciders: product owner
 
@@ -26,6 +26,7 @@ Permission `community_partner.write` ([ADR 0021](0021-permissions-named-in-code-
 | "{code} IGLead" | a partner only if every IG it is linked to, before and after the change, is an IG they lead |
 
 - This holds for create, edit and delete alike.
+- The partner must also stay linked to at least one IG they lead. Otherwise a per-IG lead could create a partner with no IG, or clear a partner's IGs, leaving a partner only Admins can reach again. (Added by the migration team while building it, 2026-12-19.) So a per-IG lead cannot edit a partner linked to no IG, such as one an Admin made without groups; an Admin can.
 - A partner shared with an IG the caller does not lead is refused with a 400 that says to ask an Admin.
 - Roles are read from verified role links in the database, as everywhere.
 - `{code} CampusIGLead` and `{code} CampusIGCoLead` (campus chapters of an IG) get no partner rights.

@@ -9,7 +9,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Envelope and errors | `envelope.rs` | [envelope-and-errors.md](envelope-and-errors.md) |
 | Tokens and authentication | `token.rs`, `auth.rs` | [auth-and-tokens.md](auth-and-tokens.md) |
 | Permissions | `permission.rs` | [permissions.md](permissions.md) |
-| Request bodies and field validation, Python's value rules | `form.rs`, `py.rs` | [forms.md](forms.md) |
+| Request bodies and field validation, Python's value rules | `form/`, `py.rs` | [forms.md](forms.md) |
 | Paging and search | `pagination.rs`, `search.rs` | [pagination-and-search.md](pagination-and-search.md) |
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
 | Pictures | `media.rs` | [media.md](media.md) |

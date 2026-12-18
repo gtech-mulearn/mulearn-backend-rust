@@ -9,8 +9,7 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use sqlx::MySqlPool;
 
-use crate::common::{Fixture, Pending, TestApp, pick, request, token};
-use crate::permissions::{grant, reset};
+use crate::common::{Fixture, Pending, TestApp, grant, pick, request, reset, token};
 
 type Buckets = BTreeMap<String, Vec<String>>;
 

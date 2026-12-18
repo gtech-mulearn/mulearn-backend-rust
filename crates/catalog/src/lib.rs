@@ -7,12 +7,14 @@
 //! | `dashboard/college/`, `dashboard/college/{id}/` | GET | public | [`colleges`] |
 //! | `dashboard/college/change-college/` | PATCH | login | [`college_change`] |
 //! | `dashboard/location/{countries,states,zones,districts}/`, `.../{id}/` | GET, POST, PATCH, DELETE | `location.read`, `location.write` | [`locations`] |
+//! | `dashboard/community-partner/`, `.../{id}/` | GET; POST, PATCH, DELETE | public; `community_partner.write` | [`partners`] |
 #![forbid(unsafe_code)]
 
 pub mod college_change;
 pub mod colleges;
 pub mod lists;
 pub mod locations;
+pub mod partners;
 
 use axum::Router;
 use axum::extract::FromRef;
@@ -58,5 +60,6 @@ pub fn router(state: CatalogState) -> Router {
         .route(&format!("{C}/change-college/"), patch(college_change::change))
         .route(&format!("{C}/{{id}}/"), get(colleges::one))
         .merge(locations::router())
+        .merge(partners::router())
         .with_state(state)
 }

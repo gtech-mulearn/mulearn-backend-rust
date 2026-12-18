@@ -52,7 +52,7 @@ None. Access rules live in the modules. See [roles/permission-matrix.md](../../r
 
 | File | Tests | Covers |
 |---|---|---|
-| `common/` | harness | `mod.rs`: the router on `mu_test`, requests (`spawn_json` sends one on its own task), `settled` and `at_once`; `upstream.rs`: the fake authserver and Discord webhook; `fixtures.rs`: token minting, fixture lookups |
+| `common/` | harness | `mod.rs`: the router on `mu_test`, requests (`spawn_json` sends one on its own task), `settled` and `at_once`; `upstream.rs`: the fake authserver and Discord webhook; `fixtures.rs`: token minting, fixture lookups (an Admin, someone else); `roles.rs`: role links granted and taken back |
 | `identity.rs` | 3 | Login proxies |
 | `leaderboard.rs` | 5 | Boards, paging, search, mentor boards; the retired Wadhwani paths answer 404 |
 | `profile_read.rs` | 4 | Own and public profiles, logs, levels, badges, feed |
@@ -65,8 +65,9 @@ None. Access rules live in the modules. See [roles/permission-matrix.md](../../r
 | `calendar_events.rs`, `calendar_sessions.rs`, `calendar_dashboard.rs` | 4, 6, 6 | Public event and session calendars and the dashboard calendar ([calendar](../calendar/README.md)) |
 | `catalog_lists.rs`, `catalog_colleges.rs`, `catalog_college_change.rs` | 3, 4, 8 | Location dropdowns and filter lists, the college list, change-college ([catalog](../catalog/README.md)) |
 | `catalog_locations/` | 10 | The admin location pages: `reads.rs` (access, lists, the schema's location columns, 405), `writes.rs` (every level, DRF's errors, deletes refused while in use), `races.rs` (lock waits seen in MySQL) |
+| `catalog_partners/` | 8 | Community partners: `reads.rs` (sorts, search, the group filter, paging, one partner), `writes.rs` (access, links kept and moved, Django's IG-list version, DRF's errors), `scope.rs` (per-IG leads, ADR 0032), `races.rs` (link edits at once) |
 | `ops.rs` | 5 | Serving on a real socket until shutdown; `/healthz`, `/readyz`, `/metrics`; the JSON 404 fallback and request ids; CORS and security headers |
 
-104 tests in all.
+112 tests in all.
 
 To run them, see [operations/running-tests.md](../../operations/running-tests.md).

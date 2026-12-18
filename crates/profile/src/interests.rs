@@ -13,17 +13,14 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
-use platform::form::{Body, Errors, REQUIRED, uuid_field};
+use platform::form::{Body, Errors, REQUIRED, list_items, uuid_field};
 use platform::sql::marks;
 use platform::{ApiError, ApiResult, envelope};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use sqlx::{MySql, MySqlPool, Transaction};
 
 use crate::ProfileState;
 use crate::users;
-
-/// Django's cache key for the IG-list version (django-redis key format).
-pub const IG_LIST_VERSION: &str = "ig:list:version";
 
 /// `GET ig-edit/`: `[{id, name}]` of the caller's active learner groups.
 pub async fn list(State(st): State<ProfileState>, user: AuthUser) -> ApiResult<Response> {
@@ -53,22 +50,11 @@ fn parse_ids(body: &Body) -> Result<Vec<String>, ApiError> {
         Some(Err(m)) => return Err(field_error(m)),
         Some(Ok(items)) => items,
     };
-    let mut ids = Vec::with_capacity(items.len());
-    let mut child = Map::new();
-    for (i, item) in items.iter().enumerate() {
-        match uuid_field(item) {
-            Ok(id) => ids.push(id),
-            Err(m) => {
-                child.insert(i.to_string(), json!([m]));
-            }
-        }
-    }
-    if !child.is_empty() {
-        let mut e = Map::new();
-        e.insert("interest_group".into(), Value::Object(child));
-        return Err(ApiError::bad_response(Value::Object(e)));
-    }
-    Ok(ids)
+    list_items(&items, uuid_field).map_err(|child| {
+        let mut e = Errors::default();
+        e.set("interest_group", child);
+        e.into_response_error()
+    })
 }
 
 async fn check_ids(pool: &MySqlPool, user_id: &str, ids: &[String]) -> ApiResult<()> {
@@ -229,12 +215,6 @@ async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Resul
     tx.commit().await
 }
 
-/// Bumps Django's IG-list version if it exists (a missing version already
-/// makes Django rebuild). Best effort, as in Django.
-async fn bump_ig_list_version(st: &ProfileState) {
-    st.core.django_cache.bump(IG_LIST_VERSION).await;
-}
-
 /// `PATCH ig-edit/`: replaces the caller's learner interest groups.
 pub async fn edit(
     State(st): State<ProfileState>,
@@ -253,7 +233,8 @@ pub async fn edit(
     // The member labels are role links: Django's role cache must see them
     // now, as its UserRoleLink signals would make it.
     st.core.permissions.invalidate(user.id()).await;
-    bump_ig_list_version(&st).await;
+    // A missing version already makes Django rebuild; best effort, as Django.
+    st.core.django_cache.bump_ig_list().await;
     st.core.webhooks.general_update("user", "update", &[user.id()]);
     Ok(envelope::ok_message("Interest Group edited successfully"))
 }

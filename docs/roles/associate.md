@@ -38,6 +38,6 @@ Counts are operations that list this role. The role may be one of several roles 
 
 ## In the Rust service
 
-No wave 0 route checks this role. It does not change any answer Rust gives today. In wave 1, community-partner writes accept Associate.
+Community-partner writes (wave 1) accept Associate for any partner. No other ported route checks it.
 
 See [How access is decided](README.md#how-access-is-decided).

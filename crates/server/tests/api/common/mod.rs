@@ -3,6 +3,7 @@
 //! lookups (`fixtures`).
 
 mod fixtures;
+mod roles;
 mod upstream;
 
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ pub use fixtures::*;
 use http_body_util::BodyExt as _;
 use platform::Core;
 use platform::config::Settings;
+pub use roles::{PLAIN, grant, reset};
 use serde_json::Value;
 use sqlx::MySqlPool;
 use tokio::task::JoinHandle;

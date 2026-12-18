@@ -7,8 +7,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-use crate::common::{Fixture, TestApp, at_once, pick, token};
-use crate::permissions::grant;
+use crate::common::{Fixture, TestApp, at_once, grant, pick, token};
 
 const PATH: &str = "dashboard/college/change-college/";
 const WAITS: &str = ". It waits for the campus to approve it.";

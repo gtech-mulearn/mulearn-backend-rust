@@ -17,6 +17,10 @@ pub const TIMEOUT: Duration = Duration::from_millis(100);
 const BUMP_EXISTING: &str =
     "if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('INCR', KEYS[1]) end return 0";
 
+/// Django's IG-list version key (`utils/ig_members.py` `IG_LIST_VERSION_KEY`):
+/// its cached IG lists are keyed by this version.
+pub const IG_LIST_VERSION: &str = "ig:list:version";
+
 /// A handle on Django's cache, or none when it is not configured or was
 /// unreachable at startup. Cheap to clone.
 #[derive(Clone, Default)]
@@ -71,6 +75,12 @@ impl DjangoCache {
     pub async fn bump(&self, name: &str) {
         let cmd = redis::cmd("EVAL").arg(BUMP_EXISTING).arg(1).arg(Self::key(name)).to_owned();
         self.run("bump", &cmd).await;
+    }
+
+    /// Bumps [`IG_LIST_VERSION`]: Django rebuilds its cached IG lists, which
+    /// show member counts and each group's community partners.
+    pub async fn bump_ig_list(&self) {
+        self.bump(IG_LIST_VERSION).await;
     }
 
     async fn run(&self, op: &'static str, cmd: &redis::Cmd) {

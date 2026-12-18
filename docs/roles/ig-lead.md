@@ -36,6 +36,6 @@ Counts are operations that list this role. The role may be one of several roles 
 
 ## In the Rust service
 
-No wave 0 route checks this role. It does not change any answer Rust gives today. Wave 1 settles how far community-partner writes by IG leads reach (W1-B29, a security decision).
+Community-partner writes (wave 1) check it: "IG Lead" writes any partner; a per-IG lead ("{code} IGLead") writes a partner only when every IG it is linked to, before and after the change, is one they lead, and it stays linked to at least one (W1-B29, [ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md)). No other ported route checks it.
 
 See [How access is decided](README.md#how-access-is-decided).
