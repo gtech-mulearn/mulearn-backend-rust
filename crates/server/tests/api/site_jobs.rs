@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-use crate::common::{TestApp, pick, token};
+use crate::common::{TestApp, form_encode, pick, token};
 
 const LISTED: &str = "FROM company_jobs j JOIN company c ON c.id = j.company_id
     WHERE j.status = 'Active' AND j.is_deleted = 0 AND c.status = 'verified'
@@ -111,12 +111,6 @@ async fn search_and_sort(t: &TestApp) {
     assert_eq!(shown(res.ok()), ids(&t.pool, "", "j.created_at DESC, j.id").await);
     let res = t.get("public/jobs/?perPage=1000&sortBy=salary", None).await;
     assert_eq!(shown(res.ok()), ids(&t.pool, "", "j.created_at DESC, j.id").await, "unknown keys keep the default");
-}
-
-fn form_encode(text: &str) -> String {
-    text.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect()
 }
 
 async fn eligibility_for_a_logged_in_viewer(t: &TestApp) {

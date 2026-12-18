@@ -1,4 +1,4 @@
-# Configuration, database and shared state (`config.rs`, `db.rs`, `state.rs`)
+# Configuration, database and shared state (`config.rs`, `db.rs`, `state.rs`, `sql.rs`)
 
 ## Configuration
 
@@ -17,6 +17,10 @@ Django opened a new MySQL connection for every request (`CONN_MAX_AGE = 0`, P4).
 | On connect | session time zone UTC, utf8mb4, `max_execution_time = MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` (10 s) |
 
 The statement deadline means one slow SELECT cannot hold a connection forever. Slow statements are logged by sqlx with the statement text.
+
+## Bind values (`sql.rs`)
+
+Routes that build a `WHERE` from optional filters collect the values as `sql::Arg` (text, datetime, date, integer, boolean) next to the SQL text, then bind them in order with `bind_args!`. Values are always bound, never written into the SQL. The events lists and the career lab use it.
 
 ## Shared state
 

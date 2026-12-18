@@ -13,7 +13,6 @@ pub mod detail;
 pub mod filters;
 pub mod public;
 pub mod rows;
-pub mod sql;
 pub mod visibility;
 
 use axum::Router;

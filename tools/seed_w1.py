@@ -24,6 +24,7 @@ Fixed handles for tests (the ids change with --seed, these do not):
                         Mentor role (application reason GRANT_ONLY_REASON)
     showcase events     events.slug 'w1-*' (SHOWCASE)
     showcase sessions   mentorship_session.title 'W1 showcase *'
+    TOP100 board        task_list.event 'TOP100' (two tasks, one with hashtag TOP100_PROPOSAL)
 
 Usage:
     python3 tools/seed.py    --seed 1 --users 3000 --today 2026-12-18 | mysql mu_test_w1
@@ -73,6 +74,7 @@ SESSION_STATUSES = ["REQUESTED", "PENDING_APPROVAL", "SCHEDULED", "COMPLETED", "
 SESSION_TYPE = {"IG_MENTOR": "ig_session", "CAMPUS_MENTOR": "campus_session", "COMPANY_MENTOR": "company_session"}
 
 # Emptied, then rewritten (or left empty: their dev rows point at rows seed.py removed).
+TOP100_PROPOSAL = "#thc-realworld-problem-proposal"  # the hashtag top100/leaderboard requires
 SHOWCASE = ["w1-upcoming-featured", "w1-ongoing", "w1-published-ongoing", "w1-published-past", "w1-completed",
             "w1-campus", "w1-ig", "w1-campus-ig", "w1-company", "w1-draft", "w1-pending-campus-approval",
             "w1-pending-approval", "w1-pending-mentor-approval", "w1-cancelled", "w1-rejected", "w1-deleted",
@@ -87,7 +89,7 @@ TABLES = ["events_connection", "events_interest", "events_log", "event_tag_link"
 # seed.py's tables this adds rows to (never deletes or updates).
 ADDED = ["role", "user_role_link", "interest_group", "user_ig_link", "user_organization_link", "user_mentor",
          "mentor_application", "mentor_scope_grant", "mentorship_session", "mentorship_session_user_link",
-         "events", "task_list"]
+         "events", "task_list", "karma_activity_log"]
 
 
 class Base(seed.Gen):
@@ -722,6 +724,37 @@ def build(g: Gen, base: Base, n_users: int) -> None:  # noqa: C901 - one linear 
                                     "is_deleted", "session_type"], sessions)
     g.insert("mentorship_session_user_link", ["id", "session_id", "user_id", "participant_role",
                                               "attendance_status", "created_at"], participants)
+
+    # ---------------------------------------------------------------- TOP100 board (top100/leaderboard)
+    # Last in the script, so adding it changed no id made above. Two TOP100 tasks; a participant
+    # counts only with an approved proposal. Participants 0 and 1 tie on karma and time (the id
+    # decides); every sixth has no proposal; one proposal is unapproved; one participant is suspended.
+    proposal, build_task = g.uid(), g.uid()
+    g.insert("task_list", ["id", "hashtag", "discord_link", "title", "description", "karma", "channel_id", "type_id",
+                           "level_id", "ig_id", "active", "variable_karma", "usage_count", "updated_by", "updated_at",
+                           "created_by", "created_at", "is_deleted", "event_id", "status", "approval_status",
+                           "event"],
+             [(proposal, TOP100_PROPOSAL, None, "TOP100 problem proposal", None, 200, None, event_type_id, None,
+               None, True, False, 0, *audit, False, None, "active", "approved", "TOP100"),
+              (build_task, "#thc-build", None, "TOP100 build", None, 100, None, event_type_id, None, None, True,
+               False, 0, *audit, False, None, "active", "approved", "TOP100")])
+    suspended = [u for u in users[1:] if u["suspended_at"] is not None]
+    people = g.rng.sample(active_ids, 23) + [suspended[0]["id"]] if suspended else g.rng.sample(active_ids, 24)
+    top_rows = []
+    tie_time = g.at(-20, -1)
+    for n, uid_ in enumerate(people):
+        times = [tie_time] * 3 if n < 2 else [g.at(-60, -1) for _ in range(3)]
+        if n % 6 != 5:
+            top_rows.append((g.uid(), uid_, 200, proposal, True, n != 7, SYSTEM_ID, times[0], SYSTEM_ID, times[0],
+                             "PENDING"))
+        for k in range(1 if n < 2 else n % 4):
+            top_rows.append((g.uid(), uid_, 100, build_task, True, True, SYSTEM_ID, times[1 + k % 2], SYSTEM_ID,
+                             times[1 + k % 2], "PENDING"))
+        top_rows.append((g.uid(), uid_, 100, build_task, True, False, SYSTEM_ID, times[2], SYSTEM_ID, times[2],
+                         "PENDING"))  # never approved: not counted
+    g.insert("karma_activity_log", ["id", "user_id", "karma", "task_id", "peer_approved", "appraiser_approved",
+                                    "updated_by", "updated_at", "created_by", "created_at", "mentor_review_status"],
+             top_rows)
 
 
 def main() -> None:

@@ -65,16 +65,21 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/district/` | public | No |
 | GET | `public/list/college/` | public | No |
 
-### Site (wave 1, 8)
+### Site (wave 1, 13)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
 | GET | `app/version/` | public | No |
+| GET | `top100/leaderboard/` | public | No |
+| GET | `public/career-lab/ongoing/` | public | No |
+| GET | `public/career-lab/previous/` | public | No |
 | GET | `public/global-count/` | public | Counts Mentor and Enabler role links, verified or not |
 | GET | `public/list-ig/` | public | No |
 | GET | `public/ig/list/` | public | No |
 | GET | `public/ig/{pk}/` | public | No |
 | GET | `public/jobs/` | public | No role; a logged-in viewer also sees their eligibility for each posting |
+| GET | `public/leaderboard/top-100/` | public | Leaves out Mentor and Enabler role holders, verified or not |
+| GET | `public/list-ig-top100/` | public | No |
 | GET | `public/list/levels/` | public | No |
 | GET | `public/profile-pic/{muid}/` | public | No |
 

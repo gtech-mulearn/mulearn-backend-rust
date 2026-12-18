@@ -1,6 +1,9 @@
-//! Bound values for the dynamic `WHERE` clauses of event reads.
+//! Bound values for dynamic `WHERE` clauses: a handler collects one [`Arg`]
+//! per `?` while it builds the SQL text from fixed pieces, then
+//! [`bind_args!`](crate::bind_args) binds them in order. Request text only
+//! ever reaches the database as a bound value.
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 
 /// One `?` value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -9,6 +12,10 @@ pub enum Arg {
     Str(String),
     /// A naive UTC datetime.
     Time(NaiveDateTime),
+    /// A date.
+    Date(NaiveDate),
+    /// An integer.
+    Int(i64),
     /// A boolean (`tinyint(1)`).
     Bool(bool),
 }
@@ -22,6 +29,8 @@ macro_rules! bind_args {
             q = match arg {
                 $crate::sql::Arg::Str(v) => q.bind(v),
                 $crate::sql::Arg::Time(v) => q.bind(v),
+                $crate::sql::Arg::Date(v) => q.bind(v),
+                $crate::sql::Arg::Int(v) => q.bind(v),
                 $crate::sql::Arg::Bool(v) => q.bind(v),
             };
         }

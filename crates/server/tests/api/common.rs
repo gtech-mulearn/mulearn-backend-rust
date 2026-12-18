@@ -350,3 +350,10 @@ pub fn put_picture(media: &Path, kind: &str, id: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{id}.png")), PNG).unwrap();
 }
+
+/// Percent-encodes every byte but ASCII letters and digits.
+pub fn form_encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}

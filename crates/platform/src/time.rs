@@ -2,7 +2,7 @@
 //!
 //! MySQL `DATETIME` columns hold naive UTC (Django `USE_TZ = True`).
 
-use chrono::{NaiveDateTime, Timelike};
+use chrono::{NaiveDate, NaiveDateTime, Timelike};
 
 /// DRF `DateTimeField` output: ISO 8601 with `Z`, microseconds only when non-zero.
 ///
@@ -45,4 +45,52 @@ pub fn month_range(now: NaiveDateTime) -> (NaiveDateTime, NaiveDateTime) {
     let (y, m) = if start.month() == 12 { (start.year() + 1, 1) } else { (start.year(), start.month() + 1) };
     let next = chrono::NaiveDate::from_ymd_opt(y, m, 1).expect("valid month").and_hms_opt(0, 0, 0).expect("midnight");
     (start, next)
+}
+
+/// Python `datetime.strptime(text, "%Y-%m-%d").date()`: exactly four year
+/// digits, a month of one or two digits (`1`–`12`), a day of one or two
+/// digits or a space and a digit, nothing before or after; `None` for an
+/// impossible date.
+///
+/// ```
+/// use platform::time::strptime_ymd;
+/// assert_eq!(strptime_ymd("2026-1-5").map(|d| d.to_string()).as_deref(), Some("2026-01-05"));
+/// assert_eq!(strptime_ymd("2026-01- 5").map(|d| d.to_string()).as_deref(), Some("2026-01-05"));
+/// assert_eq!(strptime_ymd("2026-02-30"), None);
+/// assert_eq!(strptime_ymd("2026-13-01"), None);
+/// assert_eq!(strptime_ymd("2026-01-05 "), None);
+/// assert_eq!(strptime_ymd("026-01-05"), None);
+/// ```
+pub fn strptime_ymd(text: &str) -> Option<NaiveDate> {
+    let mut parts = text.split('-');
+    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let d = d.strip_prefix(' ').filter(|rest| rest.len() == 1 && rest != &"0").unwrap_or(d);
+    let ok = parts.next().is_none()
+        && y.len() == 4
+        && digits(y)
+        && (1..=2).contains(&m.len())
+        && digits(m)
+        && (1..=2).contains(&d.len())
+        && digits(d);
+    if !ok {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, d.parse().ok()?)
+}
+
+/// Python `naive_datetime.isoformat()`, as DRF's JSON encoder writes a
+/// datetime read through a raw cursor: `T` separator, no zone,
+/// microseconds only when non-zero.
+///
+/// ```
+/// let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 20, 30).unwrap();
+/// assert_eq!(platform::time::py_isoformat(t), "2026-01-05T10:20:30");
+/// ```
+pub fn py_isoformat(t: NaiveDateTime) -> String {
+    if t.nanosecond() / 1000 == 0 {
+        t.format("%Y-%m-%dT%H:%M:%S").to_string()
+    } else {
+        t.format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
+    }
 }

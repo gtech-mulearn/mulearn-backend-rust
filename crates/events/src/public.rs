@@ -18,9 +18,10 @@ use platform::pagination::{PageQuery, SortMap, page_window, sort_by};
 use serde_json::json;
 
 use crate::rows::{ACTIVE, EventRow, FROM, SELECT, list_item};
-use crate::sql::Arg;
 use crate::visibility::{self, Viewer};
-use crate::{EventsState, bind_args, detail, filters};
+use crate::{EventsState, detail, filters};
+use platform::bind_args;
+use platform::sql::Arg;
 
 /// `_PUBLIC_EVENT_SORT_FIELDS`.
 pub const SORT: SortMap = SortMap(&[

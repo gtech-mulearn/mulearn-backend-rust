@@ -18,7 +18,7 @@ use chrono::{Days, NaiveDate, NaiveDateTime};
 use platform::pagination::{query_all, query_last};
 use platform::search::like_contains;
 
-use crate::sql::Arg;
+use platform::sql::Arg;
 
 /// `start_date`/`end_date` as Django's `parse_date` reads them: four-digit
 /// year, one- or two-digit month and day. A well-formed but impossible date

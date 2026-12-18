@@ -1,17 +1,22 @@
 # Site: public site reads (`crates/site`)
 
-The site module serves the reads behind the public μLearn website and the mobile app's start-up check. Every route is public.
+The site module serves the reads behind the public μLearn website and the mobile app's start-up check: counters, interest groups, jobs, the career lab and the public boards. Every route is public.
 
 ## Routes
 
 | Method | Path | Access | Django view | Answer |
 |---|---|---|---|---|
 | GET | `app/version/` | public | `mobile_app/views.py::AppVersionAPI` | `{android: {min_version, latest_version, store_url}, ios: {...}}` |
+| GET | `top100/leaderboard/` | public | `top100_view.py::Leaderboard` | `[{id, full_name, profile_pic, total_karma, org, dis, state, time_}]`, the TOP100 programme board |
+| GET | `public/career-lab/ongoing/` | public | `career_lab_views.py::PublicOngoingHiringAPI` | `{data, pagination}` of hiring posts still open |
+| GET | `public/career-lab/previous/` | public | `career_lab_views.py::PublicPreviousHiringAPI` | `{data, pagination}` of closed hiring posts |
 | GET | `public/global-count/` | public | `common_views.py::GlobalCountAPI` | landing page counters, below |
 | GET | `public/list-ig/` | public | `ListIGAPI` | `[{name}]` of the active interest groups |
 | GET | `public/ig/list/` | public | `dash_ig_view.py::PublicInterestGroupListApi` | `{interestGroups: [{id, name, leads, mentors, thinktank, impact_projects}]}` |
 | GET | `public/ig/{pk}/` | public | `IGDetailAPI` | `{interestGroup: {...}}`, one active group's page |
 | GET | `public/jobs/` | public; a login adds eligibility | `job_views.py::PublicJobAPI` | `{data, pagination}` of open job postings |
+| GET | `public/leaderboard/top-100/` | public | `common_views.py::BekenAPI` | `[{full_name, karma, interest_groups, organizations}]` |
+| GET | `public/list-ig-top100/` | public | `common_views.py::ListTopIgUsersAPI` | `[{userid, muid, full_name, ig_karma, igs}]` |
 | GET | `public/list/levels/` | public | `ListAllLevelInfo` | `[{name, tasks}]`, every level with its open tasks |
 | GET | `public/profile-pic/{muid}/` | public | `UserProfilePicAPI` | `{image}`: the picture URL, or `null` |
 
@@ -89,6 +94,40 @@ Each posting, in Django's key order: `id, company_name, company_logo, title, exp
 
 Karma is 0 without a wallet and the level 0 without one. Values are read as Python's `int()` does; a value that is not an integer is not met. `eligible` is true when every rule is met (also when there are none).
 
+### `public/career-lab/ongoing/` and `public/career-lab/previous/`
+
+Hiring posts whose last date is today or later (ongoing) or before today (previous). Today is the UTC date, as on Django ([ADR 0026](../../adr/0026-days-and-months-stay-utc.md)). Paged with `pageIndex` and `perPage`.
+
+| Parameter | Rule |
+|---|---|
+| `status` | `ongoing` or `previous`, added to the route's own rule (so `previous` on the ongoing route lists nothing) |
+| `organization`, `role`, `location`, `duration`, `title` | contains |
+| `min_vacancies`, `max_vacancies` | read as Python's `int()`; ignored when not an integer |
+| `lastdate_from`, `lastdate_to`, `posted_date_from`, `posted_date_to` | `YYYY-MM-DD`; ignored when it does not parse |
+| `search` | role, organization, title or location |
+| `sortBy` | `lastdate`, `posted_date`, `organization`, `role` or `created_at`, then `id`. Without one: newest `posted_date` first, then `id` |
+
+Ongoing posts have the keys `id, posted_date, role, organization, title, location, lastdate, applylink, jdlink, duration, remuneration, vacancies, created_by, created_at, updated_by, updated_at`; previous posts `id, role, organization, title, location, lastdate, remuneration, vacancies, duration, extracontent, created_by, created_at, updated_by, updated_at`. `created_by` and `updated_by` are full names; a post without a creator (or editor) leaves that key out, as DRF does.
+
+### `public/leaderboard/top-100/`
+
+The 100 users with the most wallet karma. Suspended users are left out, and so is anyone with a Mentor or Enabler role link, verified or not. A user without a wallet has `karma: null` and comes last. Ties are broken by user id (W1-B17). `organizations` are the titles of all the user's organisation links; `interest_groups` the groups the user is in now (W1-B42). Both are in the order the links were made.
+
+### `public/list-ig-top100/`
+
+`ig_name` names the groups and can be repeated; without it the answer is `[]`. Lists the 100 users with the most approved karma from tasks of those groups, suspended users included, as on Django. Ties are broken by user id. `ig_karma` is an integer. `igs` lists the groups the user is in now (W1-B42).
+
+### `top100/leaderboard/`
+
+The TOP100 programme board: everyone with an approved `#thc-realworld-problem-proposal` log, ranked by the approved karma of their `TOP100` tasks. Ties are broken by the newest log, then by user id.
+
+- `org`, `dis` and `state` come from the user's first College, School or Company link, with that organisation's district and state. Without such a link, `org` is the first Community link, and `dis` and `state` are the user's own.
+- `total_karma` is a float (`1200.0`), as DRF writes MySQL's decimal sum.
+- `time_` is the newest of those logs, written like Python's `isoformat()` of a naive datetime, without a zone.
+- `profile_pic` is the picture URL when the file exists, otherwise `null`.
+
+Django's SQL fails under MySQL's default `ONLY_FULL_GROUP_BY`, so on such a server every cache miss answered 500 (W1-B18). Rust's SQL picks each user's first link by link id ([ADR 0027](../../adr/0027-four-little-used-public-routes-kept.md)).
+
 ### `public/list/levels/`
 
 Levels by `level_order`, then `id`. Each has `name` and `tasks`; a task is listed when it has a level, is open (`active`) and is not deleted. Tasks within a level are ordered by `id`. Each task is:
@@ -108,11 +147,11 @@ Finds the user by μID (the first by id, as Django's `.first()`). An unknown μI
 
 ## Roles
 
-None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does.
+None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link.
 
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; and the media directory. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. Writes nothing.
 
 ## Caching and freshness
 
@@ -124,6 +163,10 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | `public/ig/list/` | 10 minutes, one build at a time. Django keys its copy on the IG list version, which only learner-link changes bump; nothing in this list depends on learners, so Rust holds it for the same 10 minutes without reading the version. Lead, mentor and project changes show within 10 minutes, as on Django |
 | `public/ig/{pk}/` | none |
 | `public/jobs/` | none |
+| `public/career-lab/*` | none |
+| `public/leaderboard/top-100/` | 5 minutes, one build at a time (W1-B25), as Django's |
+| `public/list-ig-top100/` | 60 s per set of group names (sorted, repeats dropped), at most 256 sets. Django had no cache (W1-B43) |
+| `top100/leaderboard/` | 10 minutes, one build at a time, as Django's |
 | `public/list/levels/` | 60 s, the same catalogue the profile's `get-user-levels/` uses ([ADR 0016](../../adr/0016-sixty-second-freshness.md)) |
 | `public/profile-pic/{muid}/` | none |
 
@@ -138,11 +181,21 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B12 | `jobs/` leaves out postings past `expires_at` |
 | W1-B13 | `jobs/` loads rules and the viewer's karma, level and skills once per page instead of about four queries per posting |
 | W1-B41 | `jobs/` treats a karma or level rule that is not an integer as not met instead of answering 500, and orders postings and rules |
+| W1-B14 | The career lab has a tiebreak (`id`) and reads creators and editors with joins instead of 2 queries per post |
+| W1-B17 | The three boards break ties on the user id |
+| W1-B18 | `top100/leaderboard/` runs under `ONLY_FULL_GROUP_BY` |
+| W1-B25 | Requests that arrive while a board is being rebuilt wait for that one build instead of polling |
+| W1-B42 | The boards list the groups a user is in now, not the ones they left |
+| W1-B43 | `list-ig-top100/` is cached for 60 s |
 
 ## Tests
 
 `crates/server/tests/api/site_reads.rs`: app version keys and case, counts against SQL and the cache, active IG names, levels against SQL (W1-B36), pictures present, absent and unknown μID.
 
 `crates/server/tests/api/site_igs.rs`: the IG list's order, keys, mentor and project counts, leads and think tank against SQL (including an unknown μID), no emails, the cached copy; the detail's field order, JSON columns, sponsor, members, mentor companies, sessions and partners against SQL, images (attached, unfinished), not found and inactive; a project's team order, avatars, links and image. Unit tests and a property test (`people.rs`) cover the leads rules and that no email is ever shown.
+
+`crates/server/tests/api/site_careers.rs`: both lists against SQL, key order, filters, search, sort, and a post without a creator (keys left out).
+
+`crates/server/tests/api/site_boards.rs`: each board against SQL written apart from the route's: order, keys, karma, current groups and organisations; the IG board's empty answer and the cached copy for the same names in another order; the TOP100 board's float karma, `time_` format, picture and organisation.
 
 `crates/server/tests/api/site_jobs.rs`: listed postings against SQL (expired ones left out), key order, paging, search, every sort, and for an added posting the full eligibility answer (karma met and not met, a non-integer level rule, a missing skill by name, an other rule), anonymous and refused-token viewers. `jobs/eligibility.rs` has unit tests and property tests (eligible exactly when every rule is met; non-integer values never met).

@@ -3,16 +3,23 @@
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
 //! | `app/version/` | GET | public | [`appver`] |
+//! | `top100/leaderboard/` | GET | public | [`boards::programme`] |
+//! | `public/career-lab/ongoing/` | GET | public | [`careers`] |
+//! | `public/career-lab/previous/` | GET | public | [`careers`] |
 //! | `public/global-count/` | GET | public | [`counts`] |
 //! | `public/list-ig/` | GET | public | [`igs`] |
 //! | `public/ig/list/` | GET | public | [`igs::list`] |
 //! | `public/ig/{pk}/` | GET | public | [`igs::detail`] |
 //! | `public/jobs/` | GET | public, a login adds eligibility | [`jobs`] |
+//! | `public/leaderboard/top-100/` | GET | public | [`boards::beken`] |
+//! | `public/list-ig-top100/` | GET | public | [`boards::ig_top`] |
 //! | `public/list/levels/` | GET | public | [`levels`] |
 //! | `public/profile-pic/{muid}/` | GET | public | [`people`] |
 #![forbid(unsafe_code)]
 
 pub mod appver;
+pub mod boards;
+pub mod careers;
 pub mod counts;
 pub mod igs;
 pub mod jobs;
@@ -42,6 +49,12 @@ pub struct SiteState {
     pub global_count: Cache<(), Bytes>,
     /// The public IG list envelope (10 minutes, as Django's).
     pub ig_list: Cache<(), Bytes>,
+    /// The top-100 board envelope (5 minutes, as Django's).
+    pub top100: Cache<(), Bytes>,
+    /// IG top-100 envelopes by sorted group names (60 s; Django had none).
+    pub ig_top100: Cache<Vec<String>, Bytes>,
+    /// The TOP100 programme board envelope (10 minutes, as Django's).
+    pub programme: Cache<(), Bytes>,
 }
 
 impl FromRef<SiteState> for platform::auth::AuthService {
@@ -58,6 +71,9 @@ impl SiteState {
             catalogue,
             global_count: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(5)).build(),
             ig_list: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
+            top100: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(5)).build(),
+            ig_top100: Cache::builder().max_capacity(256).time_to_live(Duration::from_mins(1)).build(),
+            programme: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
         }
     }
 }
@@ -84,11 +100,16 @@ pub fn router(state: SiteState) -> Router {
     const P: &str = "/api/v1/public";
     Router::new()
         .route("/api/v1/app/version/", get(appver::version))
+        .route("/api/v1/top100/leaderboard/", get(boards::programme::leaderboard))
+        .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
+        .route(&format!("{P}/career-lab/previous/"), get(careers::previous))
         .route(&format!("{P}/global-count/"), get(counts::global))
         .route(&format!("{P}/list-ig/"), get(igs::list_names))
         .route(&format!("{P}/ig/list/"), get(igs::list::list))
         .route(&format!("{P}/ig/{{pk}}/"), get(igs::detail::detail))
         .route(&format!("{P}/jobs/"), get(jobs::list))
+        .route(&format!("{P}/leaderboard/top-100/"), get(boards::beken::top100))
+        .route(&format!("{P}/list-ig-top100/"), get(boards::ig_top::list))
         .route(&format!("{P}/list/levels/"), get(levels::list))
         .route(&format!("{P}/profile-pic/{{muid}}/"), get(people::profile_pic))
         .with_state(state)

@@ -9,7 +9,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `leaderboard` | `leaderboard/*`, 9 operations | anyone (public) | [leaderboard/](leaderboard/README.md) |
 | `profile` | `dashboard/profile/*`, 21 operations | own data: logged-in owner; public profiles: anyone | [profile/](profile/README.md) |
 | `catalog` | `dashboard/location/*/list/`, `public/list/{country,state,district,college}/` (wave 1) | anyone (public) | [catalog/](catalog/README.md) |
-| `site` | `app/version/`, `public/global-count/`, `list-ig/`, `list/levels/`, `profile-pic/{muid}/` (wave 1) | anyone (public) | [site/](site/README.md) |
+| `site` | `app/version/`, `top100/leaderboard/`, `public/global-count/`, `list-ig/`, `ig/list/`, `ig/{pk}/`, `jobs/`, `career-lab/{ongoing,previous}/`, `leaderboard/top-100/`, `list-ig-top100/`, `list/levels/`, `profile-pic/{muid}/` (wave 1) | anyone (public) | [site/](site/README.md) |
 | `events` | `public/events/`, `featured/`, `{id}/` (wave 1) | anyone (public); a login widens what is shown | [events/](events/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 

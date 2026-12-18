@@ -14,7 +14,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
 | Pictures | `media.rs` | [media.md](media.md) |
 | Discord sync messages | `webhook.rs` | [webhooks.md](webhooks.md) |
-| Configuration, database, shared state | `config.rs`, `db.rs`, `state.rs` | [database-and-state.md](database-and-state.md) |
+| Configuration, database, shared state, bind values | `config.rs`, `db.rs`, `state.rs`, `sql.rs` | [database-and-state.md](database-and-state.md) |
 | HTTP layers, logs, metrics, time | `http.rs`, `telemetry.rs`, `time.rs` | [http-and-telemetry.md](http-and-telemetry.md) |
 
 ## Roles

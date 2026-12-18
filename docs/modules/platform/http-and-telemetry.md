@@ -48,6 +48,8 @@ MySQL `DATETIME` columns hold naive UTC. Django sends two text formats, and each
 |---|---|---|
 | `drf_datetime` | DRF serializer | `2026-12-17T10:20:30.123456Z` |
 | `py_str_datetime` | Python `str(datetime)` | `2026-12-17 10:20:30+00:00` |
+| `py_isoformat` | Python `isoformat()` of a naive datetime (raw SQL rows) | `2026-12-17T10:20:30` |
+| `strptime_ymd` | parses as Python `strptime(text, "%Y-%m-%d")` | `2026-1-5` → 2026-01-05 |
 | `month_range(now)` | UTC half-open month | `[2026-12-01 00:00, 2027-01-01 00:00)` |
 
 **Fix (B8):** Django built naive month boundaries in local time, which logged a RuntimeWarning on every request. It was correct only because `TIME_ZONE = "UTC"`.

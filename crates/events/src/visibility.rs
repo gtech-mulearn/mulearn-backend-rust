@@ -14,7 +14,7 @@
 
 use platform::auth::AuthUser;
 
-use crate::sql::Arg;
+use platform::sql::Arg;
 
 /// Who is asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
