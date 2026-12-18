@@ -8,6 +8,7 @@ The site module serves the reads behind the public μLearn website and the mobil
 |---|---|---|---|---|
 | GET | `app/version/` | public | `mobile_app/views.py::AppVersionAPI` | `{android: {min_version, latest_version, store_url}, ios: {...}}` |
 | GET | `top100/leaderboard/` | public | `top100_view.py::Leaderboard` | `[{id, full_name, profile_pic, total_karma, org, dis, state, time_}]`, the TOP100 programme board |
+| GET | `public/campus-details/{college_code}/` | public, 60 a minute per client | `college_details_views.py::CollegeDetailsAPI` | `{campus_details, top_learners, ig_details, lc_details}` of one college |
 | GET | `public/career-lab/ongoing/` | public | `career_lab_views.py::PublicOngoingHiringAPI` | `{data, pagination}` of hiring posts still open |
 | GET | `public/career-lab/previous/` | public | `career_lab_views.py::PublicPreviousHiringAPI` | `{data, pagination}` of closed hiring posts |
 | GET | `public/external/user/` | public, 100 a minute per client | `external_api_views.py::ExternalUserDetailsAPI` | `{full_name, muid, interest_groups, organizations, profile_pic, karma}` of a public profile |
@@ -115,6 +116,32 @@ Each posting, in Django's key order: `id, company_name, company_logo, title, exp
 
 Karma is 0 without a wallet and the level 0 without one. Values are read as Python's `int()` does; a value that is not an integer is not met. `eligible` is true when every rule is met (also when there are none).
 
+### `public/campus-details/{college_code}/`
+
+A college's public page, found by its code among College organisations; any other code is 400 `College not found`. Members are the users with a verified link to the college. 60 requests a minute per client (DRF's throttle text and `Retry-After`), every answer counted; the client is the address the trusted proxy recorded (W1-B31).
+
+`campus_details`, in this key order:
+
+| Key | Value |
+|---|---|
+| `org_id`, `college_name`, `campus_code` | the college's id, title and code |
+| `campus_zone` | the zone of the college's district; the key is left out when the college has no district or the district no zone, as DRF does |
+| `total_karma`, `total_members`, `active_members` | the members' wallet karma; the members; members whose karma changed in the last 30 days |
+| `rank` | 1 + the colleges ahead on the cached karma totals (an older college wins a tie); `null` when the college's cached member count is 0. The totals are refreshed every 15 minutes by Django's scheduler |
+| `social_links` | `[{id, platform, url}]`, oldest first |
+| `campus_lead` | `{user_id, full_name, muid, profile_pic, role}` of the first member (by role link) with a Campus Lead role link, or `null` |
+| `execom` | `[{id, user_id, full_name, muid, profile_pic, role_title, ig_name}]`: members' execom role links by link id; `ig_name` is the IG code in a `"{ig} CampusIGLead"` or `"{ig} CampusIGCoLead"` title, otherwise `null` |
+| `top_10_campus_leaderboard` | `[{rank, user_id, full_name, muid, profile_pic, karma}]` |
+| `active_ig_chapters` | `[{ig_chapter_id, ig_name, ig_code, lead, member_count}]`, oldest first; `lead` is `{user_id, full_name, muid}` or `null`; `member_count` counts members learning in that group now |
+| `karma_by_cluster` | `{category: {total_karma, member_count}}` over active members, each under the category of the first group they joined as a learner, or `unclustered`; keys in name order |
+
+The rest:
+- `top_learners` are `[{full_name, muid, karma, profile_pic}]` of the 20 members with the most karma. Both learner lists are ordered by karma, then the older wallet, then the user id (W1-B17).
+- `ig_details` are `[{ig_name, ig_code, members, total_karma}]`: each group's current members (W1-B42), each counted once with their karma; most members first, then by name.
+- `lc_details` are `[{title, ig_code, ig_name, members}]`: one row per learning circle of the college with its accepted members; most members first, then by title (W1-B44).
+
+Role links that were revoked are not shown (W1-B45). The college row is read first; the eight sections then run at the same time, about 17 queries one after another on Django.
+
 ### `public/career-lab/ongoing/` and `public/career-lab/previous/`
 
 Hiring posts whose last date is today or later (ongoing) or before today (previous). Today is the UTC date, as on Django ([ADR 0026](../../adr/0026-days-and-months-stay-utc.md)). Paged with `pageIndex` and `perPage`.
@@ -168,11 +195,11 @@ Finds the user by μID (the first by id, as Django's `.first()`). An unknown μI
 
 ## Roles
 
-None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link.
+None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link. `campus-details` shows members' Campus Lead and execom role links.
 
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. Writes nothing.
 
 ## Caching and freshness
 
@@ -184,6 +211,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | `public/ig/list/` | 10 minutes, one build at a time. Django keys its copy on the IG list version, which only learner-link changes bump; nothing in this list depends on learners, so Rust holds it for the same 10 minutes without reading the version. Lead, mentor and project changes show within 10 minutes, as on Django |
 | `public/ig/{pk}/` | none |
 | `public/jobs/` | none |
+| `public/campus-details/{college_code}/` | none; the rank reads totals Django's scheduler refreshes every 15 minutes |
 | `public/career-lab/*` | none |
 | `public/external/user/` | none; the limit's counters are in memory, per process |
 | `public/leaderboard/top-100/` | 5 minutes, one build at a time (W1-B25), as Django's |
@@ -204,12 +232,14 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B13 | `jobs/` loads rules and the viewer's karma, level and skills once per page instead of about four queries per posting |
 | W1-B41 | `jobs/` treats a karma or level rule that is not an integer as not met instead of answering 500, and orders postings and rules |
 | W1-B14 | The career lab has a tiebreak (`id`) and reads creators and editors with joins instead of 2 queries per post |
-| W1-B17 | The three boards break ties on the user id |
+| W1-B17 | The three boards and the campus page's learner lists break ties on the user id |
 | W1-B18 | `top100/leaderboard/` runs under `ONLY_FULL_GROUP_BY` |
 | W1-B25 | Requests that arrive while a board is being rebuilt wait for that one build instead of polling |
-| W1-B42 | The boards and the external card list the groups a user is in now, not the ones they left |
+| W1-B42 | The boards and the external card list the groups a user is in now, not the ones they left; the campus page counts only current members of each group, once each |
 | W1-B24 | The external card's limit cannot answer 500 |
-| W1-B31, W1-B34 | Security fixes on the external card (ADR 0033 for W1-B34) |
+| W1-B31, W1-B34 | Security fixes on the external card and the campus page (ADR 0033 for W1-B34) |
+| W1-B44 | The campus page orders social links, execom, chapters and its group and circle lists, and shows same-titled learning circles apart |
+| W1-B45 | The campus page leaves out revoked Campus Lead and execom role links |
 | W1-B43 | `list-ig-top100/` is cached for 60 s |
 
 ## Tests
@@ -223,5 +253,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 `crates/server/tests/api/site_boards.rs`: each board against SQL written apart from the route's: order, keys, karma, current groups and organisations; the IG board's empty answer and the cached copy for the same names in another order; the TOP100 board's float karma, `time_` format, picture and organisation.
 
 `crates/server/tests/api/site_external.rs`: the card against SQL (keys, karma, picture, current groups, organisations), no or empty `muid`, unknown, private and suspended users; the limit's 101st request, its text and `Retry-After`, spoofed first entries sharing one count, another client counted apart.
+
+`crates/server/tests/api/site_campus.rs`: every section of one college against SQL written apart from the route's (totals, rank, social links, learner lists, groups, circles, chapters, clusters), the key order, an added Campus Lead and execom member, a revoked link left out, an unknown code; the limit's 61st request and another client counted apart.
 
 `crates/server/tests/api/site_jobs.rs`: listed postings against SQL (expired ones left out), key order, paging, search, every sort, and for an added posting the full eligibility answer (karma met and not met, a non-integer level rule, a missing skill by name, an other rule), anonymous and refused-token viewers. `jobs/eligibility.rs` has unit tests and property tests (eligible exactly when every rule is met; non-integer values never met).

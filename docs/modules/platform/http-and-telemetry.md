@@ -19,7 +19,7 @@
 `throttle::Limiter::new(scope, Rate::per_minute(n))` allows `n` requests per minute per key as a burst of `n` that refills evenly (one instant per key, swept when idle). A refused request gets DRF's 429 envelope with `Retry-After` and counts `mulearn_throttled_total{scope}`. Counters are per process. `take(key)` counts the same way but returns the wait in seconds, for a route that answers with its own text (`ApiError::Limited`).
 
 ```rust
-st.limits.campus_details.check(&ip.to_string())?;   // handler takes `ClientIp(ip): ClientIp`
+st.campus.check(&ip.to_string())?;   // handler takes `ClientIp(ip): ClientIp`
 ```
 
 ## Operational routes

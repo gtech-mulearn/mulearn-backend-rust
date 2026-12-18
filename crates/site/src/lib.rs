@@ -4,6 +4,7 @@
 //! |---|---|---|---|
 //! | `app/version/` | GET | public | [`appver`] |
 //! | `top100/leaderboard/` | GET | public | [`boards::programme`] |
+//! | `public/campus-details/{college_code}/` | GET | public, 60 a minute per client | [`campus`] |
 //! | `public/career-lab/ongoing/` | GET | public | [`careers`] |
 //! | `public/career-lab/previous/` | GET | public | [`careers`] |
 //! | `public/external/user/` | GET | public, 100 a minute per client | [`external`] |
@@ -20,6 +21,7 @@
 
 pub mod appver;
 pub mod boards;
+pub mod campus;
 pub mod careers;
 pub mod counts;
 pub mod external;
@@ -60,6 +62,8 @@ pub struct SiteState {
     pub programme: Cache<(), Bytes>,
     /// The external user lookup's per-client limit.
     pub external: Limiter,
+    /// The public campus page's per-client limit.
+    pub campus: Limiter,
 }
 
 impl FromRef<SiteState> for platform::auth::AuthService {
@@ -80,6 +84,7 @@ impl SiteState {
             ig_top100: Cache::builder().max_capacity(256).time_to_live(Duration::from_mins(1)).build(),
             programme: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
             external: external::limiter(),
+            campus: campus::limiter(),
         }
     }
 }
@@ -107,6 +112,7 @@ pub fn router(state: SiteState) -> Router {
     Router::new()
         .route("/api/v1/app/version/", get(appver::version))
         .route("/api/v1/top100/leaderboard/", get(boards::programme::leaderboard))
+        .route(&format!("{P}/campus-details/{{college_code}}/"), get(campus::details))
         .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))
         .route(&format!("{P}/external/user/"), get(external::user))

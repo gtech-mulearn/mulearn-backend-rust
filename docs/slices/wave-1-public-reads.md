@@ -56,7 +56,7 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-43 bugs, `W1-B1` to `W1-B43`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+45 bugs, `W1-B1` to `W1-B45`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
@@ -94,7 +94,9 @@ New platform pieces, which every later wave also needs:
 | W1-B39 | Found while porting the public event lists: a well-formed but impossible date (`2026-02-30`) in `start_date` or `end_date` answers 500 | Ignored like any other bad date |
 | W1-B40 | Found while porting the IG list and detail: impact projects, their team and links, mentors, community partners, and media sessions on the same day have no order | Projects and links by when they were added; team by user id (the dashboard list's order); mentors and partners by when they were linked; sessions by date, then link id |
 | W1-B41 | Found while porting the public jobs list: a karma or level rule whose value is not an integer answers 500 for every logged-in viewer of the whole list; postings (without `sortBy`) and their rules have no order | Such a rule is not met, with its usual message; postings newest first, then id; rules by when they were added, then id |
-| W1-B42 | Found while porting the boards: the public top-100, the IG top-100 and the external user card list interest groups the user has left | Only the groups the user is in now |
+| W1-B42 | Found while porting the boards: the public top-100, the IG top-100 and the external user card list interest groups the user has left; the campus page counts them as members and counts a member's karma once per link | Only the groups the user is in now, each member once |
+| W1-B44 | Found while porting the campus page: social links, execom, chapters, and the group and circle lists have no order or tiebreak; learning circles with the same title and group are merged into one row | Ordered (oldest first, link id, or most members then name); one row per circle |
+| W1-B45 | Found while porting the campus page: revoked Campus Lead and execom role links are still shown | Only active role links |
 | W1-B43 | Found while porting the IG top-100: the public route runs its 1,150 ms query on every request, uncached | Cached 60 s per set of group names |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
