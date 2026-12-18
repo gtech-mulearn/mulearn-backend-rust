@@ -255,6 +255,9 @@ pub async fn edit(
     let pool = &st.core.pool;
     check_ids(pool, user.id(), &ids).await?;
     replace(pool, user.id(), &ids).await?;
+    // The member labels are role links: Django's role cache must see them
+    // now, as its UserRoleLink signals would make it.
+    st.core.permissions.invalidate(user.id()).await;
     bump_ig_list_version(&st).await;
     st.core.webhooks.general_update("user", "update", &[user.id()]);
     Ok(envelope::ok_message("Interest Group edited successfully"))

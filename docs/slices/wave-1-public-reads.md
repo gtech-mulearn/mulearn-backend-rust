@@ -56,7 +56,7 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-34 bugs, `W1-B1` to `W1-B34`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+35 bugs, `W1-B1` to `W1-B35`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
@@ -87,6 +87,7 @@ New platform pieces, which every later wave also needs:
 | W1-B25 | Waiting requests poll in worker threads while a board cache rebuilds (677 ms) | One shared build |
 | W1-B26 | The public event sort map has a dead key and forces a direction | Behaviour kept; dead key dropped |
 | W1-B27 | One file-system check per row for profile pictures | One directory listing per snapshot |
+| W1-B35 | Found while building wave 1, in the wave 0 port: `PATCH ig-edit/` writes member-label role links in SQL, which Django's `UserRoleLink` signals never see, so Django kept the old role set cached for up to 60 s | The edit bumps Django's per-user role version (`Permissions::invalidate`). Not visible on the wire |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)

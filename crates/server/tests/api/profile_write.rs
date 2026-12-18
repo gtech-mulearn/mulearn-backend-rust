@@ -317,8 +317,22 @@ async fn interest_groups_only_touch_member_label_roles() {
         }
     };
 
+    let redis = redis::Client::open("redis://127.0.0.1:6390/1")
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .expect("Django's Redis on 6390");
+    let version_key = format!(":1:verified_roles:version:{}", user.id.to_lowercase().replace('-', ""));
+    let version = |mut conn: redis::aio::MultiplexedConnection| {
+        let key = version_key.clone();
+        async move { redis::cmd("GET").arg(key).query_async::<Option<i64>>(&mut conn).await.unwrap() }
+    };
+    let before = version(redis.clone()).await;
+
     t.json("PATCH", &path, Some(&tok), &json!({"interest_group": [&real, lookalike]})).await.ok();
     assert_eq!(held(label.clone()).await, 1, "the member label is granted (reseed mu_test if this fails)");
+    let after = version(redis.clone()).await;
+    assert!(after.is_some() && after != before, "Django's role cache is told: {before:?} -> {after:?}");
     assert_eq!(held(fixed.to_owned()).await, 0, "a group named like a fixed role grants nothing");
 
     // The user now really holds the fixed role; clearing the groups keeps it.
