@@ -99,10 +99,10 @@ impl AuthService {
     async fn account_state(&self, user_id: &str) -> Result<AccountState, ApiError> {
         let pool = self.pool.clone();
         let id = user_id.to_owned();
-        self.accounts
-            .try_get_with(id.clone(), async move { load_account_state(&pool, &id).await })
-            .await
-            .map_err(|e| ApiError::internal(anyhow::anyhow!("account state: {e}")))
+        crate::memo::get_or_build(&self.accounts, id.clone(), "account state", async move {
+            load_account_state(&pool, &id).await
+        })
+        .await
     }
 }
 

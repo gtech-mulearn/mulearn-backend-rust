@@ -23,8 +23,9 @@ use moka::future::Cache;
 use sqlx::MySqlPool;
 
 use crate::auth::AuthUser;
+use crate::django_cache::DjangoCache;
 use crate::envelope::ApiError;
-use crate::sql::marks;
+use crate::sql::fetch_in;
 
 /// Django's `ROLE_REQUIRED_MESSAGE`, the 403 text for a missing permission.
 pub const ROLE_REQUIRED_MESSAGE: &str = "You do not have the required role to access this page.";
@@ -226,15 +227,14 @@ fn user_key(user_id: &str) -> String {
     user_id.trim().to_lowercase().replace('-', "")
 }
 
-/// Django's version key (django-redis format, cache version 1).
-fn version_key(user_id: &str) -> String {
-    format!(":1:verified_roles:version:{}", user_key(user_id))
+/// The name of Django's role version for the user (stored under
+/// [`DjangoCache::key`]).
+fn version_name(user_id: &str) -> String {
+    format!("verified_roles:version:{}", user_key(user_id))
 }
 
 /// How long a version may stay in Redis (Django's `_VERIFIED_ROLES_VERSION_TTL`).
-const VERSION_TTL_SECS: u64 = 24 * 60 * 60;
-/// How long to wait for Redis before falling back to the local cache alone.
-const REDIS_TIMEOUT: Duration = Duration::from_millis(100);
+const VERSION_TTL_SECS: i64 = 24 * 60 * 60;
 /// Django's `_bump_verified_roles`: increment the version, or start one
 /// from the clock when there is none.
 const BUMP: &str = "if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('INCR', KEYS[1]) end \
@@ -248,7 +248,7 @@ const READ_VERSION: &str = "local v = redis.call('GET', KEYS[1]) if v then retur
 #[derive(Clone)]
 pub struct Permissions {
     pool: MySqlPool,
-    django_cache: Option<redis::aio::ConnectionManager>,
+    django_cache: DjangoCache,
     roles: Cache<String, (i64, Arc<RoleSet>)>,
 }
 
@@ -260,7 +260,7 @@ impl std::fmt::Debug for Permissions {
 
 impl Permissions {
     /// A checker with a 60-second role cache (Django's `VERIFIED_ROLES_CACHE_TTL`).
-    pub fn new(pool: MySqlPool, django_cache: Option<redis::aio::ConnectionManager>) -> Self {
+    pub fn new(pool: MySqlPool, django_cache: DjangoCache) -> Self {
         let roles = Cache::builder().max_capacity(100_000).time_to_live(Duration::from_secs(60)).build();
         Self { pool, django_cache, roles }
     }
@@ -324,60 +324,24 @@ impl Permissions {
     /// written by Rust.
     pub async fn invalidate(&self, user_id: &str) {
         self.roles.invalidate(&user_key(user_id)).await;
-        let Some(mut conn) = self.django_cache.clone() else { return };
-        let cmd = redis::cmd("EVAL")
-            .arg(BUMP)
-            .arg(1)
-            .arg(version_key(user_id))
-            .arg(now_ns())
-            .arg(VERSION_TTL_SECS)
-            .to_owned();
-        match tokio::time::timeout(REDIS_TIMEOUT, cmd.query_async::<i64>(&mut conn)).await {
-            Ok(Ok(_)) => {}
-            Ok(Err(e)) => tracing::warn!(error = %e, "could not bump Django's role version"),
-            Err(_) => tracing::warn!("timed out bumping Django's role version"),
-        }
+        let args = [now_ns(), VERSION_TTL_SECS];
+        self.django_cache.eval::<i64>("role_bump", BUMP, &version_name(user_id), &args).await;
     }
 
     /// Django's current role version for the user, created when missing (as
     /// `_verified_roles_version` does). `0` when Redis is not configured or
     /// does not answer in time: the 60-second cache alone then bounds staleness.
     async fn version(&self, user_id: &str) -> i64 {
-        let Some(mut conn) = self.django_cache.clone() else { return 0 };
-        let cmd = redis::cmd("EVAL")
-            .arg(READ_VERSION)
-            .arg(1)
-            .arg(version_key(user_id))
-            .arg(now_ns())
-            .arg(VERSION_TTL_SECS)
-            .to_owned();
-        match tokio::time::timeout(REDIS_TIMEOUT, cmd.query_async::<Option<String>>(&mut conn)).await {
-            Ok(Ok(Some(v))) => v.trim().parse().unwrap_or(0),
-            Ok(Ok(None)) => 0,
-            Ok(Err(e)) => {
-                metrics::counter!("mulearn_django_cache_errors_total", "op" => "role_version").increment(1);
-                tracing::debug!(error = %e, "role version unreadable");
-                0
-            }
-            Err(_) => {
-                metrics::counter!("mulearn_django_cache_errors_total", "op" => "role_version").increment(1);
-                0
-            }
-        }
+        let (name, args) = (version_name(user_id), [now_ns(), VERSION_TTL_SECS]);
+        let read = self.django_cache.eval_read::<Option<String>>("role_version", READ_VERSION, &name, &args).await;
+        read.flatten().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
     }
 
     /// Ids of the interest groups whose code is exactly one of `codes`.
     async fn ig_ids_with_codes(&self, codes: &BTreeSet<&str>) -> Result<BTreeSet<String>, ApiError> {
-        if codes.is_empty() {
-            return Ok(BTreeSet::new());
-        }
-        let list = marks(codes.len());
-        let sql = format!("SELECT id, code FROM interest_group WHERE code IN ({list})");
-        let mut query = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
-        for code in codes {
-            query = query.bind(*code);
-        }
-        let rows = query.fetch_all(&self.pool).await?;
+        let codes_list: Vec<&str> = codes.iter().copied().collect();
+        let rows: Vec<(String, String)> =
+            fetch_in(&self.pool, "SELECT id, code FROM interest_group WHERE code IN ({ids})", &[], &codes_list).await?;
         Ok(rows.into_iter().filter(|(_, code)| codes.contains(code.as_str())).map(|(id, _)| id).collect())
     }
 }

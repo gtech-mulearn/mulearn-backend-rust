@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use platform::media::{MediaStore, Picture};
-use platform::sql::marks;
+use platform::sql::{IDS, fetch_in, query_in};
 use serde_json::{Map, Value, json};
 use sqlx::{MySqlPool, Row};
 
@@ -141,17 +141,10 @@ async fn socials(pool: &MySqlPool, ids: &[String]) -> sqlx::Result<HashMap<Strin
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let sql = format!(
-        "SELECT user_id, {} FROM socials WHERE user_id IN ({}) ORDER BY created_at, id",
-        SOCIALS.join(", "),
-        marks(ids.len())
-    );
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-    for id in ids {
-        q = q.bind(id);
-    }
+    let sql =
+        format!("SELECT user_id, {} FROM socials WHERE user_id IN ({IDS}) ORDER BY created_at, id", SOCIALS.join(", "));
     let mut out = HashMap::new();
-    for row in q.fetch_all(pool).await? {
+    for row in query_in(&sql, &[], ids).fetch_all(pool).await? {
         let mut m = Map::new();
         for c in SOCIALS {
             m.insert(c.to_owned(), Value::from(row.try_get::<Option<String>, _>(c)?));
@@ -190,12 +183,10 @@ pub async fn by_muid(pool: &MySqlPool, media: &MediaStore, muids: &[String]) -> 
     if wanted.is_empty() {
         return Ok(Listed::default());
     }
-    let sql = format!("SELECT id, muid, full_name FROM `user` WHERE muid IN ({})", marks(wanted.len()));
-    let mut q = sqlx::query_as::<_, (String, String, String)>(sqlx::AssertSqlSafe(sql));
-    for m in &wanted {
-        q = q.bind(*m);
-    }
-    let users: Vec<_> = q.fetch_all(pool).await?.into_iter().filter(|u| wanted.contains(u.1.as_str())).collect();
+    let list: Vec<&str> = wanted.iter().copied().collect();
+    let found: Vec<(String, String, String)> =
+        fetch_in(pool, "SELECT id, muid, full_name FROM `user` WHERE muid IN ({ids})", &[], &list).await?;
+    let users: Vec<_> = found.into_iter().filter(|u| wanted.contains(u.1.as_str())).collect();
     Ok(complete(pool, media, users).await?.into_iter().collect())
 }
 
@@ -208,16 +199,14 @@ pub async fn mentors(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx
     if igs.is_empty() {
         return Ok(HashMap::new());
     }
-    let sql = format!(
+    let links: Vec<(String, String, String, String)> = fetch_in(
+        pool,
         "SELECT l.ig_id, u.id, u.muid, u.full_name FROM user_ig_link l JOIN `user` u ON u.id = l.user_id
-         WHERE l.ig_id IN ({}) AND l.assignment_type = 'MENTOR' AND l.is_active = 1 ORDER BY l.created_at, l.id",
-        marks(igs.len())
-    );
-    let mut q = sqlx::query_as::<_, (String, String, String, String)>(sqlx::AssertSqlSafe(sql));
-    for ig in igs {
-        q = q.bind(*ig);
-    }
-    let links = q.fetch_all(pool).await?;
+         WHERE l.ig_id IN ({ids}) AND l.assignment_type = 'MENTOR' AND l.is_active = 1 ORDER BY l.created_at, l.id",
+        &[],
+        igs,
+    )
+    .await?;
     let mut seen = HashSet::new();
     let users: Vec<_> =
         links.iter().filter(|l| seen.insert(l.1.clone())).map(|l| (l.1.clone(), l.2.clone(), l.3.clone())).collect();
@@ -239,30 +228,26 @@ pub async fn mentors(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx
 /// approved application (the newest, where there are several), else their
 /// first company link; `null` without an approved application.
 async fn companies(pool: &MySqlPool, ids: &[String]) -> sqlx::Result<HashMap<String, Option<String>>> {
-    if ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let list = marks(ids.len());
-    let sql = format!(
+    let apps: Vec<(String, Option<String>, Option<String>)> = fetch_in(
+        pool,
         "SELECT a.user_id, a.org_id, o.title FROM mentor_application a LEFT JOIN organization o ON o.id = a.org_id
-         WHERE a.user_id IN ({list}) AND a.status = 'APPROVED' ORDER BY a.created_at, a.id"
-    );
-    let mut q = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(sqlx::AssertSqlSafe(sql));
-    for id in ids {
-        q = q.bind(id);
-    }
+         WHERE a.user_id IN ({ids}) AND a.status = 'APPROVED' ORDER BY a.created_at, a.id",
+        &[],
+        ids,
+    )
+    .await?;
     let apps: HashMap<String, (Option<String>, Option<String>)> =
-        q.fetch_all(pool).await?.into_iter().map(|(u, org, title)| (u, (org, title))).collect();
-    let sql = format!(
+        apps.into_iter().map(|(u, org, title)| (u, (org, title))).collect();
+    let links: Vec<(String, String)> = fetch_in(
+        pool,
         "SELECT l.user_id, o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id
-         WHERE l.user_id IN ({list}) AND o.org_type = 'Company' ORDER BY l.id"
-    );
-    let mut q = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
-    for id in ids {
-        q = q.bind(id);
-    }
+         WHERE l.user_id IN ({ids}) AND o.org_type = 'Company' ORDER BY l.id",
+        &[],
+        ids,
+    )
+    .await?;
     let mut first_company: HashMap<String, String> = HashMap::new();
-    for (u, title) in q.fetch_all(pool).await? {
+    for (u, title) in links {
         first_company.entry(u).or_insert(title);
     }
     Ok(apps

@@ -15,7 +15,7 @@ use platform::envelope::ApiResult;
 use platform::paged;
 use platform::pagination::{PageQuery, Pagination};
 use platform::permission::Permission;
-use platform::search::any_contains;
+use platform::sql::Where;
 use platform::time::drf_datetime;
 use serde::ser::{Serialize, SerializeMap, Serializer};
 
@@ -82,14 +82,10 @@ fn items(level: Level, rows: &[Row]) -> Vec<Item<'_>> {
 /// `GET dashboard/location/{level}/`.
 pub async fn list(st: &CatalogState, user: &AuthUser, raw: Option<&str>, level: Level) -> ApiResult<Response> {
     st.core.permissions.require(user, Permission::LocationRead).await?;
-    let (filter, args) = match PageQuery::parse(raw).search {
-        Some(text) => {
-            let columns: Vec<&str> = level.sql().searched.iter().map(String::as_str).collect();
-            any_contains(&columns, &text)
-        }
-        None => ("TRUE".to_owned(), Vec::new()),
-    };
-    let page = level.list().fetch::<Row>(&st.core.pool, raw, &filter, &args).await?;
+    let columns: Vec<&str> = level.sql().searched.iter().map(String::as_str).collect();
+    let mut w = Where::default();
+    w.search(&columns, PageQuery::parse(raw).search.as_deref());
+    let page = level.list().fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     Ok(paged::respond(&items(level, &page.rows), &page.pagination))
 }
 

@@ -24,8 +24,6 @@
 //!   for 60 s, and the public calendars share one limit of 60 calls a
 //!   minute per client (W1-B9).
 
-use std::sync::Arc;
-
 use ::events::visibility::{self, Viewer};
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
@@ -36,8 +34,9 @@ use platform::auth::{AuthUser, MaybeUser};
 use platform::bind_args;
 use platform::client_ip::ClientIp;
 use platform::envelope::{self, ApiError, ApiResult};
+use platform::memo;
 use platform::pagination::query_last;
-use platform::sql::Arg;
+use platform::sql::{Arg, Where};
 use platform::time::drf_datetime;
 use serde::Serialize;
 use sqlx::MySqlPool;
@@ -48,23 +47,21 @@ use crate::{CalendarState, Entity};
 
 /// Columns of one calendar event (events `e`, categories `c`, organiser IG
 /// `oig`, organiser organisation `oorg`).
-pub const SELECT: &str = "SELECT e.id, e.title, e.slug, e.status, e.start_datetime, e.end_datetime, e.venue_type,
+pub(crate) const SELECT: &str =
+    "SELECT e.id, e.title, e.slug, e.status, e.start_datetime, e.end_datetime, e.venue_type,
         e.organiser_type, e.is_featured, c.name AS category_name, oig.name AS organiser_ig_name,
         oorg.title AS organiser_org_title";
 
-/// The joins behind [`SELECT`].
-pub const FROM: &str = "FROM events e
-        LEFT JOIN categories c ON c.id = e.category_id
-        LEFT JOIN interest_group oig ON oig.id = e.organiser_ig_id
-        LEFT JOIN organization oorg ON oorg.id = e.organiser_org_id";
+/// The joins behind [`SELECT`]: the public event reads' own.
+pub(crate) use ::events::rows::FROM;
 
 /// Not deleted, and in a listed status.
-pub const LISTED: &str = "e.deleted_at IS NULL AND e.status IN ('published', 'ongoing', 'completed')";
+pub(crate) const LISTED: &str = "e.deleted_at IS NULL AND e.status IN ('published', 'ongoing', 'completed')";
 
 /// One calendar event.
 #[derive(Debug, sqlx::FromRow)]
 #[allow(missing_docs)]
-pub struct Row {
+pub(crate) struct Row {
     pub id: String,
     pub title: String,
     pub slug: Option<String>,
@@ -118,7 +115,7 @@ impl From<Row> for Item {
 }
 
 /// `rows` in their buckets (each row's status is listed).
-pub fn bucketed(rows: Vec<Row>) -> Buckets<Item> {
+pub(crate) fn bucketed(rows: Vec<Row>) -> Buckets<Item> {
     let mut out = Buckets::default();
     for r in rows {
         if let Some(b) = buckets::event(&r.status) {
@@ -143,32 +140,29 @@ pub struct Key {
 
 /// The answer bytes, or `None` when the IG or organisation does not exist.
 async fn build(pool: &MySqlPool, key: &Key, viewer: &Viewer) -> Result<Option<Bytes>, ApiError> {
-    let mut args = Vec::new();
-    let seen = visibility::condition(viewer, &mut args);
-    let mut filter = format!("{LISTED} AND {seen}");
+    let mut w = Where::default();
+    w.and(LISTED, []);
+    visibility::condition(viewer, &mut w);
     if let Some(entity) = key.entity {
         let Some(id) = entity.find(pool, &key.id).await? else { return Ok(None) };
-        filter.push_str(match entity {
-            Entity::Ig => " AND (e.scope_ig_id = ? OR e.organiser_ig_id = ?)",
-            Entity::College | Entity::Company => " AND (e.scope_org_id = ? OR e.organiser_org_id = ?)",
-        });
-        args.extend([Arg::Str(id.clone()), Arg::Str(id)]);
+        let term = match entity {
+            Entity::Ig => "(e.scope_ig_id = ? OR e.organiser_ig_id = ?)",
+            Entity::College | Entity::Company => "(e.scope_org_id = ? OR e.organiser_org_id = ?)",
+        };
+        w.and(term, [Arg::Str(id.clone()), Arg::Str(id)]);
     }
     if let Some(month) = key.month {
         let (start, end) = month.bounds();
-        filter.push_str(" AND e.start_datetime >= ? AND e.start_datetime < ?");
-        args.extend([Arg::Time(start), Arg::Time(end)]);
+        w.and("e.start_datetime >= ? AND e.start_datetime < ?", [Arg::Time(start), Arg::Time(end)]);
     }
     if let Some(scope) = &key.scope {
-        filter.push_str(" AND e.scope = ?");
-        args.push(Arg::Str(scope.clone()));
+        w.and("e.scope = ?", [Arg::Str(scope.clone())]);
     }
     if let Some(status) = key.status {
-        filter.push_str(" AND e.status = ?");
-        args.push(Arg::Str(status.event_status().to_owned()));
+        w.and("e.status = ?", [Arg::Str(status.event_status().to_owned())]);
     }
-    let sql = format!("{SELECT} {FROM} WHERE {filter} ORDER BY e.start_datetime, e.id");
-    let rows: Vec<Row> = bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), &args).fetch_all(pool).await?;
+    let sql = format!("{SELECT} {FROM} WHERE {} ORDER BY e.start_datetime, e.id", w.sql());
+    let rows: Vec<Row> = bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), w.args()).fetch_all(pool).await?;
     envelope::success_bytes(&bucketed(rows)).map(Some).map_err(ApiError::internal)
 }
 
@@ -182,16 +176,9 @@ async fn calendar(
 ) -> ApiResult<Response> {
     st.limiter.check(client)?;
     let id = id.trim().to_lowercase();
-    let month = match (window::public_month(raw), entity) {
-        (Ok(month), _) => month,
-        (Err(bad), None) => return Err(bad),
-        // Django looked the calendar up before reading the month.
-        (Err(bad), Some(entity)) => {
-            return Err(match entity.find(&st.core.pool, &id).await? {
-                Some(_) => bad,
-                None => ApiError::bad(entity.event_missing()),
-            });
-        }
+    let month = match entity {
+        Some(e) => e.month(&st.core.pool, &id, raw, e.event_missing()).await?,
+        None => window::public_month(raw)?,
     };
     let text = |k| query_last(raw, k).filter(|v| !v.is_empty());
     let key = Key {
@@ -205,10 +192,10 @@ async fn calendar(
         build(&st.core.pool, &key, &Viewer::User(user.id().to_owned())).await?
     } else {
         let pool = st.core.pool.clone();
-        st.events
-            .try_get_with(key.clone(), async move { build(&pool, &key, &Viewer::Anonymous).await })
-            .await
-            .map_err(|e: Arc<ApiError>| ApiError::internal(anyhow::anyhow!("event calendar: {e}")))?
+        memo::get_or_build(&st.events, key.clone(), "event calendar", async move {
+            build(&pool, &key, &Viewer::Anonymous).await
+        })
+        .await?
     };
     // Only a calendar of one IG or organisation can be missing.
     let Some(bytes) = bytes else {
@@ -230,35 +217,11 @@ pub async fn all(
     calendar(&st, None, &ip.to_string(), user.as_ref(), "", raw.as_deref()).await
 }
 
-/// `GET calendar/ig/{id}/events/`.
-pub async fn ig(
-    State(st): State<CalendarState>,
-    ClientIp(ip): ClientIp,
-    MaybeUser(user): MaybeUser,
-    Path(id): Path<String>,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
-    calendar(&st, Some(Entity::Ig), &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
-}
-
-/// `GET calendar/campus/{id}/events/`.
-pub async fn campus(
-    State(st): State<CalendarState>,
-    ClientIp(ip): ClientIp,
-    MaybeUser(user): MaybeUser,
-    Path(id): Path<String>,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
-    calendar(&st, Some(Entity::College), &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
-}
-
-/// `GET calendar/company/{id}/events/`.
-pub async fn company(
-    State(st): State<CalendarState>,
-    ClientIp(ip): ClientIp,
-    MaybeUser(user): MaybeUser,
-    Path(id): Path<String>,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
-    calendar(&st, Some(Entity::Company), &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
+entity_handlers! {
+    /// `GET calendar/ig/{id}/events/`.
+    ig => Some(Entity::Ig);
+    /// `GET calendar/campus/{id}/events/`.
+    campus => Some(Entity::College);
+    /// `GET calendar/company/{id}/events/`.
+    company => Some(Entity::Company);
 }

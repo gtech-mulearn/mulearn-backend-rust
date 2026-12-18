@@ -34,7 +34,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, FromRef};
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post, put};
 use bytes::Bytes;
 use leaderboard::refresh::Boards;
@@ -54,11 +54,7 @@ pub struct ProfileState {
     pub karma_feed: Cache<String, Bytes>,
 }
 
-impl FromRef<ProfileState> for platform::auth::AuthService {
-    fn from_ref(s: &ProfileState) -> Self {
-        s.core.auth.clone()
-    }
-}
+platform::auth_from_core!(ProfileState);
 
 impl ProfileState {
     /// State that reads ranks from `boards`.

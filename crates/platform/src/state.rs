@@ -50,7 +50,7 @@ impl Core {
             .build()?;
         let django_cache = DjangoCache::connect(settings.django_cache_redis.as_deref()).await?;
         Ok(Self {
-            permissions: Permissions::new(pool.clone(), django_cache.connection()),
+            permissions: Permissions::new(pool.clone(), django_cache.clone()),
             auth: AuthService::new(TokenVerifier::new(settings.secret_key.expose().as_bytes()), pool.clone()),
             media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name)
                 .with_public_base(&settings.media_public_base_url),
@@ -61,6 +61,28 @@ impl Core {
             django_cache,
         })
     }
+}
+
+/// Lets a module's state hand the auth extractors ([`crate::auth::MaybeUser`]
+/// and the others) their [`AuthService`], taken from the state's `core`
+/// field. One line per module state, in place of a `FromRef` block each.
+///
+/// ```
+/// #[derive(Clone)]
+/// struct ModuleState {
+///     core: platform::Core,
+/// }
+/// platform::auth_from_core!(ModuleState);
+/// ```
+#[macro_export]
+macro_rules! auth_from_core {
+    ($state:ty) => {
+        impl ::axum::extract::FromRef<$state> for $crate::auth::AuthService {
+            fn from_ref(state: &$state) -> Self {
+                state.core.auth.clone()
+            }
+        }
+    };
 }
 
 impl FromRef<Core> for AuthService {

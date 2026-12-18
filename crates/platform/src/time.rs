@@ -76,18 +76,35 @@ pub fn month_range(now: NaiveDateTime) -> (NaiveDateTime, NaiveDateTime) {
 /// assert_eq!(strptime_ymd("0001-01-05").map(|d| d.to_string()).as_deref(), Some("0001-01-05"));
 /// ```
 pub fn strptime_ymd(text: &str) -> Option<NaiveDate> {
+    ymd(text, true)
+}
+
+/// Django's `parse_date` on `YYYY-MM-DD` text, as DRF's `DateField` and the
+/// event filters read it: exactly four year digits, a month and a day of one
+/// or two digits, nothing before or after; `None` for an impossible date
+/// (Python's years start at 1).
+///
+/// ```
+/// use platform::time::parse_date;
+/// assert_eq!(parse_date("2026-1-5").map(|d| d.to_string()).as_deref(), Some("2026-01-05"));
+/// assert_eq!(parse_date("2026-02-30"), None);
+/// assert_eq!(parse_date("2026-01- 5"), None);
+/// assert_eq!(parse_date("26-01-05"), None);
+/// assert_eq!(parse_date("0000-01-05"), None);
+/// assert_eq!(parse_date("2026-01-05T00:00"), None);
+/// ```
+pub fn parse_date(text: &str) -> Option<NaiveDate> {
+    ymd(text, false)
+}
+
+/// `YYYY-M[M]-D[D]`; with `spaced_day`, also strptime's `" 5"` day.
+fn ymd(text: &str, spaced_day: bool) -> Option<NaiveDate> {
     let mut parts = text.split('-');
     let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let d = d.strip_prefix(' ').filter(|rest| rest.len() == 1 && rest != &"0").unwrap_or(d);
-    let ok = parts.next().is_none()
-        && y.len() == 4
-        && digits(y)
-        && (1..=2).contains(&m.len())
-        && digits(m)
-        && (1..=2).contains(&d.len())
-        && digits(d);
-    if !ok {
+    let digits = |s: &str, lo: usize, hi: usize| (lo..=hi).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    let d =
+        if spaced_day { d.strip_prefix(' ').filter(|rest| rest.len() == 1 && rest != &"0").unwrap_or(d) } else { d };
+    if parts.next().is_some() || !digits(y, 4, 4) || !digits(m, 1, 2) || !digits(d, 1, 2) {
         return None;
     }
     let year: i32 = y.parse().ok().filter(|y| *y >= 1)?;

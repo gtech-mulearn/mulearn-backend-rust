@@ -18,7 +18,7 @@ use chrono::NaiveDate;
 use platform::auth::AuthUser;
 use platform::form::{Body, CharSpec, Errors, char_field, date_field, email_ok, primary_key_field};
 use platform::py;
-use platform::sql::marks;
+use platform::sql::query_as_in;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::Value;
 use sqlx::MySqlPool;
@@ -131,13 +131,9 @@ async fn communities(pool: &MySqlPool, body: &Body, errors: &mut Errors) -> sqlx
         }
     }
     if !ids.is_empty() {
-        let list = marks(ids.len());
-        let sql = format!("SELECT COUNT(*) FROM organization WHERE org_type = 'Community' AND id IN ({list})");
-        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql));
-        for id in &ids {
-            q = q.bind(id);
-        }
-        if q.fetch_one(pool).await? != ids.len() as i64 {
+        let sql = "SELECT COUNT(*) FROM organization WHERE org_type = 'Community' AND id IN ({ids})";
+        let (found,): (i64,) = query_as_in(sql, &[], &ids).fetch_one(pool).await?;
+        if found != ids.len() as i64 {
             errors.add("communities", "One or more communities are invalid");
             return Ok(None);
         }

@@ -68,12 +68,7 @@ impl Default for Limits {
 /// assert_eq!(code_text(&json!(["a"])), None);
 /// ```
 pub fn code_text(v: &Value) -> Option<String> {
-    match v {
-        Value::String(s) => Some(s.clone()),
-        Value::Bool(b) => Some(if *b { "True" } else { "False" }.to_owned()),
-        Value::Number(n) => Some(n.to_string()),
-        _ => None,
-    }
+    matches!(v, Value::String(_) | Value::Bool(_) | Value::Number(_)).then(|| platform::py::to_str(v))
 }
 
 /// `POST dashboard/coupon/verify-coupon/`.

@@ -65,7 +65,7 @@ fn access_covers_only_its_groups() {
 #[test]
 fn cache_keys_follow_django() {
     assert_eq!(user_key(" 0F1E-ab "), "0f1eab");
-    assert_eq!(version_key("A-b"), ":1:verified_roles:version:ab");
+    assert_eq!(DjangoCache::key(&version_name("A-b")), ":1:verified_roles:version:ab");
 }
 
 /// The rows of the `Permissions` table in `docs/roles/permission-matrix.md`.

@@ -26,6 +26,7 @@ pub mod form;
 pub mod http;
 pub mod ig_media;
 pub mod media;
+pub mod memo;
 pub mod paged;
 pub mod pagination;
 pub mod password;

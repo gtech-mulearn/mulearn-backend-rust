@@ -2404,6 +2404,7 @@ dependencies = [
  "anyhow",
  "axum",
  "bytes",
+ "catalog",
  "chrono",
  "moka",
  "platform",

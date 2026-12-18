@@ -144,14 +144,7 @@ pub fn date_field(v: &Value) -> Result<Option<NaiveDate>, String> {
         Value::String(s) => s.as_str(),
         _ => return Err(wrong()),
     };
-    let parts: Vec<&str> = s.split('-').collect();
-    let ok_digits =
-        |p: &str, lo: usize, hi: usize| (lo..=hi).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
-    if parts.len() != 3 || !ok_digits(parts[0], 4, 4) || !ok_digits(parts[1], 1, 2) || !ok_digits(parts[2], 1, 2) {
-        return Err(wrong());
-    }
-    let n = |p: &str| p.parse::<u32>().unwrap_or(0);
-    NaiveDate::from_ymd_opt(n(parts[0]) as i32, n(parts[1]), n(parts[2])).map(Some).ok_or_else(wrong)
+    crate::time::parse_date(s).map(Some).ok_or_else(wrong)
 }
 
 /// Validates one `UUIDField` value; returns the hyphenated lower-case form.

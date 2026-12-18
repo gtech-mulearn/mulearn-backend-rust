@@ -27,6 +27,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use moka::future::Cache;
 use platform::envelope::{self, ApiError, ApiResult};
+use platform::memo;
 use platform::pagination::query_last;
 use serde::Serialize;
 use serde_json::json;
@@ -46,6 +47,15 @@ pub enum Dropdown {
 }
 
 impl Dropdown {
+    /// The name a failed load is logged under.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Countries => "country dropdown",
+            Self::States => "state dropdown",
+            Self::Zones => "zone dropdown",
+        }
+    }
+
     fn sql(self) -> &'static str {
         match self {
             Self::Countries => "SELECT id, name FROM country ORDER BY name, id",
@@ -57,16 +67,16 @@ impl Dropdown {
 
 /// `{id, name}`.
 #[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct Named {
+pub(crate) struct Named {
     id: String,
     name: String,
 }
 
-/// `{id, title}`.
-#[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct Titled {
-    id: String,
-    title: String,
+/// `{id, title}`: a row named by its id, with its title.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub(crate) struct Titled {
+    pub(crate) id: String,
+    pub(crate) title: String,
 }
 
 async fn load_dropdown(pool: &MySqlPool, kind: Dropdown) -> Result<Bytes, ApiError> {
@@ -105,10 +115,7 @@ impl Dropdowns {
         F: Future<Output = Result<Bytes, ApiError>>,
     {
         let generation = self.generation.load(Ordering::Acquire);
-        self.cache
-            .try_get_with((kind, generation), load)
-            .await
-            .map_err(|e| ApiError::internal(anyhow::anyhow!("{kind:?} dropdown: {e}")))
+        memo::get_or_build(&self.cache, (kind, generation), kind.label(), load).await
     }
 
     /// After a committed write: the next request reads the rows again.

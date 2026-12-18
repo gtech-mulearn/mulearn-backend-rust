@@ -14,8 +14,7 @@ use axum::response::Response;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, query_last};
-use platform::search::any_contains;
-use platform::sql::Arg;
+use platform::sql::{Arg, Where};
 
 use super::{Partner, columns, groups_of, item};
 use crate::CatalogState;
@@ -39,21 +38,15 @@ pub(super) fn not_found() -> ApiError {
 /// `GET dashboard/community-partner/`.
 pub async fn list(State(st): State<CatalogState>, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let raw = raw.as_deref();
-    let mut filters = Vec::new();
-    let mut args = Vec::new();
+    let mut w = Where::default();
     if let Some(ig) = query_last(raw, "ig_id").filter(|ig| !ig.is_empty()) {
-        filters.push(
-            "p.id IN (SELECT l.community_partner_id FROM ig_community_partner_link l WHERE l.ig_id = ?)".to_owned(),
+        w.and(
+            "p.id IN (SELECT l.community_partner_id FROM ig_community_partner_link l WHERE l.ig_id = ?)",
+            [Arg::Str(ig)],
         );
-        args.push(Arg::Str(ig));
     }
-    if let Some(text) = PageQuery::parse(raw).search {
-        let (filter, more) = any_contains(&["p.name"], &text);
-        filters.push(filter);
-        args.extend(more);
-    }
-    let filter = if filters.is_empty() { "TRUE".to_owned() } else { filters.join(" AND ") };
-    let page = LIST.fetch::<Partner>(&st.core.pool, raw, &filter, &args).await?;
+    w.search(&["p.name"], PageQuery::parse(raw).search.as_deref());
+    let page = LIST.fetch::<Partner>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     let ids: Vec<&str> = page.rows.iter().map(|p| p.id.as_str()).collect();
     let groups = groups_of(&st.core.pool, &ids).await?;
     let items: Vec<_> = page.rows.iter().map(|p| item(p, &groups)).collect();

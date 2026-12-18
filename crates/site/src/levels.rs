@@ -7,11 +7,9 @@
 //! levels already do). Within a level tasks are ordered by id, where Django's
 //! order was the database's.
 
-use std::sync::Arc;
-
 use axum::extract::State;
 use axum::response::Response;
-use platform::envelope::{self, ApiError, ApiResult};
+use platform::envelope::{self, ApiResult};
 use profile::levels::{Catalogue, TaskRow};
 use serde::Serialize;
 
@@ -86,11 +84,6 @@ fn levels(cat: &Catalogue) -> Vec<LevelOut<'_>> {
 
 /// `GET public/list/levels/`.
 pub async fn list(State(st): State<SiteState>) -> ApiResult<Response> {
-    let pool = st.core.pool.clone();
-    let cat = st
-        .catalogue
-        .try_get_with((), async move { Catalogue::load(&pool).await.map(Arc::new) })
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("level catalogue: {e}")))?;
+    let cat = Catalogue::cached(&st.catalogue, &st.core.pool).await?;
     Ok(envelope::ok(&levels(&cat)))
 }

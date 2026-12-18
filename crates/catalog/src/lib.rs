@@ -17,7 +17,6 @@ pub mod locations;
 pub mod partners;
 
 use axum::Router;
-use axum::extract::FromRef;
 use axum::routing::{get, patch};
 use platform::Core;
 
@@ -30,11 +29,7 @@ pub struct CatalogState {
     pub dropdowns: lists::Dropdowns,
 }
 
-impl FromRef<CatalogState> for platform::auth::AuthService {
-    fn from_ref(s: &CatalogState) -> Self {
-        s.core.auth.clone()
-    }
-}
+platform::auth_from_core!(CatalogState);
 
 impl CatalogState {
     /// Fresh state with empty caches.

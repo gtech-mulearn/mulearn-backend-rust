@@ -31,11 +31,6 @@ impl Rate {
         Self { limit, period: Duration::from_secs(60) }
     }
 
-    /// `limit` per hour.
-    pub const fn per_hour(limit: u32) -> Self {
-        Self { limit, period: Duration::from_secs(3600) }
-    }
-
     /// The same period with `factor` times the requests (at least the rate itself), for
     /// `Settings::throttle_factor`.
     ///

@@ -15,6 +15,24 @@
 //! shows events by the one visibility rule ([`::events::visibility`]).
 #![forbid(unsafe_code)]
 
+/// The public handlers of one entity calendar: each reads the client, the
+/// optional login, the id and the query, and calls the module's `calendar`
+/// with its entity. Written once here, used by [`events`] and [`sessions`].
+macro_rules! entity_handlers {
+    ($($(#[$doc:meta])* $name:ident => $entity:expr;)*) => {$(
+        $(#[$doc])*
+        pub async fn $name(
+            State(st): State<CalendarState>,
+            ClientIp(ip): ClientIp,
+            MaybeUser(user): MaybeUser,
+            Path(id): Path<String>,
+            RawQuery(raw): RawQuery,
+        ) -> ApiResult<Response> {
+            calendar(&st, $entity, &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
+        }
+    )*};
+}
+
 pub mod buckets;
 pub mod dashboard;
 pub mod events;
@@ -25,7 +43,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::FromRef;
 use axum::routing::get;
 use bytes::Bytes;
 use moka::future::Cache;
@@ -80,11 +97,7 @@ impl CalendarState {
     }
 }
 
-impl FromRef<CalendarState> for platform::auth::AuthService {
-    fn from_ref(s: &CalendarState) -> Self {
-        s.core.auth.clone()
-    }
-}
+platform::auth_from_core!(CalendarState);
 
 /// What a calendar belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -131,6 +144,25 @@ impl Entity {
         match self {
             Self::Company => "Company not found",
             other => other.session_missing(),
+        }
+    }
+
+    /// The `month` of this entity's calendar ([`window::public_month`]).
+    /// Django looked the calendar up before reading the month, so a month
+    /// that cannot be read on an unknown id is the `missing` 400.
+    pub async fn month(
+        self,
+        pool: &MySqlPool,
+        id: &str,
+        raw: Option<&str>,
+        missing: &'static str,
+    ) -> Result<Option<window::Month>, ApiError> {
+        match window::public_month(raw) {
+            Ok(month) => Ok(month),
+            Err(bad) => Err(match self.find(pool, id).await? {
+                Some(_) => bad,
+                None => ApiError::bad(missing),
+            }),
         }
     }
 }

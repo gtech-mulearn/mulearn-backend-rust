@@ -25,14 +25,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{FromRef, Path, RawQuery, State};
+use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
 use bytes::Bytes;
 use moka::future::Cache;
 use platform::pagination::PageQuery;
-use platform::{ApiError, ApiResult, Core, envelope};
+use platform::{ApiError, ApiResult, Core, envelope, memo};
 
 use crate::refresh::Boards;
 
@@ -56,11 +56,7 @@ pub struct LeaderboardState {
     pub mentors: Cache<(mentor::Scope, Box<str>), MentorBody>,
 }
 
-impl FromRef<LeaderboardState> for platform::auth::AuthService {
-    fn from_ref(s: &LeaderboardState) -> Self {
-        s.core.auth.clone()
-    }
-}
+platform::auth_from_core!(LeaderboardState);
 
 impl LeaderboardState {
     /// Starts the snapshot refresher.
@@ -135,16 +131,13 @@ async fn colleges_monthly(State(s): State<LeaderboardState>, RawQuery(q): RawQue
 
 async fn mentor_board(s: &LeaderboardState, scope: mentor::Scope, id: &str) -> ApiResult<Response> {
     let (pool, media, owned) = (s.core.pool.clone(), s.core.media.clone(), id.to_owned());
-    let body = s
-        .mentors
-        .try_get_with((scope, id.into()), async move {
-            Ok::<_, anyhow::Error>(match mentor::board(&pool, &media, scope, &owned).await? {
-                Some(rows) => MentorBody::Board(envelope::success_bytes(&rows)?),
-                None => MentorBody::Missing(scope.missing()),
-            })
+    let body = memo::get_or_build(&s.mentors, (scope, id.into()), "mentor board", async move {
+        Ok::<_, anyhow::Error>(match mentor::board(&pool, &media, scope, &owned).await? {
+            Some(rows) => MentorBody::Board(envelope::success_bytes(&rows)?),
+            None => MentorBody::Missing(scope.missing()),
         })
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("mentor board: {e}")))?;
+    })
+    .await?;
     match body {
         MentorBody::Board(bytes) => Ok(prepared(&bytes)),
         MentorBody::Missing(text) => Err(ApiError::bad(text)),

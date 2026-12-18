@@ -58,6 +58,31 @@ pub fn type_name(v: &Value) -> &'static str {
     }
 }
 
+/// Python `int(text)`: optional whitespace and sign, ASCII digits, single
+/// underscores between digits. Numbers past `i128` saturate.
+///
+/// ```
+/// use platform::py;
+/// assert_eq!(py::int(" +1_000 "), Some(1000));
+/// assert_eq!(py::int("-7"), Some(-7));
+/// assert_eq!(py::int("1.5"), None);
+/// assert_eq!(py::int(""), None);
+/// ```
+pub fn int(text: &str) -> Option<i128> {
+    let t = text.trim();
+    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+    let ok = !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
+        && !digits.starts_with('_')
+        && !digits.ends_with('_')
+        && !digits.contains("__");
+    if !ok {
+        return None;
+    }
+    // Very long numbers saturate: they only ever mean "past the last page".
+    Some(t.replace('_', "").parse::<i128>().unwrap_or(if t.starts_with('-') { i128::MIN } else { i128::MAX }))
+}
+
 /// Python's `str()` of a parsed JSON value, as DRF puts a value into a
 /// message: a string as itself, `True`/`False`/`None`, lists and dicts in
 /// their `repr` form.

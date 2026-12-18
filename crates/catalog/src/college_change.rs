@@ -21,14 +21,14 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
-use platform::bind_args;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Body, CharSpec, Errors};
-use platform::sql::{Arg, marks};
+use platform::sql::query_in;
 use serde::Serialize;
 use sqlx::{MySql, MySqlPool, Transaction};
 
 use crate::CatalogState;
+use crate::lists::Titled;
 
 /// The answer to a campus role holder.
 pub const CAMPUS_ROLE_MESSAGE: &str = "Your campus role belongs to your current college. Ask an Admin to change it.";
@@ -60,7 +60,7 @@ const DEPARTMENT: Lookup = Lookup {
 };
 
 impl Lookup {
-    async fn read(&self, pool: &MySqlPool, body: &Body, errors: &mut Errors) -> ApiResult<Option<Named>> {
+    async fn read(&self, pool: &MySqlPool, body: &Body, errors: &mut Errors) -> ApiResult<Option<Titled>> {
         let id = match body.char(self.key, &self.spec, self.required) {
             Ok(Some(id)) => id,
             Ok(None) => return Ok(None),
@@ -69,7 +69,7 @@ impl Lookup {
                 return Ok(None);
             }
         };
-        let found = sqlx::query_as::<_, Named>(self.sql).bind(&id).fetch_optional(pool).await?;
+        let found = sqlx::query_as::<_, Titled>(self.sql).bind(&id).fetch_optional(pool).await?;
         if found.is_none() {
             errors.add(self.key, self.invalid);
         }
@@ -77,17 +77,10 @@ impl Lookup {
     }
 }
 
-/// A row named by its id, with its title.
-#[derive(Debug, Clone, sqlx::FromRow)]
-struct Named {
-    id: String,
-    title: String,
-}
-
 /// A validated request: the college and, when given, the department.
 struct Change {
-    college: Named,
-    department: Option<Named>,
+    college: Titled,
+    department: Option<Titled>,
 }
 
 /// One of the caller's college memberships.
@@ -103,8 +96,8 @@ struct Membership {
 }
 
 impl Membership {
-    fn department(&self) -> Option<Named> {
-        Some(Named { id: self.department_id.clone()?, title: self.department_title.clone()? })
+    fn department(&self) -> Option<Titled> {
+        Some(Titled { id: self.department_id.clone()?, title: self.department_title.clone()? })
     }
 }
 
@@ -135,7 +128,7 @@ enum Action {
 struct Outcome {
     action: Action,
     verified: bool,
-    department: Option<Named>,
+    department: Option<Titled>,
 }
 
 /// What a request does to the caller's memberships (newest first). Every
@@ -192,11 +185,9 @@ async fn apply(
         Plan::Keep(m) => Some(m.id.as_str()),
         Plan::Add(_) => None,
     };
-    let gone: Vec<Arg> =
-        memberships.iter().filter(|m| Some(m.id.as_str()) != kept).map(|m| Arg::Str(m.id.clone())).collect();
+    let gone: Vec<&str> = memberships.iter().map(|m| m.id.as_str()).filter(|id| Some(*id) != kept).collect();
     if !gone.is_empty() {
-        let sql = format!("DELETE FROM user_organization_link WHERE id IN ({})", marks(gone.len()));
-        bind_args!(sqlx::query(sqlx::AssertSqlSafe(sql)), &gone).execute(&mut **tx).await?;
+        query_in("DELETE FROM user_organization_link WHERE id IN ({ids})", &[], &gone).execute(&mut **tx).await?;
     }
     let given = change.department.as_ref().map(|d| d.id.as_str());
     match plan {
@@ -294,7 +285,7 @@ pub async fn change(
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Membership, Named, Outcome, Plan, message, plan};
+    use super::{Action, Membership, Outcome, Plan, Titled, message, plan};
 
     fn link(id: &str, org: &str, verified: bool) -> Membership {
         Membership {
@@ -332,7 +323,7 @@ mod tests {
     }
 
     fn outcome(action: Action, verified: bool, department: Option<&str>) -> Outcome {
-        Outcome { action, verified, department: department.map(|t| Named { id: "d".into(), title: t.into() }) }
+        Outcome { action, verified, department: department.map(|t| Titled { id: "d".into(), title: t.into() }) }
     }
 
     #[test]

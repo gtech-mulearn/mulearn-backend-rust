@@ -14,10 +14,9 @@ use std::collections::{HashMap, HashSet};
 
 use axum::extract::State;
 use axum::response::Response;
-use bytes::Bytes;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use platform::envelope::{json_bytes, success_bytes};
-use platform::{ApiError, ApiResult};
+use platform::envelope::success_bytes;
+use platform::{ApiResult, memo};
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
@@ -146,17 +145,13 @@ async fn build_feed(pool: &MySqlPool, start: NaiveDateTime, end: NaiveDateTime) 
 pub async fn karma_feed(State(st): State<ProfileState>) -> ApiResult<Response> {
     let (start, end) = last_month(Utc::now().date_naive());
     let pool = st.core.pool.clone();
-    let bytes: Bytes = st
-        .karma_feed
-        .try_get_with(start.format("%Y-%m").to_string(), async move {
-            let feed = build_feed(&pool, start.and_time(NaiveTime::MIN), end.and_time(NaiveTime::MIN))
-                .await
-                .map_err(anyhow::Error::from)?;
-            success_bytes(&feed).map_err(anyhow::Error::from)
-        })
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("karma feed: {e}")))?;
-    Ok(json_bytes(axum::http::StatusCode::OK, bytes))
+    memo::envelope(&st.karma_feed, start.format("%Y-%m").to_string(), "karma feed", async move {
+        let feed = build_feed(&pool, start.and_time(NaiveTime::MIN), end.and_time(NaiveTime::MIN))
+            .await
+            .map_err(anyhow::Error::from)?;
+        success_bytes(&feed).map_err(anyhow::Error::from)
+    })
+    .await
 }
 
 #[cfg(test)]

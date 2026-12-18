@@ -19,10 +19,12 @@ use std::collections::HashMap;
 use axum::Router;
 use axum::routing::get;
 use chrono::NaiveDateTime;
-use platform::sql::marks;
+use platform::sql::fetch_in;
 use platform::time::drf_datetime;
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};
+
+use sqlx::MySqlPool;
 
 use crate::CatalogState;
 
@@ -92,24 +94,60 @@ async fn groups_of<'e, E>(executor: E, partners: &[&str]) -> sqlx::Result<HashMa
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    let mut by_partner: HashMap<String, Vec<Group>> = HashMap::new();
-    if partners.is_empty() {
-        return Ok(by_partner);
-    }
-    let sql = format!(
+    let groups: Vec<Group> = fetch_in(
+        executor,
         "SELECT l.community_partner_id AS partner, g.id, g.name, g.code
          FROM ig_community_partner_link l JOIN interest_group g ON g.id = l.ig_id
-         WHERE l.community_partner_id IN ({}) ORDER BY l.community_partner_id, l.ig_id",
-        marks(partners.len())
-    );
-    let mut query = sqlx::query_as::<_, Group>(sqlx::AssertSqlSafe(sql));
-    for id in partners {
-        query = query.bind(*id);
-    }
-    for group in query.fetch_all(executor).await? {
+         WHERE l.community_partner_id IN ({ids}) ORDER BY l.community_partner_id, l.ig_id",
+        &[],
+        partners,
+    )
+    .await?;
+    let mut by_partner: HashMap<String, Vec<Group>> = HashMap::new();
+    for group in groups {
         by_partner.entry(group.partner.clone()).or_default().push(group);
     }
     Ok(by_partner)
+}
+
+/// Writes the partner's own fields, in the serializers' order.
+fn own_fields<M: SerializeMap>(p: &Partner, m: &mut M) -> Result<(), M::Error> {
+    m.serialize_entry("id", &p.id)?;
+    m.serialize_entry("name", &p.name)?;
+    m.serialize_entry("logo_key", &p.logo_key)?;
+    m.serialize_entry("description", &p.description)?;
+    m.serialize_entry("linkedin", &p.linkedin)?;
+    m.serialize_entry("github", &p.github)?;
+    m.serialize_entry("website", &p.website)?;
+    m.serialize_entry("instagram", &p.instagram)
+}
+
+/// A partner as the public IG page lists it: its own fields, without
+/// groups or times.
+pub struct Brief<'a>(pub &'a Partner);
+
+impl Serialize for Brief<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(Some(8))?;
+        own_fields(self.0, &mut m)?;
+        m.end()
+    }
+}
+
+/// The partners linked to `ig`, in the order they were linked.
+///
+/// # Errors
+/// A failed query.
+pub async fn of_ig(pool: &MySqlPool, ig: &str) -> sqlx::Result<Vec<Partner>> {
+    sqlx::query_as(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM ig_community_partner_link l JOIN community_partner p ON p.id = l.community_partner_id
+         WHERE l.ig_id = ? ORDER BY l.created_at, l.id"
+    ))
+    .bind(ig)
+    .fetch_all(pool)
+    .await
 }
 
 /// A partner as `CommunityPartnerReadSerializer` writes it.
@@ -122,14 +160,7 @@ impl Serialize for Item<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let p = self.partner;
         let mut m = s.serialize_map(Some(11))?;
-        m.serialize_entry("id", &p.id)?;
-        m.serialize_entry("name", &p.name)?;
-        m.serialize_entry("logo_key", &p.logo_key)?;
-        m.serialize_entry("description", &p.description)?;
-        m.serialize_entry("linkedin", &p.linkedin)?;
-        m.serialize_entry("github", &p.github)?;
-        m.serialize_entry("website", &p.website)?;
-        m.serialize_entry("instagram", &p.instagram)?;
+        own_fields(p, &mut m)?;
         m.serialize_entry("interest_groups", self.groups)?;
         m.serialize_entry("created_at", &drf_datetime(p.created_at))?;
         m.serialize_entry("updated_at", &drf_datetime(p.updated_at))?;

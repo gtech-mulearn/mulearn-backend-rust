@@ -17,15 +17,13 @@
 //! refuses under `ONLY_FULL_GROUP_BY`, the default mode (W1-B18). Here each
 //! user's first link is chosen by link id.
 
-use std::sync::Arc;
-
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDateTime;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::media::{MediaStore, Picture};
+use platform::memo;
 use platform::time::py_isoformat;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -106,10 +104,5 @@ async fn build(pool: MySqlPool, media: MediaStore) -> Result<Bytes, ApiError> {
 /// `GET top100/leaderboard/`.
 pub async fn leaderboard(State(st): State<SiteState>) -> ApiResult<Response> {
     let (pool, media) = (st.core.pool.clone(), st.core.media.clone());
-    let bytes = st
-        .programme
-        .try_get_with((), async move { build(pool, media).await })
-        .await
-        .map_err(|e: Arc<ApiError>| ApiError::internal(anyhow::anyhow!("top100 board: {e}")))?;
-    Ok(envelope::json_bytes(StatusCode::OK, bytes))
+    memo::envelope(&st.programme, (), "top100 board", build(pool, media)).await
 }

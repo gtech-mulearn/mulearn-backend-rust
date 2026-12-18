@@ -9,6 +9,8 @@
 
 use serde::Serialize;
 
+use crate::py;
+
 /// Largest page size a client may ask for (Django `MAX_PAGE_SIZE`).
 pub const MAX_PAGE_SIZE: usize = 1000;
 /// Page size when `perPage` is missing or not an integer.
@@ -55,31 +57,6 @@ pub fn query_all(raw: Option<&str>, key: &str) -> Vec<String> {
     .unwrap_or_default()
 }
 
-/// Python `int(text)`: optional whitespace and sign, ASCII digits, single
-/// underscores between digits. Numbers past `i128` saturate.
-///
-/// ```
-/// use platform::pagination::py_int;
-/// assert_eq!(py_int(" +1_000 "), Some(1000));
-/// assert_eq!(py_int("-7"), Some(-7));
-/// assert_eq!(py_int("1.5"), None);
-/// assert_eq!(py_int(""), None);
-/// ```
-pub fn py_int(text: &str) -> Option<i128> {
-    let t = text.trim();
-    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
-    let ok = !digits.is_empty()
-        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
-        && !digits.starts_with('_')
-        && !digits.ends_with('_')
-        && !digits.contains("__");
-    if !ok {
-        return None;
-    }
-    // Very long numbers saturate: they only ever mean "past the last page".
-    Some(t.replace('_', "").parse::<i128>().unwrap_or(if t.starts_with('-') { i128::MIN } else { i128::MAX }))
-}
-
 impl PageQuery {
     /// Parses a raw query string.
     ///
@@ -95,10 +72,10 @@ impl PageQuery {
         let per_raw = query_last(raw, "perPage");
         let search_raw = query_last(raw, "search");
         let requested = page_raw.is_some() || per_raw.is_some() || search_raw.is_some();
-        let page = page_raw.as_deref().and_then(py_int).unwrap_or(1).clamp(1, i128::from(u64::MAX));
+        let page = page_raw.as_deref().and_then(py::int).unwrap_or(1).clamp(1, i128::from(u64::MAX));
         let per_page = per_raw
             .as_deref()
-            .and_then(py_int)
+            .and_then(py::int)
             .map_or(DEFAULT_PAGE_SIZE as i128, |n| n.clamp(1, MAX_PAGE_SIZE as i128));
         Self { page: page as u64, per_page: per_page as usize, search: search_raw.filter(|s| !s.is_empty()), requested }
     }

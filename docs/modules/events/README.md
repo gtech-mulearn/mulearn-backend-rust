@@ -24,7 +24,7 @@ An event is listed when it is **active** (not deleted, `published` or `ongoing`,
 | `campus_ig` | hidden | both of the above |
 | `company` | hidden | the viewer has a verified link to the event's organisation |
 
-`visibility::condition` is the SQL form (`EXISTS` subqueries on the viewer's id); `visibility::can_see` is the same rule over known memberships, used in property tests.
+`visibility::condition` adds the rule to a query's `WHERE` clause as `EXISTS` subqueries on the viewer's id. The integration tests compare its results with an independently written query of the same rule, for an anonymous viewer and a campus member.
 
 ## The lists
 

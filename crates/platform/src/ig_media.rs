@@ -13,7 +13,7 @@ use serde::Serialize;
 use sqlx::MySqlPool;
 
 use crate::media::{MediaStore, Picture};
-use crate::sql::marks;
+use crate::sql::fetch_in;
 
 /// The four image fields of an interest group.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -111,21 +111,19 @@ pub async fn load(pool: &MySqlPool, media: &MediaStore, ids: &[&str]) -> sqlx::R
     if ids.is_empty() {
         return Ok(ImageMap::default());
     }
-    let list = marks(ids.len());
-    let sql = format!(
+    // The collation also returns rows whose id or role differ in case;
+    // Django's dict lookups (and `assemble`) match them exactly.
+    let rows: Vec<(String, String, String)> = fetch_in(
+        pool,
         "SELECT a.target_id, a.role, a.media_id FROM media_attachment a
          JOIN media_asset m ON m.id = a.media_id
          WHERE a.target_type = 'interest_group' AND a.role IN ('cover', 'icon') AND m.status = 'ATTACHED'
-           AND a.target_id IN ({list})
-         ORDER BY a.target_id, a.sort_order, a.created_at, a.id"
-    );
-    let mut query = sqlx::query_as::<_, (String, String, String)>(sqlx::AssertSqlSafe(sql));
-    for id in &ids {
-        query = query.bind(id);
-    }
-    // The collation also returns rows whose id or role differ in case;
-    // Django's dict lookups (and `assemble`) match them exactly.
-    let rows: Vec<(String, String, String)> = query.fetch_all(pool).await?;
+           AND a.target_id IN ({ids})
+         ORDER BY a.target_id, a.sort_order, a.created_at, a.id",
+        &[],
+        &ids,
+    )
+    .await?;
     let with_asset: HashSet<(String, String)> = rows.iter().map(|(t, r, _)| (t.clone(), r.clone())).collect();
     let need = |role: &str| -> Vec<String> {
         ids.iter().filter(|id| !with_asset.contains(&((*id).clone(), role.to_owned()))).cloned().collect()

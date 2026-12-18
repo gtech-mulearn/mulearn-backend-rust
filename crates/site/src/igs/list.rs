@@ -7,14 +7,12 @@
 //! the version adds a Redis read without making the list fresher: here it is
 //! held in memory for the same 10 minutes.
 
-use std::sync::Arc;
-
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::media::MediaStore;
+use platform::memo;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
@@ -62,10 +60,5 @@ async fn build(pool: MySqlPool, media: MediaStore) -> Result<Bytes, ApiError> {
 /// `GET public/ig/list/`.
 pub async fn list(State(st): State<SiteState>) -> ApiResult<Response> {
     let (pool, media) = (st.core.pool.clone(), st.core.media.clone());
-    let bytes = st
-        .ig_list
-        .try_get_with((), async move { build(pool, media).await })
-        .await
-        .map_err(|e: Arc<ApiError>| ApiError::internal(anyhow::anyhow!("ig list: {e}")))?;
-    Ok(envelope::json_bytes(StatusCode::OK, bytes))
+    memo::envelope(&st.ig_list, (), "ig list", build(pool, media)).await
 }

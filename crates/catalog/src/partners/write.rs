@@ -29,7 +29,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Body, CharSpec, Errors, INVALID_URL, char_field, http_url_ok, list_items};
 use platform::permission::{Access, Permission};
-use platform::sql::marks;
+use platform::sql::{Arg, fetch_in, query_in};
 use platform::time::now_micros;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -144,12 +144,9 @@ async fn unknown_groups(conn: &mut MySqlConnection, ids: &[String]) -> sqlx::Res
     let unique: Vec<&str> = unique.into_iter().collect();
     let mut found = BTreeSet::new();
     for chunk in unique.chunks(LOOKUP_CHUNK) {
-        let sql = format!("SELECT id FROM interest_group WHERE id IN ({}) FOR SHARE", marks(chunk.len()));
-        let mut query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql));
-        for id in chunk {
-            query = query.bind(*id);
-        }
-        found.extend(query.fetch_all(&mut *conn).await?);
+        let rows: Vec<(String,)> =
+            fetch_in(&mut *conn, "SELECT id FROM interest_group WHERE id IN ({ids}) FOR SHARE", &[], chunk).await?;
+        found.extend(rows.into_iter().map(|(id,)| id));
     }
     Ok(ids.iter().filter(|id| !found.contains(*id)).cloned().collect())
 }
@@ -188,15 +185,13 @@ async fn set_links(
 ) -> sqlx::Result<()> {
     let gone: Vec<&String> = before.iter().filter(|g| !after.contains(g)).collect();
     if !gone.is_empty() {
-        let sql = format!(
-            "DELETE FROM ig_community_partner_link WHERE community_partner_id = ? AND ig_id IN ({})",
-            marks(gone.len())
-        );
-        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(partner);
-        for g in gone {
-            query = query.bind(g);
-        }
-        query.execute(&mut *conn).await?;
+        query_in(
+            "DELETE FROM ig_community_partner_link WHERE community_partner_id = ? AND ig_id IN ({ids})",
+            &[Arg::Str(partner.to_owned())],
+            &gone,
+        )
+        .execute(&mut *conn)
+        .await?;
     }
     let new: Vec<&String> = after.iter().filter(|g| !before.contains(g)).collect();
     if !new.is_empty() {

@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::response::Response;
+use moka::future::Cache;
 use platform::auth::AuthUser;
-use platform::{ApiError, ApiResult, envelope};
+use platform::{ApiError, ApiResult, envelope, memo};
 use serde::Serialize;
 use serde_json::json;
 use sqlx::MySqlPool;
@@ -98,6 +99,16 @@ impl Catalogue {
         }
         Ok(Self { levels, tasks: by_level })
     }
+
+    /// The catalogue held in `cache` (shared by the profile and public level
+    /// pages), loaded on a miss.
+    ///
+    /// # Errors
+    /// A failed load, as an internal error.
+    pub async fn cached(cache: &Cache<(), Arc<Self>>, pool: &MySqlPool) -> ApiResult<Arc<Self>> {
+        let pool = pool.clone();
+        memo::get_or_build(cache, (), "level catalogue", async move { Self::load(&pool).await.map(Arc::new) }).await
+    }
 }
 
 #[derive(Serialize)]
@@ -172,13 +183,7 @@ fn levels_for<'a>(cat: &'a Catalogue, completed: &HashSet<String>, igs: &HashSet
 
 async fn render(st: &ProfileState, user_id: &str) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let catalogue = async {
-        let pool = pool.clone();
-        st.catalogue
-            .try_get_with((), async move { Catalogue::load(&pool).await.map(Arc::new) })
-            .await
-            .map_err(|e| ApiError::internal(anyhow::anyhow!("level catalogue: {e}")))
-    };
+    let catalogue = Catalogue::cached(&st.catalogue, pool);
     let completed = async {
         sqlx::query_scalar::<_, String>(
             "SELECT DISTINCT task_id FROM karma_activity_log WHERE user_id = ? AND appraiser_approved = 1",

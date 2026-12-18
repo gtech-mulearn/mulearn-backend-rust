@@ -18,8 +18,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use platform::pagination::py_int;
-use platform::sql::marks;
+use platform::py;
+use platform::sql::{Arg, fetch_in};
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
@@ -49,7 +49,7 @@ pub struct Learner {
 /// assert_eq!(evaluate("skill", "sk-1", &l), (false, Some("Requires the 'sk-1' skill.".into())));
 /// ```
 pub fn evaluate(rule_type: &str, value: &str, l: &Learner) -> (bool, Option<String>) {
-    let number = py_int(value);
+    let number = py::int(value);
     let (met, message) = match rule_type {
         "min_karma" => (number.is_some_and(|n| i128::from(l.karma) >= n), "Insufficient Karma. Minimum {} required."),
         "max_karma" => (number.is_some_and(|n| i128::from(l.karma) <= n), "Exceeds Karma limit. Maximum {} allowed."),
@@ -102,21 +102,22 @@ pub async fn learner(pool: &MySqlPool, user_id: &str, skill_ids: &[&str]) -> sql
     )
     .bind(user_id)
     .fetch_optional(pool);
+    let user = [Arg::Str(user_id.to_owned())];
     let skills = async {
-        if skill_ids.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
-        }
-        let list = marks(skill_ids.len());
-        let sql =
-            format!("SELECT DISTINCT skill_id FROM user_skill_progress WHERE user_id = ? AND skill_id IN ({list})");
-        let mut done = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql)).bind(user_id);
-        let sql = format!("SELECT id, name FROM skill WHERE id IN ({list}) ORDER BY id DESC");
-        let mut names = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
-        for id in skill_ids {
-            done = done.bind(*id);
-            names = names.bind(*id);
-        }
-        tokio::try_join!(done.fetch_all(pool), names.fetch_all(pool))
+        let done = fetch_in::<(String,), _>(
+            pool,
+            "SELECT DISTINCT skill_id FROM user_skill_progress WHERE user_id = ? AND skill_id IN ({ids})",
+            &user,
+            skill_ids,
+        );
+        let names = fetch_in::<(String, String), _>(
+            pool,
+            "SELECT id, name FROM skill WHERE id IN ({ids}) ORDER BY id DESC",
+            &[],
+            skill_ids,
+        );
+        let (done, names) = tokio::try_join!(done, names)?;
+        Ok::<_, sqlx::Error>((done.into_iter().map(|(id,)| id).collect::<Vec<String>>(), names))
     };
     let (karma, level, (done, names)) = tokio::try_join!(karma, level, skills)?;
     Ok(Learner {

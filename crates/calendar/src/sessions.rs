@@ -37,6 +37,7 @@ use platform::auth::{AuthUser, MaybeUser};
 use platform::bind_args;
 use platform::client_ip::ClientIp;
 use platform::envelope::{self, ApiError, ApiResult};
+use platform::memo;
 use platform::pagination::query_last;
 use platform::permission::role;
 use platform::sql::Arg;
@@ -45,7 +46,7 @@ use serde::Serialize;
 use sqlx::MySqlPool;
 
 use crate::buckets::{self, Bucket, Buckets, SHOWN_SESSION_STATUSES};
-use crate::window::{self, Month};
+use crate::window::Month;
 use crate::{CalendarState, Entity};
 
 /// The cache key of one public session calendar answer.
@@ -291,24 +292,13 @@ async fn calendar(
 ) -> ApiResult<Response> {
     st.limiter.check(client)?;
     let id = norm(id);
-    let month = match window::public_month(raw) {
-        Ok(month) => month,
-        // Django looked the calendar up before reading the month.
-        Err(bad) => {
-            return Err(match entity.find(&st.core.pool, &id).await? {
-                Some(_) => bad,
-                None => ApiError::bad(entity.session_missing()),
-            });
-        }
-    };
+    let month = entity.month(&st.core.pool, &id, raw, entity.session_missing()).await?;
     let status = query_last(raw, "status").filter(|s| !s.is_empty()).map(|s| s.to_uppercase());
     let key = Key { entity, id, month, status };
     let pool = st.core.pool.clone();
-    let found = st
-        .sessions
-        .try_get_with(key.clone(), async move { build(&pool, &key).await })
-        .await
-        .map_err(|e: Arc<ApiError>| ApiError::internal(anyhow::anyhow!("session calendar: {e}")))?;
+    let found =
+        memo::get_or_build(&st.sessions, key.clone(), "session calendar", async move { build(&pool, &key).await })
+            .await?;
     let Some(sessions) = found else { return Err(ApiError::bad(entity.session_missing())) };
     // The Admin check is skipped when no session has a link to show.
     let any_link = sessions.iter().any(|s| s.meeting_link.is_some());
@@ -316,37 +306,13 @@ async fn calendar(
     Ok(envelope::ok(&bucketed(&sessions, Utc::now().naive_utc(), &links, usize::MAX)))
 }
 
-/// `GET calendar/ig-mentor/{id}/sessions/`.
-pub async fn ig(
-    State(st): State<CalendarState>,
-    ClientIp(ip): ClientIp,
-    MaybeUser(user): MaybeUser,
-    Path(id): Path<String>,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
-    calendar(&st, Entity::Ig, &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
-}
-
-/// `GET calendar/campus-mentor/{id}/sessions/`.
-pub async fn campus(
-    State(st): State<CalendarState>,
-    ClientIp(ip): ClientIp,
-    MaybeUser(user): MaybeUser,
-    Path(id): Path<String>,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
-    calendar(&st, Entity::College, &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
-}
-
-/// `GET calendar/company/{id}/sessions/`.
-pub async fn company(
-    State(st): State<CalendarState>,
-    ClientIp(ip): ClientIp,
-    MaybeUser(user): MaybeUser,
-    Path(id): Path<String>,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
-    calendar(&st, Entity::Company, &ip.to_string(), user.as_ref(), &id, raw.as_deref()).await
+entity_handlers! {
+    /// `GET calendar/ig-mentor/{id}/sessions/`.
+    ig => Entity::Ig;
+    /// `GET calendar/campus-mentor/{id}/sessions/`.
+    campus => Entity::College;
+    /// `GET calendar/company/{id}/sessions/`.
+    company => Entity::Company;
 }
 
 #[cfg(test)]

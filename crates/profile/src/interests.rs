@@ -14,7 +14,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::form::{Body, Errors, REQUIRED, list_items, uuid_field};
-use platform::sql::marks;
+use platform::sql::{Arg, IDS, fetch_in, marks, query_as_in};
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Value, json};
 use sqlx::{MySql, MySqlPool, Transaction};
@@ -67,14 +67,9 @@ async fn check_ids(pool: &MySqlPool, user_id: &str, ids: &[String]) -> ApiResult
         return Err(field_error("Duplicate interest groups are not allowed"));
     }
     if !ids.is_empty() {
-        let list = marks(ids.len());
-        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-            "SELECT COUNT(*) FROM interest_group WHERE id IN ({list})"
-        )));
-        for id in ids {
-            q = q.bind(id);
-        }
-        if q.fetch_one(pool).await? != ids.len() as i64 {
+        let (found,): (i64,) =
+            query_as_in("SELECT COUNT(*) FROM interest_group WHERE id IN ({ids})", &[], ids).fetch_one(pool).await?;
+        if found != ids.len() as i64 {
             return Err(field_error("One or more interest groups are invalid"));
         }
     }
@@ -128,22 +123,18 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
     if igs.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let ig_marks = marks(igs.len());
     let fixed = marks(FIXED_ROLE_TITLES.len());
-    let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
+    let sql = format!(
         "SELECT (SELECT r.id FROM role r
                  WHERE r.title = ig.name AND r.is_execom_role = 0
                    AND r.description LIKE '% Interest Group Member' AND r.title NOT IN ({fixed})
                  ORDER BY r.id LIMIT 1) AS role_id
-         FROM interest_group ig WHERE ig.id IN ({ig_marks}) HAVING role_id IS NOT NULL"
-    )));
-    for title in FIXED_ROLE_TITLES {
-        q = q.bind(title);
-    }
-    for ig in igs {
-        q = q.bind(ig);
-    }
-    Ok(q.fetch_all(&mut **tx).await?.into_iter().collect())
+         FROM interest_group ig WHERE ig.id IN ({IDS}) HAVING role_id IS NOT NULL"
+    );
+    let titles: Vec<Arg> = FIXED_ROLE_TITLES.iter().map(|t| Arg::Str((*t).to_owned())).collect();
+    let igs: Vec<&String> = igs.iter().collect();
+    let rows: Vec<(String,)> = fetch_in(&mut **tx, &sql, &titles, &igs).await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
 async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Result<()> {

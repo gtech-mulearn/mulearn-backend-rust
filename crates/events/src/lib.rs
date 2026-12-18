@@ -16,7 +16,6 @@ pub mod rows;
 pub mod visibility;
 
 use axum::Router;
-use axum::extract::FromRef;
 use axum::routing::get;
 use platform::Core;
 
@@ -27,11 +26,7 @@ pub struct EventsState {
     pub core: Core,
 }
 
-impl FromRef<EventsState> for platform::auth::AuthService {
-    fn from_ref(s: &EventsState) -> Self {
-        s.core.auth.clone()
-    }
-}
+platform::auth_from_core!(EventsState);
 
 /// Every event route.
 pub fn router(state: EventsState) -> Router {

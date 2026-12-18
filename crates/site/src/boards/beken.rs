@@ -6,13 +6,11 @@
 //! `karma` is the wallet's (`null` without one; those come last).
 //! `organizations` are the titles of every organisation link.
 
-use std::sync::Arc;
-
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::envelope::{self, ApiError, ApiResult};
+use platform::memo;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
@@ -35,7 +33,7 @@ async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
         names_by_user(
             &pool,
             "SELECT l.user_id, o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id
-             WHERE l.user_id IN ({}) ORDER BY l.id",
+             WHERE l.user_id IN ({ids}) ORDER BY l.id",
             &ids,
         ),
     )?;
@@ -56,10 +54,5 @@ async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
 /// `GET public/leaderboard/top-100/`.
 pub async fn top100(State(st): State<SiteState>) -> ApiResult<Response> {
     let pool = st.core.pool.clone();
-    let bytes = st
-        .top100
-        .try_get_with((), async move { build(pool).await })
-        .await
-        .map_err(|e: Arc<ApiError>| ApiError::internal(anyhow::anyhow!("top-100: {e}")))?;
-    Ok(envelope::json_bytes(StatusCode::OK, bytes))
+    memo::envelope(&st.top100, (), "top-100", build(pool)).await
 }

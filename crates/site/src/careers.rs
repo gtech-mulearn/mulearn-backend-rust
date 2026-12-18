@@ -23,9 +23,10 @@ use axum::response::Response;
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
-use platform::pagination::{PageQuery, SortMap, py_int, query_last};
-use platform::search::{any_contains, like_contains};
-use platform::sql::Arg;
+use platform::pagination::{PageQuery, SortMap, query_last};
+use platform::py;
+use platform::search::like_contains;
+use platform::sql::{Arg, Where};
 use platform::time::{drf_datetime, strptime_ymd};
 use serde_json::{Map, Value, json};
 
@@ -86,32 +87,32 @@ const LIST: List<'static> = List {
     default_order: "h.posted_date DESC, h.id ASC",
 };
 
-/// The `WHERE` terms for a list on `today`, binding into `args`.
-pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate, args: &mut Vec<Arg>) -> Vec<String> {
-    let mut terms = Vec::new();
-    let mut term = |sql: &str, arg: Arg, args: &mut Vec<Arg>| {
-        terms.push(sql.to_owned());
-        args.push(arg);
-    };
+/// The `WHERE` clause for a list on `today`.
+pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate) -> Where {
+    let mut w = Where::default();
     let rule = match period {
         Period::Ongoing => "h.lastdate >= ?",
         Period::Previous => "h.lastdate < ?",
     };
-    term(rule, Arg::Date(today), args);
+    w.and(rule, [Arg::Date(today)]);
     match query_last(raw, "status").as_deref() {
-        Some("ongoing") => term("h.lastdate >= ?", Arg::Date(today), args),
-        Some("previous") => term("h.lastdate < ?", Arg::Date(today), args),
+        Some("ongoing") => {
+            w.and("h.lastdate >= ?", [Arg::Date(today)]);
+        }
+        Some("previous") => {
+            w.and("h.lastdate < ?", [Arg::Date(today)]);
+        }
         _ => {}
     }
     for column in ["organization", "role", "location", "duration", "title"] {
         if let Some(v) = query_last(raw, column).filter(|v| !v.is_empty()) {
-            term(&format!("h.{column} LIKE ?"), Arg::Str(like_contains(&v)), args);
+            w.and(format!("h.{column} LIKE ?"), [Arg::Str(like_contains(&v))]);
         }
     }
     for (key, sql) in [("min_vacancies", "h.vacancies >= ?"), ("max_vacancies", "h.vacancies <= ?")] {
-        if let Some(n) = query_last(raw, key).as_deref().and_then(py_int) {
+        if let Some(n) = query_last(raw, key).as_deref().and_then(py::int) {
             let n = i64::try_from(n).unwrap_or(if n < 0 { i64::MIN } else { i64::MAX });
-            term(sql, Arg::Int(n), args);
+            w.and(sql, [Arg::Int(n)]);
         }
     }
     for (key, sql) in [
@@ -121,15 +122,11 @@ pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate, args: &mu
         ("posted_date_to", "h.posted_date <= ?"),
     ] {
         if let Some(d) = query_last(raw, key).as_deref().and_then(strptime_ymd) {
-            term(sql, Arg::Date(d), args);
+            w.and(sql, [Arg::Date(d)]);
         }
     }
-    if let Some(search) = PageQuery::parse(raw).search {
-        let (sql, patterns) = any_contains(&["h.role", "h.organization", "h.title", "h.location"], &search);
-        terms.push(sql);
-        args.extend(patterns);
-    }
-    terms
+    w.search(&["h.role", "h.organization", "h.title", "h.location"], PageQuery::parse(raw).search.as_deref());
+    w
 }
 
 fn date(d: Option<NaiveDate>) -> Value {
@@ -175,9 +172,8 @@ fn item(h: &HiringRow, period: Period) -> Value {
 
 async fn page(st: &SiteState, raw: Option<&str>, period: Period) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let mut args = Vec::new();
-    let filter = conditions(period, raw, Utc::now().date_naive(), &mut args).join(" AND ");
-    let page = LIST.fetch::<HiringRow>(pool, raw, &filter, &args).await?;
+    let w = conditions(period, raw, Utc::now().date_naive());
+    let page = LIST.fetch::<HiringRow>(pool, raw, &w.sql(), w.args()).await?;
     let data: Vec<Value> = page.rows.iter().map(|h| item(h, period)).collect();
     Ok(paged::respond(&data, &page.pagination))
 }
@@ -204,8 +200,8 @@ mod tests {
     #[test]
     fn filters_bind_one_value_per_mark() {
         let raw = "status=previous&role=dev&min_vacancies=+2&max_vacancies=x&lastdate_from=2026-1-5&posted_date_to=2026-02-30&search=a%25b";
-        let mut args = Vec::new();
-        let terms = conditions(Period::Ongoing, Some(raw), day(), &mut args);
+        let w = conditions(Period::Ongoing, Some(raw), day());
+        let (terms, args) = (w.terms(), w.args());
         assert_eq!(
             terms,
             [
@@ -227,9 +223,8 @@ mod tests {
         #[test]
         fn marks_match_args(raw in "[a-z_=&%0-9-]{0,80}", ongoing in any::<bool>()) {
             let period = if ongoing { Period::Ongoing } else { Period::Previous };
-            let mut args = Vec::new();
-            let terms = conditions(period, Some(&raw), day(), &mut args);
-            prop_assert_eq!(terms.join(" ").matches('?').count(), args.len());
+            let w = conditions(period, Some(&raw), day());
+            prop_assert_eq!(w.terms().join(" ").matches('?').count(), w.args().len());
         }
     }
 }

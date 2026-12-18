@@ -16,13 +16,11 @@
 //! count. The two lists are sorted by their key, where Django's order was the
 //! database's (W1-B37).
 
-use std::sync::Arc;
-
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::envelope::{self, ApiError, ApiResult};
+use platform::memo;
 use serde::Serialize;
 use sqlx::MySqlPool;
 
@@ -82,10 +80,5 @@ async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
 /// `GET public/global-count/`.
 pub async fn global(State(st): State<SiteState>) -> ApiResult<Response> {
     let pool = st.core.pool.clone();
-    let bytes = st
-        .global_count
-        .try_get_with((), async move { build(pool).await })
-        .await
-        .map_err(|e: Arc<ApiError>| ApiError::internal(anyhow::anyhow!("global count: {e}")))?;
-    Ok(envelope::json_bytes(StatusCode::OK, bytes))
+    memo::envelope(&st.global_count, (), "global count", build(pool)).await
 }

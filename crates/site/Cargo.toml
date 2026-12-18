@@ -12,6 +12,7 @@ chrono.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 bytes.workspace = true
+catalog.workspace = true
 moka.workspace = true
 platform.workspace = true
 profile.workspace = true

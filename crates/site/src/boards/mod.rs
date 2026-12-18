@@ -12,23 +12,15 @@ pub mod beken;
 pub mod ig_top;
 pub mod programme;
 
-use platform::sql::marks;
+use platform::sql::fetch_in;
 use std::collections::HashMap;
 
 use sqlx::MySqlPool;
 
 /// `(user_id, name)` rows grouped by user, in row order.
 async fn names_by_user(pool: &MySqlPool, sql: &str, users: &[String]) -> sqlx::Result<HashMap<String, Vec<String>>> {
-    if users.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let sql = sql.replace("{}", &marks(users.len()));
-    let mut q = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
-    for u in users {
-        q = q.bind(u);
-    }
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    for (user, name) in q.fetch_all(pool).await? {
+    for (user, name) in fetch_in::<(String, String), _>(pool, sql, &[], users).await? {
         out.entry(user).or_default().push(name);
     }
     Ok(out)
@@ -39,7 +31,7 @@ async fn current_igs(pool: &MySqlPool, users: &[String]) -> sqlx::Result<HashMap
     names_by_user(
         pool,
         "SELECT l.user_id, ig.name FROM user_ig_link l JOIN interest_group ig ON ig.id = l.ig_id
-         WHERE l.user_id IN ({}) AND l.is_active = 1 ORDER BY l.id",
+         WHERE l.user_id IN ({ids}) AND l.is_active = 1 ORDER BY l.id",
         users,
     )
     .await

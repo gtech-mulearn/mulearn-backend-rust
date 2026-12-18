@@ -25,9 +25,7 @@ use platform::auth::MaybeUser;
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
-use platform::search::any_contains;
-use platform::sql::Arg;
-use platform::sql::marks;
+use platform::sql::{Arg, Where, fetch_in};
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
 
@@ -115,13 +113,9 @@ fn item(j: &JobRow, rules: &[RuleRow], eligibility: &Value) -> Value {
 /// `GET public/jobs/`.
 pub async fn list(State(st): State<SiteState>, user: MaybeUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let mut args = vec![Arg::Time(Utc::now().naive_utc())];
-    let mut filter = LISTED.to_owned();
-    if let Some(search) = PageQuery::parse(raw.as_deref()).search {
-        let (sql, patterns) = any_contains(SEARCHED, &search);
-        filter = format!("{filter} AND {sql}");
-        args.extend(patterns);
-    }
+    let mut w = Where::default();
+    w.and(LISTED, [Arg::Time(Utc::now().naive_utc())]);
+    w.search(SEARCHED, PageQuery::parse(raw.as_deref()).search.as_deref());
     let select = format!(
         "{SELECT} {FROM} LEFT JOIN `user` cu ON cu.id = j.created_by LEFT JOIN `user` au ON au.id = j.approved_by"
     );
@@ -132,22 +126,17 @@ pub async fn list(State(st): State<SiteState>, user: MaybeUser, RawQuery(raw): R
         tiebreak: "j.id",
         default_order: "j.created_at DESC, j.id ASC",
     };
-    let page = list.fetch::<JobRow>(pool, raw.as_deref(), &filter, &args).await?;
+    let page = list.fetch::<JobRow>(pool, raw.as_deref(), &w.sql(), w.args()).await?;
     let jobs = page.rows;
 
-    let rules: Vec<RuleRow> = if jobs.is_empty() {
-        Vec::new()
-    } else {
-        let sql = format!(
-            "SELECT id, job_id, rule_type, rule_value FROM company_job_rules WHERE job_id IN ({}) ORDER BY created_at, id",
-            marks(jobs.len())
-        );
-        let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
-        for j in &jobs {
-            q = q.bind(&j.id);
-        }
-        q.fetch_all(pool).await?
-    };
+    let job_ids: Vec<&str> = jobs.iter().map(|j| j.id.as_str()).collect();
+    let rules: Vec<RuleRow> = fetch_in(
+        pool,
+        "SELECT id, job_id, rule_type, rule_value FROM company_job_rules WHERE job_id IN ({ids}) ORDER BY created_at, id",
+        &[],
+        &job_ids,
+    )
+    .await?;
     let mut by_job: HashMap<String, Vec<RuleRow>> = HashMap::new();
     for r in rules {
         by_job.entry(r.job_id.clone()).or_default().push(r);

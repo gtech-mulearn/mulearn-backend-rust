@@ -47,7 +47,7 @@ impl DjangoCache {
         }
     }
 
-    /// The connection, for callers with their own scripts.
+    /// The connection, for tests that inspect Django's keys.
     pub fn connection(&self) -> Option<ConnectionManager> {
         self.0.clone()
     }
@@ -83,14 +83,59 @@ impl DjangoCache {
         self.bump(IG_LIST_VERSION).await;
     }
 
+    /// Runs the Lua `script` on the key Django stores `name` under, with
+    /// `args` as `ARGV`. `None` when the cache is absent, fails or is slow;
+    /// a failure is counted and logged under `op`.
+    pub async fn eval<T: redis::FromRedisValue>(
+        &self,
+        op: &'static str,
+        script: &str,
+        name: &str,
+        args: &[i64],
+    ) -> Option<T> {
+        self.query(op, &Self::script(script, name, args), Level::Warn).await
+    }
+
+    /// [`eval`](Self::eval) for a read made on every request: a failure is
+    /// counted but logged only at debug level, so an outage does not flood
+    /// the log.
+    pub async fn eval_read<T: redis::FromRedisValue>(
+        &self,
+        op: &'static str,
+        script: &str,
+        name: &str,
+        args: &[i64],
+    ) -> Option<T> {
+        self.query(op, &Self::script(script, name, args), Level::Debug).await
+    }
+
+    fn script(script: &str, name: &str, args: &[i64]) -> redis::Cmd {
+        redis::cmd("EVAL").arg(script).arg(1).arg(Self::key(name)).arg(args).to_owned()
+    }
+
     async fn run(&self, op: &'static str, cmd: &redis::Cmd) {
-        let Some(mut conn) = self.0.clone() else { return };
-        let failed = match tokio::time::timeout(TIMEOUT, cmd.query_async::<redis::Value>(&mut conn)).await {
-            Ok(Ok(_)) => return,
+        self.query::<redis::Value>(op, cmd, Level::Warn).await;
+    }
+
+    async fn query<T: redis::FromRedisValue>(&self, op: &'static str, cmd: &redis::Cmd, level: Level) -> Option<T> {
+        let mut conn = self.0.clone()?;
+        let failed = match tokio::time::timeout(TIMEOUT, cmd.query_async::<T>(&mut conn)).await {
+            Ok(Ok(v)) => return Some(v),
             Ok(Err(e)) => e.to_string(),
             Err(_) => "timed out".to_owned(),
         };
         metrics::counter!("mulearn_django_cache_errors_total", "op" => op).increment(1);
-        tracing::warn!(op, error = %failed, "Django cache call failed");
+        match level {
+            Level::Warn => tracing::warn!(op, error = %failed, "Django cache call failed"),
+            Level::Debug => tracing::debug!(op, error = %failed, "Django cache call failed"),
+        }
+        None
     }
+}
+
+/// How loudly a failed call is logged.
+#[derive(Clone, Copy)]
+enum Level {
+    Warn,
+    Debug,
 }

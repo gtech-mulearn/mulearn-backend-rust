@@ -38,7 +38,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::FromRef;
 use axum::routing::{get, post};
 use bytes::Bytes;
 use moka::future::Cache;
@@ -74,11 +73,7 @@ pub struct SiteState {
     pub coupon: coupon::Limits,
 }
 
-impl FromRef<SiteState> for platform::auth::AuthService {
-    fn from_ref(s: &SiteState) -> Self {
-        s.core.auth.clone()
-    }
-}
+platform::auth_from_core!(SiteState);
 
 impl SiteState {
     /// State sharing the profile routes' level catalogue.

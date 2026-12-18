@@ -30,7 +30,7 @@ use platform::auth::MaybeUserStrict;
 use platform::bind_args;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::pagination::query_last;
-use platform::sql::Arg;
+use platform::sql::{Arg, Where};
 use serde::Serialize;
 
 use crate::CalendarState;
@@ -82,21 +82,22 @@ pub async fn event_buckets(
     if wanted.is_empty() {
         return Ok(Buckets::default());
     }
-    let mut args = Vec::new();
-    let seen = visibility::condition(viewer, &mut args);
     let statuses: Vec<String> = wanted.iter().map(|b| format!("'{}'", b.event_status())).collect();
-    args.extend([Arg::Time(end), Arg::Time(start)]);
+    let mut w = Where::default();
+    w.and(LISTED, []);
+    visibility::condition(viewer, &mut w);
+    w.and(format!("e.status IN ({})", statuses.join(", ")), []);
+    w.and("e.start_datetime < ? AND e.end_datetime > ?", [Arg::Time(end), Arg::Time(start)]);
     // The first 100 of each status (each status is one bucket).
     let sql = format!(
         "SELECT * FROM (
            {SELECT}, ROW_NUMBER() OVER (PARTITION BY e.status ORDER BY e.start_datetime, e.id) AS n
            {FROM}
-           WHERE {LISTED} AND {seen} AND e.status IN ({})
-             AND e.start_datetime < ? AND e.end_datetime > ?
+           WHERE {}
          ) t WHERE t.n <= {cap} ORDER BY t.start_datetime, t.id",
-        statuses.join(", ")
+        w.sql()
     );
-    let rows: Vec<Row> = bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), &args).fetch_all(&core.pool).await?;
+    let rows: Vec<Row> = bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), w.args()).fetch_all(&core.pool).await?;
     Ok(crate::events::bucketed(rows))
 }
 

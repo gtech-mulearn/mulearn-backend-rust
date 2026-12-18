@@ -8,6 +8,7 @@
 
 use axum::extract::{Path, State};
 use axum::response::Response;
+use catalog::partners;
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::time::drf_datetime;
@@ -53,18 +54,6 @@ struct MediaRow {
     link: Option<String>,
 }
 
-#[derive(sqlx::FromRow)]
-struct PartnerRow {
-    id: String,
-    name: String,
-    logo_key: Option<String>,
-    description: Option<String>,
-    linkedin: Option<String>,
-    github: Option<String>,
-    website: Option<String>,
-    instagram: Option<String>,
-}
-
 const IG: &str =
     "SELECT ig.id, ig.name, ig.resource, ig.about, ig.prerequisites, ig.career_opportunities, ig.top_blogs,
        ig.people_to_follow, ig.leads, ig.thinktank, ig.office_hours, ig.code, ig.category, ig.status,
@@ -101,23 +90,7 @@ async fn media_links(pool: &MySqlPool, ig: &str, today: NaiveDate) -> sqlx::Resu
 
 /// Linked community partners, in the order they were linked.
 async fn partners(pool: &MySqlPool, ig: &str) -> sqlx::Result<Vec<Value>> {
-    let rows: Vec<PartnerRow> = sqlx::query_as(
-        "SELECT p.id, p.name, p.logo_key, p.description, p.linkedin, p.github, p.website, p.instagram
-         FROM ig_community_partner_link l JOIN community_partner p ON p.id = l.community_partner_id
-         WHERE l.ig_id = ? ORDER BY l.created_at, l.id",
-    )
-    .bind(ig)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|p| {
-            json!({
-                "id": p.id, "name": p.name, "logo_key": p.logo_key, "description": p.description,
-                "linkedin": p.linkedin, "github": p.github, "website": p.website, "instagram": p.instagram,
-            })
-        })
-        .collect())
+    Ok(partners::of_ig(pool, ig).await?.iter().map(|p| json!(partners::Brief(p))).collect())
 }
 
 /// `GET public/ig/{pk}/`.

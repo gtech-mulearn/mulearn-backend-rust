@@ -2,8 +2,15 @@
 //! per `?` while it builds the SQL text from fixed pieces, then
 //! [`bind_args!`](crate::bind_args) binds them in order. Request text only
 //! ever reaches the database as a bound value.
+//!
+//! Queries over a list of ids write [`IDS`] where the list goes and run
+//! through [`fetch_in`] (or [`query_in`] / [`query_as_in`]): one `?` per id,
+//! every id bound, and no query at all for an empty list.
 
 use chrono::{NaiveDate, NaiveDateTime};
+use sqlx::mysql::{MySqlArguments, MySqlRow};
+use sqlx::query::{Query, QueryAs};
+use sqlx::{FromRow, MySql};
 
 /// One `?` value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +27,58 @@ pub enum Arg {
     Bool(bool),
 }
 
+/// A `WHERE` clause built from fixed SQL terms joined with `AND`, holding
+/// the values of their `?` in order. Request text only ever enters as a
+/// value.
+///
+/// ```
+/// use platform::sql::{Arg, Where};
+/// let mut w = Where::default();
+/// assert_eq!(w.sql(), "TRUE");
+/// w.and("c.id = ?", [Arg::Int(7)]).search(&["o.title", "o.code"], Some("x")).search(&["o.title"], None);
+/// assert_eq!(w.sql(), "c.id = ? AND (o.title LIKE ? OR o.code LIKE ?)");
+/// assert_eq!(w.args().len(), 3);
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Where {
+    terms: Vec<String>,
+    args: Vec<Arg>,
+}
+
+impl Where {
+    /// Adds `term` and the values of its `?`, in order.
+    pub fn and(&mut self, term: impl Into<String>, args: impl IntoIterator<Item = Arg>) -> &mut Self {
+        self.terms.push(term.into());
+        self.args.extend(args);
+        self
+    }
+
+    /// Django's search box over `columns` ([`any_contains`](crate::search::any_contains)),
+    /// when there is a search text.
+    pub fn search(&mut self, columns: &[&str], text: Option<&str>) -> &mut Self {
+        if let Some(text) = text {
+            let (term, patterns) = crate::search::any_contains(columns, text);
+            self.and(term, patterns);
+        }
+        self
+    }
+
+    /// The terms, in order.
+    pub fn terms(&self) -> &[String] {
+        &self.terms
+    }
+
+    /// The bound values, in order.
+    pub fn args(&self) -> &[Arg] {
+        &self.args
+    }
+
+    /// The clause: the terms joined with `AND`, or `TRUE` without any.
+    pub fn sql(&self) -> String {
+        if self.terms.is_empty() { "TRUE".to_owned() } else { self.terms.join(" AND ") }
+    }
+}
+
 /// `n` comma-separated `?` for an `IN (...)` list, one per bound value.
 /// `IN ()` is not valid SQL, so callers skip the query when `n` is 0.
 ///
@@ -29,6 +88,51 @@ pub enum Arg {
 /// ```
 pub fn marks(n: usize) -> String {
     vec!["?"; n].join(", ")
+}
+
+/// Where an id list goes in the SQL given to [`fetch_in`], [`query_in`] and
+/// [`query_as_in`]; in `format!` text write `{IDS}`.
+pub const IDS: &str = "{ids}";
+
+/// `sql` with [`IDS`] replaced by `n` marks.
+///
+/// ```
+/// assert_eq!(platform::sql::expand_ids("a IN ({ids})", 2), "a IN (?, ?)");
+/// ```
+pub fn expand_ids(sql: &str, n: usize) -> String {
+    sql.replace(IDS, &marks(n))
+}
+
+/// `sql` with its id list expanded, `before` bound to the `?` ahead of the
+/// list, then every id. The caller skips an empty list (`IN ()` is not SQL).
+pub fn query_in(sql: &str, before: &[Arg], ids: &[impl AsRef<str>]) -> Query<'static, MySql, MySqlArguments> {
+    let q = crate::bind_args!(sqlx::query(sqlx::AssertSqlSafe(expand_ids(sql, ids.len()))), before.iter().cloned());
+    ids.iter().fold(q, |q, id| q.bind(id.as_ref().to_owned()))
+}
+
+/// [`query_in`] reading rows as `T`.
+pub fn query_as_in<T>(sql: &str, before: &[Arg], ids: &[impl AsRef<str>]) -> QueryAs<'static, MySql, T, MySqlArguments>
+where
+    T: for<'r> FromRow<'r, MySqlRow>,
+{
+    let q = sqlx::query_as(sqlx::AssertSqlSafe(expand_ids(sql, ids.len())));
+    let q = crate::bind_args!(q, before.iter().cloned());
+    ids.iter().fold(q, |q, id| q.bind(id.as_ref().to_owned()))
+}
+
+/// Every row of [`query_as_in`]; no query, and no rows, for an empty list.
+///
+/// # Errors
+/// A failed query.
+pub async fn fetch_in<'c, T, E>(executor: E, sql: &str, before: &[Arg], ids: &[impl AsRef<str>]) -> sqlx::Result<Vec<T>>
+where
+    E: sqlx::Executor<'c, Database = MySql>,
+    T: for<'r> FromRow<'r, MySqlRow> + Send + Unpin,
+{
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    query_as_in(sql, before, ids).fetch_all(executor).await
 }
 
 /// Binds every [`Arg`] to a `sqlx` query, in order.

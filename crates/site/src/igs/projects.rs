@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 use platform::media::{MediaStore, Picture};
-use platform::sql::marks;
+use platform::sql::fetch_in;
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -36,19 +36,6 @@ struct TeamRow {
     is_lead: bool,
 }
 
-/// Runs `sql` (with one `{}` for the id list) bound to `ids`.
-async fn rows<T>(pool: &MySqlPool, sql: &str, ids: &[&str]) -> sqlx::Result<Vec<T>>
-where
-    T: for<'r> sqlx::FromRow<'r, sqlx::mysql::MySqlRow> + Send + Unpin,
-{
-    let sql = sql.replace("{}", &marks(ids.len()));
-    let mut q = sqlx::query_as::<_, T>(sqlx::AssertSqlSafe(sql));
-    for id in ids {
-        q = q.bind(*id);
-    }
-    q.fetch_all(pool).await
-}
-
 /// The impact projects of each IG, oldest first.
 ///
 /// # Errors
@@ -57,12 +44,13 @@ pub async fn by_ig(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx::
     if igs.is_empty() {
         return Ok(HashMap::new());
     }
-    let projects: Vec<ProjectRow> = rows(
+    let projects: Vec<ProjectRow> = fetch_in(
         pool,
         "SELECT p.id, p.ig_id, p.title, p.description, cu.full_name AS created_by, uu.full_name AS updated_by,
                 p.created_at, p.updated_at
          FROM impact_project p LEFT JOIN `user` cu ON cu.id = p.created_by LEFT JOIN `user` uu ON uu.id = p.updated_by
-         WHERE p.ig_id IN ({}) ORDER BY p.created_at, p.id",
+         WHERE p.ig_id IN ({ids}) ORDER BY p.created_at, p.id",
+        &[],
         igs,
     )
     .await?;
@@ -70,16 +58,18 @@ pub async fn by_ig(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx::
         return Ok(HashMap::new());
     }
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
-    let team = rows::<TeamRow>(
+    let team = fetch_in::<TeamRow, _>(
         pool,
         "SELECT l.project_id, l.user_id, u.muid, u.full_name, l.is_lead
          FROM impact_project_user_link l JOIN `user` u ON u.id = l.user_id
-         WHERE l.project_id IN ({}) ORDER BY l.user_id, l.id",
+         WHERE l.project_id IN ({ids}) ORDER BY l.user_id, l.id",
+        &[],
         &ids,
     );
-    let links = rows::<(String, String, String)>(
+    let links = fetch_in::<(String, String, String), _>(
         pool,
-        "SELECT project_id, label, url FROM impact_project_link WHERE project_id IN ({}) ORDER BY created_at, id",
+        "SELECT project_id, label, url FROM impact_project_link WHERE project_id IN ({ids}) ORDER BY created_at, id",
+        &[],
         &ids,
     );
     let images = media.urls(Picture::ImpactProject, ids.iter().map(|s| (*s).to_owned()).collect());

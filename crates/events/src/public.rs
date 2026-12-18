@@ -21,7 +21,7 @@ use crate::rows::{ACTIVE, EventRow, FROM, SELECT, list_item};
 use crate::visibility::{self, Viewer};
 use crate::{EventsState, detail, filters};
 use platform::bind_args;
-use platform::sql::Arg;
+use platform::sql::{Arg, Where};
 
 /// `_PUBLIC_EVENT_SORT_FIELDS`.
 pub const SORT: SortMap = SortMap(&[
@@ -42,10 +42,10 @@ pub async fn featured(st: State<EventsState>, user: MaybeUser, raw: RawQuery) ->
 
 async fn page(st: &EventsState, user: &MaybeUser, raw: Option<&str>, featured_only: bool) -> ApiResult<Response> {
     let now = Utc::now().naive_utc();
-    let mut args = vec![Arg::Time(now)];
-    let mut terms = vec![ACTIVE.to_owned(), visibility::condition(&Viewer::of(user.0.as_ref()), &mut args)];
-    terms.extend(filters::conditions(raw, now, featured_only, &mut args));
-    let filter = terms.join(" AND ");
+    let mut w = Where::default();
+    w.and(ACTIVE, [Arg::Time(now)]);
+    visibility::condition(&Viewer::of(user.0.as_ref()), &mut w);
+    filters::conditions(raw, now, featured_only, &mut w);
     let pool = &st.core.pool;
     let select = format!("{SELECT} {FROM}");
     let list = List {
@@ -55,7 +55,7 @@ async fn page(st: &EventsState, user: &MaybeUser, raw: Option<&str>, featured_on
         tiebreak: "e.id",
         default_order: "e.start_datetime DESC, e.id ASC",
     };
-    let page = list.fetch::<EventRow>(pool, raw, &filter, &args).await?;
+    let page = list.fetch::<EventRow>(pool, raw, &w.sql(), w.args()).await?;
     let igs: Vec<&str> = page.rows.iter().filter_map(EventRow::shown_organiser_ig).collect();
     let images = ig_media::load(pool, &st.core.media, &igs).await?;
     let data: Vec<_> = page.rows.iter().map(|e| list_item(e, &st.core.media, &images)).collect();
@@ -69,19 +69,20 @@ pub async fn detail(
     MaybeUser(user): MaybeUser,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    let now = Utc::now().naive_utc();
-    let mut args = vec![Arg::Time(now)];
-    let seen = visibility::condition(&Viewer::of(user.as_ref()), &mut args);
-    args.push(Arg::Str(id));
+    let mut w = Where::default();
+    w.and(ACTIVE, [Arg::Time(Utc::now().naive_utc())]);
+    visibility::condition(&Viewer::of(user.as_ref()), &mut w);
+    w.and("e.id = ?", [Arg::Str(id)]);
     let sql = format!(
         "{SELECT}, sorg.title AS scope_org_title, sorg.org_type AS scope_org_type, sig.name AS scope_ig_name
          {FROM}
          LEFT JOIN organization sorg ON sorg.id = e.scope_org_id
          LEFT JOIN interest_group sig ON sig.id = e.scope_ig_id
-         WHERE {ACTIVE} AND {seen} AND e.id = ? ORDER BY e.id LIMIT 1"
+         WHERE {} ORDER BY e.id LIMIT 1",
+        w.sql()
     );
     let row: Option<detail::DetailRow> =
-        bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), &args).fetch_optional(&st.core.pool).await?;
+        bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), w.args()).fetch_optional(&st.core.pool).await?;
     let Some(row) = row else { return Err(ApiError::bad("Event not found.")) };
     Ok(envelope::ok(&detail::build(&st.core, &row).await?))
 }

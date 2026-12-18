@@ -15,16 +15,13 @@ use std::collections::HashMap;
 use axum::extract::{Path, RawQuery, State};
 use axum::response::Response;
 use chrono::{Duration, NaiveDateTime, Utc};
-use platform::bind_args;
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
-use platform::search::any_contains;
-use platform::sql::{Arg, marks};
+use platform::sql::{Arg, Where, fetch_in};
 use serde::Serialize;
 use serde_json::Value;
-use sqlx::mysql::MySqlRow;
-use sqlx::{FromRow, MySqlConnection, MySqlPool};
+use sqlx::{FromRow, MySqlPool};
 
 use crate::CatalogState;
 
@@ -54,20 +51,20 @@ struct CollegeRow {
 const MEMBERS: &str = "SELECT l.org_id, COUNT(DISTINCT l.user_id),
         COUNT(DISTINCT CASE WHEN l.created_at >= ? THEN l.user_id END)
     FROM user_organization_link l
-    WHERE l.verified = 1 AND l.org_id IN ({orgs}) GROUP BY l.org_id";
+    WHERE l.verified = 1 AND l.org_id IN ({ids}) GROUP BY l.org_id";
 
 /// Verified alumni memberships of students. Django joined the role links,
 /// so a user with two Student links counted twice (W1-B46); each counts once.
 const ALUMNI: &str = "SELECT l.org_id, COUNT(*)
     FROM user_organization_link l JOIN organization o ON o.id = l.org_id
-    WHERE l.verified = 1 AND l.is_alumni = 1 AND o.org_type = 'College' AND l.org_id IN ({orgs})
+    WHERE l.verified = 1 AND l.is_alumni = 1 AND o.org_type = 'College' AND l.org_id IN ({ids})
       AND EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
                   WHERE rl.user_id = l.user_id AND r.title = 'Student')
     GROUP BY l.org_id";
 
 /// Learning circles of each college, and those created lately.
 const CIRCLES: &str = "SELECT lc.org_id, COUNT(*), COUNT(CASE WHEN lc.created_at >= ? THEN 1 END)
-    FROM learning_circle lc WHERE lc.org_id IN ({orgs}) GROUP BY lc.org_id";
+    FROM learning_circle lc WHERE lc.org_id IN ({ids}) GROUP BY lc.org_id";
 
 /// Approved karma of each college's verified members, each member once per
 /// college, and the part earned lately.
@@ -75,7 +72,7 @@ const KARMA: &str = "SELECT m.org_id, CAST(SUM(k.karma) AS SIGNED),
         CAST(SUM(CASE WHEN k.created_at >= ? THEN k.karma END) AS SIGNED)
     FROM (SELECT DISTINCT l.org_id, l.user_id FROM user_organization_link l
           JOIN organization o ON o.id = l.org_id
-          WHERE l.verified = 1 AND o.org_type = 'College' AND l.org_id IN ({orgs})) m
+          WHERE l.verified = 1 AND o.org_type = 'College' AND l.org_id IN ({ids})) m
     JOIN karma_activity_log k ON k.user_id = m.user_id AND k.appraiser_approved = 1
     GROUP BY m.org_id";
 
@@ -91,23 +88,6 @@ struct Figures {
     karma: Pairs,
 }
 
-/// Runs one `GROUP BY` figure query over `orgs`: `since` binds the first `?`
-/// when given, the ids fill `{orgs}`.
-async fn grouped<R>(
-    conn: &mut MySqlConnection,
-    sql: &str,
-    since: Option<NaiveDateTime>,
-    orgs: &[&str],
-) -> sqlx::Result<Vec<R>>
-where
-    R: for<'r> FromRow<'r, MySqlRow> + Send + Unpin,
-{
-    let sql = sql.replace("{orgs}", &marks(orgs.len()));
-    let mut args: Vec<Arg> = since.map(Arg::Time).into_iter().collect();
-    args.extend(orgs.iter().map(|id| Arg::Str((*id).to_owned())));
-    bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), &args).fetch_all(conn).await
-}
-
 fn pairs(rows: Vec<(String, i64, i64)>) -> Pairs {
     rows.into_iter().map(|(org, all, recent)| (org, (all, recent))).collect()
 }
@@ -118,12 +98,13 @@ impl Figures {
         if orgs.is_empty() {
             return Ok(Self::default());
         }
-        let since = Some(now - Duration::days(RECENT_DAYS));
+        // `since` binds each figure's first `?`; the ids fill the list.
+        let since = [Arg::Time(now - Duration::days(RECENT_DAYS))];
         let mut conn = pool.acquire().await?;
-        let members = grouped::<(String, i64, i64)>(&mut conn, MEMBERS, since, orgs).await?;
-        let alumni = grouped::<(String, i64)>(&mut conn, ALUMNI, None, orgs).await?;
-        let circles = grouped::<(String, i64, i64)>(&mut conn, CIRCLES, since, orgs).await?;
-        let karma = grouped::<(String, i64, Option<i64>)>(&mut conn, KARMA, since, orgs).await?;
+        let members: Vec<(String, i64, i64)> = fetch_in(&mut *conn, MEMBERS, &since, orgs).await?;
+        let alumni: Vec<(String, i64)> = fetch_in(&mut *conn, ALUMNI, &[], orgs).await?;
+        let circles: Vec<(String, i64, i64)> = fetch_in(&mut *conn, CIRCLES, &since, orgs).await?;
+        let karma: Vec<(String, i64, Option<i64>)> = fetch_in(&mut *conn, KARMA, &since, orgs).await?;
         Ok(Self {
             members: pairs(members),
             alumni: alumni.into_iter().collect(),
@@ -192,18 +173,12 @@ struct Item<'a> {
 
 async fn page(st: &CatalogState, raw: Option<&str>, id: Option<String>) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let mut terms = vec!["TRUE".to_owned()];
-    let mut args = Vec::new();
+    let mut w = Where::default();
     if let Some(id) = id {
-        terms.push("c.id = ?".to_owned());
-        args.push(Arg::Str(id));
+        w.and("c.id = ?", [Arg::Str(id)]);
     }
-    if let Some(search) = PageQuery::parse(raw).search {
-        let (sql, patterns) = any_contains(&["o.title"], &search);
-        terms.push(sql);
-        args.extend(patterns);
-    }
-    let page = LIST.fetch::<CollegeRow>(pool, raw, &terms.join(" AND "), &args).await?;
+    w.search(&["o.title"], PageQuery::parse(raw).search.as_deref());
+    let page = LIST.fetch::<CollegeRow>(pool, raw, &w.sql(), w.args()).await?;
     let orgs: Vec<&str> = page.rows.iter().map(|c| c.org_id.as_str()).collect();
     let figures = Figures::load(pool, &orgs, Utc::now().naive_utc()).await?;
     let data: Vec<Item<'_>> = page.rows.iter().map(|c| figures.item(c)).collect();

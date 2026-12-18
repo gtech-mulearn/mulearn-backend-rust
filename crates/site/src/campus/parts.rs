@@ -10,6 +10,41 @@ use sqlx::MySqlPool;
 /// The users with a verified link to the college (`?` is its id).
 const MEMBERS: &str = "SELECT user_id FROM user_organization_link WHERE org_id = ? AND verified = 1";
 
+/// The college row, with its zone and rank.
+#[derive(sqlx::FromRow)]
+#[allow(missing_docs)]
+pub struct College {
+    pub id: String,
+    pub title: String,
+    pub code: String,
+    pub cached_member_count: i64,
+    /// Set when the college has a district with a zone.
+    pub zone_id: Option<String>,
+    pub zone_name: Option<String>,
+    /// Colleges ranked ahead by the cached karma totals.
+    pub ahead: i64,
+}
+
+/// The College organisation with this code. The rank is
+/// `get_college_karma_rank`'s: the cached totals, refreshed every 15 minutes
+/// by Django's scheduler; older colleges rank first on a tie.
+///
+/// # Errors
+/// A failed query.
+pub async fn college(pool: &MySqlPool, code: &str) -> sqlx::Result<Option<College>> {
+    sqlx::query_as(
+        "SELECT o.id, o.title, o.code, o.cached_member_count, z.id AS zone_id, z.name AS zone_name,
+                (SELECT COUNT(*) FROM organization a WHERE a.org_type = 'College' AND a.cached_member_count > 0
+                   AND (a.cached_total_karma > o.cached_total_karma
+                        OR (a.cached_total_karma = o.cached_total_karma AND a.created_at < o.created_at))) AS ahead
+         FROM organization o LEFT JOIN district d ON d.id = o.district_id LEFT JOIN zone z ON z.id = d.zone_id
+         WHERE o.code = ? AND o.org_type = 'College' ORDER BY o.id LIMIT 1",
+    )
+    .bind(code)
+    .fetch_optional(pool)
+    .await
+}
+
 /// `(total_members, total_karma, active_members)`: members, their wallets'
 /// karma, and members whose karma changed since `since`.
 pub async fn totals(pool: &MySqlPool, org: &str, since: NaiveDateTime) -> sqlx::Result<(i64, i64, i64)> {

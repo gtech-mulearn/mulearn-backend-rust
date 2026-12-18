@@ -24,7 +24,7 @@ use bytes::Bytes;
 use moka::Expiry;
 use moka::future::Cache;
 use platform::envelope::{self, ApiError, ApiResult};
-use platform::pagination::py_int;
+use platform::py;
 use serde_json::{Map, Value};
 
 use crate::SiteState;
@@ -112,7 +112,7 @@ fn count(v: &Value) -> Option<i64> {
             // `int(float)` truncates; out-of-range floats would need big ints.
             (f.is_finite() && f.abs() < 9.2e18).then(|| f.trunc() as i64)
         }),
-        Value::String(s) => py_int(s).and_then(|n| i64::try_from(n).ok()),
+        Value::String(s) => py::int(s).and_then(|n| i64::try_from(n).ok()),
         _ => None,
     }
 }
