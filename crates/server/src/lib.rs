@@ -2,6 +2,8 @@
 //! serve the exact same router.
 #![forbid(unsafe_code)]
 
+use std::net::SocketAddr;
+
 use axum::Router;
 use metrics_exporter_prometheus::PrometheusHandle;
 use platform::Core;
@@ -18,7 +20,8 @@ pub fn api(core: &Core) -> Router {
         .merge(profile::router(profile_state))
         .merge(identity::router(core.clone()))
         .fallback(not_found)
-        .method_not_allowed_fallback(method_not_allowed);
+        .method_not_allowed_fallback(method_not_allowed)
+        .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));
     with_layers(api, core.settings.request_timeout)
 }
 
@@ -36,7 +39,9 @@ pub async fn serve(
     let pool = core.pool.clone();
     let app = api(&core).merge(ops_router(OpsState { pool: pool.clone(), metrics }));
     tracing::info!(bind = %listener.local_addr()?, "mulearn-api listening");
-    axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown)
+        .await?;
     pool.close().await;
     tracing::info!("mulearn-api stopped");
     Ok(())

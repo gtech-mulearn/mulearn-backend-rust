@@ -71,6 +71,9 @@ pub struct Settings {
     pub board_refresh: Duration,
     /// Per-request deadline (`MULEARN_RS_REQUEST_TIMEOUT_SECS`, default 30).
     pub request_timeout: Duration,
+    /// Proxies in front of the API that append to `X-Forwarded-For`
+    /// (`MULEARN_RS_TRUSTED_PROXIES`, default 1: nginx). See [`crate::client_ip`].
+    pub trusted_proxies: usize,
 }
 
 /// Reads settings from any name -> value source.
@@ -149,6 +152,7 @@ impl Settings {
             django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or(redis),
             board_refresh: Duration::from_secs(v.parse_or("MULEARN_RS_BOARD_REFRESH_SECS", 60)?),
             request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
+            trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
         })
     }
 }
@@ -176,6 +180,8 @@ mod tests {
         assert_eq!(s.bind, SocketAddr::from(([127, 0, 0, 1], 8200)));
         assert_eq!((s.db_max_connections, s.db_statement_timeout_ms), (32, 10_000));
         assert_eq!(s.request_timeout, Duration::from_secs(30));
+        assert_eq!(s.trusted_proxies, 1);
+        assert_eq!(settings(&[("MULEARN_RS_TRUSTED_PROXIES", "2")]).unwrap().trusted_proxies, 2);
         assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none());
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "6379"), ("DISCORD_WEBHOOK_LINK", "")]).unwrap();
         assert_eq!(s.django_cache_redis.as_deref(), Some("redis://r:6379/1"));

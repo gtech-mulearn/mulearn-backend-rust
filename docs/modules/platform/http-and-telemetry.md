@@ -12,6 +12,16 @@
 6. The request deadline (`MULEARN_RS_REQUEST_TIMEOUT_SECS`, 30 s): past it, 504.
 7. Metrics per matched route: `mulearn_http_requests_total{route,method,status}` and the `mulearn_http_request_seconds` histogram. Unmatched paths are labelled `unmatched`, so scanners cannot create unbounded label values.
 
+## Client address and rate limits
+
+`server::api` adds `client_ip::middleware` around every route. It puts `ClientIp` in the request's extensions: the N-th `X-Forwarded-For` entry from the right, N being `MULEARN_RS_TRUSTED_PROXIES` (default 1, nginx), or the socket peer when the header has fewer entries or an entry is not an address. `serve` runs with connect info, so the peer is known. This is the authserver's `client_ip` rule. Django's limits used the first entry or the whole header, which the client writes, so the limits could be dodged (W1-B31).
+
+`throttle::Limiter::new(scope, Rate::per_minute(n))` allows `n` requests per minute per key as a burst of `n` that refills evenly (one instant per key, swept when idle). A refused request gets DRF's 429 envelope with `Retry-After` and counts `mulearn_throttled_total{scope}`. Counters are per process.
+
+```rust
+st.limits.campus_details.check(&ip.to_string())?;   // handler takes `ClientIp(ip): ClientIp`
+```
+
 ## Operational routes
 
 `/healthz` (liveness), `/readyz` (MySQL answers within 2 s) and `/metrics` (Prometheus text). They get a request id too, but no CORS or access log. They are for the load balancer and Prometheus and must not be reachable from the internet. See [architecture/configuration.md](../../architecture/configuration.md#operational-endpoints).

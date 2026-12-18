@@ -6,6 +6,7 @@
 //! * [`token`] + [`auth`]: main-app access tokens, checked exactly like Django, and the [`auth::AuthUser`],
 //!   [`auth::MaybeUser`] and [`auth::MaybeUserStrict`] extractors.
 //! * [`permission`]: named permissions granted by verified roles (ADR 0021).
+//! * [`client_ip`] and [`throttle`]: the caller's address behind trusted proxies, and per-client limits.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule.
 //! * [`db`], [`media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture URLs,
 //!   Django password hashes, Discord sync queue, datetime text.
@@ -15,6 +16,7 @@
 
 pub mod auth;
 pub mod browser;
+pub mod client_ip;
 pub mod config;
 pub mod db;
 pub mod envelope;
@@ -28,6 +30,7 @@ pub mod request_id;
 pub mod search;
 pub mod state;
 pub mod telemetry;
+pub mod throttle;
 pub mod time;
 pub mod token;
 pub mod webhook;

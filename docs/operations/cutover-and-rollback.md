@@ -32,6 +32,7 @@ location /api/ {
     proxy_pass http://$mulearn_backend;
     proxy_set_header X-Request-Id $request_id;   # overwrites any id the client sent (ADR 0018)
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # Rust's rate limits key on the last entry
     proxy_hide_header X-Request-Id;              # one copy on the response, from either backend
     add_header X-Request-Id $request_id always;
     access_log /var/log/nginx/mulearn-api.log mulearn;
@@ -40,12 +41,14 @@ location /api/ {
 
 - **Request ids** ([ADR 0018](../adr/0018-request-id-on-every-request.md)): nginx makes one id per request, sends it to whichever backend serves the route, logs it with the backend's name and returns it to the client. Rust keeps it and logs it on every line; Django does not log it, so for Django routes nginx's log is the record.
 - **CORS** ([ADR 0019](../adr/0019-cors-and-security-headers-as-django.md)): nginx adds no CORS headers. Both backends send their own, and two `access-control-allow-origin` headers would make browsers refuse the answer. Preflights (`OPTIONS`) match no Rust line, so Django answers them; it answers every path the same way Rust does.
+- **Client address:** nginx appends the address it received the request from to `X-Forwarded-For`. Rust takes the client to be the N-th entry from the right, where N is `MULEARN_RS_TRUSTED_PROXIES` (1 when nginx is the only proxy; add one for each proxy or load balancer in front of nginx that also appends). With N too low, every client shares the proxy's rate-limit bucket; with N too high, a client can choose its own address. Entries further left are written by the client and never used ([client IP](../modules/platform/http-and-telemetry.md#client-address-and-rate-limits)).
 - **Ops routes:** `/healthz`, `/readyz` and `/metrics` are outside `/api/`, so this block does not expose them. The load balancer and Prometheus reach Rust's port directly.
 
 ## Before the first route moves
 
 - **The same `SECRET_KEY`.** Rust needs the `SECRET_KEY` that the authserver signs with, and the same database credentials, as Django ([configuration.md](../architecture/configuration.md)).
-- **The Django Redis connection.** Rust bumps Django's IG-list cache version after ig-edit, so Django's cached IG lists stay correct.
+- **The Django Redis connection.** Rust bumps Django's IG-list cache version after ig-edit, so Django's cached IG lists stay correct, and reads and bumps Django's per-user role version, so a role change in either system takes effect in both at once.
+- **`MULEARN_RS_TRUSTED_PROXIES`** matches the number of proxies that append to `X-Forwarded-For` (see above).
 - **`/readyz` answers `ready`.** Point the load balancer's health check at it.
 - **Monitoring.** Scrape `/metrics` and alert on:
   - `mulearn_http_requests_total` with status 5xx;
