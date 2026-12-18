@@ -5,6 +5,8 @@
 //! | `app/version/` | GET | public | [`appver`] |
 //! | `public/global-count/` | GET | public | [`counts`] |
 //! | `public/list-ig/` | GET | public | [`igs`] |
+//! | `public/ig/list/` | GET | public | [`igs::list`] |
+//! | `public/ig/{pk}/` | GET | public | [`igs::detail`] |
 //! | `public/list/levels/` | GET | public | [`levels`] |
 //! | `public/profile-pic/{muid}/` | GET | public | [`people`] |
 #![forbid(unsafe_code)]
@@ -35,6 +37,8 @@ pub struct SiteState {
     pub catalogue: Cache<(), Arc<Catalogue>>,
     /// The global-count envelope (5 minutes).
     pub global_count: Cache<(), Bytes>,
+    /// The public IG list envelope (10 minutes, as Django's).
+    pub ig_list: Cache<(), Bytes>,
 }
 
 impl FromRef<SiteState> for platform::auth::AuthService {
@@ -50,6 +54,7 @@ impl SiteState {
             core,
             catalogue,
             global_count: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(5)).build(),
+            ig_list: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
         }
     }
 }
@@ -61,6 +66,8 @@ pub fn router(state: SiteState) -> Router {
         .route("/api/v1/app/version/", get(appver::version))
         .route(&format!("{P}/global-count/"), get(counts::global))
         .route(&format!("{P}/list-ig/"), get(igs::list_names))
+        .route(&format!("{P}/ig/list/"), get(igs::list::list))
+        .route(&format!("{P}/ig/{{pk}}/"), get(igs::detail::detail))
         .route(&format!("{P}/list/levels/"), get(levels::list))
         .route(&format!("{P}/profile-pic/{{muid}}/"), get(people::profile_pic))
         .with_state(state)

@@ -7,6 +7,7 @@
 | Profile | `MEDIA_ROOT/user/profile/<user_id>.png` | `{BE_DOMAIN_NAME}/muback-media/user/profile/<user_id>.png` |
 | Cover | `MEDIA_ROOT/user/cover/<user_id>.png` | `{BE_DOMAIN_NAME}/muback-media/user/cover/<user_id>.png` |
 | IG cover or icon from before media assets | `MEDIA_ROOT/interest_group/{cover,icon}/<ig_id>.png` | `{BE_DOMAIN_NAME}/muback-media/interest_group/...` |
+| Impact project image | `MEDIA_ROOT/impact_project/image/<project_id>.png` | `{BE_DOMAIN_NAME}/muback-media/impact_project/image/<project_id>.png` |
 
 A URL is returned only when the file exists, as in Django. Otherwise the field is `null`.
 

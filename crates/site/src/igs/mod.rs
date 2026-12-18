@@ -1,7 +1,13 @@
 //! Public interest-group reads.
 //!
 //! `GET public/list-ig/` (`common_views.py::ListIGAPI`): `[{name}]` of the
-//! active groups, by name then id (W1-B37: Django's had no order).
+//! active groups, by name then id (W1-B37: Django's had no order). The full
+//! list and one group's page are in [`list`] and [`detail`].
+
+pub mod detail;
+pub mod list;
+pub mod people;
+pub mod projects;
 
 use axum::extract::State;
 use axum::response::Response;

@@ -65,13 +65,15 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/district/` | public | No |
 | GET | `public/list/college/` | public | No |
 
-### Site (wave 1, 5)
+### Site (wave 1, 7)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
 | GET | `app/version/` | public | No |
 | GET | `public/global-count/` | public | Counts Mentor and Enabler role links, verified or not |
 | GET | `public/list-ig/` | public | No |
+| GET | `public/ig/list/` | public | No |
+| GET | `public/ig/{pk}/` | public | No |
 | GET | `public/list/levels/` | public | No |
 | GET | `public/profile-pic/{muid}/` | public | No |
 

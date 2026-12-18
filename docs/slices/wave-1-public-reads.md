@@ -56,7 +56,7 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-39 bugs, `W1-B1` to `W1-B39`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+40 bugs, `W1-B1` to `W1-B40`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
@@ -92,6 +92,7 @@ New platform pieces, which every later wave also needs:
 | W1-B37 | `public/list-ig/` and the two `global-count` lists have no order | `list-ig` by name, then `id`; the count lists by their key |
 | W1-B38 | Found while porting the public event detail: deleted tasks linked to the event are listed, and linked tasks and collaborators have no order | Deleted tasks left out; tasks by id, collaborators by when they were added, then id |
 | W1-B39 | Found while porting the public event lists: a well-formed but impossible date (`2026-02-30`) in `start_date` or `end_date` answers 500 | Ignored like any other bad date |
+| W1-B40 | Found while porting the IG list and detail: impact projects, their team and links, mentors, community partners, and media sessions on the same day have no order | Projects and links by when they were added; team by user id (the dashboard list's order); mentors and partners by when they were linked; sessions by date, then link id |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)

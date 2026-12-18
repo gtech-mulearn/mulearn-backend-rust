@@ -27,6 +27,8 @@ pub enum Picture {
     IgCover,
     /// `interest_group/icon/<id>.png`, from before media assets.
     IgIcon,
+    /// `impact_project/image/<id>.png`.
+    ImpactProject,
 }
 
 impl Picture {
@@ -36,6 +38,7 @@ impl Picture {
             Self::Cover => "user/cover",
             Self::IgCover => "interest_group/cover",
             Self::IgIcon => "interest_group/icon",
+            Self::ImpactProject => "impact_project/image",
         }
     }
 }
