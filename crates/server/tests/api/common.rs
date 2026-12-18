@@ -364,3 +364,16 @@ pub fn form_encode(text: &str) -> String {
         .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
 }
+
+/// The events `user` may see (ADR 0030) as SQL on events `e`, written
+/// independently of `events::visibility` (`None`: anonymous).
+pub fn visible_events(user: Option<&str>) -> String {
+    let Some(id) = user else { return "e.scope = 'global'".to_owned() };
+    let orgs = format!("SELECT org_id FROM user_organization_link WHERE user_id = '{id}' AND verified = 1");
+    let igs = format!("SELECT ig_id FROM user_ig_link WHERE user_id = '{id}'");
+    format!(
+        "(e.scope = 'global' OR (e.scope IN ('campus', 'company') AND e.scope_org_id IN ({orgs}))
+          OR (e.scope = 'ig' AND e.scope_ig_id IN ({igs}))
+          OR (e.scope = 'campus_ig' AND e.scope_org_id IN ({orgs}) AND e.scope_ig_id IN ({igs})))"
+    )
+}

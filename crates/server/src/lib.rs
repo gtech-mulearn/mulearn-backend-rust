@@ -21,6 +21,7 @@ pub fn api(core: &Core) -> Router {
         .merge(profile::router(profile_state))
         .merge(site::router(site_state))
         .merge(events::router(events::EventsState { core: core.clone() }))
+        .merge(calendar::router(calendar::CalendarState::new(core.clone())))
         .merge(identity::router(core.clone()))
         .merge(catalog::router(catalog::CatalogState::new(core.clone())))
         .fallback(not_found)

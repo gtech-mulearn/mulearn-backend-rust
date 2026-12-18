@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+calendar.workspace = true
 catalog.workspace = true
 identity.workspace = true
 leaderboard.workspace = true

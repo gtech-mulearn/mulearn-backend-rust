@@ -11,6 +11,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `catalog` | `dashboard/location/*/list/`, `public/list/{country,state,district,college}/` (wave 1) | anyone (public) | [catalog/](catalog/README.md) |
 | `site` | `app/version/`, `top100/leaderboard/`, `public/global-count/`, `list-ig/`, `ig/list/`, `ig/{pk}/`, `jobs/`, `career-lab/{ongoing,previous}/`, `leaderboard/top-100/`, `list-ig-top100/`, `external/user/`, `campus-details/{code}/`, `gta-sandshore/`, `dashboard/coupon/verify-coupon/`, `list/levels/`, `profile-pic/{muid}/` (wave 1) | anyone (public) | [site/](site/README.md) |
 | `events` | `public/events/`, `featured/`, `{id}/` (wave 1) | anyone (public); a login widens what is shown | [events/](events/README.md) |
+| `calendar` | `calendar/ig-mentor/{id}/sessions/`, `campus-mentor/{id}/sessions/`, `company/{id}/sessions/`, `events/`, `ig/{id}/events/`, `campus/{id}/events/`, `company/{id}/events/`, `dashboard/calendar/events/` (wave 1) | anyone (public); a login shows meeting links and widens what is shown | [calendar/](calendar/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

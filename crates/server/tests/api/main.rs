@@ -13,6 +13,9 @@
 //! refuses any host but 127.0.0.1/localhost and any database not named
 //! `mu_test*`. Write tests each use their own users, so they run in parallel.
 
+mod calendar_dashboard;
+mod calendar_events;
+mod calendar_sessions;
 mod catalog_lists;
 mod common;
 mod concurrency;

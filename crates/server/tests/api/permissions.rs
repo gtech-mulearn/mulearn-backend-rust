@@ -67,7 +67,7 @@ async fn role(pool: &MySqlPool, title: &str, creator: &str) -> String {
     rows.into_iter().find(|(_, t)| t == title).unwrap_or_else(|| panic!("{title:?} collides with another title")).0
 }
 
-async fn grant(pool: &MySqlPool, user: &Fixture, title: &str, verified: bool, active: bool) {
+pub(crate) async fn grant(pool: &MySqlPool, user: &Fixture, title: &str, verified: bool, active: bool) {
     let role_id = role(pool, title, &user.id).await;
     sqlx::query(
         "INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at, is_active, is_primary)
@@ -84,7 +84,7 @@ async fn grant(pool: &MySqlPool, user: &Fixture, title: &str, verified: bool, ac
 }
 
 /// Removes every role link the tests gave this user.
-async fn reset(pool: &MySqlPool, user: &Fixture) {
+pub(crate) async fn reset(pool: &MySqlPool, user: &Fixture) {
     sqlx::query(
         "DELETE l FROM user_role_link l JOIN role r ON r.id = l.role_id WHERE l.user_id = ?
          AND (r.title IN ('Admins', 'Associate', 'IG Lead') OR r.title LIKE '% IGLead' OR r.title LIKE '% CampusIGLead')",

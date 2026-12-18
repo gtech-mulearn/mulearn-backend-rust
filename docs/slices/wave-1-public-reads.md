@@ -50,7 +50,7 @@ Four new crates:
 New platform pieces, which every later wave also needs:
 - `auth::MaybeUser`: optional login.
 - `permission`: named permissions and the one table mapping each to the verified roles and capabilities that grant it today, with scopes ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). Handlers never compare role titles. Verified roles are read from the database and cached 60 s.
-- `cache::Flight`: a TTL cache that builds each entry once.
+- TTL caches that build each entry once when many requests arrive together (moka's `try_get_with`), weighed by size where a key can hold a large answer.
 - `throttle`: a per-client limiter keyed on the address nginx sets.
 - Media helpers for IG and event images.
 

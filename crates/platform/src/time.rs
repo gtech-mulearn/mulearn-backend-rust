@@ -48,9 +48,9 @@ pub fn month_range(now: NaiveDateTime) -> (NaiveDateTime, NaiveDateTime) {
 }
 
 /// Python `datetime.strptime(text, "%Y-%m-%d").date()`: exactly four year
-/// digits, a month of one or two digits (`1`–`12`), a day of one or two
-/// digits or a space and a digit, nothing before or after; `None` for an
-/// impossible date.
+/// digits (`0001`–`9999`), a month of one or two digits (`1`–`12`), a day of
+/// one or two digits or a space and a digit, nothing before or after; `None`
+/// for an impossible date.
 ///
 /// ```
 /// use platform::time::strptime_ymd;
@@ -60,6 +60,8 @@ pub fn month_range(now: NaiveDateTime) -> (NaiveDateTime, NaiveDateTime) {
 /// assert_eq!(strptime_ymd("2026-13-01"), None);
 /// assert_eq!(strptime_ymd("2026-01-05 "), None);
 /// assert_eq!(strptime_ymd("026-01-05"), None);
+/// assert_eq!(strptime_ymd("0000-01-05"), None); // Python's years start at 1
+/// assert_eq!(strptime_ymd("0001-01-05").map(|d| d.to_string()).as_deref(), Some("0001-01-05"));
 /// ```
 pub fn strptime_ymd(text: &str) -> Option<NaiveDate> {
     let mut parts = text.split('-');
@@ -76,7 +78,8 @@ pub fn strptime_ymd(text: &str) -> Option<NaiveDate> {
     if !ok {
         return None;
     }
-    NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, d.parse().ok()?)
+    let year: i32 = y.parse().ok().filter(|y| *y >= 1)?;
+    NaiveDate::from_ymd_opt(year, m.parse().ok()?, d.parse().ok()?)
 }
 
 /// Python `naive_datetime.isoformat()`, as DRF's JSON encoder writes a

@@ -95,6 +95,19 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/events/featured/` | public | Same |
 | GET | `public/events/{id}/` | public | Same |
 
+### Calendar (wave 1, 8)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `calendar/ig-mentor/{id}/sessions/` | public | Meeting links: verified Admins see all; the session's creator, requester and participants see theirs |
+| GET | `calendar/campus-mentor/{id}/sessions/` | public | Same |
+| GET | `calendar/company/{id}/sessions/` | public | Same |
+| GET | `calendar/events/` | public | No role; a logged-in viewer also sees events scoped to their verified organisations and their IGs (ADR 0030) |
+| GET | `calendar/ig/{id}/events/` | public | Same |
+| GET | `calendar/campus/{id}/events/` | public | Same |
+| GET | `calendar/company/{id}/events/` | public | Same |
+| GET | `dashboard/calendar/events/` | public; a refused token is 403/1000 | Events as above; sessions only for a verified Mentor or an active mentor scope grant |
+
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
 ### Permissions
