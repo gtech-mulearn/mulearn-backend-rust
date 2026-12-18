@@ -21,7 +21,9 @@ Every handler returns `ApiResult<Response>`, which is `Result<Response, ApiError
 | `Forbidden(text)` | 403 | `statusCode: 403` |
 | `Token(text)` | 403 | `{"hasError": true, "message": {"general": [text]}, "statusCode": 1000}`: the clients' refresh signal |
 | `NotFound` | 404 | `message.general: ["Not found"]` |
+| `MethodNotAllowed(method)` | 405 | `message.general: ["Method \"PUT\" not allowed."]`, DRF's text. The router's `method_not_allowed_fallback` answers it for every served path, and axum adds the `Allow` header |
 | `Unsupported(text)` | 415 | a body type DRF has no parser for |
+| `Throttled(wait)` | 429 | `message.general: ["Request was throttled. Expected available in 7 seconds."]` ("1 second." for one) and a `Retry-After: 7` header, as DRF's `Throttled` |
 | `internal(err)` | 500 | `message.general: ["Something went wrong. Please try again."]`, `response: {"error_id": …}` |
 
 A 500 logs the error, an `error_id`, the request id and the route, and counts `mulearn_internal_errors_total`. Every `sqlx::Error` converts to a 500 with `?`. A panic becomes the same 500 through the HTTP layers.

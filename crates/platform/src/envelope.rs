@@ -123,9 +123,17 @@ pub enum ApiError {
     /// `404` for a route or resource the Rust API does not serve.
     #[error("not found")]
     NotFound,
+    /// `405` for a method the route does not serve, with DRF's text
+    /// (`Method "PUT" not allowed.`).
+    #[error("method not allowed: {0}")]
+    MethodNotAllowed(String),
     /// `415` for a body DRF has no parser for.
     #[error("unsupported media type: {0}")]
     Unsupported(String),
+    /// `429` with DRF's throttle text and a `Retry-After` header: the caller
+    /// may try again after this many seconds.
+    #[error("throttled for {0} s")]
+    Throttled(u64),
     /// `500` with a random `error_id` that is also logged.
     #[error("internal error: {0}")]
     Internal(#[source] anyhow::Error),
@@ -179,8 +187,20 @@ impl IntoResponse for ApiError {
                 (StatusCode::FORBIDDEN, axum::Json(body)).into_response()
             }
             Self::NotFound => failure(StatusCode::NOT_FOUND, 404, &Message::general("Not found"), &json!({})),
+            Self::MethodNotAllowed(method) => failure(
+                StatusCode::METHOD_NOT_ALLOWED,
+                405,
+                &Message::general(format!("Method \"{method}\" not allowed.")),
+                &json!({}),
+            ),
             Self::Unsupported(text) => {
                 failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, 415, &Message::general(text), &json!({}))
+            }
+            Self::Throttled(wait) => {
+                let mut res =
+                    failure(StatusCode::TOO_MANY_REQUESTS, 429, &Message::general(throttled_text(wait)), &json!({}));
+                res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(wait));
+                res
             }
             Self::Internal(err) => {
                 let error_id = uuid::Uuid::new_v4().simple().to_string();
@@ -195,6 +215,18 @@ impl IntoResponse for ApiError {
             }
         }
     }
+}
+
+/// DRF's `Throttled` text for a wait of `wait` whole seconds.
+///
+/// ```
+/// use platform::envelope::throttled_text;
+/// assert_eq!(throttled_text(1), "Request was throttled. Expected available in 1 second.");
+/// assert_eq!(throttled_text(42), "Request was throttled. Expected available in 42 seconds.");
+/// ```
+pub fn throttled_text(wait: u64) -> String {
+    let unit = if wait == 1 { "second" } else { "seconds" };
+    format!("Request was throttled. Expected available in {wait} {unit}.")
 }
 
 /// Result alias used by every handler.
@@ -257,6 +289,21 @@ mod tests {
             (status, v["message"]["general"].clone(), v["response"].clone()),
             (StatusCode::OK, json!(["Saved"]), json!({}))
         );
+    }
+
+    #[tokio::test]
+    async fn method_not_allowed_and_throttled_shapes() {
+        let (status, v) = body(ApiError::MethodNotAllowed("PUT".into()).into_response()).await;
+        assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            v,
+            json!({"hasError": true, "statusCode": 405, "message": {"general": ["Method \"PUT\" not allowed."]}, "response": {}})
+        );
+        let res = ApiError::Throttled(7).into_response();
+        assert_eq!(res.headers()[header::RETRY_AFTER], "7");
+        let (status, v) = body(res).await;
+        assert_eq!((status, v["statusCode"].clone()), (StatusCode::TOO_MANY_REQUESTS, json!(429)));
+        assert_eq!(v["message"]["general"], json!(["Request was throttled. Expected available in 7 seconds."]));
     }
 
     #[test]

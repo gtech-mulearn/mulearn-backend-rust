@@ -42,6 +42,17 @@ pub async fn public(State(st): State<ProfileState>, Path(muid): Path<String>) ->
 
 The extractor stores the checked user in the request's extensions, so a second extraction in the same request does not check again.
 
+## Public pages that a login personalises
+
+Two more extractors, for the few public routes whose answer changes when the caller is logged in (jobs show eligibility, session calendars show meeting links, the dashboard calendar shows the caller's own events):
+
+| Extractor | No token, or an empty header | Token that passes | Token that is refused |
+|---|---|---|---|
+| `MaybeUser` | `None` | `Some(user)` | `None`, as Django's `JWTUtils.is_logged_in` |
+| `MaybeUserStrict` | `None` | `Some(user)` | 403 with `statusCode: 1000`, the same as `AuthUser` ([ADR 0031](../../adr/0031-bad-token-on-dashboard-calendar-is-403-1000.md)) |
+
+`MaybeUser` does not log a refused token at warn level: an expired token on a public page is normal. It counts it in `mulearn_token_ignored_total{reason}` and logs it at debug level. A failure to read the account state is still a 500 in both: a database outage must not quietly turn logged-in users into visitors.
+
 ## Roles
 
 Authentication answers one question: is this an active account with a valid access token? It does not look at roles. The token's `roles` claim can be stale and is not trusted. Routes that depend on roles read `user_role_link` (verified links) or `mentor_scope_grant` themselves. See [roles/README.md](../../roles/README.md#how-access-is-decided).

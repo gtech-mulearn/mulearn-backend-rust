@@ -15,6 +15,7 @@
 
 mod common;
 mod concurrency;
+mod extractors;
 mod identity;
 mod leaderboard;
 mod ops;

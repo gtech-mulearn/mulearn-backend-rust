@@ -5,7 +5,7 @@
 use axum::Router;
 use metrics_exporter_prometheus::PrometheusHandle;
 use platform::Core;
-use platform::http::{OpsState, not_found, ops_router, with_layers};
+use platform::http::{OpsState, method_not_allowed, not_found, ops_router, with_layers};
 use tokio::net::TcpListener;
 
 /// Every migrated route behind the standard layers. The operational routes
@@ -17,7 +17,8 @@ pub fn api(core: &Core) -> Router {
         .merge(leaderboard::router(boards))
         .merge(profile::router(profile_state))
         .merge(identity::router(core.clone()))
-        .fallback(not_found);
+        .fallback(not_found)
+        .method_not_allowed_fallback(method_not_allowed);
     with_layers(api, core.settings.request_timeout)
 }
 

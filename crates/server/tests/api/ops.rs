@@ -81,6 +81,9 @@ async fn unknown_routes_get_the_json_404_and_a_request_id() {
 
     let res = t.json("DELETE", "leaderboard/students/", None, &serde_json::json!({})).await;
     assert_eq!(res.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(res.json["statusCode"], 405);
+    assert_eq!(res.general(), Some("Method \"DELETE\" not allowed."));
+    assert!(res.headers["allow"].to_str().unwrap().contains("GET"), "axum keeps the Allow header");
 }
 
 const ORIGIN: &str = "https://app.mulearn.org";

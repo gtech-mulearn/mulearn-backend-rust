@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -98,6 +98,14 @@ async fn ready(State(s): State<OpsState>) -> Response {
         Ok(Ok(_)) => "ready".into_response(),
         _ => (StatusCode::SERVICE_UNAVAILABLE, INTERNAL_MESSAGE).into_response(),
     }
+}
+
+/// Django's 405 envelope for a method a served path does not take. Set it
+/// with `Router::method_not_allowed_fallback` after every route is added;
+/// axum keeps the `Allow` header.
+#[allow(clippy::unused_async)] // axum handlers are async
+pub async fn method_not_allowed(method: Method) -> ApiError {
+    ApiError::MethodNotAllowed(method.to_string())
 }
 
 /// JSON 404 for paths the Rust API does not serve.
