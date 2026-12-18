@@ -7,6 +7,7 @@
 //! | `public/list-ig/` | GET | public | [`igs`] |
 //! | `public/ig/list/` | GET | public | [`igs::list`] |
 //! | `public/ig/{pk}/` | GET | public | [`igs::detail`] |
+//! | `public/jobs/` | GET | public, a login adds eligibility | [`jobs`] |
 //! | `public/list/levels/` | GET | public | [`levels`] |
 //! | `public/profile-pic/{muid}/` | GET | public | [`people`] |
 #![forbid(unsafe_code)]
@@ -14,6 +15,7 @@
 pub mod appver;
 pub mod counts;
 pub mod igs;
+pub mod jobs;
 pub mod levels;
 pub mod people;
 
@@ -27,6 +29,7 @@ use bytes::Bytes;
 use moka::future::Cache;
 use platform::Core;
 use profile::levels::Catalogue;
+use serde_json::Value;
 
 /// State of the site routes.
 #[derive(Clone)]
@@ -59,6 +62,23 @@ impl SiteState {
     }
 }
 
+/// A JSON text column as Django's serializer leaves it: `null`, `""`, the
+/// parsed value, or the raw text when it is not JSON.
+///
+/// ```
+/// use site::json_text;
+/// assert_eq!(json_text(Some("[1]")), serde_json::json!([1]));
+/// assert_eq!(json_text(Some("plain")), serde_json::json!("plain"));
+/// assert_eq!(json_text(Some("")), serde_json::json!(""));
+/// assert_eq!(json_text(None), serde_json::Value::Null);
+/// ```
+pub fn json_text(raw: Option<&str>) -> Value {
+    match raw {
+        None => Value::Null,
+        Some(t) => serde_json::from_str(t).unwrap_or_else(|_| Value::from(t)),
+    }
+}
+
 /// Every site route.
 pub fn router(state: SiteState) -> Router {
     const P: &str = "/api/v1/public";
@@ -68,6 +88,7 @@ pub fn router(state: SiteState) -> Router {
         .route(&format!("{P}/list-ig/"), get(igs::list_names))
         .route(&format!("{P}/ig/list/"), get(igs::list::list))
         .route(&format!("{P}/ig/{{pk}}/"), get(igs::detail::detail))
+        .route(&format!("{P}/jobs/"), get(jobs::list))
         .route(&format!("{P}/list/levels/"), get(levels::list))
         .route(&format!("{P}/profile-pic/{{muid}}/"), get(people::profile_pic))
         .with_state(state)

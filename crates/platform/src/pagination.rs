@@ -55,8 +55,17 @@ pub fn query_all(raw: Option<&str>, key: &str) -> Vec<String> {
     .unwrap_or_default()
 }
 
-/// Python `int(text)` for page numbers: optional whitespace and sign, digits, underscores.
-fn py_int(text: &str) -> Option<i128> {
+/// Python `int(text)`: optional whitespace and sign, ASCII digits, single
+/// underscores between digits. Numbers past `i128` saturate.
+///
+/// ```
+/// use platform::pagination::py_int;
+/// assert_eq!(py_int(" +1_000 "), Some(1000));
+/// assert_eq!(py_int("-7"), Some(-7));
+/// assert_eq!(py_int("1.5"), None);
+/// assert_eq!(py_int(""), None);
+/// ```
+pub fn py_int(text: &str) -> Option<i128> {
     let t = text.trim();
     let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
     let ok = !digits.is_empty()

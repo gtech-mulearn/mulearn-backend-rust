@@ -25,4 +25,5 @@ mod permissions;
 mod profile_read;
 mod profile_write;
 mod site_igs;
+mod site_jobs;
 mod site_reads;

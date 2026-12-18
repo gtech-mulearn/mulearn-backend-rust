@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use super::{people, projects};
-use crate::SiteState;
+use crate::{SiteState, json_text};
 
 #[derive(sqlx::FromRow)]
 struct IgRow {
@@ -149,10 +149,10 @@ pub async fn detail(State(st): State<SiteState>, Path(pk): Path<String>) -> ApiR
         "name": ig.name,
         "resource": ig.resource,
         "about": ig.about,
-        "prerequisites": people::json_text(ig.prerequisites.as_deref()),
-        "career_opportunities": people::json_text(ig.career_opportunities.as_deref()),
-        "top_blogs": people::json_text(ig.top_blogs.as_deref()),
-        "people_to_follow": people::json_text(ig.people_to_follow.as_deref()),
+        "prerequisites": json_text(ig.prerequisites.as_deref()),
+        "career_opportunities": json_text(ig.career_opportunities.as_deref()),
+        "top_blogs": json_text(ig.top_blogs.as_deref()),
+        "people_to_follow": json_text(ig.people_to_follow.as_deref()),
         "leads": people::people_field(ig.leads.as_deref(), &listed),
         "mentors": mentors.remove(&ig.id).unwrap_or_default(),
         "thinktank": people::people_field(ig.thinktank.as_deref(), &listed),

@@ -61,23 +61,6 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// A JSON text column as Django's serializer leaves it: `null`, `""`, the
-/// parsed value, or the raw text when it is not JSON.
-///
-/// ```
-/// use site::igs::people::json_text;
-/// assert_eq!(json_text(Some("[1]")), serde_json::json!([1]));
-/// assert_eq!(json_text(Some("plain")), serde_json::json!("plain"));
-/// assert_eq!(json_text(Some("")), serde_json::json!(""));
-/// assert_eq!(json_text(None), serde_json::Value::Null);
-/// ```
-pub fn json_text(raw: Option<&str>) -> Value {
-    match raw {
-        None => Value::Null,
-        Some(t) => serde_json::from_str(t).unwrap_or_else(|_| Value::from(t)),
-    }
-}
-
 /// The string μIDs a leads or think-tank column names (others match no user).
 ///
 /// ```

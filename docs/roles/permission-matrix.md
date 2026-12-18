@@ -65,7 +65,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/district/` | public | No |
 | GET | `public/list/college/` | public | No |
 
-### Site (wave 1, 7)
+### Site (wave 1, 8)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -74,6 +74,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list-ig/` | public | No |
 | GET | `public/ig/list/` | public | No |
 | GET | `public/ig/{pk}/` | public | No |
+| GET | `public/jobs/` | public | No role; a logged-in viewer also sees their eligibility for each posting |
 | GET | `public/list/levels/` | public | No |
 | GET | `public/profile-pic/{muid}/` | public | No |
 
