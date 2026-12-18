@@ -37,7 +37,7 @@ TERMS = ["raj", "anu", "das", "thomas", "kumar", "jos", "priya", "nair"]
 def prepare(args: argparse.Namespace) -> None:
     sys.path.insert(0, str(HERE))
     from mint_token import mint
-    from parity import django_hash, sql
+    from paritylib.core import django_hash, sql
 
     eligible = """u.suspended_at IS NULL AND u.suspended_by IS NULL AND u.exist_in_guild = 1
         AND EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id

@@ -39,7 +39,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from bench import OHA, RssSampler, q  # noqa: E402
 from mint_token import mint  # noqa: E402
-from parity import Upstream, django_hash, sql  # noqa: E402
+from paritylib.core import Upstream, django_hash, sql  # noqa: E402
 
 P = "api/v1/dashboard/profile"
 L = "api/v1/leaderboard"

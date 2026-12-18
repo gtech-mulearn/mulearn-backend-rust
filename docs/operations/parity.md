@@ -10,7 +10,7 @@ MULEARN_RS_BIN=$HOME/.cache/mulearn-rs/target-pgo-use/dist/mulearn-api scripts/p
 
 ## What the script does
 
-1. Builds two fresh copies of `mu_parity`: `mu_parity_dj` for Django and `mu_parity_rs` for Rust.
+1. Builds two fresh copies of `mu_parity`: `mu_parity_dj` for Django and `mu_parity_rs` for Rust. Each copy gets `ANALYZE TABLE` on every table: right after a restore InnoDB can hold near-empty statistics, and one run had two Rust queries planned as cross products that hit the 10 s statement limit.
 2. Empties the bench Redis cache (db 1), so Django serves nothing cached from an earlier run.
 3. Starts Django `dev` on 127.0.0.1:8101 (gunicorn) and `mulearn-api` on 127.0.0.1:8201.
 4. Runs `tools/parity.py`. The harness also serves a fake authserver and Discord webhook on 127.0.0.1:8199, which both servers use.
@@ -21,10 +21,22 @@ MULEARN_RS_BIN=$HOME/.cache/mulearn-rs/target-pgo-use/dist/mulearn-api scripts/p
 | Option | Default | Meaning |
 |---|---|---|
 | `--seeds` | `1 2 3 4 5` | Request-set seeds |
+| `--waves` | `0 1` | Waves whose requests are sent |
 | `--reads-only` | off | Skip the writes |
+| `--bodies` | off | Keep both answers of every REGRESSION in the report |
 | `--django`, `--rust` | 8101, 8201 | Server URLs |
 | `--dj-db`, `--rs-db` | `mu_parity_dj`, `mu_parity_rs` | Databases compared after writes |
 | `--out` | `bench/results/parity.json` | Report (gitignored: it holds full bodies) |
+
+## How the harness is built
+
+`tools/parity.py` is the entry point. `tools/paritylib/core.py` holds what every wave shares: the database helper, the fake authserver and webhook, HTTP calls, normalisation, the diff, the classification and the run loop. Each wave is a package (`wave0`, `wave1`) with its fixtures, its requests and its rules.
+
+- **Reads, then writes.** Every seed's reads of every wave come first; then each seed's writes, on rows no other seed touches.
+- **Rows a write changes.** Wave 0 compares the rows a write leaves. Wave 1 compares what each write added and removed in its own copy (`ROWS = "delta"`). An earlier intended difference, such as a row Rust refused to save, therefore cannot make every later write look different.
+- **Volatile values.** A write request may name regexes (`mask`) for values that differ by nature, such as a new row's id or its timestamps. A string difference matching one is dropped; any other difference is not.
+- **One client address per request.** Rust throttles some public routes per client, so each wave-1 request sends its own `X-Forwarded-For` address. Rust trusts one proxy by default (`MULEARN_RS_TRUSTED_PROXIES`).
+- **Rules check Django's copy.** A wave-1 rule recomputes the intended answer from `mu_parity_dj` (for example the event visibility of ADR 0030, or a list's order with its tiebreak), so a corrupted Rust copy cannot explain itself.
 
 ## Reading the result
 
@@ -36,6 +48,21 @@ Every request carries a browser `Origin`, as the dashboard's do. Besides the sta
 
 Wave 0 result: 5 seeds, 1,345 requests, 1,146 MATCH, 199 INTENDED, 0 REGRESSION (release binary, 2026-12-17, with the request id, the browser headers and Wadhwani removed). Each seed sends the 4 browser cases and no longer the 2 Wadhwani boards. The first run with header checks found 15 regressions: Rust sent the security headers on preflights, Django does not. That was fixed before this run. Earlier runs: 1,335 requests with B23 and B25, and the PGO binary built before those two fixes, 1,325 requests, both 0 REGRESSION.
 
+Wave 1 result: 5 seeds, waves 0 and 1 together, 2,580 requests, 1,988 MATCH, 592 INTENDED, 0 REGRESSION (release binary, 2026-12-19). Wave 1 alone sent 1,235 requests: 850 MATCH and 385 INTENDED. Wave 0 in the same run sent 1,345: 1,138 MATCH and 207 INTENDED. The rules used most were W1-B33 (event visibility, 118 requests), W1-B8 (session calendars, 47), W1-B9 and W1-B16 (30 each).
+
+Parity found two bugs in the port. Both were fixed before the run above:
+
+- The global count counted suspended users. Django leaves them out.
+- A user the external lookup cannot find got a body `statusCode` of 404. Django answers HTTP 404 with 400 in the body ([envelope](../modules/platform/envelope-and-errors.md)).
+
+It also found five gaps in the harness, where Rust was right and a rule was missing or wrong:
+
+- The wave-0 karma feed oracle left out suspended users. Django's feed counts them for their college ([feed](../modules/profile/feed.md)).
+- Django lists a profile's `role_verification` with no `ORDER BY`. It is now compared as a multiset.
+- No rule covered a logged-in viewer opening an event of their own scope ([ADR 0030](../adr/0030-one-event-visibility-rule.md)).
+- The featured-events rule checked the page length without `perPage`.
+- No rule covered a campus whose Campus Lead link is revoked (W1-B45).
+
 `scripts/serve_rust.sh` refuses a release or dist binary older than the sources, so a run cannot test stale code by mistake.
 
 ## Checking the harness itself
@@ -46,3 +73,5 @@ scripts/parity_run.sh release --seeds 1 --reads-only --rust http://127.0.0.1:810
 # A corrupted Rust copy: must report REGRESSIONs
 PARITY_MUTATE_SQL="UPDATE wallet SET karma = karma + 1" scripts/parity_run.sh release --seeds 1 --reads-only
 ```
+
+Wave 1 passed both checks on 2026-12-19. Django against itself: 217 of 217 reads MATCH. A Rust copy with seven corruptions gave 64 REGRESSIONs, with every corrupted area flagged. The corruptions were: an IG renamed, 40 scheduled sessions turned into requests, campus social link dates moved, 3 jobs expired, 10 campus events made global, hiring dates moved and a state renamed.

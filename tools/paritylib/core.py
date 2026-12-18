@@ -1,0 +1,353 @@
+"""The parity harness itself: the local database, the fake authserver and webhook, HTTP calls,
+normalisation, the diff and the classification. The waves (`wave0`, `wave1`) add the requests and
+the rules that explain intended differences.
+"""
+
+from __future__ import annotations
+
+import base64
+import collections
+import hashlib
+import http.server
+import itertools
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+ROOT = TOOLS.parents[1]
+DEVCLONE = ROOT / "_worktrees" / ".tools" / "devclone.sh"
+sys.path.insert(0, str(TOOLS))
+from mint_token import mint  # noqa: E402,F401  (re-exported for the waves)
+
+EPSILON = 1e-9
+
+
+UPSTREAM_PORT = 8199
+
+
+TIE_KEYS = ("completed_sessions", "total_karma", "karma")
+
+
+# Every request carries a browser Origin, as the dashboard's do; these response headers must match too
+# (CORS and the security headers). List-valued ones compare as sets.
+ORIGIN = "https://app.mulearn.org"
+
+
+CONTRACT_HEADERS = ("access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers",
+                    "access-control-max-age", "x-frame-options", "x-content-type-options", "referrer-policy",
+                    "cross-origin-opener-policy")
+
+
+LIST_HEADERS = ("access-control-allow-methods", "access-control-allow-headers")
+
+
+def django_hash(raw: str, salt: str, iterations: int = 600_000) -> str:
+    """Django's PBKDF2-SHA256 password hash, for known passwords on local copies."""
+    dk = hashlib.pbkdf2_hmac("sha256", raw.encode(), salt.encode(), iterations)
+    return f"pbkdf2_sha256${iterations}${salt}${base64.b64encode(dk).decode()}"
+
+
+def sql(db: str, query: str, *args: str) -> list[list[str]]:
+    """Read-only query on a local parity copy; %s placeholders are quoted here."""
+    if not db.startswith(("mu_parity", "mu_test")):
+        raise SystemExit(f"refusing to query {db}: parity reads only mu_parity*/mu_test* copies")
+    for a in args:
+        query = query.replace("%s", "'" + a.replace("\\", "\\\\").replace("'", "''") + "'", 1)
+    out = subprocess.run(
+        ["bash", str(DEVCLONE), "sql", db, "--default-character-set=utf8mb4", "-N", "-e", query],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    return [line.split("\t") for line in out.splitlines() if line]
+
+
+class Upstream(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", UPSTREAM_PORT), UpstreamHandler)
+        self.hooks: dict[str, list[str]] = {"dj": [], "rs": []}
+        self.lock = threading.Lock()
+
+    def take_hooks(self) -> dict[str, list[str]]:
+        with self.lock:
+            out = {k: sorted(v) for k, v in self.hooks.items()}
+            for v in self.hooks.values():
+                v.clear()
+        return out
+
+
+class UpstreamHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_a) -> None:
+        pass
+
+    def reply(self, status: int, body: object, ctype: str = "application/json") -> None:
+        raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self) -> None:  # noqa: N802
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            body = json.loads(raw or b"null")
+        except ValueError:
+            body = None
+        path = self.path.split("?")[0]
+        if path.startswith("/webhook/"):
+            with self.server.lock:
+                self.server.hooks[path.rsplit("/", 1)[1]].append((body or {}).get("content", ""))
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path == "/api/v1/auth/user-authentication/":
+            who = (body or {}).get("emailOrMuid") if isinstance(body, dict) else None
+            if who == "ok@mulearn.test":
+                return self.reply(200, {"hasError": False, "statusCode": 200, "message": {"general": ["Login successful"]},
+                                        "response": {"accessToken": "access-t", "refreshToken": "refresh-t", "forwarded": body}})
+            if who == "html@mulearn.test":
+                return self.reply(502, b"<html>bad gateway</html>", "text/html")
+            if who == "list@mulearn.test":
+                return self.reply(200, [1, 2])
+            if who == "plain@mulearn.test":
+                return self.reply(401, {"hasError": True})
+            return self.reply(400, {"hasError": True, "statusCode": 400, "message": {"general": ["Invalid credentials"]}})
+        if path in ("/api/v1/auth/google-mobile/", "/api/v1/auth/apple-mobile/", "/api/v1/auth/get-access-token/"):
+            return self.reply(200, {"hasError": False, "statusCode": 200, "message": {"general": []},
+                                    "response": {"forwarded": body}})
+        self.reply(404, {"detail": "not found"})
+
+
+def contract_headers(raw) -> dict:
+    out = {}
+    for name in CONTRACT_HEADERS:
+        value = raw.get(name)
+        if value is not None and name in LIST_HEADERS:
+            value = ", ".join(sorted(v.strip().lower() for v in value.split(",")))
+        out[name] = value
+    return out
+
+
+def call(base: str, req: dict) -> dict:
+    headers = {} if req.get("no_origin") else {"Origin": ORIGIN}
+    if req.get("preflight"):
+        headers["Access-Control-Request-Method"], headers["Access-Control-Request-Headers"] = req["preflight"]
+    if req.get("token"):
+        headers["Authorization"] = f"Bearer {req['token']}"
+    if req.get("client"):
+        # As nginx would append it: both servers' per-client limits key on it.
+        headers["X-Forwarded-For"] = req["client"]
+    data = None
+    if "body" in req:
+        if req.get("form"):
+            data = urllib.parse.urlencode(req["body"], doseq=True).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        elif isinstance(req["body"], bytes):
+            data = req["body"]
+            headers["Content-Type"] = req.get("ctype", "application/json")
+        else:
+            data = json.dumps(req["body"]).encode()
+            headers["Content-Type"] = "application/json"
+    r = urllib.request.Request(base + req["path"], data=data, method=req["method"], headers=headers)
+    try:
+        with urllib.request.urlopen(r, timeout=180) as res:
+            status, raw, got = res.status, res.read(), contract_headers(res.headers)
+    except urllib.error.HTTPError as e:
+        status, raw, got = e.code, e.read(), contract_headers(e.headers)
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = {"<non-json>": raw[:200].decode(errors="replace")}
+    return {"status": status, "json": body, "headers": got}
+
+
+def norm(v, key: str | None = None):
+    if isinstance(v, dict):
+        return {k: norm(x, k) for k, x in v.items()}
+    if isinstance(v, list):
+        items = [norm(x) for x in v]
+        if key == "roles" and all(isinstance(i, str) for i in items):
+            return sorted(items)
+        return items
+    return v
+
+
+def tie_of(row) -> tuple | None:
+    if not isinstance(row, dict):
+        return None
+    t = tuple(row[k] for k in TIE_KEYS if k in row)
+    return t or None
+
+
+def canon(v) -> str:
+    return json.dumps(v, sort_keys=True, ensure_ascii=False)
+
+
+def diff(a, b, path: str = "") -> list[dict]:
+    """Differences between two normalised values; rows tied on TIE_KEYS compare as sets."""
+    if isinstance(a, float) or isinstance(b, float):
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) \
+                and not isinstance(b, bool) and abs(a - b) <= EPSILON:
+            return []
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = []
+        for k in list(a) + [k for k in b if k not in a]:
+            if k not in a:
+                out.append({"path": f"{path}.{k}", "dj": "<missing>", "rs": b[k]})
+            elif k not in b:
+                out.append({"path": f"{path}.{k}", "dj": a[k], "rs": "<missing>"})
+            else:
+                out += diff(a[k], b[k], f"{path}.{k}")
+        return out
+    if isinstance(a, list) and isinstance(b, list):
+        ties_a, ties_b = [tie_of(r) for r in a], [tie_of(r) for r in b]
+        if a and b and all(ties_a) and all(ties_b):
+            return diff_ranked(a, b, ties_a, ties_b, path)
+        if len(a) != len(b):
+            return [{"path": f"{path}[len]", "dj": len(a), "rs": len(b)}]
+        out = []
+        for i, (x, y) in enumerate(zip(a, b)):
+            out += diff(x, y, f"{path}[{i}]")
+        return out
+    if a != b:
+        return [{"path": path, "dj": a, "rs": b}]
+    return []
+
+
+def diff_ranked(a: list, b: list, ties_a: list, ties_b: list, path: str) -> list[dict]:
+    """Ranked rows: same tie sequence; inside a tie group rows (and ranks) compare as multisets.
+    A tie group cut by the page edge may hold different members: tagged tie-boundary."""
+    if ties_a != ties_b:
+        return [{"path": f"{path}[ties]", "dj": ties_a, "rs": ties_b}]
+    out = []
+    groups = [list(g) for _, g in itertools.groupby(range(len(a)), key=lambda i: ties_a[i])]
+    for n, idx in enumerate(groups):
+        strip = lambda r: canon({k: v for k, v in r.items() if k != "rank"})  # noqa: E731
+        ra = collections.Counter(strip(a[i]) for i in idx)
+        rb = collections.Counter(strip(b[i]) for i in idx)
+        ranks_a = sorted(a[i].get("rank") for i in idx if a[i].get("rank") is not None)
+        ranks_b = sorted(b[i].get("rank") for i in idx if b[i].get("rank") is not None)
+        if len(idx) == 1:
+            out += diff(a[idx[0]], b[idx[0]], f"{path}[{idx[0]}]")
+            continue
+        if ra != rb or ranks_a != ranks_b:
+            edge = n in (0, len(groups) - 1)
+            out.append({"path": f"{path}[{idx[0]}..{idx[-1]}]", "tag": "tie-boundary" if edge else "tie-group",
+                        "dj": sorted((ra - rb).elements()), "rs": sorted((rb - ra).elements()),
+                        "ranks": [ranks_a, ranks_b]})
+    return out
+
+
+def general(res: dict) -> list:
+    j = res["json"]
+    return (j.get("message") or {}).get("general", []) if isinstance(j, dict) else []
+
+
+def header_diffs(dj: dict, rs: dict) -> list[dict]:
+    return [{"path": f"<header:{k}>", "dj": v, "rs": rs["headers"][k]} for k, v in dj["headers"].items()
+            if rs["headers"][k] != v]
+
+
+def classify(req: dict, dj: dict, rs: dict, diffs: list[dict], ctx: dict, rules) -> tuple[str, list[str]]:
+    """INTENDED only if one rule explains the whole request; returns the rule codes. No rule explains a
+    header difference: browsers would see it."""
+    if not diffs:
+        return "MATCH", []
+    if any(d["path"].startswith("<header:") for d in diffs):
+        return "REGRESSION", ["response headers differ"]
+    for code, rule in rules:
+        why = rule(req, dj, rs, diffs, ctx)
+        if why:
+            return "INTENDED", [f"{code}: {why}"]
+    return "REGRESSION", []
+
+
+def rust_fold(text: str) -> str:
+    """platform::search::fold: NFKD, combining marks dropped, ß -> ss, lowercase."""
+    out = []
+    for c in unicodedata.normalize("NFKD", text):
+        if unicodedata.combining(c):
+            continue
+        out.append("ss" if c in "ßẞ" else c.lower())
+    return "".join(out)
+
+
+def rows_of(res: dict) -> list:
+    r = res["json"].get("response") if isinstance(res["json"], dict) else None
+    return r.get("data", []) if isinstance(r, dict) else (r or [])
+
+
+def only_paths(diffs: list[dict], *prefixes: str) -> bool:
+    return all(d["path"].startswith(prefixes) for d in diffs)
+
+
+def placeholders(n: int) -> str:
+    return ", ".join(["%s"] * n)
+
+
+# ---------------------------------------------------------------- run
+
+def compare(dj: dict, rs: dict, mask=()) -> list[dict]:
+    """Status, normalised body and contract headers. A path matching a `mask` pattern holds a value
+    each server makes for itself (a new row's id, the time of a write): it is ignored when both
+    servers sent one."""
+    diffs = [{"path": ".status", "dj": dj["status"], "rs": rs["status"]}] if dj["status"] != rs["status"] else []
+    diffs += diff(norm(dj["json"]), norm(rs["json"]), "")
+    masks = [re.compile(m) for m in mask]
+    diffs = [d for d in diffs if not (any(m.fullmatch(d["path"]) for m in masks)
+                                      and isinstance(d["dj"], str) and isinstance(d["rs"], str))]
+    return diffs + header_diffs(dj, rs)
+
+
+def change(before: list, after: list) -> dict:
+    """The rows a request added and removed, as multisets."""
+    a = collections.Counter(tuple(r) for r in before)
+    b = collections.Counter(tuple(r) for r in after)
+    return {"added": sorted(map(list, (b - a).elements())), "removed": sorted(map(list, (a - b).elements()))}
+
+
+def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream | None = None) -> list[dict]:
+    """Sends each request to both servers and classes it. A write also compares the rows it names
+    (`check`, read by `wave.rows_for` in each copy) and the Discord messages each server sent. A wave
+    with `ROWS = "delta"` compares what each request changed in those rows, so an intended difference
+    left by an earlier write is not counted again."""
+    results = []
+    delta = getattr(wave, "ROWS", "state") == "delta"
+    if upstream:
+        upstream.take_hooks()
+    for req in reqs:
+        checks = req.get("check", ())
+        before = {c: (wave.rows_for(args.dj_db, c, req), wave.rows_for(args.rs_db, c, req)) for c in checks} \
+            if delta else {}
+        dj, rs = call(args.django, req), call(args.rust, req)
+        diffs = compare(dj, rs, req.get("mask", ()))
+        for check in checks:
+            a, b = wave.rows_for(args.dj_db, check, req), wave.rows_for(args.rs_db, check, req)
+            if delta:
+                a, b = change(before[check][0], a), change(before[check][1], b)
+            if a != b:
+                diffs.append({"path": f"<rows:{check}>", "dj": a, "rs": b})
+        if upstream:
+            time.sleep(0.3)
+            hooks = upstream.take_hooks()
+            hj, hr = wave.hook_view(args.dj_db, hooks["dj"], req), wave.hook_view(args.rs_db, hooks["rs"], req)
+            if hj != hr:
+                diffs.append({"path": "<discord>", "dj": hj, "rs": hr})
+        verdict, why = classify(req, dj, rs, diffs, ctx, wave.RULES)
+        result = {"wave": wave.NAME, "phase": phase, "name": req["name"], "method": req["method"],
+                  "path": req["path"], "verdict": verdict, "why": why, "diffs": diffs[:20],
+                  "status": [dj["status"], rs["status"]]}
+        if verdict == "REGRESSION" and args.bodies:
+            result["bodies"] = {"dj": dj["json"], "rs": rs["json"]}
+        results.append(result)
+    return results

@@ -108,6 +108,7 @@ None. Two picture files are checked for existence on disk, in one blocking task.
 - **B21** (`profile_serializer.py:370-374`): `interest_groups` is sorted by link `created_at`, then `id`. Django's query had no `ORDER BY`.
 - **P3** (`profile_serializer.py:166-208`, `:287-296`): rank and percentile are binary searches over the snapshot. Django counted wallets on every view.
 - Not numbered: `roles` keeps link order. Django built it from a Python set, so its order could differ between processes (`profile_serializer.py:304`). Parity compares `roles` sorted.
+- Not numbered: `role_verification` is in link order. Django read the links without an `ORDER BY` (`profile_serializer.py:309-317`), so it got index order. Parity compares the list as a multiset.
 - `users::public_user_id` fixes B2 on the three routes that use it: see [activity.md](activity.md), [levels.md](levels.md), [socials.md](socials.md). `user-profile/{muid}/` already treated a missing settings row as private in Django (`profile_view.py:351-352`).
 
 ## Tests
