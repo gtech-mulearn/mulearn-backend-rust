@@ -4,15 +4,19 @@
 //! |---|---|---|---|
 //! | `dashboard/location/{countries,states,zones}/list/` | GET | public | [`lists`] |
 //! | `public/list/{country,state,district,college}/` | GET | public | [`lists`] |
+//! | `dashboard/college/`, `dashboard/college/{id}/` | GET | public | [`colleges`] |
+//! | `dashboard/college/change-college/` | PATCH | login | [`college_change`] |
 #![forbid(unsafe_code)]
 
+pub mod college_change;
+pub mod colleges;
 pub mod lists;
 
 use std::time::Duration;
 
 use axum::Router;
 use axum::extract::FromRef;
-use axum::routing::get;
+use axum::routing::{get, patch};
 use bytes::Bytes;
 use moka::future::Cache;
 use platform::Core;
@@ -43,6 +47,7 @@ impl CatalogState {
 pub fn router(state: CatalogState) -> Router {
     const L: &str = "/api/v1/dashboard/location";
     const P: &str = "/api/v1/public/list";
+    const C: &str = "/api/v1/dashboard/college";
     Router::new()
         .route(&format!("{L}/countries/list/"), get(lists::countries_dropdown))
         .route(&format!("{L}/states/list/"), get(lists::states_dropdown))
@@ -51,5 +56,8 @@ pub fn router(state: CatalogState) -> Router {
         .route(&format!("{P}/state/"), get(lists::public_states))
         .route(&format!("{P}/district/"), get(lists::public_districts))
         .route(&format!("{P}/college/"), get(lists::public_colleges))
+        .route(&format!("{C}/"), get(colleges::list))
+        .route(&format!("{C}/change-college/"), patch(college_change::change))
+        .route(&format!("{C}/{{id}}/"), get(colleges::one))
         .with_state(state)
 }

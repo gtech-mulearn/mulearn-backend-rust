@@ -53,7 +53,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | POST | `dashboard/profile/cover-pic/` | owner | No |
 | DELETE | `dashboard/profile/cover-pic/` | owner | No |
 
-### Catalog (wave 1, 7)
+### Catalog (wave 1, 10)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -64,6 +64,9 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list/state/` | public | No |
 | GET | `public/list/district/` | public | No |
 | GET | `public/list/college/` | public | No |
+| GET | `dashboard/college/` | public | No |
+| GET | `dashboard/college/{id}/` | public | No |
+| PATCH | `dashboard/college/change-college/` | login (owner) | Holders of a verified campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead`, `{code} CampusIGCoLead`) cannot change college; the department may change ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
 
 ### Site (wave 1, 17)
 
@@ -116,6 +119,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 
 | Permission | Granted to | Django check it copies |
 |---|---|---|
+| `location.read` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get` |
 | `location.write` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
 | `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
 

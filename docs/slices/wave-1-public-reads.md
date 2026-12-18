@@ -56,7 +56,7 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-45 bugs, `W1-B1` to `W1-B45`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+46 bugs, `W1-B1` to `W1-B46`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
@@ -98,6 +98,7 @@ New platform pieces, which every later wave also needs:
 | W1-B44 | Found while porting the campus page: social links, execom, chapters, and the group and circle lists have no order or tiebreak; learning circles with the same title and group are merged into one row | Ordered (oldest first, link id, or most members then name); one row per circle |
 | W1-B45 | Found while porting the campus page: revoked Campus Lead and execom role links are still shown | Only active role links |
 | W1-B43 | Found while porting the IG top-100: the public route runs its 1,150 ms query on every request, uncached | Cached 60 s per set of group names |
+| W1-B46 | Found while porting the college list: an alumnus with two Student role links is counted twice | Each alumni membership counts once |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)
