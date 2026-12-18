@@ -4,6 +4,8 @@
 //! `{"count", "totalPages", "isNext", "isPrev", "nextPage"}`, a page past the
 //! end returns the last page, and `perPage` is clamped to 1..=1000. One fix:
 //! `pageIndex` below 1 now returns the first page (Django returned the last).
+//!
+//! [`SortMap`] turns `sortBy` into an `ORDER BY` list with Django's rules.
 
 use serde::Serialize;
 
@@ -76,6 +78,68 @@ impl PageQuery {
             .and_then(py_int)
             .map_or(DEFAULT_PAGE_SIZE as i128, |n| n.clamp(1, MAX_PAGE_SIZE as i128));
         Self { page: page as u64, per_page: per_page as usize, search: search_raw.filter(|s| !s.is_empty()), requested }
+    }
+}
+
+/// The `sortBy` parameter: the last value, `None` when missing or empty
+/// (Django's `if sort_by:`).
+///
+/// ```
+/// use platform::pagination::sort_by;
+/// assert_eq!(sort_by(Some("sortBy=-name")).as_deref(), Some("-name"));
+/// assert_eq!(sort_by(Some("sortBy=")), None);
+/// ```
+pub fn sort_by(raw: Option<&str>) -> Option<String> {
+    query_last(raw, "sortBy").filter(|s| !s.is_empty())
+}
+
+/// A route's `sort_fields`: each public key maps to one or more SQL
+/// expressions. An expression written with a leading `-` is always
+/// descending, whatever the request says. Expressions are fixed strings in
+/// the code, never request text.
+#[derive(Debug, Clone, Copy)]
+pub struct SortMap(pub &'static [(&'static str, &'static [&'static str])]);
+
+impl SortMap {
+    /// The `ORDER BY` list for a `sortBy` value, Django's
+    /// `get_paginated_queryset` rules:
+    /// - a leading `-` asks for descending; the key is looked up without it;
+    /// - an expression starting with `-` stays descending;
+    /// - `tiebreak` (the primary key) is appended ascending unless already
+    ///   listed; pass `None` for grouped queries, as Django skips it there.
+    ///
+    /// `None` when `sortBy` is missing, empty or not a key: the route keeps
+    /// its own order, as Django does.
+    ///
+    /// ```
+    /// use platform::pagination::SortMap;
+    /// const SORT: SortMap = SortMap(&[("name", &["o.title"]), ("created_at", &["-o.created_at"]), ("both", &["a", "-b"])]);
+    /// assert_eq!(SORT.order_by(Some("-name"), Some("o.id")).as_deref(), Some("o.title DESC, o.id ASC"));
+    /// assert_eq!(SORT.order_by(Some("created_at"), Some("o.id")).as_deref(), Some("o.created_at DESC, o.id ASC"));
+    /// assert_eq!(SORT.order_by(Some("-both"), None).as_deref(), Some("a DESC, b DESC"));
+    /// assert_eq!(SORT.order_by(Some("--name"), Some("o.id")), None);
+    /// ```
+    pub fn order_by(&self, sort_by: Option<&str>, tiebreak: Option<&str>) -> Option<String> {
+        let sort_by = sort_by.filter(|s| !s.is_empty())?;
+        let (key, descending) = match sort_by.strip_prefix('-') {
+            Some(key) => (key, true),
+            None => (sort_by, false),
+        };
+        let (_, exprs) = self.0.iter().find(|(k, _)| *k == key)?;
+        let mut terms: Vec<String> = exprs
+            .iter()
+            .map(|e| match e.strip_prefix('-') {
+                Some(forced) => format!("{forced} DESC"),
+                None if descending => format!("{e} DESC"),
+                None => format!("{e} ASC"),
+            })
+            .collect();
+        if let Some(pk) = tiebreak
+            && !exprs.iter().any(|e| e.trim_start_matches('-') == pk)
+        {
+            terms.push(format!("{pk} ASC"));
+        }
+        Some(terms.join(", "))
     }
 }
 
@@ -159,7 +223,37 @@ mod tests {
         assert_eq!(p, Pagination { count: 0, total_pages: 1, is_next: false, is_prev: false, next_page: None });
     }
 
+    const SORT: SortMap = SortMap(&[("title", &["title"]), ("pk", &["-id"]), ("multi", &["a", "id"])]);
+
+    #[test]
+    fn sort_follows_django() {
+        assert_eq!(SORT.order_by(None, Some("id")), None);
+        assert_eq!(SORT.order_by(Some(""), Some("id")), None);
+        assert_eq!(SORT.order_by(Some("-"), Some("id")), None);
+        assert_eq!(SORT.order_by(Some("unknown"), Some("id")), None, "unknown keys keep the route's order");
+        assert_eq!(SORT.order_by(Some("Title"), Some("id")), None, "keys are case-sensitive");
+        assert_eq!(SORT.order_by(Some("title"), Some("id")).as_deref(), Some("title ASC, id ASC"));
+        assert_eq!(SORT.order_by(Some("-title"), Some("id")).as_deref(), Some("title DESC, id ASC"));
+        assert_eq!(SORT.order_by(Some("pk"), Some("id")).as_deref(), Some("id DESC"), "pk already listed");
+        assert_eq!(SORT.order_by(Some("-multi"), Some("id")).as_deref(), Some("a DESC, id DESC"));
+        assert_eq!(SORT.order_by(Some("title"), None).as_deref(), Some("title ASC"), "grouped: no tiebreak");
+        assert_eq!(sort_by(Some("sortBy=a&sortBy=-b")).as_deref(), Some("-b"), "the last value, as QueryDict.get");
+    }
+
     proptest! {
+        /// Whatever the client sends, the clause only ever holds the map's
+        /// expressions, the tiebreak and ASC/DESC.
+        #[test]
+        fn sort_never_echoes_the_request(input in ".{0,40}") {
+            if let Some(clause) = SORT.order_by(Some(&input), Some("id")) {
+                for term in clause.split(", ") {
+                    let (expr, dir) = term.rsplit_once(' ').unwrap();
+                    prop_assert!(["title", "id", "a"].contains(&expr), "{term}");
+                    prop_assert!(dir == "ASC" || dir == "DESC");
+                }
+            }
+        }
+
         #[test]
         fn window_is_always_inside_the_board(count in 0usize..10_000, page in 1u64..2_000, per in 1usize..=1000) {
             let q = PageQuery { page, per_page: per, search: None, requested: true };

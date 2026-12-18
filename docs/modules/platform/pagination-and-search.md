@@ -26,6 +26,22 @@
 
 **Fix (B20):** Django's paginator treats a `pageIndex` of 0 or below as an empty page, and `CommonUtils` then answers with the last page, so a client asking for page 0 got the end of the board with `isPrev: true` and no `nextPage`. Rust returns page 1. The parity harness found this.
 
+## Sorting
+
+`SortMap` is a route's `sort_fields`: public keys mapped to fixed SQL expressions. `SortMap::order_by(sort_by(raw), Some("t.id"))` returns the `ORDER BY` list, with Django's rules:
+
+| `sortBy` | Result |
+|---|---|
+| missing or empty | `None`: the route's own order |
+| `name` | `<expr> ASC, …, t.id ASC` |
+| `-name` | `<expr> DESC, …, t.id ASC`; the key is looked up without the `-` |
+| a key whose expression is written `-expr` | always `expr DESC` |
+| a key that is not in the map (including `--name` and a different case) | `None`: the route's own order |
+
+The primary key is appended ascending unless the map already lists it; grouped queries pass `None`, as Django skips it there. The request text never reaches the SQL: only the map's expressions and `ASC`/`DESC` do (a property test checks this).
+
+Where Django left an unknown `sortBy` with no order at all, each Rust route still ends its own order with the primary key, so pages never overlap.
+
 ## Search folding
 
 `search::fold(text)` is one matching rule for every search box. It approximates MySQL's `utf8mb4_0900_ai_ci` collation at primary strength:
