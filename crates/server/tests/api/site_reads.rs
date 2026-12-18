@@ -10,31 +10,61 @@ async fn count(pool: &MySqlPool, sql: &str) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned())).fetch_one(pool).await.unwrap()
 }
 
+/// The six values as Django builds them: exact keys, `""` when missing.
+async fn app_versions(pool: &MySqlPool) -> Value {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT `key`, value FROM system_setting WHERE `key` LIKE 'app\\_%'")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    let mut out = serde_json::Map::new();
+    for platform in ["android", "ios"] {
+        let mut fields = serde_json::Map::new();
+        for field in ["min_version", "latest_version", "store_url"] {
+            let key = format!("app_{platform}_{field}");
+            let value = rows.iter().find(|(k, _)| *k == key).map_or("", |(_, v)| v.as_str());
+            fields.insert(field.into(), json!(value));
+        }
+        out.insert(platform.into(), Value::Object(fields));
+    }
+    Value::Object(out)
+}
+
 #[tokio::test]
 async fn app_version_reads_exact_keys() {
     let Some(t) = TestApp::start().await else { return };
-    let clear = "DELETE FROM system_setting WHERE `key` IN ('app_ios_store_url', 'APP_ANDROID_MIN_VERSION')";
-    sqlx::query(clear).execute(&t.pool).await.unwrap();
-    let empty = json!({"min_version": "", "latest_version": "", "store_url": ""});
     let res = t.get("app/version/", None).await;
-    assert_eq!(res.ok(), &json!({"android": empty, "ios": empty}));
-
-    sqlx::query(
-        "INSERT INTO system_setting (`key`, value, updated_at, created_at) VALUES
-         ('app_ios_store_url', 'https://apps.test/mulearn', UTC_TIMESTAMP(), UTC_TIMESTAMP()),
-         ('APP_ANDROID_MIN_VERSION', '9.9.9', UTC_TIMESTAMP(), UTC_TIMESTAMP())",
-    )
-    .execute(&t.pool)
-    .await
-    .unwrap();
-    let res = t.get("app/version/", None).await;
-    sqlx::query(clear).execute(&t.pool).await.unwrap();
-    // The new value shows at once (no cache); a key in other case is not the key.
-    assert_eq!(res.ok()["ios"]["store_url"], "https://apps.test/mulearn");
-    assert_eq!(res.ok()["android"]["min_version"], "");
+    assert_eq!(res.ok(), &app_versions(&t.pool).await);
     // Django's key order: platform, then min, latest, store.
     let body = std::str::from_utf8(&res.bytes).unwrap();
-    assert!(body.contains(r#"{"android":{"min_version":"","latest_version":"","store_url":""},"ios":{"#), "{body}");
+    assert!(body.contains(r#"{"android":{"min_version":"#) && body.contains(r#"","store_url":"#), "{body}");
+
+    // The rest changes the `app_ios_store_url` row, so only where there is none (the seeds have none).
+    let taken: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM system_setting WHERE `key` = 'app_ios_store_url'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    if taken > 0 {
+        return;
+    }
+    let put = |key: &'static str| {
+        sqlx::query(
+            "INSERT INTO system_setting (`key`, value, updated_at, created_at)
+             VALUES (?, 'https://apps.test/mulearn', UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+        )
+        .bind(key)
+    };
+    let clear = "DELETE FROM system_setting WHERE `key` = 'app_ios_store_url'";
+    // A key in another case is not the key (the collation would match it).
+    put("APP_IOS_STORE_URL").execute(&t.pool).await.unwrap();
+    let res = t.get("app/version/", None).await;
+    sqlx::query(clear).execute(&t.pool).await.unwrap();
+    assert_eq!(res.ok()["ios"]["store_url"], "");
+    // A new value shows at once (no cache).
+    put("app_ios_store_url").execute(&t.pool).await.unwrap();
+    let res = t.get("app/version/", None).await;
+    sqlx::query(clear).execute(&t.pool).await.unwrap();
+    assert_eq!(res.ok()["ios"]["store_url"], "https://apps.test/mulearn");
 }
 
 #[tokio::test]

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Throwaway databases for tests and parity, built from the local dev clone.
 #
-#   scripts/local_db.sh seeded TARGET SEED USERS   copy mu_dev into TARGET, then load tools/seed.py data
+#   scripts/local_db.sh seeded TARGET SEED USERS   copy mu_dev into TARGET, then load tools/seed.py and
+#                                                  tools/seed_w1.py data
 #   scripts/local_db.sh copy TARGET                copy mu_dev into TARGET only
 #   scripts/local_db.sh clone TARGET SOURCE        copy SOURCE (mu_bench or a mu_test*/mu_parity* db) into TARGET
 #
@@ -12,6 +13,9 @@
 #
 # seed.py owns 32 tables (users, wallets, orgs, IGs, karma, mentors, ...): it empties them and writes
 # a deterministic dataset, so the copy keeps the dev schema and dev's rows in every other table.
+# seed_w1.py then adds the wave 1 data (events, jobs, hiring, colleges, circles, partners, sessions,
+# role holders, ...): it adds rows to seed.py's tables and rewrites the 27 tables in its TABLES.
+# Both get the same --today, computed once, so a run across midnight UTC cannot split them.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -47,12 +51,14 @@ clone)
     ;;
 seeded)
     seed="${3:?seed}" users="${4:?users}"
+    today="$(date -u +%F)"
     copy
-    python3 "$root/mulearn-rs/tools/seed.py" --seed "$seed" --users "$users" | sql --default-character-set=utf8mb4 "$target"
-    echo "seeded $target: seed $seed, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.user") users"
+    python3 "$root/mulearn-rs/tools/seed.py" --seed "$seed" --users "$users" --today "$today" | sql --default-character-set=utf8mb4 "$target"
+    python3 "$root/mulearn-rs/tools/seed_w1.py" --seed "$seed" --users "$users" --today "$today" | sql --default-character-set=utf8mb4 "$target"
+    echo "seeded $target: seed $seed, today $today, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.user") users, $(sql -N -e "SELECT COUNT(*) FROM \`$target\`.events") events"
     ;;
 *)
-    sed -n '2,14p' "$0"
+    sed -n '2,18p' "$0"
     exit 2
     ;;
 esac
