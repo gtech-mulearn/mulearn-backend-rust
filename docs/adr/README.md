@@ -37,6 +37,7 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0031](0031-bad-token-on-dashboard-calendar-is-403-1000.md) | A bad token on the dashboard calendar gets the usual 403/1000 | Accepted (owner, 2026-12-17) |
 | [0032](0032-ig-leads-edit-their-own-igs-partners.md) | IG leads can edit their own IG's community partners | Accepted (owner, 2026-12-17) |
 | [0033](0033-private-profiles-on-public-reads.md) | Private profiles: boards keep names; the user lookup treats private as missing | Accepted (owner, 2026-12-17) |
+| [0034](0034-read-committed-like-django.md) | Rust's MySQL connections use READ COMMITTED, as Django's do | Accepted (migration team, 2026-12-18) |
 
 ## Template
 

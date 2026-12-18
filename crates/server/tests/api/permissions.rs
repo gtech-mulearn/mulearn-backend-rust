@@ -176,7 +176,7 @@ async fn community_partner_write_is_scoped_to_led_groups() {
 #[tokio::test]
 async fn a_django_side_version_bump_ends_the_cached_roles_at_once() {
     let Some((t, core)) = app().await else { return };
-    let Some(mut redis) = core.django_cache.clone() else { panic!("tests need Django's Redis on 6390") };
+    let Some(mut redis) = core.django_cache.connection() else { panic!("tests need Django's Redis on 6390") };
     let user = pick(&t.pool, PLAIN, 302).await;
     reset(&t.pool, &user).await;
     let path = "/api/v1/probe/require/location.write/";

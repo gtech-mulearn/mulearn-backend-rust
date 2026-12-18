@@ -22,11 +22,9 @@ fn keys(v: &Value) -> Vec<&str> {
     v.as_object().unwrap().keys().map(String::as_str).collect()
 }
 
-#[tokio::test]
-async fn top_100_by_karma() {
-    let Some(t) = TestApp::start().await else { return };
-    let pool = &t.pool;
-    let rows: Vec<(String, String, Option<i64>)> = sqlx::query_as(
+/// The top 100 users by wallet karma, as `(id, full_name, karma)`.
+async fn top_100(pool: &MySqlPool) -> Vec<(String, String, Option<i64>)> {
+    sqlx::query_as(
         "SELECT u.id, u.full_name, w.karma FROM `user` u LEFT JOIN wallet w ON w.user_id = u.id
          WHERE u.suspended_at IS NULL AND u.suspended_by IS NULL
            AND u.id NOT IN (SELECT l.user_id FROM user_role_link l JOIN role r ON r.id = l.role_id
@@ -35,15 +33,29 @@ async fn top_100_by_karma() {
     )
     .fetch_all(pool)
     .await
-    .unwrap();
-    let res = t.get("public/leaderboard/top-100/", None).await;
-    let board = res.ok().as_array().unwrap();
-    assert_eq!(board.len(), rows.len());
-    for (shown, (_, name, karma)) in board.iter().zip(&rows) {
+    .unwrap()
+}
+
+#[tokio::test]
+async fn top_100_by_karma() {
+    let Some(t) = TestApp::start().await else { return };
+    let pool = &t.pool;
+    // Profile tests briefly change a wallet, which can swap two neighbours.
+    let (board, _) = crate::common::settled(
+        || async { top_100(pool).await.into_iter().map(|(_, name, karma)| (json!(name), json!(karma))).collect() },
+        || async {
+            let res = t.get("public/leaderboard/top-100/", None).await;
+            let board = res.ok().as_array().unwrap().clone();
+            let shown: Vec<(Value, Value)> =
+                board.iter().map(|b| (b["full_name"].clone(), b["karma"].clone())).collect();
+            (board, shown)
+        },
+    )
+    .await;
+    for shown in &board {
         assert_eq!(keys(shown), ["full_name", "karma", "interest_groups", "organizations"]);
-        assert_eq!(shown["full_name"], json!(name));
-        assert_eq!(shown["karma"], json!(karma));
     }
+    let rows = top_100(pool).await;
     let (first, ..) = &rows[0];
     assert_eq!(board[0]["interest_groups"], json!(igs_of(pool, first).await));
     let orgs = "SELECT o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id

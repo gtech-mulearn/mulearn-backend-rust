@@ -23,7 +23,7 @@ use crate::ProfileState;
 use crate::users;
 
 /// Django's cache key for the IG-list version (django-redis key format).
-pub const IG_LIST_VERSION_KEY: &str = ":1:ig:list:version";
+pub const IG_LIST_VERSION: &str = "ig:list:version";
 
 /// `GET ig-edit/`: `[{id, name}]` of the caller's active learner groups.
 pub async fn list(State(st): State<ProfileState>, user: AuthUser) -> ApiResult<Response> {
@@ -162,7 +162,7 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
 
 async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
-    users::lock(&mut tx, user_id).await?;
+    platform::db::lock_user(&mut tx, user_id).await?;
     let old = ig_ids(&mut tx, user_id).await?;
     sqlx::query("DELETE FROM user_ig_link WHERE user_id = ? AND assignment_type = 'LEARNER'")
         .bind(user_id)
@@ -232,13 +232,7 @@ async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Resul
 /// Bumps Django's IG-list version if it exists (a missing version already
 /// makes Django rebuild). Best effort, as in Django.
 async fn bump_ig_list_version(st: &ProfileState) {
-    const BUMP: &str = "if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('INCR', KEYS[1]) end return 0";
-    let Some(mut conn) = st.core.django_cache.clone() else { return };
-    let res: redis::RedisResult<i64> =
-        redis::cmd("EVAL").arg(BUMP).arg(1).arg(IG_LIST_VERSION_KEY).query_async(&mut conn).await;
-    if let Err(e) = res {
-        tracing::warn!(error = %e, "could not bump Django's IG list version");
-    }
+    st.core.django_cache.bump(IG_LIST_VERSION).await;
 }
 
 /// `PATCH ig-edit/`: replaces the caller's learner interest groups.

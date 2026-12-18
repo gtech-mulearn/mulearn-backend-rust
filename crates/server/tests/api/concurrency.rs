@@ -4,29 +4,20 @@
 //! and got MySQL deadlocks (error 1213) on 98% of them: two transactions
 //! rewrote the same link rows in different orders. Every profile write now
 //! locks the user's row first, so the saves queue. Users at offsets 509-511.
+//! Connections run at READ COMMITTED, so writes by different users take no
+//! gap locks ([ADR 0034](../../../../docs/adr/0034-read-committed-like-django.md)).
 
-use axum::body::Body;
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
-use crate::common::{PUBLIC, TestApp, pick, request, token};
+use crate::common::{PUBLIC, TestApp, at_once, pick, token};
 
 const P: &str = "dashboard/profile";
 const BURST: usize = 12;
 
 /// Sends `BURST` identical JSON requests at once; returns their statuses.
 async fn burst(t: &TestApp, method: &str, path: &str, tok: &str, body: &Value) -> Vec<StatusCode> {
-    let mut set = tokio::task::JoinSet::new();
-    for _ in 0..BURST {
-        let app = t.app.clone();
-        let req = request(method, path, Some(tok))
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        set.spawn(async move { app.oneshot(req).await.unwrap().status() });
-    }
-    set.join_all().await
+    at_once(t, method, path, vec![(tok.to_owned(), body.clone()); BURST]).await
 }
 
 async fn count(t: &TestApp, sql: &'static str, user: &str) -> i64 {
@@ -77,4 +68,18 @@ async fn parallel_community_saves_all_succeed() {
     )
     .await;
     assert_eq!(usize::try_from(links).unwrap(), communities.len());
+}
+
+/// Connections run at Django's READ COMMITTED (ADR 0034): under REPEATABLE
+/// READ, two users changing college at once deadlocked on a gap of the
+/// `user_organization_link.user_id` index.
+#[tokio::test]
+async fn connections_read_committed_like_django() {
+    let Some(t) = TestApp::start().await else { return };
+    let level: String = sqlx::query_scalar("SELECT @@transaction_isolation").fetch_one(&t.pool).await.unwrap();
+    assert_eq!(level, platform::db::ISOLATION);
+    let mut tx = t.pool.begin().await.unwrap();
+    let level: String = sqlx::query_scalar("SELECT @@transaction_isolation").fetch_one(&mut *tx).await.unwrap();
+    assert_eq!(level, "READ-COMMITTED");
+    tx.rollback().await.unwrap();
 }

@@ -19,7 +19,7 @@ The integration tests call `api()` directly, so tests and production serve the s
 2. `telemetry::init_metrics()`: the Prometheus recorder.
 3. `Settings::from_env()`. It fails fast on a missing or invalid setting ([configuration.md](../../architecture/configuration.md)).
 4. Bind the listener. A port already in use fails here, before any database work.
-5. `db::connect`: the MySQL pool. Every new connection sets the session `max_execution_time` ([database-and-state.md](../platform/database-and-state.md)).
+5. `db::connect`: the MySQL pool. Every new connection sets the session `max_execution_time` and READ COMMITTED isolation ([database-and-state.md](../platform/database-and-state.md)).
 6. `Core::new`: the token verifier, the media store, the HTTP client, the webhook sender and the optional Django cache connection.
 7. `LeaderboardState::new` starts the 60 s snapshot refresher. `/readyz` answers `ready` when MySQL answers, and 503 otherwise. `/healthz` only says the process is up.
 

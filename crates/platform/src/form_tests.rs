@@ -76,3 +76,18 @@ fn uuid_and_date_edges() {
     assert!(boolean_field(&json!(null), false).is_err());
     assert!(boolean_field(&json!(2), false).is_err());
 }
+
+#[test]
+fn form_empty_reads_as_null_only_for_nullable_fields_without_blank() {
+    let f = Body::parse(&headers("application/x-www-form-urlencoded"), b"dept=&name=&org=%20a%20").unwrap();
+    let nullable = CharSpec { allow_null: true, allow_blank: false, ..CharSpec::text(36) };
+    assert_eq!(f.char("dept", &nullable, false), Ok(None));
+    assert_eq!(f.char("name", &CharSpec::text(36), true), Err(BLANK.into()));
+    assert_eq!(f.char("name", &CharSpec::optional(36), false), Ok(Some(String::new())));
+    assert_eq!(f.char("org", &CharSpec::text(36), true), Ok(Some("a".into())));
+    assert_eq!(f.char("missing", &CharSpec::text(36), true), Err(REQUIRED.into()));
+    let j = Body::parse(&headers("application/json"), br#"{"dept": "", "nil": null}"#).unwrap();
+    assert_eq!(j.char("dept", &nullable, false), Err(BLANK.into()));
+    assert_eq!(j.char("nil", &nullable, false), Ok(None));
+    assert_eq!(j.char("nil", &CharSpec::text(36), true), Err(NULL.into()));
+}

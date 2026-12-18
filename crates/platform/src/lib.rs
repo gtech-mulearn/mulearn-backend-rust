@@ -19,6 +19,7 @@ pub mod browser;
 pub mod client_ip;
 pub mod config;
 pub mod db;
+pub mod django_cache;
 pub mod envelope;
 pub mod form;
 pub mod http;

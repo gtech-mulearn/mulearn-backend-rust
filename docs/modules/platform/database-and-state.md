@@ -14,9 +14,11 @@ Django opened a new MySQL connection for every request (`CONN_MAX_AGE = 0`, P4).
 | Acquire timeout | 5 s |
 | Idle timeout | 5 min |
 | Max lifetime | 30 min |
-| On connect | session time zone UTC, utf8mb4, `max_execution_time = MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` (10 s) |
+| On connect | session time zone UTC, utf8mb4, `max_execution_time = MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` (10 s), `transaction_isolation = READ-COMMITTED` |
 
 The statement deadline means one slow SELECT cannot hold a connection forever. Slow statements are logged by sqlx with the statement text.
+
+Transactions run at READ COMMITTED, the level Django sets on its own connections ([ADR 0034](../../adr/0034-read-committed-like-django.md)). Each statement sees what was committed before it started, and locking reads lock the rows they find, not the gaps between them. Under the server default (REPEATABLE READ), two users changing college at once deadlocked on a gap of the `user_organization_link.user_id` index.
 
 ## Bind values (`sql.rs`)
 

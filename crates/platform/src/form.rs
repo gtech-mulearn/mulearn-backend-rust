@@ -104,13 +104,56 @@ impl Body {
         })
     }
 
-    /// DRF's error when the JSON body is not an object.
-    pub fn shape_error(&self) -> Option<ApiError> {
+    /// DRF's error when the JSON body is not an object, as field errors. A
+    /// `null` body is DRF's "No data provided" edge case.
+    ///
+    /// ```
+    /// use axum::http::{HeaderMap, HeaderValue, header};
+    /// use platform::form::Body;
+    /// let mut h = HeaderMap::new();
+    /// h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    /// let text = |b: &[u8]| Body::parse(&h, b).unwrap().shape_errors().unwrap().0["non_field_errors"][0].clone();
+    /// assert_eq!(text(b"null"), "No data provided");
+    /// assert_eq!(text(b"[1]"), "Invalid data. Expected a dictionary, but got list.");
+    /// ```
+    pub fn shape_errors(&self) -> Option<Errors> {
         self.non_object.map(|t| {
             let mut e = Errors::default();
-            e.add("non_field_errors", format!("Invalid data. Expected a dictionary, but got {t}."));
-            e.into_response_error()
+            let text = match t {
+                "NoneType" => "No data provided".to_owned(),
+                t => format!("Invalid data. Expected a dictionary, but got {t}."),
+            };
+            e.add("non_field_errors", text);
+            e
         })
+    }
+
+    /// [`Self::shape_errors`] as `response=serializer.errors`.
+    pub fn shape_error(&self) -> Option<ApiError> {
+        self.shape_errors().map(Errors::into_response_error)
+    }
+
+    /// One `CharField` read the way DRF's `get_value` reads it: a missing
+    /// field is `REQUIRED` when `required`, else `Ok(None)`; in a form body,
+    /// an empty value of a field that allows null but not blank is null.
+    /// Missing and null both give `Ok(None)`.
+    ///
+    /// ```
+    /// use platform::form::{Body, CharSpec};
+    /// use serde_json::json;
+    /// let spec = CharSpec { allow_null: true, allow_blank: false, ..CharSpec::text(36) };
+    /// let body = Body::from_json(json!({"a": "", "b": " x "}).as_object().unwrap().clone());
+    /// assert_eq!(body.char("a", &spec, false), Err("This field may not be blank.".into()));
+    /// assert_eq!(body.char("b", &spec, true), Ok(Some("x".into())));
+    /// assert_eq!(body.char("c", &spec, true), Err("This field is required.".into()));
+    /// assert_eq!(body.char("c", &spec, false), Ok(None));
+    /// ```
+    pub fn char(&self, key: &str, spec: &CharSpec, required: bool) -> Result<Option<String>, String> {
+        let Some(v) = self.get(key) else { return if required { Err(REQUIRED.into()) } else { Ok(None) } };
+        if self.form && spec.allow_null && !spec.allow_blank && v.as_str() == Some("") {
+            return Ok(None);
+        }
+        char_field(v, spec)
     }
 }
 
@@ -152,6 +195,11 @@ impl Errors {
     /// `CustomResponse(message=serializer.errors).get_failure_response()`.
     pub fn into_message_error(self) -> ApiError {
         ApiError::bad_fields(self.0)
+    }
+
+    /// `CustomResponse(general_message=serializer.errors).get_failure_response()`.
+    pub fn into_general_error(self) -> ApiError {
+        ApiError::bad_general(Value::Object(self.0))
     }
 }
 

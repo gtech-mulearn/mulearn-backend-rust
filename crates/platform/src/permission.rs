@@ -44,6 +44,16 @@ pub mod role {
     pub const LEGACY_IG_CAMPUS_LEAD_SUFFIX: &str = " CampusLead";
     /// The current per-IG campus lead suffix.
     pub const IG_CAMPUS_LEAD_SUFFIX: &str = " CampusIGLead";
+    /// `RoleType.IG_CAMPUS_COLEAD_ROLE(code)` is `"{code} CampusIGCoLead"`.
+    pub const IG_CAMPUS_COLEAD_SUFFIX: &str = " CampusIGCoLead";
+    /// `RoleType.CAMPUS_LEAD`.
+    pub const CAMPUS_LEAD: &str = "Campus Lead";
+    /// `RoleType.LEAD_ENABLER`.
+    pub const LEAD_ENABLER: &str = "Lead Enabler";
+    /// `RoleType.ENABLER`.
+    pub const ENABLER: &str = "Enabler";
+    /// The staff of one campus (`campus_staff_required`).
+    pub const CAMPUS_STAFF: &[&str] = &[CAMPUS_LEAD, LEAD_ENABLER, ENABLER];
 }
 
 /// Roles that are data, not access: the boards, profile ranks and interest
@@ -56,6 +66,8 @@ pub const DATA_ROLES: &[&str] = &["Student", "Mentor", "Enabler"];
 /// its [`Rule`] at the same position in [`RULES`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Permission {
+    /// Read the admin lists of countries, states, zones and districts.
+    LocationRead,
     /// Create, edit and delete countries, states, zones and districts.
     LocationWrite,
     /// Create, edit and delete community partners and their IG links.
@@ -64,7 +76,7 @@ pub enum Permission {
 
 impl Permission {
     /// Every permission, in [`RULES`] order.
-    pub const ALL: &[Self] = &[Self::LocationWrite, Self::CommunityPartnerWrite];
+    pub const ALL: &[Self] = &[Self::LocationRead, Self::LocationWrite, Self::CommunityPartnerWrite];
 
     /// The rule that grants it.
     pub fn rule(self) -> &'static Rule {
@@ -94,6 +106,13 @@ pub struct Rule {
 
 /// The permission table. Position `i` holds the rule of `Permission::ALL[i]`.
 pub const RULES: &[Rule] = &[
+    Rule {
+        permission: Permission::LocationRead,
+        name: "location.read",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        django: "api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get`",
+    },
     Rule {
         permission: Permission::LocationWrite,
         name: "location.write",
@@ -175,6 +194,25 @@ impl RoleSet {
     /// ```
     pub fn per_ig_lead_codes(&self) -> impl Iterator<Item = &str> {
         self.0.iter().filter_map(|t| t.strip_suffix(role::PER_IG_LEAD_SUFFIX)).filter(|code| !code.is_empty())
+    }
+
+    /// A title that ties the user to their current campus: campus staff, or
+    /// a per-IG campus lead or co-lead ([ADR 0028](../../../docs/adr/0028-college-change-waits-for-campus-approval.md)).
+    ///
+    /// ```
+    /// use platform::permission::RoleSet;
+    /// assert_eq!(RoleSet::from_titles(["Student", "AI CampusLead"]).campus_role(), Some("AI CampusIGLead"));
+    /// assert_eq!(RoleSet::from_titles(["Lead Enabler"]).campus_role(), Some("Lead Enabler"));
+    /// assert_eq!(RoleSet::from_titles(["AI CampusIGCoLead"]).campus_role(), Some("AI CampusIGCoLead"));
+    /// assert_eq!(RoleSet::from_titles(["Student", "Zonal Campus Lead", " CampusIGLead", "AI IGLead"]).campus_role(), None);
+    /// ```
+    pub fn campus_role(&self) -> Option<&str> {
+        let per_ig = |t: &str| {
+            [role::IG_CAMPUS_LEAD_SUFFIX, role::IG_CAMPUS_COLEAD_SUFFIX]
+                .iter()
+                .any(|suffix| t.strip_suffix(suffix).is_some_and(|code| !code.is_empty()))
+        };
+        self.0.iter().map(String::as_str).find(|t| role::CAMPUS_STAFF.contains(t) || per_ig(t))
     }
 
     /// Whether one of the titles grants `rule` everywhere.

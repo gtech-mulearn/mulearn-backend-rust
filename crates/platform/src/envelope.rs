@@ -23,8 +23,9 @@ pub const INTERNAL_MESSAGE: &str = "Something went wrong. Please try again.";
 /// `{"general": [...], ...extra}`: the envelope's `message` object.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Message {
-    /// Human-readable messages shown by the clients.
-    pub general: Vec<String>,
+    /// Human-readable messages shown by the clients; Django also puts a
+    /// serializer's error object here (`general_message=serializer.errors`).
+    pub general: Vec<Value>,
     /// Extra keys merged after `general` (DRF field errors, for example).
     pub extra: Map<String, Value>,
 }
@@ -32,7 +33,7 @@ pub struct Message {
 impl Message {
     /// A message with one general line.
     pub fn general(text: impl Into<String>) -> Self {
-        Self { general: vec![text.into()], extra: Map::new() }
+        Self { general: vec![Value::String(text.into())], extra: Map::new() }
     }
 
     fn to_value(&self) -> Value {
@@ -166,6 +167,23 @@ impl ApiError {
     pub fn bad_fields(fields: Map<String, Value>) -> Self {
         Self::BadRequest {
             message: Box::new(Message { general: Vec::new(), extra: fields }),
+            response: Box::new(json!({})),
+        }
+    }
+
+    /// `400` whose one general message is a DRF error object
+    /// (`CustomResponse(general_message=serializer.errors)`).
+    ///
+    /// ```
+    /// use platform::envelope::ApiError;
+    /// use serde_json::json;
+    /// let err = ApiError::bad_general(json!({"label": ["This field is required."]}));
+    /// let ApiError::BadRequest { message, .. } = err else { unreachable!() };
+    /// assert_eq!(message.general, [json!({"label": ["This field is required."]})]);
+    /// ```
+    pub fn bad_general(errors: Value) -> Self {
+        Self::BadRequest {
+            message: Box::new(Message { general: vec![errors], extra: Map::new() }),
             response: Box::new(json!({})),
         }
     }

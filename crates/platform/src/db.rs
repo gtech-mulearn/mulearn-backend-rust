@@ -4,6 +4,10 @@
 //! bounded pool is shared by every request, each connection is set to UTC
 //! and utf8mb4 when it opens, and every SELECT gets a server-side deadline
 //! (`max_execution_time`) so one slow query cannot hold a connection forever.
+//!
+//! Transactions run at READ COMMITTED, as Django's do ([ADR 0034](../../../docs/adr/0034-read-committed-like-django.md)):
+//! the server default, REPEATABLE READ, takes gap locks on index ranges, and
+//! two users' writes deadlocked on them.
 
 use std::time::Duration;
 
@@ -11,6 +15,9 @@ use sqlx::ConnectOptions;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
 
 use crate::config::Settings;
+
+/// The isolation level of every connection: Django's default for MySQL.
+pub const ISOLATION: &str = "READ-COMMITTED";
 
 /// Opens the pool and checks one connection.
 pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
@@ -34,7 +41,11 @@ pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
         .max_lifetime(Duration::from_mins(30))
         .after_connect(move |conn, _meta| {
             Box::pin(async move {
-                sqlx::query("SET SESSION max_execution_time = ?").bind(timeout_ms).execute(&mut *conn).await?;
+                sqlx::query("SET SESSION max_execution_time = ?, SESSION transaction_isolation = ?")
+                    .bind(timeout_ms)
+                    .bind(ISOLATION)
+                    .execute(&mut *conn)
+                    .await?;
                 Ok(())
             })
         })
@@ -42,4 +53,20 @@ pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
         .await?;
     sqlx::query("SELECT 1").execute(&pool).await?;
     Ok(pool)
+}
+
+/// Locks the user's row until `tx` ends. `false` when there is no such user
+/// or the user is suspended (Django's `User.objects` hides them).
+///
+/// Every write by a user takes this lock first, so two writes by one user
+/// queue instead of deadlocking on the link tables they both rewrite (a
+/// double-clicked save gave MySQL error 1213 and a 500 under load).
+pub async fn lock_user(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, user_id: &str) -> sqlx::Result<bool> {
+    let active: Option<bool> = sqlx::query_scalar(
+        "SELECT (suspended_at IS NULL AND suspended_by IS NULL) FROM `user` WHERE id = ? FOR UPDATE",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(active == Some(true))
 }

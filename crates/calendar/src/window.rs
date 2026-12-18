@@ -161,7 +161,7 @@ mod tests {
 
     fn general(e: &ApiError) -> String {
         match e {
-            ApiError::BadRequest { message, .. } => message.general[0].clone(),
+            ApiError::BadRequest { message, .. } => message.general[0].as_str().unwrap_or_default().to_owned(),
             other => panic!("{other:?}"),
         }
     }

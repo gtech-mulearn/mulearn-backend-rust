@@ -5,20 +5,10 @@
 //! per-route code crashed on it (500) in three of the four routes.
 
 use platform::{ApiError, ApiResult};
-use sqlx::{MySql, MySqlPool, Transaction};
+use sqlx::MySqlPool;
 
 /// `WHERE` fragment for users Django's default manager returns.
 pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
-
-/// Locks the user's row until `tx` ends.
-///
-/// Every profile write takes this lock first, so two writes by one user
-/// queue instead of deadlocking on the link tables they both rewrite (a
-/// double-clicked save gave MySQL error 1213 and a 500 under load).
-pub async fn lock(tx: &mut Transaction<'_, MySql>, user_id: &str) -> sqlx::Result<()> {
-    sqlx::query("SELECT id FROM `user` WHERE id = ? FOR UPDATE").bind(user_id).fetch_optional(&mut **tx).await?;
-    Ok(())
-}
 
 /// Failure for an unknown or suspended muid.
 pub fn invalid_muid() -> ApiError {

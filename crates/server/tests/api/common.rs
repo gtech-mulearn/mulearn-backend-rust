@@ -291,6 +291,43 @@ pub fn request(method: &str, path: &str, token: Option<&str>) -> axum::http::req
     b
 }
 
+/// Calls `answer` until the value it returns equals `expected` as it was just
+/// before or just after the call: other tests write the same tables
+/// meanwhile. Fails after five tries. Returns what `answer` returned.
+pub async fn settled<R, V, FE, FA>(expected: impl Fn() -> FE, answer: impl Fn() -> FA) -> (R, V)
+where
+    V: PartialEq + std::fmt::Debug,
+    FE: Future<Output = V>,
+    FA: Future<Output = (R, V)>,
+{
+    let mut tries = 0;
+    loop {
+        let before = expected().await;
+        let (extra, got) = answer().await;
+        let after = expected().await;
+        tries += 1;
+        if got == before || got == after || tries == 5 {
+            assert!(got == before || got == after, "{got:?}\nvs {after:?}");
+            return (extra, got);
+        }
+    }
+}
+
+/// Sends every `(token, JSON body)` request at once, each on its own task,
+/// and returns their statuses in completion order.
+pub async fn at_once(t: &TestApp, method: &str, path: &str, requests: Vec<(String, Value)>) -> Vec<StatusCode> {
+    let mut set = tokio::task::JoinSet::new();
+    for (token, body) in requests {
+        let app = t.app.clone();
+        let req = request(method, path, Some(&token))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        set.spawn(async move { app.oneshot(req).await.unwrap().status() });
+    }
+    set.join_all().await
+}
+
 fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }

@@ -7,6 +7,7 @@ use sqlx::MySqlPool;
 
 use crate::auth::AuthService;
 use crate::config::Settings;
+use crate::django_cache::DjangoCache;
 use crate::media::MediaStore;
 use crate::permission::Permissions;
 use crate::token::TokenVerifier;
@@ -28,7 +29,7 @@ pub struct Core {
     /// Discord sync queue.
     pub webhooks: Webhooks,
     /// Django's cache (Redis db 1), for cross-system invalidation only.
-    pub django_cache: Option<redis::aio::ConnectionManager>,
+    pub django_cache: DjangoCache,
     /// Named permission checks (ADR 0021).
     pub permissions: Permissions,
 }
@@ -47,21 +48,9 @@ impl Core {
             .timeout(std::time::Duration::from_secs(30))
             .pool_idle_timeout(std::time::Duration::from_secs(60))
             .build()?;
-        let django_cache = match &settings.django_cache_redis {
-            Some(url) => {
-                let client = redis::Client::open(url.as_str())?;
-                match redis::aio::ConnectionManager::new(client).await {
-                    Ok(conn) => Some(conn),
-                    Err(err) => {
-                        tracing::warn!(error = %err, "Django cache unreachable; cross-system invalidation disabled");
-                        None
-                    }
-                }
-            }
-            None => None,
-        };
+        let django_cache = DjangoCache::connect(settings.django_cache_redis.as_deref()).await?;
         Ok(Self {
-            permissions: Permissions::new(pool.clone(), django_cache.clone()),
+            permissions: Permissions::new(pool.clone(), django_cache.connection()),
             auth: AuthService::new(TokenVerifier::new(settings.secret_key.expose().as_bytes()), pool.clone()),
             media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name)
                 .with_public_base(&settings.media_public_base_url),

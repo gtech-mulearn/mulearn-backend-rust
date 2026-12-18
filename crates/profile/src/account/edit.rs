@@ -230,7 +230,7 @@ fn clash(err: &sqlx::Error) -> Option<ApiError> {
 
 async fn apply(pool: &MySqlPool, user_id: &str, c: Changes) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
-    crate::users::lock(&mut tx, user_id).await?;
+    platform::db::lock_user(&mut tx, user_id).await?;
     if let Some(ids) = &c.communities {
         sqlx::query(
             "DELETE l FROM user_organization_link l JOIN organization o ON o.id = l.org_id
