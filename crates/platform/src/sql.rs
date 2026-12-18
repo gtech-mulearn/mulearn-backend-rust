@@ -20,6 +20,17 @@ pub enum Arg {
     Bool(bool),
 }
 
+/// `n` comma-separated `?` for an `IN (...)` list, one per bound value.
+/// `IN ()` is not valid SQL, so callers skip the query when `n` is 0.
+///
+/// ```
+/// assert_eq!(platform::sql::marks(3), "?, ?, ?");
+/// assert_eq!(platform::sql::marks(1), "?");
+/// ```
+pub fn marks(n: usize) -> String {
+    vec!["?"; n].join(", ")
+}
+
 /// Binds every [`Arg`] to a `sqlx` query, in order.
 #[macro_export]
 macro_rules! bind_args {

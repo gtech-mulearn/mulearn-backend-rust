@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 use platform::media::{MediaStore, Picture};
+use platform::sql::marks;
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -33,10 +34,6 @@ struct TeamRow {
     muid: String,
     full_name: String,
     is_lead: bool,
-}
-
-fn marks(n: usize) -> String {
-    vec!["?"; n].join(", ")
 }
 
 /// Runs `sql` (with one `{}` for the id list) bound to `ids`.

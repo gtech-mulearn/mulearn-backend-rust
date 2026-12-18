@@ -18,8 +18,9 @@ use platform::pagination::query_all;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-use super::{current_igs, marks};
+use super::current_igs;
 use crate::SiteState;
+use platform::sql::marks;
 
 /// The cache key: the names, sorted, without repeats (`IN` ignores both).
 ///

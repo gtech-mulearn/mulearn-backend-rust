@@ -24,6 +24,7 @@ use sqlx::MySqlPool;
 
 use crate::auth::AuthUser;
 use crate::envelope::ApiError;
+use crate::sql::marks;
 
 /// Django's `ROLE_REQUIRED_MESSAGE`, the 403 text for a missing permission.
 pub const ROLE_REQUIRED_MESSAGE: &str = "You do not have the required role to access this page.";
@@ -332,8 +333,8 @@ impl Permissions {
         if codes.is_empty() {
             return Ok(BTreeSet::new());
         }
-        let marks = vec!["?"; codes.len()].join(",");
-        let sql = format!("SELECT id, code FROM interest_group WHERE code IN ({marks})");
+        let list = marks(codes.len());
+        let sql = format!("SELECT id, code FROM interest_group WHERE code IN ({list})");
         let mut query = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
         for code in codes {
             query = query.bind(*code);

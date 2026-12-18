@@ -22,9 +22,12 @@ use axum::extract::{RawQuery, State};
 use axum::response::Response;
 use chrono::{NaiveDateTime, Utc};
 use platform::auth::MaybeUser;
-use platform::envelope::{self, ApiResult};
-use platform::pagination::{PageQuery, SortMap, page_window, sort_by};
+use platform::envelope::ApiResult;
+use platform::paged::{self, List};
+use platform::pagination::{PageQuery, SortMap};
 use platform::search::like_contains;
+use platform::sql::Arg;
+use platform::sql::marks;
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
 
@@ -111,45 +114,31 @@ fn item(j: &JobRow, rules: &[RuleRow], eligibility: &Value) -> Value {
 /// `GET public/jobs/`.
 pub async fn list(State(st): State<SiteState>, user: MaybeUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let q = PageQuery::parse(raw.as_deref());
-    let like = q.search.as_deref().map(like_contains);
-    let filter = if like.is_some() { format!("{LISTED} AND {SEARCH}") } else { LISTED.to_owned() };
-    let now = Utc::now().naive_utc();
-
-    let mut count =
-        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) {FROM} WHERE {filter}"))).bind(now);
-    if let Some(like) = &like {
-        for _ in 0..4 {
-            count = count.bind(like.clone());
-        }
+    let mut args = vec![Arg::Time(Utc::now().naive_utc())];
+    let mut filter = LISTED.to_owned();
+    if let Some(search) = PageQuery::parse(raw.as_deref()).search {
+        filter = format!("{filter} AND {SEARCH}");
+        args.extend(std::iter::repeat_n(Arg::Str(like_contains(&search)), 4));
     }
-    let count = count.fetch_one(pool).await?;
-    let (range, pagination) = page_window(usize::try_from(count).unwrap_or(0), &q);
-    let jobs: Vec<JobRow> = if range.is_empty() {
-        Vec::new()
-    } else {
-        let order = SORT
-            .order_by(sort_by(raw.as_deref()).as_deref(), Some("j.id"))
-            .unwrap_or_else(|| "j.created_at DESC, j.id ASC".to_owned());
-        let sql = format!(
-            "{SELECT} {FROM} LEFT JOIN `user` cu ON cu.id = j.created_by LEFT JOIN `user` au ON au.id = j.approved_by
-             WHERE {filter} ORDER BY {order} LIMIT ? OFFSET ?"
-        );
-        let mut rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(now);
-        if let Some(like) = &like {
-            for _ in 0..4 {
-                rows = rows.bind(like.clone());
-            }
-        }
-        rows.bind(range.len() as u64).bind(range.start as u64).fetch_all(pool).await?
+    let select = format!(
+        "{SELECT} {FROM} LEFT JOIN `user` cu ON cu.id = j.created_by LEFT JOIN `user` au ON au.id = j.approved_by"
+    );
+    let list = List {
+        count_from: FROM,
+        select: &select,
+        sort: SORT,
+        tiebreak: "j.id",
+        default_order: "j.created_at DESC, j.id ASC",
     };
+    let page = list.fetch::<JobRow>(pool, raw.as_deref(), &filter, &args).await?;
+    let jobs = page.rows;
 
     let rules: Vec<RuleRow> = if jobs.is_empty() {
         Vec::new()
     } else {
         let sql = format!(
             "SELECT id, job_id, rule_type, rule_value FROM company_job_rules WHERE job_id IN ({}) ORDER BY created_at, id",
-            vec!["?"; jobs.len()].join(", ")
+            marks(jobs.len())
         );
         let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
         for j in &jobs {
@@ -179,5 +168,5 @@ pub async fn list(State(st): State<SiteState>, user: MaybeUser, RawQuery(raw): R
             item(j, rules, &elig)
         })
         .collect();
-    Ok(envelope::ok(&json!({ "data": data, "pagination": pagination })))
+    Ok(paged::respond(&data, &page.pagination))
 }

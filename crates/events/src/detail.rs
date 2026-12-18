@@ -12,6 +12,7 @@ use chrono::NaiveDateTime;
 use platform::Core;
 use platform::envelope::ApiError;
 use platform::ig_media::{self, ImageMap, MinimalIg};
+use platform::sql::marks;
 use platform::time::drf_datetime;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -129,7 +130,7 @@ where
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let sql = sql.replace("{}", &vec!["?"; ids.len()].join(", "));
+    let sql = sql.replace("{}", &marks(ids.len()));
     let mut q = sqlx::query_as::<_, T>(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(*id);

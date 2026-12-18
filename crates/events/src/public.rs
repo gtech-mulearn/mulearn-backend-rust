@@ -14,8 +14,8 @@ use chrono::Utc;
 use platform::auth::MaybeUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::ig_media;
-use platform::pagination::{PageQuery, SortMap, page_window, sort_by};
-use serde_json::json;
+use platform::paged::{self, List};
+use platform::pagination::SortMap;
 
 use crate::rows::{ACTIVE, EventRow, FROM, SELECT, list_item};
 use crate::visibility::{self, Viewer};
@@ -47,31 +47,19 @@ async fn page(st: &EventsState, user: &MaybeUser, raw: Option<&str>, featured_on
     terms.extend(filters::conditions(raw, now, featured_only, &mut args));
     let filter = terms.join(" AND ");
     let pool = &st.core.pool;
-
-    let count: i64 = bind_args!(
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM events e WHERE {filter}"))),
-        &args
-    )
-    .fetch_one(pool)
-    .await?;
-    let (range, pagination) = page_window(usize::try_from(count).unwrap_or(0), &PageQuery::parse(raw));
-    let rows: Vec<EventRow> = if range.is_empty() {
-        Vec::new()
-    } else {
-        let order = SORT
-            .order_by(sort_by(raw).as_deref(), Some("e.id"))
-            .unwrap_or_else(|| "e.start_datetime DESC, e.id ASC".to_owned());
-        let sql = format!("{SELECT} {FROM} WHERE {filter} ORDER BY {order} LIMIT ? OFFSET ?");
-        bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), &args)
-            .bind(range.len() as u64)
-            .bind(range.start as u64)
-            .fetch_all(pool)
-            .await?
+    let select = format!("{SELECT} {FROM}");
+    let list = List {
+        count_from: "FROM events e",
+        select: &select,
+        sort: SORT,
+        tiebreak: "e.id",
+        default_order: "e.start_datetime DESC, e.id ASC",
     };
-    let igs: Vec<&str> = rows.iter().filter_map(EventRow::shown_organiser_ig).collect();
+    let page = list.fetch::<EventRow>(pool, raw, &filter, &args).await?;
+    let igs: Vec<&str> = page.rows.iter().filter_map(EventRow::shown_organiser_ig).collect();
     let images = ig_media::load(pool, &st.core.media, &igs).await?;
-    let data: Vec<_> = rows.iter().map(|e| list_item(e, &st.core.media, &images)).collect();
-    Ok(envelope::ok(&json!({ "data": data, "pagination": pagination })))
+    let data: Vec<_> = page.rows.iter().map(|e| list_item(e, &st.core.media, &images)).collect();
+    Ok(paged::respond(&data, &page.pagination))
 }
 
 /// `GET public/events/{id}/`: 400 "Event not found." when the event does

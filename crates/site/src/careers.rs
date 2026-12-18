@@ -21,9 +21,9 @@
 use axum::extract::{RawQuery, State};
 use axum::response::Response;
 use chrono::{NaiveDate, NaiveDateTime, Utc};
-use platform::bind_args;
-use platform::envelope::{self, ApiResult};
-use platform::pagination::{PageQuery, SortMap, page_window, py_int, query_last, sort_by};
+use platform::envelope::ApiResult;
+use platform::paged::{self, List};
+use platform::pagination::{PageQuery, SortMap, py_int, query_last};
 use platform::search::like_contains;
 use platform::sql::Arg;
 use platform::time::{drf_datetime, strptime_ymd};
@@ -76,6 +76,15 @@ const SELECT: &str = "SELECT h.id, h.posted_date, h.role, h.organization, h.titl
     h.jdlink, h.duration, h.remuneration, h.vacancies, h.extracontent, h.created_by_id, cu.full_name AS created_by,
     h.created_at, h.updated_by_id, uu.full_name AS updated_by, h.updated_at
 FROM hiring h LEFT JOIN `user` cu ON cu.id = h.created_by_id LEFT JOIN `user` uu ON uu.id = h.updated_by_id";
+
+/// The paged list over `hiring`; newest posting first without `sortBy`.
+const LIST: List<'static> = List {
+    count_from: "FROM hiring h",
+    select: SELECT,
+    sort: SORT,
+    tiebreak: "h.id",
+    default_order: "h.posted_date DESC, h.id ASC",
+};
 
 /// The `WHERE` terms for a list on `today`, binding into `args`.
 pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate, args: &mut Vec<Arg>) -> Vec<String> {
@@ -168,24 +177,9 @@ async fn page(st: &SiteState, raw: Option<&str>, period: Period) -> ApiResult<Re
     let pool = &st.core.pool;
     let mut args = Vec::new();
     let filter = conditions(period, raw, Utc::now().date_naive(), &mut args).join(" AND ");
-    let sql = format!("SELECT COUNT(*) FROM hiring h WHERE {filter}");
-    let count: i64 = bind_args!(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)), &args).fetch_one(pool).await?;
-    let (range, pagination) = page_window(usize::try_from(count).unwrap_or(0), &PageQuery::parse(raw));
-    let rows: Vec<HiringRow> = if range.is_empty() {
-        Vec::new()
-    } else {
-        let order = SORT
-            .order_by(sort_by(raw).as_deref(), Some("h.id"))
-            .unwrap_or_else(|| "h.posted_date DESC, h.id ASC".to_owned());
-        let sql = format!("{SELECT} WHERE {filter} ORDER BY {order} LIMIT ? OFFSET ?");
-        bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), &args)
-            .bind(range.len() as u64)
-            .bind(range.start as u64)
-            .fetch_all(pool)
-            .await?
-    };
-    let data: Vec<Value> = rows.iter().map(|h| item(h, period)).collect();
-    Ok(envelope::ok(&json!({ "data": data, "pagination": pagination })))
+    let page = LIST.fetch::<HiringRow>(pool, raw, &filter, &args).await?;
+    let data: Vec<Value> = page.rows.iter().map(|h| item(h, period)).collect();
+    Ok(paged::respond(&data, &page.pagination))
 }
 
 /// `GET public/career-lab/ongoing/`.

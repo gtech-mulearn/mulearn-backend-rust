@@ -7,7 +7,7 @@
 //!   [`auth::MaybeUser`] and [`auth::MaybeUserStrict`] extractors.
 //! * [`permission`]: named permissions granted by verified roles (ADR 0021).
 //! * [`client_ip`] and [`throttle`]: the caller's address behind trusted proxies, and per-client limits.
-//! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule.
+//! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
 //!   Django password hashes, Discord sync queue, datetime text.
 //! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
@@ -24,6 +24,7 @@ pub mod form;
 pub mod http;
 pub mod ig_media;
 pub mod media;
+pub mod paged;
 pub mod pagination;
 pub mod password;
 pub mod permission;

@@ -12,13 +12,10 @@ pub mod beken;
 pub mod ig_top;
 pub mod programme;
 
+use platform::sql::marks;
 use std::collections::HashMap;
 
 use sqlx::MySqlPool;
-
-fn marks(n: usize) -> String {
-    vec!["?"; n].join(", ")
-}
 
 /// `(user_id, name)` rows grouped by user, in row order.
 async fn names_by_user(pool: &MySqlPool, sql: &str, users: &[String]) -> sqlx::Result<HashMap<String, Vec<String>>> {

@@ -14,6 +14,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::form::{Body, Errors, REQUIRED, uuid_field};
+use platform::sql::marks;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Map, Value, json};
 use sqlx::{MySql, MySqlPool, Transaction};
@@ -80,9 +81,9 @@ async fn check_ids(pool: &MySqlPool, user_id: &str, ids: &[String]) -> ApiResult
         return Err(field_error("Duplicate interest groups are not allowed"));
     }
     if !ids.is_empty() {
-        let marks = vec!["?"; ids.len()].join(", ");
+        let list = marks(ids.len());
         let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-            "SELECT COUNT(*) FROM interest_group WHERE id IN ({marks})"
+            "SELECT COUNT(*) FROM interest_group WHERE id IN ({list})"
         )));
         for id in ids {
             q = q.bind(id);
@@ -141,14 +142,14 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
     if igs.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let marks = vec!["?"; igs.len()].join(", ");
-    let fixed = vec!["?"; FIXED_ROLE_TITLES.len()].join(", ");
+    let ig_marks = marks(igs.len());
+    let fixed = marks(FIXED_ROLE_TITLES.len());
     let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
         "SELECT (SELECT r.id FROM role r
                  WHERE r.title = ig.name AND r.is_execom_role = 0
                    AND r.description LIKE '% Interest Group Member' AND r.title NOT IN ({fixed})
                  ORDER BY r.id LIMIT 1) AS role_id
-         FROM interest_group ig WHERE ig.id IN ({marks}) HAVING role_id IS NOT NULL"
+         FROM interest_group ig WHERE ig.id IN ({ig_marks}) HAVING role_id IS NOT NULL"
     )));
     for title in FIXED_ROLE_TITLES {
         q = q.bind(title);

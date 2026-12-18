@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use platform::media::{MediaStore, Picture};
+use platform::sql::marks;
 use serde_json::{Map, Value, json};
 use sqlx::{MySqlPool, Row};
 
@@ -145,10 +146,6 @@ pub fn people_field(raw: Option<&str>, people: &Listed) -> Value {
             Err(_) => Value::from(t),
         },
     }
-}
-
-fn marks(n: usize) -> String {
-    vec!["?"; n].join(", ")
 }
 
 /// Socials per user; the newest row wins where a user has several.

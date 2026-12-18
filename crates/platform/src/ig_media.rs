@@ -13,6 +13,7 @@ use serde::Serialize;
 use sqlx::MySqlPool;
 
 use crate::media::{MediaStore, Picture};
+use crate::sql::marks;
 
 /// The four image fields of an interest group.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -110,12 +111,12 @@ pub async fn load(pool: &MySqlPool, media: &MediaStore, ids: &[&str]) -> sqlx::R
     if ids.is_empty() {
         return Ok(ImageMap::default());
     }
-    let marks = vec!["?"; ids.len()].join(", ");
+    let list = marks(ids.len());
     let sql = format!(
         "SELECT a.target_id, a.role, a.media_id FROM media_attachment a
          JOIN media_asset m ON m.id = a.media_id
          WHERE a.target_type = 'interest_group' AND a.role IN ('cover', 'icon') AND m.status = 'ATTACHED'
-           AND a.target_id IN ({marks})
+           AND a.target_id IN ({list})
          ORDER BY a.target_id, a.sort_order, a.created_at, a.id"
     );
     let mut query = sqlx::query_as::<_, (String, String, String)>(sqlx::AssertSqlSafe(sql));

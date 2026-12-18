@@ -19,6 +19,7 @@
 use std::collections::{HashMap, HashSet};
 
 use platform::pagination::py_int;
+use platform::sql::marks;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
@@ -84,10 +85,6 @@ pub fn check(rules: &[(&str, &str)], l: &Learner) -> Value {
         .collect();
     let eligible = results.iter().all(|r| r["met"] == true);
     json!({ "eligible": eligible, "rules": results })
-}
-
-fn marks(n: usize) -> String {
-    vec!["?"; n].join(", ")
 }
 
 /// The learner's karma, level and the skills the rules name. Skill ids

@@ -17,6 +17,7 @@ use bytes::Bytes;
 use chrono::NaiveDate;
 use platform::auth::AuthUser;
 use platform::form::{Body, CharSpec, Errors, char_field, date_field, email_ok};
+use platform::sql::marks;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::Value;
 use sqlx::MySqlPool;
@@ -148,8 +149,8 @@ async fn communities(pool: &MySqlPool, body: &Body, errors: &mut Errors) -> sqlx
         }
     }
     if !ids.is_empty() {
-        let marks = vec!["?"; ids.len()].join(", ");
-        let sql = format!("SELECT COUNT(*) FROM organization WHERE org_type = 'Community' AND id IN ({marks})");
+        let list = marks(ids.len());
+        let sql = format!("SELECT COUNT(*) FROM organization WHERE org_type = 'Community' AND id IN ({list})");
         let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql));
         for id in &ids {
             q = q.bind(id);
