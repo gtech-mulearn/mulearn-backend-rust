@@ -10,6 +10,7 @@ The site module serves the reads behind the public μLearn website and the mobil
 | GET | `top100/leaderboard/` | public | `top100_view.py::Leaderboard` | `[{id, full_name, profile_pic, total_karma, org, dis, state, time_}]`, the TOP100 programme board |
 | GET | `public/career-lab/ongoing/` | public | `career_lab_views.py::PublicOngoingHiringAPI` | `{data, pagination}` of hiring posts still open |
 | GET | `public/career-lab/previous/` | public | `career_lab_views.py::PublicPreviousHiringAPI` | `{data, pagination}` of closed hiring posts |
+| GET | `public/external/user/` | public, 100 a minute per client | `external_api_views.py::ExternalUserDetailsAPI` | `{full_name, muid, interest_groups, organizations, profile_pic, karma}` of a public profile |
 | GET | `public/global-count/` | public | `common_views.py::GlobalCountAPI` | landing page counters, below |
 | GET | `public/list-ig/` | public | `ListIGAPI` | `[{name}]` of the active interest groups |
 | GET | `public/ig/list/` | public | `dash_ig_view.py::PublicInterestGroupListApi` | `{interestGroups: [{id, name, leads, mentors, thinktank, impact_projects}]}` |
@@ -25,6 +26,26 @@ The site module serves the reads behind the public μLearn website and the mobil
 ### `app/version/`
 
 Reads the six `system_setting` rows `app_{android,ios}_{min_version,latest_version,store_url}` by primary key. A missing row is `""`. Keys match exactly: the column's collation would also return `APP_IOS_STORE_URL`, which Django's dictionary lookup does not use, and neither does Rust. Read on every request, so an Admin's change shows at once.
+
+### `public/external/user/`
+
+A profile card for other websites, found by `?muid=` (the last value).
+
+| Case | Answer |
+|---|---|
+| no `muid`, or an empty one | 400 `muid parameter is required` |
+| no active user with that μID | 404 `User not found` |
+| a private profile, or no settings row | 404 `User not found` ([ADR 0033](../../adr/0033-private-profiles-on-public-reads.md); Django answered 403, W1-B34) |
+| more than 100 requests in a minute from one client | 429 `Rate limit exceeded. Maximum 100 requests per minute allowed.` with `Retry-After` |
+
+The card's keys are `full_name, muid, interest_groups, organizations, profile_pic, karma`:
+- `interest_groups` are `[{id, name}]` of the groups the user is in now (W1-B42);
+- `organizations` are `[{id, title, code, org_type}]` of every organisation link;
+- both lists are in the order the links were made;
+- `karma` is the wallet's, `null` without one;
+- `profile_pic` is the picture URL, or `null`.
+
+Every request counts towards the limit, whatever the answer. The client is the address the trusted proxy recorded, not the first `X-Forwarded-For` entry (W1-B31). The limit allows a burst of 100, then one more every 0.6 s; Django counted 100 in a fixed minute from the first request.
 
 ### `public/global-count/`
 
@@ -151,7 +172,7 @@ None of these routes checks a role. `global-count` counts Mentor and Enabler rol
 
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. Writes nothing.
 
 ## Caching and freshness
 
@@ -164,6 +185,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | `public/ig/{pk}/` | none |
 | `public/jobs/` | none |
 | `public/career-lab/*` | none |
+| `public/external/user/` | none; the limit's counters are in memory, per process |
 | `public/leaderboard/top-100/` | 5 minutes, one build at a time (W1-B25), as Django's |
 | `public/list-ig-top100/` | 60 s per set of group names (sorted, repeats dropped), at most 256 sets. Django had no cache (W1-B43) |
 | `top100/leaderboard/` | 10 minutes, one build at a time, as Django's |
@@ -185,7 +207,9 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B17 | The three boards break ties on the user id |
 | W1-B18 | `top100/leaderboard/` runs under `ONLY_FULL_GROUP_BY` |
 | W1-B25 | Requests that arrive while a board is being rebuilt wait for that one build instead of polling |
-| W1-B42 | The boards list the groups a user is in now, not the ones they left |
+| W1-B42 | The boards and the external card list the groups a user is in now, not the ones they left |
+| W1-B24 | The external card's limit cannot answer 500 |
+| W1-B31, W1-B34 | Security fixes on the external card (ADR 0033 for W1-B34) |
 | W1-B43 | `list-ig-top100/` is cached for 60 s |
 
 ## Tests
@@ -197,5 +221,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 `crates/server/tests/api/site_careers.rs`: both lists against SQL, key order, filters, search, sort, and a post without a creator (keys left out).
 
 `crates/server/tests/api/site_boards.rs`: each board against SQL written apart from the route's: order, keys, karma, current groups and organisations; the IG board's empty answer and the cached copy for the same names in another order; the TOP100 board's float karma, `time_` format, picture and organisation.
+
+`crates/server/tests/api/site_external.rs`: the card against SQL (keys, karma, picture, current groups, organisations), no or empty `muid`, unknown, private and suspended users; the limit's 101st request, its text and `Retry-After`, spoofed first entries sharing one count, another client counted apart.
 
 `crates/server/tests/api/site_jobs.rs`: listed postings against SQL (expired ones left out), key order, paging, search, every sort, and for an added posting the full eligibility answer (karma met and not met, a non-integer level rule, a missing skill by name, an other rule), anonymous and refused-token viewers. `jobs/eligibility.rs` has unit tests and property tests (eligible exactly when every rule is met; non-integer values never met).

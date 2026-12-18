@@ -26,6 +26,7 @@ mod profile_read;
 mod profile_write;
 mod site_boards;
 mod site_careers;
+mod site_external;
 mod site_igs;
 mod site_jobs;
 mod site_reads;

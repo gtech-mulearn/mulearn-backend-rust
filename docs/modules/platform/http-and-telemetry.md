@@ -16,7 +16,7 @@
 
 `server::api` adds `client_ip::middleware` around every route. It puts `ClientIp` in the request's extensions: the N-th `X-Forwarded-For` entry from the right, N being `MULEARN_RS_TRUSTED_PROXIES` (default 1, nginx), or the socket peer when the header has fewer entries or an entry is not an address. `serve` runs with connect info, so the peer is known. This is the authserver's `client_ip` rule. Django's limits used the first entry or the whole header, which the client writes, so the limits could be dodged (W1-B31).
 
-`throttle::Limiter::new(scope, Rate::per_minute(n))` allows `n` requests per minute per key as a burst of `n` that refills evenly (one instant per key, swept when idle). A refused request gets DRF's 429 envelope with `Retry-After` and counts `mulearn_throttled_total{scope}`. Counters are per process.
+`throttle::Limiter::new(scope, Rate::per_minute(n))` allows `n` requests per minute per key as a burst of `n` that refills evenly (one instant per key, swept when idle). A refused request gets DRF's 429 envelope with `Retry-After` and counts `mulearn_throttled_total{scope}`. Counters are per process. `take(key)` counts the same way but returns the wait in seconds, for a route that answers with its own text (`ApiError::Limited`).
 
 ```rust
 st.limits.campus_details.check(&ip.to_string())?;   // handler takes `ClientIp(ip): ClientIp`

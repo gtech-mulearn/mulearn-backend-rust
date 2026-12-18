@@ -123,6 +123,9 @@ pub enum ApiError {
     /// `404` for a route or resource the Rust API does not serve.
     #[error("not found")]
     NotFound,
+    /// `404` with a view's own text (`get_failure_response(http_status_code=404)`).
+    #[error("missing: {0}")]
+    Missing(String),
     /// `405` for a method the route does not serve, with DRF's text
     /// (`Method "PUT" not allowed.`).
     #[error("method not allowed: {0}")]
@@ -134,6 +137,14 @@ pub enum ApiError {
     /// may try again after this many seconds.
     #[error("throttled for {0} s")]
     Throttled(u64),
+    /// `429` with a route's own text and a `Retry-After` header.
+    #[error("rate limited for {wait} s: {text}")]
+    Limited {
+        /// The general message.
+        text: String,
+        /// Seconds until the next request passes.
+        wait: u64,
+    },
     /// `500` with a random `error_id` that is also logged.
     #[error("internal error: {0}")]
     Internal(#[source] anyhow::Error),
@@ -177,6 +188,12 @@ fn failure(status: StatusCode, code: u16, message: &Message, response: &Value) -
     (status, axum::Json(body)).into_response()
 }
 
+fn too_many(text: String, wait: u64) -> Response {
+    let mut res = failure(StatusCode::TOO_MANY_REQUESTS, 429, &Message::general(text), &json!({}));
+    res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(wait));
+    res
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         match self {
@@ -187,6 +204,7 @@ impl IntoResponse for ApiError {
                 (StatusCode::FORBIDDEN, axum::Json(body)).into_response()
             }
             Self::NotFound => failure(StatusCode::NOT_FOUND, 404, &Message::general("Not found"), &json!({})),
+            Self::Missing(text) => failure(StatusCode::NOT_FOUND, 404, &Message::general(text), &json!({})),
             Self::MethodNotAllowed(method) => failure(
                 StatusCode::METHOD_NOT_ALLOWED,
                 405,
@@ -196,12 +214,8 @@ impl IntoResponse for ApiError {
             Self::Unsupported(text) => {
                 failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, 415, &Message::general(text), &json!({}))
             }
-            Self::Throttled(wait) => {
-                let mut res =
-                    failure(StatusCode::TOO_MANY_REQUESTS, 429, &Message::general(throttled_text(wait)), &json!({}));
-                res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(wait));
-                res
-            }
+            Self::Throttled(wait) => too_many(throttled_text(wait), wait),
+            Self::Limited { text, wait } => too_many(text, wait),
             Self::Internal(err) => {
                 let error_id = uuid::Uuid::new_v4().simple().to_string();
                 tracing::error!(error_id = %error_id, error = ?err, "unhandled error");

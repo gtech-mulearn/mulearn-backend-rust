@@ -67,10 +67,21 @@ impl Limiter {
     /// Counts one request for `key`, or refuses it with DRF's 429 and the
     /// whole seconds until the next one passes.
     pub fn check(&self, key: &str) -> Result<(), ApiError> {
-        self.check_at(key, Instant::now())
+        self.take(key).map_err(ApiError::Throttled)
     }
 
+    /// Counts one request for `key`, or refuses it with the whole seconds
+    /// until the next one passes (for routes with their own 429 text).
+    pub fn take(&self, key: &str) -> Result<(), u64> {
+        self.take_at(key, Instant::now())
+    }
+
+    #[cfg(test)]
     fn check_at(&self, key: &str, now: Instant) -> Result<(), ApiError> {
+        self.take_at(key, now).map_err(ApiError::Throttled)
+    }
+
+    fn take_at(&self, key: &str, now: Instant) -> Result<(), u64> {
         let interval = self.rate.interval();
         // A key may run this far ahead of `now` and still be served: the burst.
         let tolerance = interval * self.rate.limit.saturating_sub(1);
@@ -84,7 +95,7 @@ impl Limiter {
             drop(slots);
             metrics::counter!("mulearn_throttled_total", "scope" => self.scope).increment(1);
             let wait = ahead.saturating_sub(tolerance);
-            return Err(ApiError::Throttled(wait.as_secs() + u64::from(wait.subsec_nanos() > 0)));
+            return Err(wait.as_secs() + u64::from(wait.subsec_nanos() > 0));
         }
         slots.insert(key.to_owned(), tat + interval);
         Ok(())

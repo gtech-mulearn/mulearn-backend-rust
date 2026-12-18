@@ -6,6 +6,7 @@
 //! | `top100/leaderboard/` | GET | public | [`boards::programme`] |
 //! | `public/career-lab/ongoing/` | GET | public | [`careers`] |
 //! | `public/career-lab/previous/` | GET | public | [`careers`] |
+//! | `public/external/user/` | GET | public, 100 a minute per client | [`external`] |
 //! | `public/global-count/` | GET | public | [`counts`] |
 //! | `public/list-ig/` | GET | public | [`igs`] |
 //! | `public/ig/list/` | GET | public | [`igs::list`] |
@@ -21,6 +22,7 @@ pub mod appver;
 pub mod boards;
 pub mod careers;
 pub mod counts;
+pub mod external;
 pub mod igs;
 pub mod jobs;
 pub mod levels;
@@ -35,6 +37,7 @@ use axum::routing::get;
 use bytes::Bytes;
 use moka::future::Cache;
 use platform::Core;
+use platform::throttle::Limiter;
 use profile::levels::Catalogue;
 use serde_json::Value;
 
@@ -55,6 +58,8 @@ pub struct SiteState {
     pub ig_top100: Cache<Vec<String>, Bytes>,
     /// The TOP100 programme board envelope (10 minutes, as Django's).
     pub programme: Cache<(), Bytes>,
+    /// The external user lookup's per-client limit.
+    pub external: Limiter,
 }
 
 impl FromRef<SiteState> for platform::auth::AuthService {
@@ -74,6 +79,7 @@ impl SiteState {
             top100: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(5)).build(),
             ig_top100: Cache::builder().max_capacity(256).time_to_live(Duration::from_mins(1)).build(),
             programme: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
+            external: external::limiter(),
         }
     }
 }
@@ -103,6 +109,7 @@ pub fn router(state: SiteState) -> Router {
         .route("/api/v1/top100/leaderboard/", get(boards::programme::leaderboard))
         .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))
+        .route(&format!("{P}/external/user/"), get(external::user))
         .route(&format!("{P}/global-count/"), get(counts::global))
         .route(&format!("{P}/list-ig/"), get(igs::list_names))
         .route(&format!("{P}/ig/list/"), get(igs::list::list))
