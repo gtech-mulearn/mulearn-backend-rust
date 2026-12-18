@@ -8,6 +8,8 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `identity` | `auth/user-authentication/`, `google-mobile/`, `apple-mobile/`, `refresh-token/` | anyone (public) | [identity/](identity/README.md) |
 | `leaderboard` | `leaderboard/*`, 9 operations | anyone (public) | [leaderboard/](leaderboard/README.md) |
 | `profile` | `dashboard/profile/*`, 21 operations | own data: logged-in owner; public profiles: anyone | [profile/](profile/README.md) |
+| `catalog` | `dashboard/location/*/list/`, `public/list/{country,state,district,college}/` (wave 1) | anyone (public) | [catalog/](catalog/README.md) |
+| `site` | `app/version/`, `public/global-count/`, `list-ig/`, `list/levels/`, `profile-pic/{muid}/` (wave 1) | anyone (public) | [site/](site/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

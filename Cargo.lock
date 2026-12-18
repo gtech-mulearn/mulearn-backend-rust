@@ -292,6 +292,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "catalog"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bytes",
+ "moka",
+ "platform",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "cc"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2233,6 +2250,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
+ "catalog",
  "chrono",
  "dotenvy",
  "hmac 0.12.1",
@@ -2245,6 +2263,7 @@ dependencies = [
  "redis",
  "serde_json",
  "sha2 0.10.9",
+ "site",
  "sqlx",
  "tokio",
  "tower",
@@ -2341,6 +2360,24 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "site"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bytes",
+ "moka",
+ "platform",
+ "profile",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "sketches-ddsketch"

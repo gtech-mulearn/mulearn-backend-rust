@@ -56,7 +56,7 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-35 bugs, `W1-B1` to `W1-B35`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+37 bugs, `W1-B1` to `W1-B37`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
@@ -88,6 +88,8 @@ New platform pieces, which every later wave also needs:
 | W1-B26 | The public event sort map has a dead key and forces a direction | Behaviour kept; dead key dropped |
 | W1-B27 | One file-system check per row for profile pictures | One directory listing per snapshot |
 | W1-B35 | Found while building wave 1, in the wave 0 port: `PATCH ig-edit/` writes member-label role links in SQL, which Django's `UserRoleLink` signals never see, so Django kept the old role set cached for up to 60 s | The edit bumps Django's per-user role version (`Permissions::invalidate`). Not visible on the wire |
+| W1-B36 | Found while porting `public/list/levels/`: deleted tasks still marked open are listed, and tasks within a level have no order | Deleted tasks are left out, as in wave 0's profile levels; tasks ordered by `id` |
+| W1-B37 | `public/list-ig/` and the two `global-count` lists have no order | `list-ig` by name, then `id`; the count lists by their key |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)

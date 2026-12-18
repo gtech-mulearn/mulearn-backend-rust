@@ -17,11 +17,13 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+catalog.workspace = true
 identity.workspace = true
 leaderboard.workspace = true
 metrics-exporter-prometheus.workspace = true
 platform.workspace = true
 profile.workspace = true
+site.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

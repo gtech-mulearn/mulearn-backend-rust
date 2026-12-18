@@ -1,0 +1,67 @@
+//! Public site reads.
+//!
+//! | Route | Methods | Access | Module |
+//! |---|---|---|---|
+//! | `app/version/` | GET | public | [`appver`] |
+//! | `public/global-count/` | GET | public | [`counts`] |
+//! | `public/list-ig/` | GET | public | [`igs`] |
+//! | `public/list/levels/` | GET | public | [`levels`] |
+//! | `public/profile-pic/{muid}/` | GET | public | [`people`] |
+#![forbid(unsafe_code)]
+
+pub mod appver;
+pub mod counts;
+pub mod igs;
+pub mod levels;
+pub mod people;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::FromRef;
+use axum::routing::get;
+use bytes::Bytes;
+use moka::future::Cache;
+use platform::Core;
+use profile::levels::Catalogue;
+
+/// State of the site routes.
+#[derive(Clone)]
+pub struct SiteState {
+    /// Shared dependencies.
+    pub core: Core,
+    /// The level catalogue, shared with the profile routes (60 s).
+    pub catalogue: Cache<(), Arc<Catalogue>>,
+    /// The global-count envelope (5 minutes).
+    pub global_count: Cache<(), Bytes>,
+}
+
+impl FromRef<SiteState> for platform::auth::AuthService {
+    fn from_ref(s: &SiteState) -> Self {
+        s.core.auth.clone()
+    }
+}
+
+impl SiteState {
+    /// State sharing the profile routes' level catalogue.
+    pub fn new(core: Core, catalogue: Cache<(), Arc<Catalogue>>) -> Self {
+        Self {
+            core,
+            catalogue,
+            global_count: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(5)).build(),
+        }
+    }
+}
+
+/// Every site route.
+pub fn router(state: SiteState) -> Router {
+    const P: &str = "/api/v1/public";
+    Router::new()
+        .route("/api/v1/app/version/", get(appver::version))
+        .route(&format!("{P}/global-count/"), get(counts::global))
+        .route(&format!("{P}/list-ig/"), get(igs::list_names))
+        .route(&format!("{P}/list/levels/"), get(levels::list))
+        .route(&format!("{P}/profile-pic/{{muid}}/"), get(people::profile_pic))
+        .with_state(state)
+}

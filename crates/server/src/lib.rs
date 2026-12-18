@@ -15,10 +15,13 @@ use tokio::net::TcpListener;
 pub fn api(core: &Core) -> Router {
     let boards = leaderboard::LeaderboardState::new(core.clone());
     let profile_state = profile::ProfileState::new(core.clone(), boards.boards.clone());
+    let site_state = site::SiteState::new(core.clone(), profile_state.catalogue.clone());
     let api = Router::new()
         .merge(leaderboard::router(boards))
         .merge(profile::router(profile_state))
+        .merge(site::router(site_state))
         .merge(identity::router(core.clone()))
+        .merge(catalog::router(catalog::CatalogState::new(core.clone())))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

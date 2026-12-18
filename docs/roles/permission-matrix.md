@@ -53,6 +53,28 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | POST | `dashboard/profile/cover-pic/` | owner | No |
 | DELETE | `dashboard/profile/cover-pic/` | owner | No |
 
+### Catalog (wave 1, 7)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/location/countries/list/` | public | No |
+| GET | `dashboard/location/states/list/` | public | No |
+| GET | `dashboard/location/zones/list/` | public | No |
+| GET | `public/list/country/` | public | No |
+| GET | `public/list/state/` | public | No |
+| GET | `public/list/district/` | public | No |
+| GET | `public/list/college/` | public | No |
+
+### Site (wave 1, 5)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `app/version/` | public | No |
+| GET | `public/global-count/` | public | Counts Mentor and Enabler role links, verified or not |
+| GET | `public/list-ig/` | public | No |
+| GET | `public/list/levels/` | public | No |
+| GET | `public/profile-pic/{muid}/` | public | No |
+
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
 ### Permissions
