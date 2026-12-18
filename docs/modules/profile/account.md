@@ -50,7 +50,7 @@ A partial update. Only the fields sent are validated and written. Unknown fields
 | `communities` | A JSON array, or a repeated form key. Every item must be a string id of an existing organization with `org_type = 'Community'`. Duplicates are dropped. An empty list removes every Community link. | `This field may not be null.`, `Expected a list of items but got type "<type>".`, `One or more communities are invalid` |
 | `gender` | `null`, `""`, or exactly one of `Male`, `Female`, `Other`, `Prefer not to say` | `"<value>" is not a valid choice.` (the value as Python prints it, e.g. `"True"`) |
 | `dob` | `null`, or a date `YYYY-MM-DD` (month and day may have one digit) | `Date has wrong format. Use one of these formats instead: YYYY-MM-DD.` |
-| `district_id` | `null` clears it. A string or number must be an existing `district.id`. | `Invalid pk "<id>" - object does not exist.`, `Incorrect type. Expected pk value, received <list\|dict\|bool>.` |
+| `district_id` | `null` or `""` clears it (DRF's related fields read `""` as null). Any other value but a boolean must be an existing `district.id`; a list or dict is looked up as Python prints it, as Django does (`platform::form::primary_key_field`) | `Invalid pk "<value>" - object does not exist.`, `Incorrect type. Expected pk value, received bool.` |
 
 4. Apply the changes in one transaction (`apply`, `account/edit.rs:230`):
    1. Lock the caller's `user` row (`users::lock`).
@@ -132,6 +132,7 @@ Validation order and every message match `UserProfileEditSerializer` (`profile_s
 | `sharing_toggles_the_public_profile` | `profile_write.rs` | both messages, the public route following the switch, the error in `message`, empty form and empty JSON bodies, `No data available` |
 | `parallel_community_saves_all_succeed` | `concurrency.rs` | 12 simultaneous `PATCH` with `communities` all succeed, one link per community |
 | `logs_levels_socials_and_badges` | `profile_read.rs` | key order of `GET ""` |
-| `gender_choices`, `python_names` | `account/edit.rs` (unit) | choice errors and Python type names |
+| `gender_choices` | `account/edit.rs` (unit) | choice errors |
+| `python_str_of_json_values` | `platform/src/py.rs` (unit) | values as Python prints them in messages |
 
 Parity rules `B12`, `B14` and `B22` in `tools/parity.py` explain the expected differences from Django.

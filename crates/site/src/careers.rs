@@ -24,7 +24,7 @@ use chrono::{NaiveDate, NaiveDateTime, Utc};
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, py_int, query_last};
-use platform::search::like_contains;
+use platform::search::{any_contains, like_contains};
 use platform::sql::Arg;
 use platform::time::{drf_datetime, strptime_ymd};
 use serde_json::{Map, Value, json};
@@ -125,9 +125,9 @@ pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate, args: &mu
         }
     }
     if let Some(search) = PageQuery::parse(raw).search {
-        let like = like_contains(&search);
-        terms.push("(h.role LIKE ? OR h.organization LIKE ? OR h.title LIKE ? OR h.location LIKE ?)".to_owned());
-        args.extend(std::iter::repeat_n(Arg::Str(like), 4));
+        let (sql, patterns) = any_contains(&["h.role", "h.organization", "h.title", "h.location"], &search);
+        terms.push(sql);
+        args.extend(patterns);
     }
     terms
 }

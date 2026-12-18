@@ -1,4 +1,4 @@
-# Request bodies and field validation (`form.rs`)
+# Request bodies and field validation (`form.rs`, `py.rs`)
 
 Write routes must fail with the same 400 bodies Django REST framework produced. `form.rs` reproduces DRF's parsing and field rules, with its messages.
 
@@ -24,6 +24,18 @@ Multipart (cover upload) is parsed by axum in the cover handler.
 | `date_field(v)` | `DateField` | ISO `YYYY-MM-DD`. |
 | `uuid_field(v)` | `UUIDField` | Hex with or without dashes, any case. The error is `Must be a valid UUID.`, DRF 3.14's text. |
 | `email_ok(s)` | `EmailValidator` | Django's email rules. |
+| `primary_key_field(executor, table, v, allow_null)` | `PrimaryKeyRelatedField` | `null` and `""` are null (the null message unless `allow_null`); a boolean is `Incorrect type. Expected pk value, received bool.`; anything else is looked up as Python prints it (a list `[1]` as `"[1]"`, as Django 4.2 does) and answers the stored id or `Invalid pk "<value>" - object does not exist.`. The row is read `FOR SHARE`, so inside a transaction a delete of it waits for the commit. Checked against Django 4.2.7 and DRF 3.14 on 2026-12-19. |
+
+## Python's value rules (`py.rs`)
+
+Django's answers depend on a few Python rules, so they live in one place:
+
+| Function | Python |
+|---|---|
+| `py::truthy(v)` | `bool(value)`: `0`, `""`, `[]`, `{}`, `null` and `false` are false. |
+| `py::strip(s)`, `py::is_space(c)` | `str.strip()` and `str.isspace()`: Unicode white space plus `\x1c`–`\x1f`. Tokens and `CharField` use them. |
+| `py::type_name(v)` | the type name DRF puts in messages (`bool`, `float`, `list`, …). |
+| `py::to_str(v)`, `py::repr(v)` | `str()` and `repr()`: a string as itself, `True`/`False`/`None`, lists and dicts in `repr` form, for messages that quote a value. |
 
 `CharSpec::text(n)` is a required text column; `CharSpec::optional(n)` is a `null=True, blank=True` column.
 
@@ -35,4 +47,4 @@ DRF's `CharField` trims by default, so Django's change-password trims the curren
 
 ## Tests
 
-`form_tests.rs` (unit), doc-tests on each function, and the write tests in `crates/server/tests/api/profile_write.rs`, which send DRF's edge cases: lists for strings, booleans for numbers, blanks, long values, form-encoded bodies.
+`form_tests.rs` and the tests in `py.rs` (unit), doc-tests on each function, and the write tests in `crates/server/tests/api/profile_write.rs` and `catalog_locations.rs`, which send DRF's edge cases: lists for strings and ids, booleans for numbers, blanks, long values, form-encoded bodies.

@@ -19,7 +19,7 @@ use platform::bind_args;
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
-use platform::search::like_contains;
+use platform::search::any_contains;
 use platform::sql::{Arg, marks};
 use serde::Serialize;
 use serde_json::Value;
@@ -192,15 +192,16 @@ struct Item<'a> {
 
 async fn page(st: &CatalogState, raw: Option<&str>, id: Option<String>) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let mut terms = vec!["TRUE"];
+    let mut terms = vec!["TRUE".to_owned()];
     let mut args = Vec::new();
     if let Some(id) = id {
-        terms.push("c.id = ?");
+        terms.push("c.id = ?".to_owned());
         args.push(Arg::Str(id));
     }
     if let Some(search) = PageQuery::parse(raw).search {
-        terms.push("o.title LIKE ?");
-        args.push(Arg::Str(like_contains(&search)));
+        let (sql, patterns) = any_contains(&["o.title"], &search);
+        terms.push(sql);
+        args.extend(patterns);
     }
     let page = LIST.fetch::<CollegeRow>(pool, raw, &terms.join(" AND "), &args).await?;
     let orgs: Vec<&str> = page.rows.iter().map(|c| c.org_id.as_str()).collect();

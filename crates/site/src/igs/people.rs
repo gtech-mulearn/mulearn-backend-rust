@@ -50,18 +50,6 @@ impl FromIterator<Person> for Listed {
     }
 }
 
-/// Python truthiness of a JSON value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
-}
-
 /// The string μIDs a leads or think-tank column names (others match no user).
 ///
 /// ```
@@ -110,7 +98,7 @@ fn entry(muid: &Value, people: &Listed) -> Value {
 fn enrich(value: Value, people: &Listed) -> Option<Value> {
     let Value::Array(items) = value else { return Some(value) };
     let muid_of = |i: &Value| i.as_object().map(|o| o.get("muid").cloned().unwrap_or(Value::Null));
-    if !items.iter().filter_map(muid_of).any(|m| truthy(&m)) {
+    if !items.iter().filter_map(muid_of).any(|m| platform::py::truthy(&m)) {
         return Some(strip_emails(items));
     }
     if items.iter().filter_map(muid_of).any(|m| m.is_array() || m.is_object()) {

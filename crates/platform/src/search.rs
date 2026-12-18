@@ -10,6 +10,8 @@
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
+use crate::sql::Arg;
+
 /// Folds text for accent- and case-insensitive substring search.
 ///
 /// ```
@@ -53,6 +55,21 @@ pub fn like_contains(text: &str) -> String {
     }
     out.push('%');
     out
+}
+
+/// Django's search box: `Q(a__icontains=text) | Q(b__icontains=text) | ...`
+/// as `(a LIKE ? OR b LIKE ? ...)` and one bound pattern per column.
+///
+/// ```
+/// use platform::search::any_contains;
+/// use platform::sql::Arg;
+/// let (sql, args) = any_contains(&["o.title", "u.full_name"], "a_b");
+/// assert_eq!(sql, "(o.title LIKE ? OR u.full_name LIKE ?)");
+/// assert_eq!(args, [Arg::Str("%a\\_b%".into()), Arg::Str("%a\\_b%".into())]);
+/// ```
+pub fn any_contains(columns: &[&str], text: &str) -> (String, Vec<Arg>) {
+    let terms: Vec<String> = columns.iter().map(|c| format!("{c} LIKE ?")).collect();
+    (format!("({})", terms.join(" OR ")), vec![Arg::Str(like_contains(text)); columns.len()])
 }
 
 #[cfg(test)]

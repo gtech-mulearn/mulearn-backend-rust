@@ -12,6 +12,7 @@ use http::HeaderMap;
 use serde_json::{Map, Value};
 
 use crate::envelope::ApiError;
+use crate::py;
 
 /// "This field is required."
 pub const REQUIRED: &str = "This field is required.";
@@ -35,16 +36,29 @@ fn media_type(headers: &HeaderMap) -> Option<String> {
     Some(ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
 }
 
-fn py_type(v: &Value) -> &'static str {
-    match v {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
+/// DRF's `PrimaryKeyRelatedField` on `table` (an `id` primary key; the name
+/// comes from code, never from a request). `Ok(None)` is null, which an
+/// empty string also is; without `allow_null` that is the null message.
+/// `Err` holds the field's message. The row found is read `FOR SHARE`, so
+/// inside a transaction no one can delete it before the commit.
+pub async fn primary_key_field<'e, E>(
+    executor: E,
+    table: &str,
+    value: &Value,
+    allow_null: bool,
+) -> sqlx::Result<Result<Option<String>, String>>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    let pk = match value {
+        Value::Null => return Ok(if allow_null { Ok(None) } else { Err(NULL.to_owned()) }),
+        Value::String(s) if s.is_empty() => return Ok(if allow_null { Ok(None) } else { Err(NULL.to_owned()) }),
+        Value::Bool(_) => return Ok(Err("Incorrect type. Expected pk value, received bool.".to_owned())),
+        other => py::to_str(other),
+    };
+    let sql = format!("SELECT id FROM `{table}` WHERE id = ? FOR SHARE");
+    let found: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(&pk).fetch_optional(executor).await?;
+    Ok(found.map(Some).ok_or_else(|| format!("Invalid pk \"{pk}\" - object does not exist.")))
 }
 
 impl Body {
@@ -57,7 +71,7 @@ impl Body {
         match mt.as_str() {
             "application/json" => match serde_json::from_slice::<Value>(bytes) {
                 Ok(Value::Object(data)) => Ok(Self { data, ..Self::default() }),
-                Ok(other) => Ok(Self { non_object: Some(py_type(&other)), ..Self::default() }),
+                Ok(other) => Ok(Self { non_object: Some(py::type_name(&other)), ..Self::default() }),
                 Err(e) => Err(ApiError::bad(format!("JSON parse error - {e}"))),
             },
             "application/x-www-form-urlencoded" => {
@@ -89,7 +103,7 @@ impl Body {
 
     /// `request.data.get(key)` when the value is truthy in Python.
     pub fn truthy(&self, key: &str) -> Option<&Value> {
-        self.get(key).filter(|v| truthy(v))
+        self.get(key).filter(|v| py::truthy(v))
     }
 
     /// A list field: every value of a repeated form key, or a JSON array.
@@ -100,7 +114,7 @@ impl Body {
         self.data.get(key).map(|v| match v {
             Value::Array(items) => Ok(items.clone()),
             Value::Null => Err(NULL.to_owned()),
-            other => Err(format!("Expected a list of items but got type \"{}\".", py_type(other))),
+            other => Err(format!("Expected a list of items but got type \"{}\".", py::type_name(other))),
         })
     }
 
@@ -154,18 +168,6 @@ impl Body {
             return Ok(None);
         }
         char_field(v, spec)
-    }
-}
-
-/// Python truthiness of a JSON value.
-pub fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
     }
 }
 
@@ -228,11 +230,7 @@ impl CharSpec {
     }
 }
 
-fn py_strip(s: &str) -> &str {
-    s.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-}
-
-fn py_str(v: &Value) -> Option<String> {
+fn char_text(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -254,8 +252,8 @@ pub fn char_field(v: &Value, spec: &CharSpec) -> Result<Option<String>, String> 
     if v.is_null() {
         return if spec.allow_null { Ok(None) } else { Err(NULL.into()) };
     }
-    let raw = py_str(v).ok_or_else(|| "Not a valid string.".to_owned())?;
-    let value = if spec.trim { py_strip(&raw).to_owned() } else { raw };
+    let raw = char_text(v).ok_or_else(|| "Not a valid string.".to_owned())?;
+    let value = if spec.trim { py::strip(&raw).to_owned() } else { raw };
     if value.is_empty() {
         return if spec.allow_blank { Ok(Some(String::new())) } else { Err(BLANK.into()) };
     }

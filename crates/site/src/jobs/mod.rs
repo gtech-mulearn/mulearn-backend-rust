@@ -25,7 +25,7 @@ use platform::auth::MaybeUser;
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
-use platform::search::like_contains;
+use platform::search::any_contains;
 use platform::sql::Arg;
 use platform::sql::marks;
 use platform::time::drf_datetime;
@@ -39,7 +39,8 @@ pub const SORT: SortMap = SortMap(&[("title", &["j.title"]), ("created_at", &["j
 const FROM: &str = "FROM company_jobs j JOIN company c ON c.id = j.company_id";
 const LISTED: &str = "j.status = 'Active' AND j.is_deleted = 0 AND c.status = 'verified'
     AND (j.expires_at IS NULL OR j.expires_at >= ?)";
-const SEARCH: &str = "(j.title LIKE ? OR j.location LIKE ? OR j.job_type LIKE ? OR c.name LIKE ?)";
+/// The columns `search` matches.
+const SEARCHED: &[&str] = &["j.title", "j.location", "j.job_type", "c.name"];
 const SELECT: &str = "SELECT j.id, c.name AS company_name, c.logo AS company_logo, j.title, j.experience,
     j.job_description, j.location, j.salary_range, CAST(j.job_type AS CHAR) AS job_type,
     CAST(j.status AS CHAR) AS status, j.duration_value, CAST(j.duration_unit AS CHAR) AS duration_unit,
@@ -117,8 +118,9 @@ pub async fn list(State(st): State<SiteState>, user: MaybeUser, RawQuery(raw): R
     let mut args = vec![Arg::Time(Utc::now().naive_utc())];
     let mut filter = LISTED.to_owned();
     if let Some(search) = PageQuery::parse(raw.as_deref()).search {
-        filter = format!("{filter} AND {SEARCH}");
-        args.extend(std::iter::repeat_n(Arg::Str(like_contains(&search)), 4));
+        let (sql, patterns) = any_contains(SEARCHED, &search);
+        filter = format!("{filter} AND {sql}");
+        args.extend(patterns);
     }
     let select = format!(
         "{SELECT} {FROM} LEFT JOIN `user` cu ON cu.id = j.created_by LEFT JOIN `user` au ON au.id = j.approved_by"

@@ -15,6 +15,8 @@ use hmac::{Hmac, Mac};
 use serde_json::{Map, Value};
 use sha2::Sha256;
 
+use crate::py;
+
 /// Text for a missing or non-Bearer header (kept from Django).
 pub const INVALID_HEADER_MESSAGE: &str = "Invalid token header";
 /// Text for `Authorization: Bearer` with nothing after it.
@@ -112,7 +114,7 @@ pub fn bearer_token(raw: Option<&[u8]>) -> Result<&str, TokenError> {
         Some(raw) => raw,
     };
     let text = std::str::from_utf8(raw).map_err(|_| TokenError::UnreadableHeader)?;
-    let mut parts = text.split(is_py_space).filter(|p| !p.is_empty());
+    let mut parts = text.split(py::is_space).filter(|p| !p.is_empty());
     match (parts.next(), parts.next(), parts.next()) {
         (Some("Bearer"), Some(token), None) => Ok(token),
         (Some("Bearer"), None, _) => Err(TokenError::EmptyToken),
@@ -122,10 +124,6 @@ pub fn bearer_token(raw: Option<&[u8]>) -> Result<&str, TokenError> {
 }
 
 /// Python `str.isspace()` for `str.split()` with no separator.
-fn is_py_space(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
-}
-
 /// Verifies HS256 tokens with one shared key.
 #[derive(Clone)]
 pub struct TokenVerifier {
@@ -201,7 +199,7 @@ fn py_int(value: &Value) -> Option<i128> {
             .or_else(|| n.as_u64().map(i128::from))
             .or_else(|| n.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i128)),
         Value::String(s) => {
-            let t = s.trim_matches(is_py_space);
+            let t = s.trim_matches(py::is_space);
             let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
             let valid = !digits.is_empty()
                 && !digits.starts_with('_')
@@ -231,7 +229,7 @@ fn validate_registered_claims(payload: &Map<String, Value>, now: i64) -> Result<
     {
         return Err(TokenError::Expired);
     }
-    if payload.get("aud").is_some_and(py_truthy) {
+    if payload.get("aud").is_some_and(py::truthy) {
         return Err(TokenError::Undecodable);
     }
     for key in ["sub", "jti"] {
@@ -242,21 +240,10 @@ fn validate_registered_claims(payload: &Map<String, Value>, now: i64) -> Result<
     Ok(())
 }
 
-fn py_truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
-}
-
 /// Django `_check_main_claims` + `check_token_family(payload, "main")`.
 pub fn check_main_claims(payload: Map<String, Value>, now: DateTime<Utc>) -> Result<Claims, TokenError> {
     let user_id = match payload.get("id") {
-        Some(Value::String(s)) if !s.trim_matches(is_py_space).is_empty() => s.trim_matches(is_py_space).to_owned(),
+        Some(Value::String(s)) if !s.trim_matches(py::is_space).is_empty() => s.trim_matches(py::is_space).to_owned(),
         _ => return Err(TokenError::NoUserId),
     };
     let expiry = payload.get("expiry").and_then(Value::as_str).and_then(parse_expiry).ok_or(TokenError::BadExpiry)?;

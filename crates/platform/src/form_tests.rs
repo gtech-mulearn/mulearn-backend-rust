@@ -26,16 +26,6 @@ fn parses_like_drf() {
 }
 
 #[test]
-fn truthiness() {
-    for v in [json!(null), json!(false), json!(0), json!(""), json!([]), json!({})] {
-        assert!(!truthy(&v));
-    }
-    for v in [json!(true), json!(2), json!("x"), json!([0]), json!({"a": 0})] {
-        assert!(truthy(&v));
-    }
-}
-
-#[test]
 fn json_list_errors() {
     let b = Body::from_json(json!({"a": "x", "n": null}).as_object().unwrap().clone());
     assert_eq!(b.list("a").unwrap().unwrap_err(), "Expected a list of items but got type \"str\".");

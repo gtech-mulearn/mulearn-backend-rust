@@ -52,7 +52,7 @@ pub enum Outcome {
 /// ```
 pub fn interpret(status: u16, body: Option<Value>, failure: &str) -> Outcome {
     let Some(Value::Object(data)) = body else { return Outcome::Refused(failure.to_owned()) };
-    if data.get("hasError").is_some_and(platform::form::truthy) || status >= 400 {
+    if data.get("hasError").is_some_and(platform::py::truthy) || status >= 400 {
         let general = data.get("message").and_then(Value::as_object).and_then(|m| m.get("general"));
         let text = match general {
             Some(Value::Array(items)) if !items.is_empty() => match &items[0] {

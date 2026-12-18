@@ -16,7 +16,8 @@ use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDate;
 use platform::auth::AuthUser;
-use platform::form::{Body, CharSpec, Errors, char_field, date_field, email_ok};
+use platform::form::{Body, CharSpec, Errors, char_field, date_field, email_ok, primary_key_field};
+use platform::py;
 use platform::sql::marks;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::Value;
@@ -40,25 +41,6 @@ pub struct Changes {
     district: Option<Option<String>>,
 }
 
-fn py_display(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::Null => "None".into(),
-        other => other.to_string(),
-    }
-}
-
-fn py_type(v: &Value) -> &'static str {
-    match v {
-        Value::Bool(_) => "bool",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-        _ => "str",
-    }
-}
-
 async fn taken(pool: &MySqlPool, column: &str, value: &str, user_id: &str) -> sqlx::Result<bool> {
     let sql = format!("SELECT 1 FROM `user` WHERE {column} = ? AND id <> ? LIMIT 1");
     let hit: Option<(i32,)> =
@@ -72,7 +54,7 @@ fn gender(v: &Value) -> Result<Option<String>, String> {
         Value::Null => Ok(None),
         Value::String(s) if s.is_empty() => Ok(Some(String::new())),
         _ => {
-            let shown = py_display(v);
+            let shown = py::to_str(v);
             if GENDERS.contains(&shown.as_str()) && v.is_string() {
                 Ok(Some(shown))
             } else {
@@ -163,24 +145,6 @@ async fn communities(pool: &MySqlPool, body: &Body, errors: &mut Errors) -> sqlx
     Ok(Some(ids))
 }
 
-async fn district(pool: &MySqlPool, v: &Value, errors: &mut Errors) -> sqlx::Result<Option<Option<String>>> {
-    let id = match v {
-        Value::Null => return Ok(Some(None)),
-        Value::String(_) | Value::Number(_) => py_display(v),
-        other => {
-            errors.add("district_id", format!("Incorrect type. Expected pk value, received {}.", py_type(other)));
-            return Ok(None);
-        }
-    };
-    let found: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM district WHERE id = ?").bind(&id).fetch_optional(pool).await?;
-    if let Some((real,)) = found {
-        return Ok(Some(Some(real)));
-    }
-    errors.add("district_id", format!("Invalid pk \"{id}\" - object does not exist."));
-    Ok(None)
-}
-
 /// Validates every sent field (unknown fields are ignored).
 async fn validate(pool: &MySqlPool, user_id: &str, body: &Body) -> Result<Changes, ApiError> {
     let mut errors = Errors::default();
@@ -211,7 +175,10 @@ async fn validate(pool: &MySqlPool, user_id: &str, body: &Body) -> Result<Change
         }
     }
     if let Some(v) = body.get("district_id") {
-        c.district = district(pool, v, &mut errors).await?;
+        match primary_key_field(pool, "district", v, true).await? {
+            Ok(id) => c.district = Some(id),
+            Err(m) => errors.add("district_id", m),
+        }
     }
     if errors.is_empty() { Ok(c) } else { Err(errors.into_response_error()) }
 }
@@ -328,13 +295,5 @@ mod tests {
         assert_eq!(gender(&json!(null)), Ok(None));
         assert_eq!(gender(&json!("male")), Err("\"male\" is not a valid choice.".into()));
         assert_eq!(gender(&json!(true)), Err("\"True\" is not a valid choice.".into()));
-    }
-
-    #[test]
-    fn python_names() {
-        assert_eq!(py_type(&json!([1])), "list");
-        assert_eq!(py_type(&json!({})), "dict");
-        assert_eq!(py_display(&json!(5)), "5");
-        assert_eq!(py_display(&json!(null)), "None");
     }
 }

@@ -57,8 +57,10 @@ async fn account_edit_validates_then_saves() {
             .fetch_one(&t.pool)
             .await
             .unwrap();
-    let district: String =
-        sqlx::query_scalar("SELECT id FROM district ORDER BY id LIMIT 1").fetch_one(&t.pool).await.unwrap();
+    let district: String = sqlx::query_scalar("SELECT id FROM district WHERE name NOT LIKE 'w1-%' ORDER BY id LIMIT 1")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
     let body = json!({
         "full_name": "  Rust Integration  ", "gender": "Female", "dob": "2001-02-03", "mobile": "",
         "district_id": district, "communities": [community, community],
@@ -444,11 +446,16 @@ async fn account_edit_rejects_each_bad_field_like_drf() {
         "One or more communities are invalid",
     );
     field(&t.json("PATCH", &path, Some(&tok), &json!({"district_id": 5})).await, "district_id", r#"Invalid pk \"5\""#);
-    field(&t.json("PATCH", &path, Some(&tok), &json!({"district_id": [1]})).await, "district_id", "received list.");
+    // A list or dict is looked up as Python prints it (Django 4.2, DRF 3.14).
+    field(
+        &t.json("PATCH", &path, Some(&tok), &json!({"district_id": [1]})).await,
+        "district_id",
+        r#"Invalid pk \"[1]\""#,
+    );
     field(
         &t.json("PATCH", &path, Some(&tok), &json!({"district_id": {"a": 1}})).await,
         "district_id",
-        "received dict.",
+        r#"Invalid pk \"{'a': 1}\""#,
     );
     field(&t.json("PATCH", &path, Some(&tok), &json!({"district_id": false})).await, "district_id", "received bool.");
 

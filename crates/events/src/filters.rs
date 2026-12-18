@@ -16,7 +16,7 @@
 
 use chrono::{Days, NaiveDate, NaiveDateTime};
 use platform::pagination::{query_all, query_last};
-use platform::search::like_contains;
+use platform::search::{any_contains, like_contains};
 
 use platform::sql::Arg;
 
@@ -124,9 +124,9 @@ pub fn conditions(raw: Option<&str>, now: NaiveDateTime, featured_only: bool, ar
         args.push(Arg::Str(like_contains(&v)));
     }
     if let Some(v) = last(raw, "search") {
-        terms.push("(e.title LIKE ? OR e.description LIKE ? OR e.venue_city LIKE ?)".to_owned());
-        let p = like_contains(&v);
-        args.extend([Arg::Str(p.clone()), Arg::Str(p.clone()), Arg::Str(p)]);
+        let (sql, patterns) = any_contains(&["e.title", "e.description", "e.venue_city"], &v);
+        terms.push(sql);
+        args.extend(patterns);
     }
     terms
 }
