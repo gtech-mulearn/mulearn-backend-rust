@@ -19,6 +19,7 @@ mod calendar_sessions;
 mod catalog_college_change;
 mod catalog_colleges;
 mod catalog_lists;
+mod catalog_locations;
 mod common;
 mod concurrency;
 mod events_public;

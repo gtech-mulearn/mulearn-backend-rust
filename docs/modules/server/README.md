@@ -6,7 +6,7 @@ The server crate owns no routes of its own. It joins the module routers into one
 
 | File | What it does |
 |---|---|
-| `src/lib.rs` | `api(core)`: merges the leaderboard, profile and identity routers, sets the JSON 404 fallback and applies `with_layers`. `serve(...)`: adds `/healthz`, `/readyz` and `/metrics`, listens, shuts down gracefully and closes the pool. |
+| `src/lib.rs` | `api(core)`: merges the module routers (leaderboard, profile, site, events, calendar, identity, catalog), sets the JSON 404 fallback and applies `with_layers`. `serve(...)`: adds `/healthz`, `/readyz` and `/metrics`, listens, shuts down gracefully and closes the pool. |
 | `src/main.rs` | Process setup only: tracing, the Prometheus recorder, `Settings::from_env`, bind, connect the pool, build `Core`, serve until SIGINT or SIGTERM. |
 | `tests/api/*.rs` | Integration tests that drive the real router (see below). |
 | `examples/microbench.rs` | Function-level benchmark cases for the [performance report](../../performance/README.md). |
@@ -52,12 +52,21 @@ None. Access rules live in the modules. See [roles/permission-matrix.md](../../r
 
 | File | Tests | Covers |
 |---|---|---|
-| `common/` | harness | `mod.rs`: the router on `mu_test`, requests, `settled` and `at_once`; `upstream.rs`: the fake authserver and Discord webhook; `fixtures.rs`: token minting, fixture lookups |
+| `common/` | harness | `mod.rs`: the router on `mu_test`, requests (`spawn_json` sends one on its own task), `settled` and `at_once`; `upstream.rs`: the fake authserver and Discord webhook; `fixtures.rs`: token minting, fixture lookups |
 | `identity.rs` | 3 | Login proxies |
 | `leaderboard.rs` | 5 | Boards, paging, search, mentor boards; the retired Wadhwani paths answer 404 |
 | `profile_read.rs` | 4 | Own and public profiles, logs, levels, badges, feed |
 | `profile_write/` | 10 | `account.rs`: PATCH, change-password, share toggle; `interest_groups.rs`: ig-edit; `socials_and_covers.rs`: socials, cover |
-| `concurrency.rs` | 3 | 12 simultaneous identical writes per route; no deadlock, no duplicate rows ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)) |
-| `ops.rs` | 3 | Serving on a real socket until shutdown; `/healthz`, `/readyz`, `/metrics`; the JSON 404 fallback with an `x-request-id` |
+| `concurrency.rs` | 4 | Simultaneous identical writes per route, no deadlock, no duplicate rows ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)); READ COMMITTED on every connection |
+| `permissions.rs` | 3 | `platform::permission` against the database and Django's Redis cache |
+| `extractors.rs` | 2 | The optional-login extractors against the account state |
+| `site_reads.rs`, `site_boards.rs`, `site_igs.rs`, `site_campus.rs`, `site_jobs.rs`, `site_careers.rs`, `site_external.rs`, `site_coupon.rs` | 6, 3, 5, 2, 1, 1, 2, 2 | The public site pages, each against SQL written apart from the route's ([site](../site/README.md)) |
+| `events_public.rs` | 5 | Public event list, featured list and detail ([events](../events/README.md)) |
+| `calendar_events.rs`, `calendar_sessions.rs`, `calendar_dashboard.rs` | 4, 6, 6 | Public event and session calendars and the dashboard calendar ([calendar](../calendar/README.md)) |
+| `catalog_lists.rs`, `catalog_colleges.rs`, `catalog_college_change.rs` | 3, 4, 8 | Location dropdowns and filter lists, the college list, change-college ([catalog](../catalog/README.md)) |
+| `catalog_locations/` | 10 | The admin location pages: `reads.rs` (access, lists, the schema's location columns, 405), `writes.rs` (every level, DRF's errors, deletes refused while in use), `races.rs` (lock waits seen in MySQL) |
+| `ops.rs` | 5 | Serving on a real socket until shutdown; `/healthz`, `/readyz`, `/metrics`; the JSON 404 fallback and request ids; CORS and security headers |
+
+104 tests in all.
 
 To run them, see [operations/running-tests.md](../../operations/running-tests.md).

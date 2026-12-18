@@ -6,19 +6,17 @@
 //! | `public/list/{country,state,district,college}/` | GET | public | [`lists`] |
 //! | `dashboard/college/`, `dashboard/college/{id}/` | GET | public | [`colleges`] |
 //! | `dashboard/college/change-college/` | PATCH | login | [`college_change`] |
+//! | `dashboard/location/{countries,states,zones,districts}/`, `.../{id}/` | GET, POST, PATCH, DELETE | `location.read`, `location.write` | [`locations`] |
 #![forbid(unsafe_code)]
 
 pub mod college_change;
 pub mod colleges;
 pub mod lists;
-
-use std::time::Duration;
+pub mod locations;
 
 use axum::Router;
 use axum::extract::FromRef;
 use axum::routing::{get, patch};
-use bytes::Bytes;
-use moka::future::Cache;
 use platform::Core;
 
 /// State of the catalog routes.
@@ -27,7 +25,7 @@ pub struct CatalogState {
     /// Shared dependencies.
     pub core: Core,
     /// Serialized dropdown envelopes (60 s).
-    pub dropdowns: Cache<lists::Dropdown, Bytes>,
+    pub dropdowns: lists::Dropdowns,
 }
 
 impl FromRef<CatalogState> for platform::auth::AuthService {
@@ -39,7 +37,7 @@ impl FromRef<CatalogState> for platform::auth::AuthService {
 impl CatalogState {
     /// Fresh state with empty caches.
     pub fn new(core: Core) -> Self {
-        Self { core, dropdowns: Cache::builder().max_capacity(3).time_to_live(Duration::from_mins(1)).build() }
+        Self { core, dropdowns: lists::Dropdowns::new() }
     }
 }
 
@@ -59,5 +57,6 @@ pub fn router(state: CatalogState) -> Router {
         .route(&format!("{C}/"), get(colleges::list))
         .route(&format!("{C}/change-college/"), patch(college_change::change))
         .route(&format!("{C}/{{id}}/"), get(colleges::one))
+        .merge(locations::router())
         .with_state(state)
 }

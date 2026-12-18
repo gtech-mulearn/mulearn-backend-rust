@@ -56,14 +56,14 @@ New platform pieces, which every later wave also needs:
 
 ## Latent bugs found
 
-46 bugs, `W1-B1` to `W1-B46`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
+47 bugs, `W1-B1` to `W1-B47`. Each is fixed in Rust and classed INTENDED in parity, unless it waits for a decision.
 
 | # | Bug | Fix |
 |---|---|---|
 | W1-B1 | The learning-circle family uses model fields that no longer exist; 7 operations answer 500 | Retired, not ported ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) |
 | W1-B2 | 12 location method/path pairs cannot work and answer 500 | Only the working pairs are routed; the rest answer 405 |
 | W1-B3 | An unknown id on location PATCH or DELETE answers 500 | 400 "not found" |
-| W1-B4 | Location writes fail on form bodies | JSON and form bodies both accepted |
+| W1-B4 | Location writes fail on form bodies, and a JSON body that is not an object answers 500 | JSON and form bodies both accepted; a body that is not an object gets DRF's 400 |
 | W1-B5 | Location PATCH accepts `created_by` from the body | Never read from the body |
 | W1-B6 | Location DELETE cascades into organisations and users | Refused with 400 while any row refers to it ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)) |
 | W1-B7 | A cache outage turns a committed location write into a 500 | Best-effort invalidation after commit |
@@ -99,6 +99,7 @@ New platform pieces, which every later wave also needs:
 | W1-B45 | Found while porting the campus page: revoked Campus Lead and execom role links are still shown | Only active role links |
 | W1-B43 | Found while porting the IG top-100: the public route runs its 1,150 ms query on every request, uncached | Cached 60 s per set of group names |
 | W1-B46 | Found while porting the college list: an alumnus with two Student role links is counted twice | Each alumni membership counts once |
+| W1-B47 | Found while porting the location writes: the serializers declare `label` themselves, so DRF drops the model's rules. A name over 75 characters reaches MySQL and answers 500, and a second country of the same name is saved though the model marks the name unique (the database has no unique index) | DRF's 75-character message; a country name already used (ignoring case and accents, as MySQL compares) is refused with DRF's unique message |
 | W1-B28 to W1-B34 | Security findings | Fixed; decisions in ADRs [0028](../adr/0028-college-change-waits-for-campus-approval.md), [0030](../adr/0030-one-event-visibility-rule.md), [0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md) and [0033](../adr/0033-private-profiles-on-public-reads.md); details in the confidential wave-1 blueprint |
 
 ## Heavy queries today (SQL time on the 50k-user bench database)

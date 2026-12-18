@@ -53,7 +53,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | POST | `dashboard/profile/cover-pic/` | owner | No |
 | DELETE | `dashboard/profile/cover-pic/` | owner | No |
 
-### Catalog (wave 1, 10)
+### Catalog (wave 1, 15)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -67,6 +67,13 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `dashboard/college/` | public | No |
 | GET | `dashboard/college/{id}/` | public | No |
 | PATCH | `dashboard/college/change-college/` | login (owner) | Holders of a verified campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead`, `{code} CampusIGCoLead`) cannot change college; the department may change ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
+| GET | `dashboard/location/{level}/` | role: Admins (`location.read`) | No |
+| GET | `dashboard/location/{level}/{id}/` | role: Admins (`location.read`) | No |
+| POST | `dashboard/location/{level}/` | role: Admins (`location.write`) | No |
+| PATCH | `dashboard/location/{level}/{id}/` | role: Admins (`location.write`) | No |
+| DELETE | `dashboard/location/{level}/{id}/` | role: Admins (`location.write`) | No |
+
+`{level}` is `countries`, `states`, `zones` or `districts`, so the five location rows are 20 operations. A caller without the permission gets 403 "You do not have the required role to access this page." before the body is parsed.
 
 ### Site (wave 1, 17)
 

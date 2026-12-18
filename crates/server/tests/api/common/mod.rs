@@ -17,6 +17,7 @@ use platform::Core;
 use platform::config::Settings;
 use serde_json::Value;
 use sqlx::MySqlPool;
+use tokio::task::JoinHandle;
 use tower::ServiceExt as _;
 pub use upstream::Upstream;
 
@@ -161,6 +162,11 @@ impl TestApp {
     /// A JSON request.
     pub async fn json(&self, method: &str, path: &str, token: Option<&str>, body: &Value) -> Res {
         self.call(json_request(method, path, token, body)).await
+    }
+
+    /// A JSON request on its own task, for a test that holds a lock meanwhile.
+    pub fn spawn_json(&self, method: &str, path: &str, token: Option<&str>, body: &Value) -> JoinHandle<Res> {
+        tokio::spawn(send(self.app.clone(), json_request(method, path, token, body)))
     }
 
     /// A form-encoded request.

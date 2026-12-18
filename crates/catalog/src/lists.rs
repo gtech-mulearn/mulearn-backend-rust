@@ -14,12 +14,18 @@
 //! public lists have no caller in the workspace (team decision).
 //!
 //! The dropdowns are cached for 60 s ([ADR 0016](../../../docs/adr/0016-sixty-second-freshness.md));
-//! Django keeps its own copy for 10 minutes and clears it on its own writes.
+//! a location write through this instance drops them at once. Django keeps
+//! its own copy for 10 minutes and clears it on its own writes.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use axum::extract::{RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use bytes::Bytes;
+use moka::future::Cache;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::pagination::query_last;
 use serde::Serialize;
@@ -68,13 +74,53 @@ async fn load_dropdown(pool: &MySqlPool, kind: Dropdown) -> Result<Bytes, ApiErr
     envelope::success_bytes(&rows).map_err(ApiError::internal)
 }
 
+/// The three dropdowns as ready envelope bytes, kept 60 s and built once
+/// when many requests ask together. Entries are keyed by a generation that
+/// [`Self::invalidate`] moves on, so a build that read the rows before a
+/// write lands under a key no later request asks for: moka's
+/// `invalidate_all` alone would keep such a build's result.
+#[derive(Clone)]
+pub struct Dropdowns {
+    cache: Cache<(Dropdown, u64), Bytes>,
+    generation: Arc<AtomicU64>,
+}
+
+impl Default for Dropdowns {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Dropdowns {
+    /// Empty dropdowns.
+    pub fn new() -> Self {
+        let cache = Cache::builder().max_capacity(6).time_to_live(Duration::from_mins(1)).build();
+        Self { cache, generation: Arc::default() }
+    }
+
+    /// The cached bytes of `kind`, or `load`'s, built once for requests
+    /// that ask together.
+    async fn get_with<F>(&self, kind: Dropdown, load: F) -> ApiResult<Bytes>
+    where
+        F: Future<Output = Result<Bytes, ApiError>>,
+    {
+        let generation = self.generation.load(Ordering::Acquire);
+        self.cache
+            .try_get_with((kind, generation), load)
+            .await
+            .map_err(|e| ApiError::internal(anyhow::anyhow!("{kind:?} dropdown: {e}")))
+    }
+
+    /// After a committed write: the next request reads the rows again.
+    pub fn invalidate(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.cache.invalidate_all();
+    }
+}
+
 async fn dropdown(st: &CatalogState, kind: Dropdown) -> ApiResult<Response> {
     let pool = st.core.pool.clone();
-    let bytes = st
-        .dropdowns
-        .try_get_with(kind, async move { load_dropdown(&pool, kind).await })
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("{kind:?} dropdown: {e}")))?;
+    let bytes = st.dropdowns.get_with(kind, async move { load_dropdown(&pool, kind).await }).await?;
     Ok(envelope::json_bytes(StatusCode::OK, bytes))
 }
 
@@ -162,5 +208,29 @@ mod tests {
     fn a_missing_id_is_is_null() {
         assert_eq!(id_filter("x", None), "x IS NULL");
         assert_eq!(id_filter("x", Some(&String::new())), "x = ?");
+    }
+
+    /// A build that read the rows before a write must not be served after
+    /// it: moka's `invalidate_all` alone keeps what a running build inserts.
+    #[tokio::test]
+    async fn a_build_running_across_a_write_is_not_kept() {
+        let dropdowns = Dropdowns::new();
+        let (started, building) = tokio::sync::oneshot::channel::<()>();
+        let (release, wait) = tokio::sync::oneshot::channel::<()>();
+        let slow = dropdowns.clone();
+        let before = tokio::spawn(async move {
+            slow.get_with(Dropdown::Zones, async move {
+                started.send(()).unwrap();
+                wait.await.unwrap();
+                Ok(Bytes::from_static(b"before"))
+            })
+            .await
+        });
+        building.await.unwrap();
+        dropdowns.invalidate();
+        release.send(()).unwrap();
+        assert_eq!(before.await.unwrap().unwrap(), "before", "the running request gets its build");
+        let after = dropdowns.get_with(Dropdown::Zones, async { Ok(Bytes::from_static(b"after")) }).await.unwrap();
+        assert_eq!(after, "after", "the next request reads again");
     }
 }
