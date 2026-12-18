@@ -3,10 +3,13 @@
 
     python3 tools/perf_report.py [--out docs/performance/django-vs-rust.html]
 
-Reads bench/results/: the fixed workload per stage (bench_django_warm.json, bench_rust_*_warm.json),
-the per-operation run (ops.json), the function cases (micro_py.json, micro_rs.json) and the parity
-report (parity.json, optional). The page is one self-contained file: the data is embedded as JSON
-and drawn as SVG by a small script, with a table view for every chart. Nothing is fetched.
+Reads bench/results/: wave 0's fixed workload per stage (bench_django_warm.json,
+bench_rust_*_warm.json), the per-operation run (ops.json), the function cases (micro_py.json,
+micro_rs.json), wave 1's workload per Rust build (wave1_<stage>.json, wave1_seeded_pgo.json; each
+run measures Django too) and the parity report (parity.json, optional). The page is one
+self-contained file: tools/report/page.html with the data embedded as JSON and the scripts in
+tools/report/ inlined (charts.js, then one file per wave), drawn as SVG with a table view for every
+chart. Nothing is fetched.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE.parent / "bench/results"
+PARTS = HERE / "report"
 
 STAGES = [
     ("bench_django_warm.json", "Django dev", "gunicorn, 12 workers × 4 threads", "django"),
@@ -40,6 +44,32 @@ SCENARIOS = {
     "user_levels": "Levels",
     "user_log": "Karma log",
     "ig_mentor": "IG mentor board",
+}
+
+# Wave 1: one run per Rust build, each with Django measured beside it on the same copy.
+W1_STAGES = [
+    ("wave1_release.json", "Rust: release", "thin LTO"),
+    ("wave1_dist.json", "Rust: fat LTO", "one codegen unit, panic=abort"),
+    ("wave1_pgo.json", "Rust: fat LTO + PGO", "profile-guided, trained on waves 0 and 1"),
+]
+W1_SEEDED = "wave1_seeded_pgo.json"
+W1_LABELS = {
+    "app_version": "App version", "global_count": "Global counts", "ig_list": "IG list",
+    "location_countries": "Country dropdown", "location_states": "State dropdown", "location_zones": "Zone dropdown",
+    "top100": "Public top 100", "levels": "Levels", "list_ig": "IG names", "list_country": "Countries",
+    "list_state": "States of a country", "list_district": "Districts of a state",
+    "list_college": "Colleges of a district", "profile_pic": "Profile picture", "ig_detail": "IG page",
+    "ig_top100": "IG top 100 (2 IGs)", "company_sessions": "Company sessions",
+    "company_sessions_month": "Company sessions, one month", "ig_mentor_sessions": "IG mentor sessions",
+    "campus_mentor_sessions_month": "Campus mentor sessions, one month",
+    "events_list": "Events", "events_list_viewer": "Events, logged in", "events_search": "Events, searched",
+    "events_featured": "Featured events", "event_detail": "One event", "jobs": "Jobs",
+    "jobs_viewer": "Jobs, logged in", "career_ongoing": "Career lab, ongoing", "career_previous": "Career lab, previous",
+    "colleges": "College list", "college_one": "One college", "partners": "Community partners",
+    "partner_one": "One community partner", "top100_board": "TOP100 board", "ig_detail_rich": "IG page, seeded IG",
+    "calendar_events_month": "All events, one month", "calendar_ig_events": "IG event calendar",
+    "calendar_campus_events": "Campus event calendar", "calendar_company_events": "Company event calendar",
+    "dashboard_calendar": "Dashboard calendar, logged in",
 }
 
 MICRO = {
@@ -100,6 +130,33 @@ def op_note(r: dict) -> str:
     return " ".join(n for n in notes if n)
 
 
+def wave1() -> dict | None:
+    """Wave 1's stages (Rust per build, Django beside each) and every scenario on the final build."""
+    if not (RESULTS / W1_STAGES[-1][0]).exists():
+        return None
+    stages = []
+    for file, label, detail in W1_STAGES:
+        if (RESULTS / file).exists():
+            d = load(file)
+            stages.append({"label": label, "detail": detail, "wall_s": d["rust"]["total_wall_s"],
+                           "peak_rss_mb": d["rust"]["peak_rss_mb"], "idle_rss_mb": d["rust"]["idle_rss_mb"],
+                           "dj_wall_s": d["django"]["total_wall_s"], "dj_peak_rss_mb": d["django"]["peak_rss_mb"]})
+    mixes = [("public", load(W1_STAGES[-1][0]))]
+    if (RESULTS / W1_SEEDED).exists():
+        mixes.append(("seeded", load(W1_SEEDED)))
+    scenarios = [{"name": k, "label": W1_LABELS.get(k, k), "mix": mix, "group": dj["group"],
+                  "dj": side(dj), "rs": side(doc["rust"]["scenarios"][k]),
+                  "dj_s": dj["wall_s"], "rs_s": doc["rust"]["scenarios"][k]["wall_s"]}
+                 for mix, doc in mixes for k, dj in doc["django"]["scenarios"].items()]
+    total = {who: sum(doc[who]["total_wall_s"] for _, doc in mixes) for who in ("django", "rust")}
+    return {"stages": stages, "scenarios": scenarios, "mixes": [m for m, _ in mixes],
+            "wall_dj": total["django"], "wall_rs": total["rust"],
+            "rss_dj": max(doc["django"]["peak_rss_mb"] for _, doc in mixes),
+            "rss_rs": max(doc["rust"]["peak_rss_mb"] for _, doc in mixes),
+            "requests": sum(sc["dj"]["n"] for sc in scenarios), "at": stamp(mixes[0][1]["at"]),
+            "geomean": geomean([sc["rs"]["rps"] / sc["dj"]["rps"] for sc in scenarios])}
+
+
 def build() -> dict:
     stages = []
     for file, label, detail, who in STAGES:
@@ -136,11 +193,13 @@ def build() -> dict:
     parity = None
     if (RESULTS / "parity.json").exists():
         p = load("parity.json")
-        counts = defaultdict(int)
+        counts, by_wave = defaultdict(int), defaultdict(lambda: defaultdict(int))
         for s in p["seeds"]:
             for r in s["results"]:
                 counts[r["verdict"]] += 1
-        parity = {"seeds": len(p["seeds"]), "requests": sum(counts.values()), **counts}
+                by_wave[r.get("wave", "wave0")][r["verdict"]] += 1
+        parity = {"seeds": len(p["seeds"]), "requests": sum(counts.values()), **counts,
+                  "waves": {w: dict(c) for w, c in sorted(by_wave.items())}}
 
     return {
         "meta": {"machine": "AMD Ryzen 5 5500U, 6 cores / 12 threads, Linux", "db": "MySQL 8.4 (local copy)",
@@ -154,7 +213,7 @@ def build() -> dict:
             "run_rss_dj": max(o_["dj"]["peak_rss_mb"] for o_ in ops_doc["rows"]),
             "run_rss_rs": max(o_["rs"]["peak_rss_mb"] for o_ in ops_doc["rows"])},
         "stages": stages, "scenarios": scenarios, "ops": ops, "modules": modules, "services": services,
-        "micro": micro, "parity": parity,
+        "micro": micro, "parity": parity, "wave1": wave1(),
     }
 
 
@@ -163,7 +222,8 @@ def main() -> None:
     ap.add_argument("--out", default=str(HERE.parent / "docs/performance/django-vs-rust.html"))
     args = ap.parse_args()
     data = json.dumps(build(), separators=(",", ":")).replace("</", "<\\/")
-    page = (HERE / "perf_report.html").read_text().replace("/*DATA*/null", data)
+    scripts = "".join((PARTS / name).read_text() for name in ("charts.js", "wave0.js", "wave1.js"))
+    page = (PARTS / "page.html").read_text().replace("/*SCRIPTS*/\n", scripts).replace("/*DATA*/null", data)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(page)
     print(f"wrote {args.out}")
