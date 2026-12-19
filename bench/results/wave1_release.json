@@ -1,0 +1,741 @@
+{
+ "label": "",
+ "db": "mu_parity_w1",
+ "concurrency": 16,
+ "scenario_file": "wave1_get.json",
+ "at": "2026-12-19T12:19:36+0530",
+ "django": {
+  "idle_rss_mb": 1326.6,
+  "peak_rss_mb": 2550.5,
+  "total_wall_s": 58.263,
+  "scenarios": {
+   "app_version": {
+    "wall_s": 1.768,
+    "rps": 1142.3,
+    "success_rate": 1.0,
+    "mean_ms": 13.93,
+    "p50_ms": 5.23,
+    "p95_ms": 9.61,
+    "p99_ms": 14.15,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 15.14,
+    "cpu_ms_per_req": 7.57
+   },
+   "global_count": {
+    "wall_s": 0.992,
+    "rps": 2031.5,
+    "success_rate": 1.0,
+    "mean_ms": 6.72,
+    "p50_ms": 4.02,
+    "p95_ms": 15.87,
+    "p99_ms": 21.78,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 7.37,
+    "cpu_ms_per_req": 3.685
+   },
+   "ig_list": {
+    "wall_s": 3.787,
+    "rps": 529.0,
+    "success_rate": 1.0,
+    "mean_ms": 29.47,
+    "p50_ms": 22.28,
+    "p95_ms": 53.83,
+    "p99_ms": 74.26,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 34.48,
+    "cpu_ms_per_req": 17.24
+   },
+   "location_countries": {
+    "wall_s": 0.61,
+    "rps": 3319.9,
+    "success_rate": 1.0,
+    "mean_ms": 4.76,
+    "p50_ms": 4.1,
+    "p95_ms": 9.17,
+    "p99_ms": 12.35,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 5.3,
+    "cpu_ms_per_req": 2.65
+   },
+   "location_states": {
+    "wall_s": 0.625,
+    "rps": 3232.2,
+    "success_rate": 1.0,
+    "mean_ms": 4.87,
+    "p50_ms": 3.54,
+    "p95_ms": 11.9,
+    "p99_ms": 15.53,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 5.18,
+    "cpu_ms_per_req": 2.59
+   },
+   "location_zones": {
+    "wall_s": 0.635,
+    "rps": 3187.1,
+    "success_rate": 1.0,
+    "mean_ms": 4.96,
+    "p50_ms": 4.04,
+    "p95_ms": 9.86,
+    "p99_ms": 12.94,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 5.2,
+    "cpu_ms_per_req": 2.6
+   },
+   "top100": {
+    "wall_s": 0.913,
+    "rps": 2208.0,
+    "success_rate": 1.0,
+    "mean_ms": 6.47,
+    "p50_ms": 5.53,
+    "p95_ms": 11.23,
+    "p99_ms": 17.51,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 7.44,
+    "cpu_ms_per_req": 3.72
+   },
+   "levels": {
+    "wall_s": 2.259,
+    "rps": 444.1,
+    "success_rate": 1.0,
+    "mean_ms": 35.64,
+    "p50_ms": 26.89,
+    "p95_ms": 74.62,
+    "p99_ms": 98.14,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 17.42,
+    "cpu_ms_per_req": 17.42
+   },
+   "list_ig": {
+    "wall_s": 0.692,
+    "rps": 1459.7,
+    "success_rate": 1.0,
+    "mean_ms": 10.82,
+    "p50_ms": 9.7,
+    "p95_ms": 17.01,
+    "p99_ms": 19.77,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 4.56,
+    "cpu_ms_per_req": 4.56
+   },
+   "list_country": {
+    "wall_s": 0.763,
+    "rps": 1321.8,
+    "success_rate": 1.0,
+    "mean_ms": 11.95,
+    "p50_ms": 10.47,
+    "p95_ms": 20.03,
+    "p99_ms": 24.91,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 5.01,
+    "cpu_ms_per_req": 5.01
+   },
+   "list_state": {
+    "wall_s": 0.824,
+    "rps": 1224.0,
+    "success_rate": 1.0,
+    "mean_ms": 12.91,
+    "p50_ms": 10.33,
+    "p95_ms": 25.36,
+    "p99_ms": 31.7,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 5.36,
+    "cpu_ms_per_req": 5.36
+   },
+   "list_district": {
+    "wall_s": 0.892,
+    "rps": 1129.8,
+    "success_rate": 1.0,
+    "mean_ms": 14.01,
+    "p50_ms": 12.19,
+    "p95_ms": 22.16,
+    "p99_ms": 29.23,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 6.15,
+    "cpu_ms_per_req": 6.15
+   },
+   "list_college": {
+    "wall_s": 1.285,
+    "rps": 781.8,
+    "success_rate": 1.0,
+    "mean_ms": 20.21,
+    "p50_ms": 15.42,
+    "p95_ms": 50.08,
+    "p99_ms": 60.65,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 8.77,
+    "cpu_ms_per_req": 8.77
+   },
+   "profile_pic": {
+    "wall_s": 0.811,
+    "rps": 1242.5,
+    "success_rate": 1.0,
+    "mean_ms": 12.71,
+    "p50_ms": 9.91,
+    "p95_ms": 31.47,
+    "p99_ms": 40.13,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 5.39,
+    "cpu_ms_per_req": 5.39
+   },
+   "ig_detail": {
+    "wall_s": 16.826,
+    "rps": 9.5,
+    "success_rate": 1.0,
+    "mean_ms": 1627.16,
+    "p50_ms": 1343.73,
+    "p95_ms": 2853.37,
+    "p99_ms": 2984.7,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 126.78,
+    "cpu_ms_per_req": 792.375
+   },
+   "ig_top100": {
+    "wall_s": 9.054,
+    "rps": 17.7,
+    "success_rate": 1.0,
+    "mean_ms": 893.04,
+    "p50_ms": 987.33,
+    "p95_ms": 1222.78,
+    "p99_ms": 1226.73,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 1.29,
+    "cpu_ms_per_req": 8.0625
+   },
+   "company_sessions": {
+    "wall_s": 5.003,
+    "rps": 32.0,
+    "success_rate": 1.0,
+    "mean_ms": 487.85,
+    "p50_ms": 399.0,
+    "p95_ms": 1139.25,
+    "p99_ms": 1391.24,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 35.71,
+    "cpu_ms_per_req": 223.1875
+   },
+   "company_sessions_month": {
+    "wall_s": 4.276,
+    "rps": 37.5,
+    "success_rate": 1.0,
+    "mean_ms": 409.2,
+    "p50_ms": 296.82,
+    "p95_ms": 833.98,
+    "p99_ms": 960.07,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 38.67,
+    "cpu_ms_per_req": 241.6875
+   },
+   "ig_mentor_sessions": {
+    "wall_s": 2.96,
+    "rps": 54.2,
+    "success_rate": 1.0,
+    "mean_ms": 287.41,
+    "p50_ms": 227.67,
+    "p95_ms": 641.37,
+    "p99_ms": 708.54,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 22.92,
+    "cpu_ms_per_req": 143.25
+   },
+   "campus_mentor_sessions_month": {
+    "wall_s": 3.288,
+    "rps": 48.8,
+    "success_rate": 1.0,
+    "mean_ms": 310.83,
+    "p50_ms": 278.4,
+    "p95_ms": 707.5,
+    "p99_ms": 1022.23,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 24.5,
+    "cpu_ms_per_req": 153.125
+   }
+  }
+ },
+ "rust": {
+  "idle_rss_mb": 70.2,
+  "peak_rss_mb": 94.3,
+  "total_wall_s": 3.214,
+  "scenarios": {
+   "app_version": {
+    "wall_s": 0.185,
+    "rps": 11192.5,
+    "success_rate": 1.0,
+    "mean_ms": 1.39,
+    "p50_ms": 1.27,
+    "p95_ms": 1.88,
+    "p99_ms": 6.51,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.45,
+    "cpu_ms_per_req": 0.225
+   },
+   "global_count": {
+    "wall_s": 0.036,
+    "rps": 68967.4,
+    "success_rate": 1.0,
+    "mean_ms": 0.2,
+    "p50_ms": 0.17,
+    "p95_ms": 0.4,
+    "p99_ms": 0.76,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.14,
+    "cpu_ms_per_req": 0.07
+   },
+   "ig_list": {
+    "wall_s": 0.186,
+    "rps": 11158.7,
+    "success_rate": 1.0,
+    "mean_ms": 1.38,
+    "p50_ms": 1.31,
+    "p95_ms": 2.41,
+    "p99_ms": 3.12,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.81,
+    "cpu_ms_per_req": 0.405
+   },
+   "location_countries": {
+    "wall_s": 0.031,
+    "rps": 78693.9,
+    "success_rate": 1.0,
+    "mean_ms": 0.17,
+    "p50_ms": 0.14,
+    "p95_ms": 0.34,
+    "p99_ms": 0.54,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.1,
+    "cpu_ms_per_req": 0.05
+   },
+   "location_states": {
+    "wall_s": 0.032,
+    "rps": 83511.8,
+    "success_rate": 1.0,
+    "mean_ms": 0.16,
+    "p50_ms": 0.14,
+    "p95_ms": 0.31,
+    "p99_ms": 0.5,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.09,
+    "cpu_ms_per_req": 0.045
+   },
+   "location_zones": {
+    "wall_s": 0.031,
+    "rps": 81377.5,
+    "success_rate": 1.0,
+    "mean_ms": 0.17,
+    "p50_ms": 0.14,
+    "p95_ms": 0.33,
+    "p99_ms": 0.57,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.11,
+    "cpu_ms_per_req": 0.055
+   },
+   "top100": {
+    "wall_s": 0.039,
+    "rps": 62244.5,
+    "success_rate": 1.0,
+    "mean_ms": 0.22,
+    "p50_ms": 0.19,
+    "p95_ms": 0.42,
+    "p99_ms": 0.74,
+    "status": {
+     "200": 2000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 2000,
+    "group": "cached",
+    "cpu_s": 0.16,
+    "cpu_ms_per_req": 0.08
+   },
+   "levels": {
+    "wall_s": 0.032,
+    "rps": 38188.7,
+    "success_rate": 1.0,
+    "mean_ms": 0.35,
+    "p50_ms": 0.31,
+    "p95_ms": 0.64,
+    "p99_ms": 1.06,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.14,
+    "cpu_ms_per_req": 0.14
+   },
+   "list_ig": {
+    "wall_s": 0.098,
+    "rps": 10883.0,
+    "success_rate": 1.0,
+    "mean_ms": 1.39,
+    "p50_ms": 1.35,
+    "p95_ms": 1.96,
+    "p99_ms": 2.4,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.23,
+    "cpu_ms_per_req": 0.23
+   },
+   "list_country": {
+    "wall_s": 0.096,
+    "rps": 11460.3,
+    "success_rate": 1.0,
+    "mean_ms": 1.34,
+    "p50_ms": 1.29,
+    "p95_ms": 1.92,
+    "p99_ms": 2.34,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.19,
+    "cpu_ms_per_req": 0.19
+   },
+   "list_state": {
+    "wall_s": 0.101,
+    "rps": 10616.8,
+    "success_rate": 1.0,
+    "mean_ms": 1.43,
+    "p50_ms": 1.38,
+    "p95_ms": 1.96,
+    "p99_ms": 2.33,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.21,
+    "cpu_ms_per_req": 0.21
+   },
+   "list_district": {
+    "wall_s": 0.116,
+    "rps": 9161.4,
+    "success_rate": 1.0,
+    "mean_ms": 1.67,
+    "p50_ms": 1.61,
+    "p95_ms": 2.41,
+    "p99_ms": 2.93,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.25,
+    "cpu_ms_per_req": 0.25
+   },
+   "list_college": {
+    "wall_s": 0.195,
+    "rps": 5297.0,
+    "success_rate": 1.0,
+    "mean_ms": 2.93,
+    "p50_ms": 2.88,
+    "p95_ms": 3.84,
+    "p99_ms": 4.49,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.45,
+    "cpu_ms_per_req": 0.45
+   },
+   "profile_pic": {
+    "wall_s": 0.099,
+    "rps": 10839.1,
+    "success_rate": 1.0,
+    "mean_ms": 1.39,
+    "p50_ms": 1.33,
+    "p95_ms": 1.94,
+    "p99_ms": 2.72,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.26,
+    "cpu_ms_per_req": 0.26
+   },
+   "ig_detail": {
+    "wall_s": 1.833,
+    "rps": 87.6,
+    "success_rate": 1.0,
+    "mean_ms": 179.11,
+    "p50_ms": 177.56,
+    "p95_ms": 256.6,
+    "p99_ms": 279.82,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.75,
+    "cpu_ms_per_req": 4.6875
+   },
+   "ig_top100": {
+    "wall_s": 0.013,
+    "rps": 23201.0,
+    "success_rate": 1.0,
+    "mean_ms": 0.25,
+    "p50_ms": 0.2,
+    "p95_ms": 0.61,
+    "p99_ms": 0.81,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.02,
+    "cpu_ms_per_req": 0.125
+   },
+   "company_sessions": {
+    "wall_s": 0.028,
+    "rps": 7554.2,
+    "success_rate": 1.0,
+    "mean_ms": 1.59,
+    "p50_ms": 1.48,
+    "p95_ms": 3.01,
+    "p99_ms": 3.43,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.1,
+    "cpu_ms_per_req": 0.625
+   },
+   "company_sessions_month": {
+    "wall_s": 0.025,
+    "rps": 8346.5,
+    "success_rate": 1.0,
+    "mean_ms": 1.39,
+    "p50_ms": 1.32,
+    "p95_ms": 2.16,
+    "p99_ms": 3.42,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.1,
+    "cpu_ms_per_req": 0.625
+   },
+   "ig_mentor_sessions": {
+    "wall_s": 0.017,
+    "rps": 13115.4,
+    "success_rate": 1.0,
+    "mean_ms": 0.76,
+    "p50_ms": 0.72,
+    "p95_ms": 1.24,
+    "p99_ms": 1.42,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.05,
+    "cpu_ms_per_req": 0.3125
+   },
+   "campus_mentor_sessions_month": {
+    "wall_s": 0.021,
+    "rps": 10023.8,
+    "success_rate": 1.0,
+    "mean_ms": 1.09,
+    "p50_ms": 1.04,
+    "p95_ms": 1.97,
+    "p99_ms": 2.68,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.07,
+    "cpu_ms_per_req": 0.4375
+   }
+  }
+ }
+}
