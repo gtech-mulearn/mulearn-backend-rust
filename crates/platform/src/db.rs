@@ -5,6 +5,12 @@
 //! and utf8mb4 when it opens, and every SELECT gets a server-side deadline
 //! (`max_execution_time`) so one slow query cannot hold a connection forever.
 //!
+//! TLS is used when the server offers it (sqlx's `Preferred`, the same as
+//! mysqlclient's default under Django). MySQL 8's `caching_sha2_password`
+//! needs TLS (or RSA) for a full login, which every login is right after a
+//! server restart or `FLUSH PRIVILEGES`: without TLS the service could not
+//! start until some other client had logged in as the same user.
+//!
 //! Transactions run at READ COMMITTED, as Django's do ([ADR 0034](../../../docs/adr/0034-read-committed-like-django.md)):
 //! the server default, REPEATABLE READ, takes gap locks on index ranges, and
 //! two users' writes deadlocked on them.

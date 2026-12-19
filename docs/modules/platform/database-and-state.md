@@ -15,6 +15,9 @@ Django opened a new MySQL connection for every request (`CONN_MAX_AGE = 0`, P4).
 | Idle timeout | 5 min |
 | Max lifetime | 30 min |
 | On connect | session time zone UTC, utf8mb4, `max_execution_time = MULEARN_RS_DB_STATEMENT_TIMEOUT_MS` (10 s), `transaction_isolation = READ-COMMITTED` |
+| TLS | used when the server offers it (sqlx `Preferred`, rustls with aws-lc-rs), the same as mysqlclient's default under Django |
+
+TLS is not optional in practice. MySQL 8's `caching_sha2_password` needs TLS (or RSA) for a full login, and every login is a full one right after a server restart or `FLUSH PRIVILEGES`. Without TLS the service could not start until another client had logged in as the same user. The parity run after a container restart found this on 2026-12-19.
 
 The statement deadline means one slow SELECT cannot hold a connection forever. Slow statements are logged by sqlx with the statement text.
 
