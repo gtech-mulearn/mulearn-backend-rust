@@ -44,7 +44,7 @@ async fn page(st: &EventsState, user: &MaybeUser, raw: Option<&str>, featured_on
     let now = Utc::now().naive_utc();
     let mut w = Where::default();
     w.and(ACTIVE, [Arg::Time(now)]);
-    visibility::condition(&Viewer::of(user.0.as_ref()), &mut w);
+    visibility::condition(&Viewer::of(&st.core.pool, user.0.as_ref()).await?, &mut w);
     filters::conditions(raw, now, featured_only, &mut w);
     let pool = &st.core.pool;
     let select = format!("{SELECT} {FROM}");
@@ -71,7 +71,7 @@ pub async fn detail(
 ) -> ApiResult<Response> {
     let mut w = Where::default();
     w.and(ACTIVE, [Arg::Time(Utc::now().naive_utc())]);
-    visibility::condition(&Viewer::of(user.as_ref()), &mut w);
+    visibility::condition(&Viewer::of(&st.core.pool, user.as_ref()).await?, &mut w);
     w.and("e.id = ?", [Arg::Str(id)]);
     let sql = format!(
         "{SELECT}, sorg.title AS scope_org_title, sorg.org_type AS scope_org_type, sig.name AS scope_ig_name

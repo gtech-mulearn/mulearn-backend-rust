@@ -113,7 +113,7 @@ pub async fn calendar(
     let filter = query_last(raw, "status").filter(|s| !s.is_empty()).map(|s| s.to_lowercase());
     let wanted: Vec<Bucket> =
         Bucket::ALL.into_iter().filter(|b| filter.as_deref().is_none_or(|f| Bucket::named(f) == Some(*b))).collect();
-    let viewer = Viewer::of(user.as_ref());
+    let viewer = Viewer::of(&st.core.pool, user.as_ref()).await?;
     let led = async {
         let Some(u) = user.as_ref().filter(|_| !wanted.is_empty()) else { return Ok(Vec::new()) };
         if !is_mentor(&st.core, u.id()).await? {

@@ -9,37 +9,65 @@
 //! | `company` | hidden | a verified link to the event's organisation |
 //!
 //! This is Django's `_build_scope_filter` (`api/dashboard/events/public_views.py`).
-//! [`condition`] is the SQL form every read uses. The integration tests
+//! As there, a logged-in viewer's organisations and IGs are read once
+//! ([`Viewer::of`]) and the events are filtered with `IN` lists. A
+//! correlated `EXISTS` per event row made the logged-in list slower than
+//! Django's (two subqueries for each of 5,000 events, in the count and
+//! again in the page). [`condition`] is the SQL form every read uses. The integration tests
 //! compare its results with an independently written query of the same rule,
 //! for an anonymous viewer and a campus member.
 
 use platform::auth::AuthUser;
-
-use platform::sql::{Arg, Where};
+use platform::sql::{Arg, Where, marks};
+use sqlx::MySqlPool;
 
 /// Who is asking.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Viewer {
     /// No login.
+    #[default]
     Anonymous,
-    /// A logged-in user, by id.
-    User(String),
+    /// A logged-in user: the organisations they have a verified link to and
+    /// the IGs they belong to.
+    User {
+        /// `user_organization_link.org_id` where `verified = 1`.
+        orgs: Vec<String>,
+        /// `user_ig_link.ig_id`.
+        igs: Vec<String>,
+    },
 }
 
 impl Viewer {
-    /// The viewer behind an optional login.
-    pub fn of(user: Option<&AuthUser>) -> Self {
-        user.map_or(Self::Anonymous, |u| Self::User(u.id().to_owned()))
+    /// The viewer behind an optional login, with their organisations and
+    /// IGs read in one round trip.
+    pub async fn of(pool: &MySqlPool, user: Option<&AuthUser>) -> sqlx::Result<Self> {
+        match user {
+            Some(user) => Self::user(pool, user.id()).await,
+            None => Ok(Self::Anonymous),
+        }
+    }
+
+    /// The logged-in viewer with this user id.
+    pub async fn user(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Self> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT 'org', org_id FROM user_organization_link WHERE user_id = ? AND verified = 1
+             UNION ALL
+             SELECT 'ig', ig_id FROM user_ig_link WHERE user_id = ?",
+        )
+        .bind(user_id)
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?;
+        let (mut orgs, mut igs) = (Vec::new(), Vec::new());
+        for (kind, id) in rows {
+            if kind == "org" { orgs.push(id) } else { igs.push(id) }
+        }
+        Ok(Self::User { orgs, igs })
     }
 }
 
-/// A verified link from the viewer to the event's scope organisation.
-const ORG: &str = "EXISTS (SELECT 1 FROM user_organization_link vo
-                   WHERE vo.user_id = ? AND vo.verified = 1 AND vo.org_id = e.scope_org_id)";
-/// The viewer's membership of the event's scope IG.
-const IG: &str = "EXISTS (SELECT 1 FROM user_ig_link vi WHERE vi.user_id = ? AND vi.ig_id = e.scope_ig_id)";
-
 /// Adds the condition on events aliased `e` for what `viewer` may see.
+/// A scope whose list is empty is left out, as in Django.
 ///
 /// ```
 /// use events::visibility::{Viewer, condition};
@@ -48,23 +76,42 @@ const IG: &str = "EXISTS (SELECT 1 FROM user_ig_link vi WHERE vi.user_id = ? AND
 /// condition(&Viewer::Anonymous, &mut w);
 /// assert_eq!(w.sql(), "e.scope = 'global'");
 /// assert!(w.args().is_empty());
+///
+/// let viewer = Viewer::User { orgs: vec!["o1".into()], igs: vec!["i1".into(), "i2".into()] };
 /// let mut w = Where::default();
-/// condition(&Viewer::User("u1".into()), &mut w);
-/// assert!(w.sql().starts_with("(e.scope = 'global'") && w.sql().contains("user_ig_link"));
-/// assert_eq!(w.args().len(), 4);
+/// condition(&viewer, &mut w);
+/// assert!(w.sql().contains("e.scope_org_id IN (?)") && w.sql().contains("e.scope_ig_id IN (?, ?)"));
+/// // campus and company (1 org), ig (2 igs), campus_ig (1 org + 2 igs)
+/// assert_eq!(w.args().len(), 6);
+///
+/// let mut w = Where::default();
+/// condition(&Viewer::User { orgs: vec![], igs: vec![] }, &mut w);
+/// assert_eq!(w.sql(), "(e.scope = 'global')");
 /// ```
 pub fn condition(viewer: &Viewer, w: &mut Where) {
-    let Viewer::User(id) = viewer else {
+    let Viewer::User { orgs, igs } = viewer else {
         w.and("e.scope = 'global'", []);
         return;
     };
-    w.and(
-        format!(
-            "(e.scope = 'global'
-              OR (e.scope IN ('campus', 'company') AND {ORG})
-              OR (e.scope = 'ig' AND {IG})
-              OR (e.scope = 'campus_ig' AND {ORG} AND {IG}))"
-        ),
-        std::iter::repeat_n(Arg::Str(id.clone()), 4),
-    );
+    let ids = |list: &[String]| list.iter().cloned().map(Arg::Str).collect::<Vec<_>>();
+    let mut terms = vec![String::from("e.scope = 'global'")];
+    let mut args = Vec::new();
+    if !orgs.is_empty() {
+        terms.push(format!("(e.scope IN ('campus', 'company') AND e.scope_org_id IN ({}))", marks(orgs.len())));
+        args.extend(ids(orgs));
+    }
+    if !igs.is_empty() {
+        terms.push(format!("(e.scope = 'ig' AND e.scope_ig_id IN ({}))", marks(igs.len())));
+        args.extend(ids(igs));
+    }
+    if !orgs.is_empty() && !igs.is_empty() {
+        terms.push(format!(
+            "(e.scope = 'campus_ig' AND e.scope_org_id IN ({}) AND e.scope_ig_id IN ({}))",
+            marks(orgs.len()),
+            marks(igs.len())
+        ));
+        args.extend(ids(orgs));
+        args.extend(ids(igs));
+    }
+    w.and(format!("({})", terms.join(" OR ")), args);
 }

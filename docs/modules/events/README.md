@@ -24,7 +24,7 @@ An event is listed when it is **active** (not deleted, `published` or `ongoing`,
 | `campus_ig` | hidden | both of the above |
 | `company` | hidden | the viewer has a verified link to the event's organisation |
 
-`visibility::condition` adds the rule to a query's `WHERE` clause as `EXISTS` subqueries on the viewer's id. The integration tests compare its results with an independently written query of the same rule, for an anonymous viewer and a campus member.
+`Viewer::of` reads a logged-in viewer's verified organisations and IGs in one query, as Django does, and `visibility::condition` adds the rule to a query's `WHERE` clause as `IN` lists of those ids. A scope whose list is empty is left out. The first port used correlated `EXISTS` subqueries per event row instead; that made the logged-in events list slower than Django's (86 against 154 requests a second on the bench copy), and the `IN` lists brought it level. The integration tests compare its results with an independently written query of the same rule, for an anonymous viewer and a campus member.
 
 ## The lists
 

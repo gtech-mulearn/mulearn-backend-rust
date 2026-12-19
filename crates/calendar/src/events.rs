@@ -189,7 +189,7 @@ async fn calendar(
         status: text("status").and_then(|s| Bucket::named(&s)),
     };
     let bytes = if let Some(user) = user {
-        build(&st.core.pool, &key, &Viewer::User(user.id().to_owned())).await?
+        build(&st.core.pool, &key, &Viewer::user(&st.core.pool, user.id()).await?).await?
     } else {
         let pool = st.core.pool.clone();
         memo::get_or_build(&st.events, key.clone(), "event calendar", async move {
