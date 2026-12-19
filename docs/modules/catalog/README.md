@@ -25,7 +25,7 @@ The catalog module serves the reference lists the dashboard and the public site 
 | GET | `dashboard/community-partner/{id}/` | public | `CommunityPartnerDetailAPI` | `partner` |
 | POST | `dashboard/community-partner/` | `community_partner.write` | `CommunityPartnerListCreateAPI` | `partner` |
 | PATCH | `dashboard/community-partner/{id}/` | `community_partner.write` | `CommunityPartnerDetailAPI` | `partner` |
-| DELETE | `dashboard/community-partner/{id}/` | `community_partner.write` | `CommunityPartnerDetailAPI` | `{}` |
+| DELETE | `dashboard/community-partner/{id}/` | `community_partner.write` (a per-IG lead on a shared partner: its links to their groups only) | `CommunityPartnerDetailAPI` | `{}` |
 
 `{level}` is `countries`, `states`, `zones` or `districts`. Other methods answer 405 `Method "X" not allowed.`, as Django. That includes the 12 pairs Django routed but could not serve: PATCH and DELETE without an id, POST with one (W1-B2).
 
@@ -86,7 +86,7 @@ The catalog module serves the reference lists the dashboard and the public site 
 
 The location admin routes need `location.read` (GET) or `location.write` (POST, PATCH, DELETE), both granted to Admins; anyone else gets 403 "You do not have the required role to access this page." before the body is parsed. The other lists are public; a token, good or bad, is not looked at. `change-college` needs a login, and holders of a verified, active campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead` or `{code} CampusIGCoLead`) get 400 "Your campus role belongs to your current college. Ask an Admin to change it." unless they keep a membership they already have and lose no verified one at another college. They may change their department, or cancel a pending transfer; they cannot move, complete a transfer, or pick a first college.
 
-Community-partner reads are public. Writes need `community_partner.write`, checked before the body is read: Admins, Associate and "IG Lead" write any partner. A per-IG lead ("{code} IGLead") writes a partner only when every group it is linked to, before and after the change, is one they lead, and it stays linked to at least one; anything else answers 400 "You can change only partners linked to interest groups you lead. Ask an Admin to make this change." ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md), W1-B29). Campus chapter leads of an IG get no partner rights.
+Community-partner reads are public. Writes need `community_partner.write`, checked before the body is read: Admins, Associate and "IG Lead" write any partner. A per-IG lead ("{code} IGLead") writes a partner only when every group it is linked to, before and after the change, is one they lead, and it stays linked to at least one. When a per-IG lead deletes a partner that is also linked to groups they do not lead, it is taken off their groups only: 200 "Community partner removed from your interest groups.", and the partner and its other links stay (owner, 2026-12-19). Anything else answers 400 "You can change only partners linked to interest groups you lead. Ask an Admin to make this change." ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md), W1-B29). The rule is in `partners/access.rs`. Campus chapter leads of an IG get no partner rights.
 
 ## Data
 
@@ -136,7 +136,7 @@ The three dropdowns are cached for 60 s as ready envelope bytes, one build at a 
   - per-IG leads: inside their groups, linked to at least one, refused on a partner shared with another group, a campus IG lead refused;
   - link edits at once on one partner end with one edit's groups.
   - Test rows are named `w1-cp-…` and link only IOT, MOB, PM and UIUX; the list checks leave the other tests' rows out.
-- `crates/catalog/src/partners/write.rs` unit test: the per-IG lead rule.
+- `crates/catalog/src/partners/access.rs` unit tests: the per-IG lead rule, and what a delete removes.
 - `crates/catalog/src/lists.rs` unit test: a dropdown build running across a write is not kept.
 - `crates/catalog/src/locations/mod.rs` unit test: each level's SQL follows the tree.
 - `crates/catalog/src/college_change.rs` unit tests: which membership is kept, and the campus role rule, without a database.

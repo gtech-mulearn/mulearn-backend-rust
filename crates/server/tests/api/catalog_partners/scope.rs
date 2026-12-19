@@ -1,5 +1,7 @@
 //! Per-IG leads (ADR 0032): a "{code} IGLead" writes partners linked only to
-//! groups they lead, and to at least one; an IG's campus lead writes none.
+//! groups they lead, and to at least one; deleting a partner shared with
+//! other groups takes it off their groups only; an IG's campus lead writes
+//! none.
 
 use axum::http::StatusCode;
 use platform::permission::ROLE_REQUIRED_MESSAGE;
@@ -68,8 +70,15 @@ async fn per_ig_leads_write_inside_their_groups() {
     let shared_path = format!("{P}/{}/", partner_named(pool, &shared).await);
     t.json("PATCH", &shared_path, Some(&tok), &json!({"name": format!("{mark}x")})).await.assert_bad(OUTSIDE);
     t.json("PATCH", &shared_path, Some(&tok), &json!({"name": null})).await.assert_bad(OUTSIDE);
-    t.json("DELETE", &shared_path, Some(&tok), &json!({})).await.assert_bad(OUTSIDE);
+    // Deleting it takes it off the groups they lead only: the partner and its other links stay.
+    let shared_id = partner_named(pool, &shared).await;
+    let res = t.json("DELETE", &shared_path, Some(&tok), &json!({})).await;
+    assert_eq!((res.general(), res.ok()), (Some("Community partner removed from your interest groups."), &json!({})));
+    assert_eq!(links(pool, &shared_id).await, std::slice::from_ref(&pm));
     assert_eq!(t.get(&shared_path, None).await.ok()["name"], shared.as_str());
+    // Now on none of their groups: a second delete is refused and changes nothing.
+    t.json("DELETE", &shared_path, Some(&tok), &json!({})).await.assert_bad(OUTSIDE);
+    assert_eq!(links(pool, &shared_id).await, std::slice::from_ref(&pm));
 
     // Their own partner they may delete; an IG's campus lead may write none.
     t.json("DELETE", &path, Some(&tok), &json!({})).await.ok();

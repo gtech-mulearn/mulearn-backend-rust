@@ -1,12 +1,10 @@
 //! `POST dashboard/community-partner/`, `PATCH` and `DELETE {id}/`.
 //!
-//! - `community_partner.write`, checked before the body is read: Admins,
-//!   Associate and "IG Lead" write any partner; a "{code} IGLead" writes a
-//!   partner only when every group it is linked to, before and after the
-//!   change, is one they lead, and it stays linked to at least one (so no
-//!   lead leaves a partner only Admins can reach)
-//!   ([ADR 0032](../../../../docs/adr/0032-ig-leads-edit-their-own-igs-partners.md),
-//!   W1-B29: Django refused them all).
+//! - `community_partner.write`, checked before the body is read; which
+//!   partners each role may write is in [`super::access`] (ADR 0032, W1-B29:
+//!   Django refused per-IG leads outright). A per-IG lead's delete of a
+//!   partner shared with groups they do not lead takes it off their groups
+//!   only.
 //! - The body is `CommunityPartnerWriteSerializer`'s, JSON or a form; errors
 //!   answer `general: ["Invalid data."]` with the field errors beside it.
 //!   `linkedin`, `github`, `website` and `instagram` must be `http` or
@@ -28,12 +26,13 @@ use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Body, CharSpec, Errors, INVALID_URL, char_field, http_url_ok, list_items};
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use platform::sql::{Arg, fetch_in, query_in};
 use platform::time::now_micros;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
+use super::access::{Removal, may_write, removal};
 use super::read::{ONE, not_found};
 use super::{Partner, groups_of, item};
 use crate::CatalogState;
@@ -149,21 +148,6 @@ async fn unknown_groups(conn: &mut MySqlConnection, ids: &[String]) -> sqlx::Res
         found.extend(rows.into_iter().map(|(id,)| id));
     }
     Ok(ids.iter().filter(|id| !found.contains(*id)).cloned().collect())
-}
-
-/// Whether `access` may write a partner linked to `groups` (ADR 0032).
-fn may_write<'a>(access: &Access, groups: impl IntoIterator<Item = &'a str>) -> bool {
-    if matches!(access, Access::Everywhere) {
-        return true;
-    }
-    let mut linked = false;
-    for group in groups {
-        if !access.covers_ig(group) {
-            return false;
-        }
-        linked = true;
-    }
-    linked
 }
 
 /// The partner's linked group ids, locked.
@@ -326,39 +310,28 @@ pub async fn edit(
     Ok(res)
 }
 
-/// `DELETE dashboard/community-partner/{id}/`: the partner and its links.
+/// `DELETE dashboard/community-partner/{id}/`: the partner and its links, or,
+/// for a per-IG lead on a partner shared with groups they do not lead, its
+/// links to their groups only ([`removal`]).
 pub async fn remove(State(st): State<CatalogState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerWrite).await?;
     let mut tx = st.core.pool.begin().await?;
     let partner = locked(&mut tx, &id).await?;
     let before = linked(&mut tx, &partner.id).await?;
-    if !may_write(&access, before.iter().map(String::as_str)) {
-        return Err(ApiError::bad(OUTSIDE));
-    }
-    // The links go with it (`ON DELETE CASCADE`).
-    sqlx::query("DELETE FROM community_partner WHERE id = ?").bind(&partner.id).execute(&mut *tx).await?;
+    let message = match removal(&access, &before) {
+        Removal::Refused => return Err(ApiError::bad(OUTSIDE)),
+        Removal::Whole => {
+            // The links go with it (`ON DELETE CASCADE`).
+            sqlx::query("DELETE FROM community_partner WHERE id = ?").bind(&partner.id).execute(&mut *tx).await?;
+            "Community partner deleted."
+        }
+        Removal::Links(mine) => {
+            let after: Vec<String> = before.iter().filter(|g| !mine.contains(g)).cloned().collect();
+            set_links(&mut tx, &user, &partner.id, &before, &after).await?;
+            "Community partner removed from your interest groups."
+        }
+    };
     tx.commit().await?;
     st.core.django_cache.bump_ig_list().await;
-    Ok(envelope::ok_with(&Message::general("Community partner deleted."), &json!({})))
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::BTreeSet;
-
-    use platform::permission::Access;
-
-    use super::may_write;
-
-    #[test]
-    fn per_ig_leads_write_only_partners_wholly_in_their_groups() {
-        let led = Access::InIgs(BTreeSet::from(["ai".to_owned(), "web".to_owned()]));
-        assert!(may_write(&led, ["ai"]));
-        assert!(may_write(&led, ["ai", "web"]));
-        assert!(!may_write(&led, ["ai", "cloud"]), "shared with a group they do not lead");
-        assert!(!may_write(&led, []), "linked to no group");
-        assert!(!may_write(&led, ["AI"]), "ids compare exactly");
-        assert!(may_write(&Access::Everywhere, []));
-        assert!(!may_write(&Access::Nowhere, ["ai"]));
-    }
+    Ok(envelope::ok_with(&Message::general(message), &json!({})))
 }

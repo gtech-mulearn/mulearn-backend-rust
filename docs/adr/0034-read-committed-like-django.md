@@ -1,6 +1,6 @@
 # 0034. Rust's MySQL connections use READ COMMITTED, as Django's do
 
-- Status: Accepted (migration team, 2026-12-18)
+- Status: Accepted (migration team, 2026-12-18; confirmed by the owner, 2026-12-19)
 - Date: 2026-12-18
 - Deciders: migration team
 

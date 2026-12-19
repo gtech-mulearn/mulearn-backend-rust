@@ -56,7 +56,7 @@ def setup_writes(args, fx: dict, seed: int) -> None:
     parent = {"state": "country_id", "zone": "state_id", "district": "zone_id"}
     partners = [("web", f"{m}Web Partner", ["WEB"]), ("ai", f"{m}AI Partner", ["AI"]),
                 ("edit", f"{m}Edit Partner", ["AI", "WEB"]), ("dup", f"{m}Dup Partner", ["CLOUD"]),
-                ("gone", f"{m}Delete Partner", ["HW"])]
+                ("gone", f"{m}Delete Partner", ["HW"]), ("shared", f"{m}Shared Partner", ["AI", "WEB"])]
     for db in (args.dj_db, args.rs_db):
         for table, items in rows.items():
             for key, name, up in items:
@@ -133,6 +133,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
         check=("partners",), mask=edited)
     add("cp:lead-other", "PATCH", f"{P}{fixed(s, 'ai')}/", {"description": f"{m}lead edit"}, token=lead,
         check=("partners",), mask=edited)
+    add("cp:lead-unlink", "DELETE", f"{P}{fixed(s, 'shared')}/", None, token=lead, check=("partners",))
     add("cp:delete", "DELETE", f"{P}{fixed(s, 'gone')}/", None, check=("partners",))
     add("cp:delete-unknown", "DELETE", f"{P}{fixed(s, 'nope')}/", None, check=("partners",))
 

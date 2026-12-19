@@ -9,6 +9,7 @@ from .oracle import column, is_error, ok
 NONE = {"added": [], "removed": []}
 OUTSIDE = "You can change only partners linked to interest groups you lead. Ask an Admin to make this change."
 DENIED = "You do not have the required role to access this page."
+UNLINKED = "Community partner removed from your interest groups."
 
 
 def rows(diffs: list[dict], check: str) -> tuple[dict, dict]:
@@ -135,6 +136,11 @@ def r_b29_leads(req, dj, rs, diffs, ctx):
     if req["name"] == "cp:lead-own" and rs["status"] == 200 and links == {"WEB"} and a in ({}, NONE) \
             and len(b.get("added", [])) == 1 and b["added"][0][2] == req["body"]["description"]:
         return "a per-IG lead on their own group's partner: Django 403 (no role), Rust saves it (ADR 0032)"
+    if req["name"] == "cp:lead-unlink" and rs["status"] == 200 and general(rs) == [UNLINKED] \
+            and a in ({}, NONE) and links == {"AI", "WEB"} and len(b.get("removed", [])) == 1 \
+            and len(b.get("added", [])) == 1 and b["removed"][0][:3] == b["added"][0][:3] \
+            and (b["removed"][0][3], b["added"][0][3]) == ("AI,WEB", "AI"):
+        return "a per-IG lead deleting a shared partner: Django 403 (no role), Rust takes it off WEB only (ADR 0032)"
     return None
 
 

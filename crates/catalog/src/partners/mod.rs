@@ -11,6 +11,7 @@
 //! Reads take no login: Django skipped authentication on GET, so a token,
 //! even a bad one, changes nothing. Writes are in [`write`].
 
+mod access;
 mod read;
 mod write;
 

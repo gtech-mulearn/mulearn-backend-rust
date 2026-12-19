@@ -128,7 +128,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 |---|---|---|
 | `location.read` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get` |
 | `location.write` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+| `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only; deleting a partner shared with other IGs takes it off their IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
 
 Data roles (`Student`, `Mentor`, `Enabler`, and interest-group member labels) grant no permission; a test checks the table never uses them.
 

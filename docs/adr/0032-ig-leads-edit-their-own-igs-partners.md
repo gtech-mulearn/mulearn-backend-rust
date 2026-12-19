@@ -1,6 +1,6 @@
 # 0032. IG leads can edit their own IG's community partners
 
-- Status: Accepted (owner, 2026-12-17); amended by the migration team on 2026-12-19 (the at-least-one-IG rule below), awaiting the owner's confirmation
+- Status: Accepted (owner, 2026-12-17); amended on 2026-12-19 (the at-least-one-IG rule below), proposed by the migration team and confirmed by the owner the same day
 - Date: 2026-12-17
 - Deciders: product owner
 
@@ -25,17 +25,18 @@ Permission `community_partner.write` ([ADR 0021](0021-permissions-named-in-code-
 | Admins, Associate, "IG Lead" | any partner |
 | "{code} IGLead" | a partner only if every IG it is linked to, before and after the change, is an IG they lead |
 
-- This holds for create, edit and delete alike.
-- The partner must also stay linked to at least one IG they lead. Otherwise a per-IG lead could create a partner with no IG, or clear a partner's IGs, leaving a partner only Admins can reach again. (Added by the migration team while building it, 2026-12-19.) So a per-IG lead cannot edit a partner linked to no IG, such as one an Admin made without groups; an Admin can.
-- A partner shared with an IG the caller does not lead is refused with a 400 that says to ask an Admin.
+- This holds for create and edit, and for deleting a partner wholly inside their IGs.
+- **Delete of a shared partner (owner, 2026-12-19):** when a per-IG lead deletes a partner that is also linked to IGs they do not lead, it is taken off their own IGs only. The links to the IGs they lead are removed; the partner, its other links and its name and logo stay as they are. The answer is 200 "Community partner removed from your interest groups." The dashboard's Manage IG screen offers only "delete", and this lets a lead change what their own IG's page shows without touching another IG's page. Editing a shared partner's fields stays with Admins.
+- The partner must also stay linked to at least one IG they lead. Otherwise a per-IG lead could create a partner with no IG, or clear a partner's IGs, leaving a partner only Admins can reach again. (Proposed by the migration team while building it and confirmed by the owner, 2026-12-19.) So a per-IG lead cannot edit a partner linked to no IG, such as one an Admin made without groups; an Admin can.
+- An edit of a partner shared with an IG the caller does not lead, and a delete of a partner on none of their IGs, are refused with a 400 that says to ask an Admin.
 - Roles are read from verified role links in the database, as everywhere.
 - `{code} CampusIGLead` and `{code} CampusIGCoLead` (campus chapters of an IG) get no partner rights.
 
 ## Consequences
 
 - Per-IG leads can manage their own IG's partners from the form they already see.
-- A per-IG lead can never change what another IG's page shows.
-- Parity classes the per-IG lead answers as INTENDED under W1-B29.
+- A per-IG lead can never change what another IG's page shows, and can always take a partner off their own IG's page.
+- Parity classes the per-IG lead answers as INTENDED under W1-B29, including the shared-partner delete (`cp:lead-unlink`).
 
 ## Alternatives considered
 
