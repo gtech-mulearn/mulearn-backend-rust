@@ -154,7 +154,7 @@ Run on 2026-12-19, at commit 637eae1 and later.
 - **Found while verifying:**
   - MySQL 8's `caching_sha2_password` needs TLS for a full login, which every login is after a MySQL restart; the pool now uses TLS when the server offers it, like mysqlclient ([database and state](../modules/platform/database-and-state.md)).
   - The logged-in events list was slower than Django's: the visibility rule ran correlated subqueries per event. It now reads the viewer's organisations and IGs once, as Django does ([events](../modules/events/README.md)).
-- **Follow-ups (not blocking cutover):** the anonymous events list and the college list are about 2× Django but spend their time in MySQL. Each COUNT and page query does an index merge over about 7,000 index entries. For the events lists the owner chose an index: `db-scripts` alter 1.97 (two composite indexes in place of two one-column ones; public list 258 → 992 requests a second on Rust, logged-in list 140 → 470). The college list still needs the same look.
+- **Follow-ups (not blocking cutover):** the anonymous events list and the college list are about 2× Django but spend their time in MySQL. Each COUNT and page query does an index merge over about 7,000 index entries. For the events lists the owner chose an index: `db-scripts` alter 1.97 (two composite indexes in place of two one-column ones; public list 258 → 992 requests a second on Rust, logged-in list 140 → 470). For the college list, alter 1.98 widens two indexes so its member, alumni and karma figures come from the indexes alone (college list 90 → 323 requests a second on Rust, Django 16.5 → 120.6). Neither alter is deployed.
 
 ## Decisions
 
