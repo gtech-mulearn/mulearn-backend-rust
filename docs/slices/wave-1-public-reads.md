@@ -1,6 +1,6 @@
 # Wave 1: public reads (plan)
 
-- Status: discovery and blueprint done on 2026-12-17. The owner answered all eleven questions the same day (ADRs 0022, 0023 and 0025–0033; see [Decisions](#decisions)). The build started on 2026-12-18; by 2026-12-19 every route group is ported with its tests. Parity and benchmarks come next.
+- Status: discovery and blueprint done on 2026-12-17. The owner answered all eleven questions the same day (ADRs 0022, 0023 and 0025–0033; see [Decisions](#decisions)). Built 2026-12-18 to 2026-12-19; verified on 2026-12-19 (tests, parity, benchmarks: see [Verification](#verification)). Ready for cutover route group by route group.
 - Legacy: `mulearnbackend` `dev` at 61d7c949.
 - Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) and `public/beat-test-count/` stays on Django ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), so 48 routes and 75 operations are ported.
 
@@ -143,6 +143,18 @@ New platform pieces, which every later wave also needs:
 - **Writes run on throwaway copies only.** Location DELETE needs a fresh copy every run.
 - **Seeding:** the bench database has almost no events, and no learning circles, jobs, hiring rows, college rows, partners, app settings or coupons. `scripts/seed_bench.py` is extended before the event, job, career-lab, college and partner benchmarks mean anything.
 - **Baseline:** Django was measured on 2026-12-17 on the 20 GET routes that work with today's data: 58.8 s for 21,960 requests, peak 2,458 MB ([performance](../performance/README.md#wave-1-baseline-django-only)). Public IG detail and IG top 100 are the slowest, at about 1.7 s and 1 s per request.
+
+## Verification
+
+Run on 2026-12-19, at commit 637eae1 and later.
+
+- **Tests:** 321 in the workspace (unit, property, doc and integration on `mu_test`), all passing; clippy with warnings denied, rustfmt.
+- **Parity:** 5 seeds, waves 0 and 1 together: 2,580 requests, 1,990 MATCH, 590 INTENDED, 0 REGRESSION (after the last fix) ([parity](../operations/parity.md)). Parity found two bugs in the port and five gaps in the harness, all fixed before the clean run.
+- **Benchmarks:** [performance](../performance/README.md#wave-1-results). The 20 unseeded GETs take Django about 60 s and Rust about 3.3 s; the 20 GETs on the wave 1 data layer take Django 101 s and Rust 21 s. Geometric mean over the 40 mixes ×24.8; no route is slower than Django. Peak memory is about 2.4 GB for Django's workers and under 110 MB for Rust.
+- **Found while verifying:**
+  - MySQL 8's `caching_sha2_password` needs TLS for a full login, which every login is after a MySQL restart; the pool now uses TLS when the server offers it, like mysqlclient ([database and state](../modules/platform/database-and-state.md)).
+  - The logged-in events list was slower than Django's: the visibility rule ran correlated subqueries per event. It now reads the viewer's organisations and IGs once, as Django does ([events](../modules/events/README.md)).
+- **Follow-ups (not blocking cutover):** the anonymous events list and the college list are about 2× Django but spend their time in MySQL. Each COUNT and page query does an index merge over about 7,000 index entries. A composite index on `events (scope, status, end_datetime)` (a `db-scripts` change) or a 60 s cache of the anonymous list (an owner decision on freshness) would fix the first; the college list needs the same look.
 
 ## Decisions
 

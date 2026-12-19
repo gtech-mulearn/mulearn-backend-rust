@@ -85,6 +85,24 @@ IG detail and the calendars spend much of their time in Python: hundreds of mill
 
 Left out: `external/user` and `campus-details` (per-IP throttles of 100 and 60 a minute), and the event, job, career-lab, college and community-partner routes, which need seeded data first.
 
+## Wave 1 results
+
+Measured on 2026-12-19 with `scripts/bench_wave1.sh`. Each run times Django dev and then Rust, each on a fresh copy of the 50k-user bench database (`mu_parity_w1`), at concurrency 16. Every request answered 2xx except Django's TOP100 board, which answers 500 under this load (marked on the page). Results: `bench/results/wave1_*.json`; the page is [django-vs-rust.html](django-vs-rust.html).
+
+| Mix | Build | Django | Rust | Gain | Peak memory, Django → Rust |
+|---|---|---|---|---|---|
+| 20 unseeded GETs (`wave1_get.json`) | release | 58.3 s | 3.21 s | ×18 | 2,551 → 94 MB |
+| same | fat LTO | 60.0 s | 3.14 s | ×19 | 2,538 → 92 MB |
+| same | fat LTO + PGO | 60.5 s | 3.32 s | ×18 | 2,528 → 92 MB |
+| 20 GETs on the wave 1 data layer (`wave1_seeded.json`) | fat LTO + PGO | 101.0 s | 20.6 s | ×4.9 | 2,389 → 110 MB |
+
+Geometric mean of the per-mix throughput gain over all 40 mixes: ×24.8. Django's wall time moves by up to 30 % between runs on this machine, so the three builds are within noise of each other on the unseeded mix: every request there is 1–3 ms of Rust time.
+
+Where the time goes:
+- **The largest gains** are the routes Django computed in Python per request: the session calendars (×200–370), IG top 100 (×1,389, now an index read), the event calendars (×180–950, cached 60 s per ADR 0025) and the levels page (×104).
+- **The smallest gains** are the routes whose time is MySQL's: the logged-in events list (×1.06), the college list (×2.0), the anonymous events list and search (×2.0–2.2) and one college (×3.0). Their COUNT and page queries do an index merge over about 7,000 index entries each, and at 16 clients MySQL's CPU is the limit for both servers. A composite index on `events (scope, status, end_datetime)` (a `db-scripts` change) or a 60 s cache of the anonymous list (an owner decision on freshness) is the next step; the college list needs the same look.
+- **Fixed while measuring:** the logged-in events list was first slower than Django (×0.56): the visibility rule ran two correlated subqueries per event row. It now reads the viewer's organisations and IGs once and uses `IN` lists, as Django does. The same change took the dashboard calendar from 106 to 214 requests a second (Django 66).
+
 ## Rebuilding the page
 
 ```sh
