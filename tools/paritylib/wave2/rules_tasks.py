@@ -15,6 +15,7 @@ import urllib.parse
 from ..core import call, canon, mint, norm, rust_fold, sql
 from ..wave1.oracle import is_error
 from .rules import NO_CHANGE, last, query, rows
+from .rules_carried import lonely
 from .tasks import T, TASK_CHECKS
 
 REFS = ("channel", "ig", "organization", "level", "task-types")
@@ -45,8 +46,18 @@ def r_open_lists(req, dj, rs, diffs, ctx):
         return None
     admin = req["meta"]["fx"]["admin"]
     dj_admin = call(ctx["args"].django, {**req, "token": mint(admin[0], admin[1])})
-    if dj_admin["status"] == 200 and same_rows(items(dj_admin), items(rs)):
+    if dj_admin["status"] != 200:
+        return None
+    a, b = items(dj_admin), items(rs)
+    if same_rows(a, b):
         return "answered as Django answers the Admin"
+    # Rows a server made with an id of its own in an earlier seed (a group a create made) are in one copy.
+    ids = lambda rows: {str(x.get("id")) for x in rows if isinstance(x, dict)}  # noqa: E731
+    args = ctx["args"]
+    drop = lonely(args.rs_db, args.dj_db, ids(b) - ids(a)) | lonely(args.dj_db, args.rs_db, ids(a) - ids(b))
+    kept = lambda rows: [x for x in rows if not (isinstance(x, dict) and str(x.get("id")) in drop)]  # noqa: E731
+    if drop and same_rows(kept(a), kept(b)):
+        return f"answered as Django answers the Admin, but for {len(drop)} row(s) only one copy holds"
     return None
 
 
