@@ -10,6 +10,8 @@
 //! | `dashboard/task/` | GET, POST | `task.manage` | [`staff::list`], [`staff::write`] |
 //! | `dashboard/task/active/`, `inactive/` | GET | `task.manage` | [`staff::list`] |
 //! | `dashboard/task/{id}/` | GET, PUT, DELETE | `task.manage` | [`staff::one`], [`staff::write`] |
+//! | `dashboard/task/pending/` | GET | Admins, cluster leads | [`review::queue`] |
+//! | `dashboard/task/{id}/review/` | PATCH | Admins, cluster leads | [`review::act`] |
 //!
 //! `csv/`, `import/` and `base-template/` stay on Django (spreadsheet
 //! files). The four method and path pairs Django routed but could not serve
@@ -17,7 +19,10 @@
 #![forbid(unsafe_code)]
 
 pub mod access;
+pub mod changes;
 pub mod dropdowns;
+pub mod notice;
+pub mod review;
 pub mod row;
 pub mod rules;
 pub mod skills;
@@ -26,7 +31,7 @@ pub mod staff;
 pub mod types;
 
 use axum::Router;
-use axum::routing::{any, get, put};
+use axum::routing::{any, get, patch, put};
 use platform::Core;
 use platform::envelope::ApiError;
 
@@ -55,6 +60,8 @@ pub fn router(state: TasksState) -> Router {
         .route(&format!("{BASE}/active/"), get(staff::list::active))
         .route(&format!("{BASE}/inactive/"), get(staff::list::inactive))
         .route(&format!("{BASE}/{{id}}/"), get(staff::one::get).put(staff::write::edit).delete(staff::write::remove))
+        .route(&format!("{BASE}/pending/"), get(review::queue::pending))
+        .route(&format!("{BASE}/{{id}}/review/"), patch(review::act::review))
         .route(&format!("{BASE}/csv/"), any(on_django))
         .route(&format!("{BASE}/import/"), any(on_django))
         .route(&format!("{BASE}/base-template/"), any(on_django))

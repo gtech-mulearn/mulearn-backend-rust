@@ -3,33 +3,8 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
-use sqlx::MySqlPool;
 
-use super::{Staff, T, cleanup};
-
-/// The first seeded `column` of `table` matching `filter`.
-async fn first(pool: &MySqlPool, sql: &str) -> String {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned())).fetch_one(pool).await.unwrap()
-}
-
-/// The id of the task with this hashtag.
-async fn task_id(pool: &MySqlPool, hashtag: &str) -> String {
-    sqlx::query_scalar("SELECT id FROM task_list WHERE hashtag = ?").bind(hashtag).fetch_one(pool).await.unwrap()
-}
-
-/// The task's history: each action and its `new_data`, by action (rows of
-/// one second have no order).
-async fn history(pool: &MySqlPool, id: &str) -> std::collections::BTreeMap<String, Value> {
-    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT action_type, CAST(new_data AS CHAR) FROM system_action_log
-         WHERE entity_name = 'task_list' AND entity_id = ?",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await
-    .unwrap();
-    rows.into_iter().map(|(a, d)| (a, d.map_or(Value::Null, |d| serde_json::from_str(&d).unwrap()))).collect()
-}
+use super::{Staff, T, cleanup, first, history, insert_task, mark_ig_lead, task_id};
 
 fn keys(v: &Value) -> Vec<&str> {
     v.as_object().unwrap().keys().map(String::as_str).collect()
@@ -215,43 +190,6 @@ async fn staff_create_read_edit_and_delete_tasks() {
 
     form_create(&s, &ty, &skill, MARK).await;
     cleanup(pool, MARK).await;
-}
-
-/// Inserts a task with this hashtag, requested by `requester`, and returns its id.
-async fn insert_task(pool: &MySqlPool, hashtag: &str, by: &str, requester: &str, status: &str) -> String {
-    let ty = first(pool, "SELECT id FROM task_type WHERE title NOT LIKE '#w2%' ORDER BY id LIMIT 1").await;
-    let ig = first(pool, "SELECT id FROM interest_group WHERE status = 'active' ORDER BY id LIMIT 1").await;
-    let id = uuid::Uuid::new_v4().to_string();
-    sqlx::query(
-        "INSERT INTO task_list (id, hashtag, title, type_id, ig_id, active, approval_status, requested_by,
-                                updated_by, updated_at, created_by, created_at)
-         VALUES (?, ?, 'W2 submitted', ?, ?, 0, ?, ?, ?, UTC_TIMESTAMP(), ?, UTC_TIMESTAMP())",
-    )
-    .bind(&id)
-    .bind(hashtag)
-    .bind(ty)
-    .bind(ig)
-    .bind(status)
-    .bind(requester)
-    .bind(by)
-    .bind(by)
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
-/// Marks a task as an IG lead's submission (its history says so).
-async fn mark_ig_lead(pool: &MySqlPool, id: &str, actor: &str) {
-    sqlx::query(
-        "INSERT INTO system_action_log (id, action_type, actor_user_id, entity_name, entity_id, new_data, created_at)
-         VALUES (UUID(), 'TASK_CREATE', ?, 'task_list', ?, JSON_OBJECT('submission_source', 'ig_lead'), UTC_TIMESTAMP())",
-    )
-    .bind(actor)
-    .bind(id)
-    .execute(pool)
-    .await
-    .unwrap();
 }
 
 #[tokio::test]

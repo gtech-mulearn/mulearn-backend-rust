@@ -12,7 +12,6 @@
 //! - Legacy `event` text that is the id of an existing event moves to
 //!   `event_id`, as Django's `validate` does.
 
-use chrono::NaiveDateTime;
 use platform::form::{
     Body, CharSpec, Errors, INVALID_URL, NULL, REQUIRED, boolean_field, char_field, datetime_field, integer_field,
     primary_key_field, uuid_field,
@@ -20,48 +19,9 @@ use platform::form::{
 use serde_json::Value;
 use sqlx::MySqlConnection;
 
+use crate::changes::{Changes, Val};
 use crate::row::TaskRow;
 use crate::rules::{self, BONUS_MIN, INT_MAX, KARMA_MIN, USAGE_MIN};
-
-/// A column value to write.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Val {
-    /// Text or null.
-    Text(Option<String>),
-    /// An integer or null.
-    Int(Option<i64>),
-    /// A boolean.
-    Bool(bool),
-    /// A naive UTC datetime or null.
-    Time(Option<NaiveDateTime>),
-}
-
-/// A validated body: the columns to write, in field order.
-#[derive(Debug, Default)]
-pub struct Changes {
-    /// `(column, value)` pairs.
-    pub set: Vec<(&'static str, Val)>,
-}
-
-impl Changes {
-    /// The value given for `column`.
-    pub fn get(&self, column: &str) -> Option<&Val> {
-        self.set.iter().find(|(c, _)| *c == column).map(|(_, v)| v)
-    }
-
-    fn put(&mut self, column: &'static str, value: Val) {
-        self.set.retain(|(c, _)| *c != column);
-        self.set.push((column, value));
-    }
-
-    /// The `event_id` given, if any (`Some(None)` clears it).
-    pub fn event_id(&self) -> Option<Option<&str>> {
-        match self.get("event_id") {
-            Some(Val::Text(v)) => Some(v.as_deref()),
-            _ => None,
-        }
-    }
-}
 
 /// What DRF's `get_value` makes of a field.
 enum Input<'a> {
@@ -276,19 +236,6 @@ async fn key(
         },
     }
     Ok(())
-}
-
-/// A query with one more bound value.
-type Query<'q> = sqlx::query::Query<'q, sqlx::MySql, sqlx::mysql::MySqlArguments>;
-
-/// Binds `value` to the next `?` of `q`.
-pub fn bind<'q>(q: Query<'q>, value: &'q Val) -> Query<'q> {
-    match value {
-        Val::Text(v) => q.bind(v.as_deref()),
-        Val::Int(v) => q.bind(*v),
-        Val::Bool(v) => q.bind(*v),
-        Val::Time(v) => q.bind(*v),
-    }
 }
 
 #[cfg(test)]

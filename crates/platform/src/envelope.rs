@@ -132,6 +132,11 @@ pub enum ApiError {
     /// the body's `statusCode` keeps that call's default, 400.
     #[error("missing: {0}")]
     Missing(String),
+    /// `409` with `statusCode: 409` and a full message (a general line and
+    /// extra keys such as `error_code`): the row changed since the caller
+    /// read it.
+    #[error("conflict: {0:?}")]
+    Conflict(Box<Message>),
     /// `405` for a method the route does not serve, with DRF's text
     /// (`Method "PUT" not allowed.`).
     #[error("method not allowed: {0}")]
@@ -229,6 +234,7 @@ impl IntoResponse for ApiError {
             Self::NotFound => failure(StatusCode::NOT_FOUND, 404, &Message::general("Not found"), &json!({})),
             Self::NotFoundText(text) => failure(StatusCode::NOT_FOUND, 404, &Message::general(text), &json!({})),
             Self::Missing(text) => failure(StatusCode::NOT_FOUND, 400, &Message::general(text), &json!({})),
+            Self::Conflict(message) => failure(StatusCode::CONFLICT, 409, &message, &json!({})),
             Self::MethodNotAllowed(method) => failure(
                 StatusCode::METHOD_NOT_ALLOWED,
                 405,
@@ -307,6 +313,18 @@ mod tests {
         assert_eq!(v["message"]["general"], json!([INTERNAL_MESSAGE]));
         assert_eq!(v["response"]["error_id"].as_str().unwrap().len(), 32);
         assert!(!v.to_string().contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn conflict_keeps_the_general_line_and_its_code() {
+        let mut extra = serde_json::Map::new();
+        extra.insert("error_code".into(), json!("TASK_MODIFIED"));
+        let message = Message { general: vec![json!("Task was modified.")], extra };
+        let (status, v) = body(ApiError::Conflict(Box::new(message)).into_response()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(v["statusCode"], 409);
+        assert_eq!(v["message"], json!({"general": ["Task was modified."], "error_code": "TASK_MODIFIED"}));
+        assert_eq!(v["hasError"], true);
     }
 
     #[tokio::test]

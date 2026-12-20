@@ -15,7 +15,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use events::visibility::{Viewer, condition};
-use notify::write::{Note, Outbox};
+use notify::write::Outbox;
 use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
@@ -26,9 +26,11 @@ use platform::time::now_micros;
 use serde_json::{Map, json};
 use sqlx::MySqlConnection;
 
-use super::form::{Changes, Val, bind, validate};
+use super::form::validate;
 use super::one::{Form, NOT_FOUND};
 use crate::TasksState;
+use crate::changes::{self, Changes, Val, bind};
+use crate::notice::{self, Notice};
 use crate::row::{Scope, TaskRow, load};
 use crate::rules::{self, HASHTAG_TAKEN};
 use crate::skills;
@@ -181,13 +183,7 @@ pub async fn edit(
         return Err(ApiError::bad(text));
     }
     let old = snapshot::of(&mut tx, &task, None).await?;
-    let sets: String = changes.set.iter().map(|(c, _)| format!("{c} = ?, ")).collect::<Vec<_>>().concat();
-    let sql = format!("UPDATE task_list SET {sets}updated_by = ?, updated_at = ? WHERE id = ?");
-    let mut update = sqlx::query(sqlx::AssertSqlSafe(sql));
-    for (_, value) in &changes.set {
-        update = bind(update, value);
-    }
-    update.bind(user.id()).bind(now_micros()).bind(&task.id).execute(&mut *tx).await.map_err(clash)?;
+    changes::update(&mut tx, &task.id, &changes, user.id(), now_micros()).await.map_err(clash)?;
     if let Some(ids) = &skill_ids {
         skills::replace(&mut tx, &task.id, ids, user.id()).await?;
     }
@@ -243,20 +239,15 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
     };
     snapshot::record(&mut tx, log).await?;
     let mut outbox = Outbox::new();
-    if let Some(requester) = saved.requested_by.as_deref().filter(|r| *r != user.id()) {
+    if notice::recipient(&saved, user.id()).is_some() {
         let name: Option<String> = sqlx::query_scalar("SELECT full_name FROM user WHERE id = ?")
             .bind(user.id())
             .fetch_optional(&mut *tx)
             .await?;
         let description = format!("Your task \"{}\" was deleted by {}.", saved.title, name.unwrap_or_default());
-        let note = Note {
-            title: "Task Deleted",
-            description: &description,
-            button: Some("View"),
-            url: ig_lead.then_some("/dashboard/ig/tasks/"),
-            created_by: user.id(),
-        };
-        outbox.personal(&mut tx, &[requester], &note).await?;
+        let url = ig_lead.then_some("/dashboard/ig/tasks/");
+        let note = Notice { title: "Task Deleted", description: &description, url };
+        notice::submitter(&mut tx, &mut outbox, &saved, user.id(), &note).await?;
     }
     outbox.commit(tx, &st.core.django_cache).await?;
     Ok(envelope::ok_message("Task deleted successfully"))

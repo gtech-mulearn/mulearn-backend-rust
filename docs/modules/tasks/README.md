@@ -7,6 +7,7 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | Task types | `dashboard/task/list-task-type/` (GET, POST), `task-type/{id}/` (PUT, DELETE) | list: login; writes: `task.admin` | served |
 | Reference lists | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/`; `events/` | login; `events/`: `task.admin` | served |
 | Staff tasks | `dashboard/task/` (GET, POST), `active/`, `inactive/`, `{id}/` (GET, PUT, DELETE) | `task.manage` (Admins, Fellow, Associate) | served |
+| Review queue | `dashboard/task/pending/` (GET), `{id}/review/` (PATCH) | Admins (any task), cluster leads (IG-lead tasks of their cluster) | served |
 | Spreadsheets | `dashboard/task/csv/`, `import/`, `base-template/` | | stay on Django (Rust answers 404 so `{id}/` never takes them) |
 
 ## Behaviour
@@ -20,6 +21,9 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 - **IG-lead tasks** are marked only in the history: a create, update or resubmit row whose `new_data.submission_source` is `ig_lead`, on a task with an IG, no company and no event. `row.rs` holds this test as one SQL term, which every task route uses.
 - **The staff form** follows `TaskModifySerializer`: a create needs `hashtag`, `title` and `type`; an edit is partial. Errors come back in `message`, by field, in the serializer's field order. A form body reads as DRF reads HTML input: an empty value is null where null is allowed, and a missing boolean is false on a create. `event_id` must be a live event the caller can see. Legacy `event` text that is an existing event's id moves to `event_id`.
 - **Writes** run in one transaction with their history row in `system_action_log` (`TASK_CREATE` with `submission_source` `platform`, `TASK_UPDATE`, `TASK_DELETE`). Each row holds Django's snapshot of the task before and after. An edit answers the saved task in `message.general`. A delete is soft. When someone other than the requester deletes a task, the requester gets a notification ("Task Deleted"), written in the same transaction.
+- **Reviewers** are Admins and cluster leads (`"{cluster} ClusterIGLead"`). Both count only through a verified, active, unrevoked role link. A cluster lead sees and reviews only IG-lead tasks of interest groups in their cluster.
+- **The queue** shows live tasks, `pending` ones unless `approval_status` says otherwise (empty means any). `source` (or its alias `role`) keeps one origin: `mentor`, `company`, `ig_lead` or `admin` (no requester). Other filters: `ig_id`, `cluster`, `level_id`, `type_id`, `requested_by`, and for Admins `company_name` and `mentor_name`. The answer is `{tasks, pagination}`, oldest first.
+- **A review** (`action`: `approve`, `reject` or `request_changes`) runs Django's checks in its order. Refusals carry `message.error_code` where Django set one (`INVALID_ACTION`, `REASON_REQUIRED`, `TASK_NOT_FOUND`, `INVALID_STATUS_TRANSITION`, `TASK_MODIFIED`). Admins may set `usage_count`, `variable_karma`, `bonus_karma` and `bonus_time` when they approve. Nobody reviews a task they created or requested. A rejection or change request needs a reason. The review writes one `TASK_REVIEW` history row and notifies the requester, unless the requester is the reviewer. For IG-lead tasks the notification links to the task.
 
 ## Changes from Django
 
@@ -30,16 +34,20 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | W2-TSK-4 | Hashtags are stripped and unique among all tasks, deleted ones included ("A task with this hashtag already exists." / "This hashtag was used by a deleted task."). Django checked them on the IG path only. The unique key from db-scripts alter 1.99 turns a race into the same 400. |
 | W2-TSK-5 | `active=true` on an edit needs an approved task. Django refused it only for IG-lead tasks, so a pending company or mentor task could go live without review. Django's text is kept for IG-lead tasks; other tasks get "Pending or unapproved tasks cannot be activated outside verification." |
 | W2-TSK-6 | System tasks (the LC meeting, intern, introduction and flagging hashtags, and `#social_*`) keep their hashtag and cannot be deleted. |
+| W2-TSK-8 | `expected_updated_at` stays optional and is compared to the second, as `updated_at` is stored; a mismatch is 409 with `statusCode` 409. |
+| W2-TSK-9 | An approval re-checks the task: its interest group must be active and its hashtag still free (400). Django approved it as it stood. |
 | W2-TSK-13 | `created_by` is never read from the body. |
 | W2-TSK-14 | karma is null or at least 1, `usage_count` at least 1, `bonus_karma` at least 0. |
 | W2-TSK-15 | A form body's `skill_ids` (a repeated key or one JSON string) is read. Django dropped it. |
 | W2-TSK-18 | Writes lock the task row alone. Django also locked the joined IG and user rows. |
+| W2-TSK-19 | The review queue checks `approval_status` (400 on an unknown value) and orders by creation time, then id. The `mentor` and `company` sources need a verified, active role link; Django took any link. |
 | W2-TSK-20 | The reference lists have a fixed order. |
 | W2-TSK-25 | Skill links are written for the row's id, not the id as typed in the URL. |
+| W2-TSK-23 | A revoked role link never makes a reviewer. Django's Admin check read the token's roles and ignored `revoked_at`. |
 | W2-TSK-26 | `discord_link` must be `http` or `https`. |
 | Q10 | The task-type list and the five reference lists are open to any logged-in user. Django allowed staff, Company, Mentor and IG or cluster leads. The rule table never grants access on a data role, and these lists are public reference data. |
 
 ## Tests
 
-- Unit tests: `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds) and `staff/write.rs`.
+- Unit tests: `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) and `review/act.rs` (the checks' order, the written columns, the texts).
 - API tests: `crates/server/tests/api/tasks_admin/`.

@@ -102,3 +102,19 @@ pub fn is_hashtag_clash(err: &sqlx::Error) -> bool {
 pub fn link_ok(link: &str) -> bool {
     link.is_empty() || platform::form::http_url_ok(link)
 }
+
+/// The `approval_status` values, sorted.
+pub const APPROVAL_STATUSES: [&str; 4] = ["approved", "changes_requested", "pending", "rejected"];
+
+/// The refusal of an unknown `approval_status` filter (W2-TSK-19 uses the
+/// IG list's text for the review queue too).
+///
+/// ```
+/// assert_eq!(
+///     tasks::rules::bad_status(),
+///     "Invalid approval_status. Allowed: approved, changes_requested, pending, rejected."
+/// );
+/// ```
+pub fn bad_status() -> String {
+    format!("Invalid approval_status. Allowed: {}.", APPROVAL_STATUSES.join(", "))
+}
