@@ -15,10 +15,13 @@ use platform::time::drf_datetime;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-#[derive(sqlx::FromRow)]
-struct ProjectRow {
-    id: String,
-    ig_id: String,
+/// An `impact_project` row with its two users' names ([`SELECT`]).
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProjectRow {
+    /// Id.
+    pub id: String,
+    /// The group's id.
+    pub ig_id: String,
     title: String,
     description: String,
     created_by: Option<String>,
@@ -26,6 +29,12 @@ struct ProjectRow {
     created_at: NaiveDateTime,
     updated_at: NaiveDateTime,
 }
+
+/// `SELECT … FROM impact_project p` with the names [`ProjectRow`] reads;
+/// callers add `WHERE` and `ORDER BY`.
+pub const SELECT: &str = "SELECT p.id, p.ig_id, p.title, p.description, cu.full_name AS created_by,
+       uu.full_name AS updated_by, p.created_at, p.updated_at
+FROM impact_project p LEFT JOIN `user` cu ON cu.id = p.created_by LEFT JOIN `user` uu ON uu.id = p.updated_by";
 
 #[derive(sqlx::FromRow)]
 struct TeamRow {
@@ -44,18 +53,24 @@ pub async fn by_ig(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx::
     if igs.is_empty() {
         return Ok(HashMap::new());
     }
-    let projects: Vec<ProjectRow> = fetch_in(
-        pool,
-        "SELECT p.id, p.ig_id, p.title, p.description, cu.full_name AS created_by, uu.full_name AS updated_by,
-                p.created_at, p.updated_at
-         FROM impact_project p LEFT JOIN `user` cu ON cu.id = p.created_by LEFT JOIN `user` uu ON uu.id = p.updated_by
-         WHERE p.ig_id IN ({ids}) ORDER BY p.created_at, p.id",
-        &[],
-        igs,
-    )
-    .await?;
+    let sql = format!("{SELECT} WHERE p.ig_id IN ({{ids}}) ORDER BY p.created_at, p.id");
+    let projects: Vec<ProjectRow> = fetch_in(pool, &sql, &[], igs).await?;
+    let mut out: HashMap<String, Vec<Value>> = HashMap::new();
+    for (p, shown) in projects.iter().zip(render(pool, media, &projects).await?) {
+        out.entry(p.ig_id.clone()).or_default().push(shown);
+    }
+    Ok(out)
+}
+
+/// Each project as Django's `ImpactProjectSerializer` shows it, in the
+/// order given: its team and links in two set queries, whatever the number
+/// of projects.
+///
+/// # Errors
+/// A failed query.
+pub async fn render(pool: &MySqlPool, media: &MediaStore, projects: &[ProjectRow]) -> sqlx::Result<Vec<Value>> {
     if projects.is_empty() {
-        return Ok(HashMap::new());
+        return Ok(Vec::new());
     }
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let team = fetch_in::<TeamRow, _>(
@@ -87,21 +102,23 @@ pub async fn by_ig(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx::
     for (project, label, url) in &links {
         urls.entry(project.as_str()).or_default().push(json!({ "label": label, "url": url }));
     }
-    let mut out: HashMap<String, Vec<Value>> = HashMap::new();
-    for (p, image) in projects.iter().zip(images) {
-        out.entry(p.ig_id.clone()).or_default().push(json!({
-            "id": p.id,
-            "ig_id": p.ig_id,
-            "title": p.title,
-            "image": image,
-            "description": p.description,
-            "team": members.remove(p.id.as_str()).unwrap_or_default(),
-            "links": urls.remove(p.id.as_str()).unwrap_or_default(),
-            "created_by": p.created_by,
-            "updated_by": p.updated_by,
-            "created_at": drf_datetime(p.created_at),
-            "updated_at": drf_datetime(p.updated_at),
-        }));
-    }
-    Ok(out)
+    Ok(projects
+        .iter()
+        .zip(images)
+        .map(|(p, image)| {
+            json!({
+                "id": p.id,
+                "ig_id": p.ig_id,
+                "title": p.title,
+                "image": image,
+                "description": p.description,
+                "team": members.remove(p.id.as_str()).unwrap_or_default(),
+                "links": urls.remove(p.id.as_str()).unwrap_or_default(),
+                "created_by": p.created_by,
+                "updated_by": p.updated_by,
+                "created_at": drf_datetime(p.created_at),
+                "updated_at": drf_datetime(p.updated_at),
+            })
+        })
+        .collect())
 }

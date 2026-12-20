@@ -13,6 +13,7 @@ anyhow.workspace = true
 axum.workspace = true
 bytes.workspace = true
 catalog.workspace = true
+groups.workspace = true
 moka.workspace = true
 platform.workspace = true
 profile.workspace = true

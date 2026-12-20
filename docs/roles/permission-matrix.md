@@ -179,6 +179,26 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 
 The reference-list row is five operations and `active/`, `inactive/` two, so the table holds 27. Titles match exactly (W2-TSK-22) and count only through a verified, active, unrevoked link (W2-TSK-23).
 
+### Groups (wave 2, 15 so far)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/ig/` | login; `scope=lead`: role `{code} IGLead` | A group that is not active only for its managers and requester; emails for managers only (W2-IGA-49) |
+| GET | `dashboard/ig/get/{pk}/` | role: Admins, IG Lead, `{code} IGLead`, `{cluster} ClusterIGLead` of its category | Emails for managers only; Django refused cluster leads (Q3) |
+| GET | `dashboard/ig/list/` | public | No; no emails for anyone (Q15) |
+| POST | `dashboard/ig/{pk}/join/` | login | No |
+| DELETE | `dashboard/ig/{pk}/leave/` | login | No |
+| GET | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | Admins see every request, others their own; emails for managers only |
+| PATCH | `dashboard/ig/request/{pk}/` | role: Admins (`ig.review`) | No; only a requested group is reviewed (W2-IGA-11) |
+| DELETE | `dashboard/ig/request/{pk}/` | role: Admins, Company (`ig.request`) | Admins cancel any request, others their own; only a requested group is cancelled (W2-IGA-11) |
+| POST | `dashboard/ig/{pk}/activate/`, `deactivate/` | role: Admins, IG Lead (`ig.manage`) | No |
+| POST | `dashboard/ig/` | role: Admins, IG Lead (`ig.manage`) | No |
+| POST | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | No |
+| PUT, PATCH | `dashboard/ig/{pk}/`, `dashboard/ig/get/{pk}/` | role: Admins, IG Lead, `{code} IGLead` | `{code} IGLead` changes content only, not name, code, category or leads (Q5); Django's PUT refused per-IG leads and its PATCH let them change everything (W2-IGA-22, -43) |
+| DELETE | `dashboard/ig/{pk}/` | role: Admins (`ig.delete`) | No; Django also let IG Lead delete (Q4) |
+
+The activate row is two operations and the edit row two (PUT on one path, PATCH on the other). Managers of a group are Admins, IG Lead and its `{code} IGLead`. Impact projects are still on Django.
+
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
 ### Permissions
@@ -194,6 +214,11 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `push_config.write` | Admins (everywhere) | api/push/views.py `@verified_role_required([ADMINS])` on config `patch` |
 | `task.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
 | `task.admin` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `ig.request` | Admins (everywhere), Company (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete` |
+| `ig.review` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch` |
+| `ig.manage` | Admins (everywhere), IG Lead (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate |
+| `ig.delete` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only) |
+| `achievement.manage` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

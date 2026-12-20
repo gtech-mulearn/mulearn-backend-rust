@@ -6,6 +6,10 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
+#[path = "py_json.rs"]
+mod json;
+pub use json::{dumps, float_repr};
+
 /// Python's `str.isspace()` for one character: Unicode white space plus the
 /// four separators `\x1c`–`\x1f`.
 pub fn is_space(c: char) -> bool {

@@ -135,20 +135,40 @@ impl Serialize for Brief<'_> {
     }
 }
 
-/// The partners linked to `ig`, in the order they were linked.
+/// A partner with the group it is linked to.
+#[derive(sqlx::FromRow)]
+struct Linked {
+    ig_id: String,
+    #[sqlx(flatten)]
+    partner: Partner,
+}
+
+/// The partners linked to each of `igs`, in the order they were linked: one
+/// query for any number of groups.
 ///
 /// # Errors
 /// A failed query.
-pub async fn of_ig(pool: &MySqlPool, ig: &str) -> sqlx::Result<Vec<Partner>> {
-    sqlx::query_as(concat!(
-        "SELECT ",
-        columns!(),
-        " FROM ig_community_partner_link l JOIN community_partner p ON p.id = l.community_partner_id
-         WHERE l.ig_id = ? ORDER BY l.created_at, l.id"
-    ))
-    .bind(ig)
-    .fetch_all(pool)
-    .await
+pub async fn of_igs(pool: &MySqlPool, igs: &[&str]) -> sqlx::Result<HashMap<String, Vec<Partner>>> {
+    if igs.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<Linked> = fetch_in(
+        pool,
+        concat!(
+            "SELECT l.ig_id, ",
+            columns!(),
+            " FROM ig_community_partner_link l JOIN community_partner p ON p.id = l.community_partner_id
+             WHERE l.ig_id IN ({ids}) ORDER BY l.created_at, l.id"
+        ),
+        &[],
+        igs,
+    )
+    .await?;
+    let mut by_ig: HashMap<String, Vec<Partner>> = HashMap::new();
+    for row in rows {
+        by_ig.entry(row.ig_id).or_default().push(row.partner);
+    }
+    Ok(by_ig)
 }
 
 /// A partner as `CommunityPartnerReadSerializer` writes it.

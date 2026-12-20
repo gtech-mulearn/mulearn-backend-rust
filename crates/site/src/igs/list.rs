@@ -16,7 +16,8 @@ use platform::memo;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-use super::{people, projects};
+use groups::card::{people, projects};
+
 use crate::SiteState;
 
 #[derive(sqlx::FromRow)]
@@ -47,9 +48,9 @@ async fn build(pool: MySqlPool, media: MediaStore) -> Result<Bytes, ApiError> {
             json!({
                 "id": ig.id,
                 "name": ig.name,
-                "leads": people::people_field(ig.leads.as_deref(), &listed),
-                "mentors": mentors.remove(&ig.id).unwrap_or_default(),
-                "thinktank": people::people_field(ig.thinktank.as_deref(), &listed),
+                "leads": people::strip_emails(people::people_field(ig.leads.as_deref(), &listed)),
+                "mentors": people::strip_emails(Value::Array(mentors.remove(&ig.id).unwrap_or_default())),
+                "thinktank": people::strip_emails(people::people_field(ig.thinktank.as_deref(), &listed)),
                 "impact_projects": projects.remove(&ig.id).unwrap_or_default(),
             })
         })

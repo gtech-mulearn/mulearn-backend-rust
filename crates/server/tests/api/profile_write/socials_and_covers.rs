@@ -5,7 +5,7 @@ use axum::body::Body;
 use serde_json::{Value, json};
 
 use super::P;
-use crate::common::{Fixture, PNG, PUBLIC, TestApp, pick, request, token};
+use crate::common::{Fixture, PNG, PUBLIC, TestApp, multipart, pick, request, token};
 
 async fn wallet(t: &TestApp, user: &Fixture) -> i64 {
     sqlx::query_scalar::<_, i64>("SELECT CAST(karma AS SIGNED) FROM wallet WHERE user_id = ?")
@@ -55,18 +55,6 @@ async fn socials_award_and_take_back_karma() {
     assert_eq!(t.get(&format!("{P}/socials/"), Some(&token(&fresh))).await.ok()["github"], "", "no row: empty strings");
     t.json("PUT", &path, Some(&token(&fresh)), &json!({"behance": "me"})).await.ok();
     assert_eq!(t.get(&format!("{P}/socials/"), Some(&token(&fresh))).await.ok()["behance"], "me");
-}
-
-fn multipart(name: &str, filename: Option<&str>, content_type: &str, data: &[u8]) -> (String, Vec<u8>) {
-    let boundary = "mulearn-rs-boundary";
-    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"").into_bytes();
-    if let Some(f) = filename {
-        body.extend(format!("; filename=\"{f}\"").bytes());
-    }
-    body.extend(format!("\r\nContent-Type: {content_type}\r\n\r\n").bytes());
-    body.extend(data);
-    body.extend(format!("\r\n--{boundary}--\r\n").bytes());
-    (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
 #[tokio::test]

@@ -187,6 +187,19 @@ impl TestApp {
     }
 }
 
+/// A multipart body holding one part: `(content type header, body)`.
+pub fn multipart(name: &str, filename: Option<&str>, content_type: &str, data: &[u8]) -> (String, Vec<u8>) {
+    let boundary = "mulearn-rs-boundary";
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"").into_bytes();
+    if let Some(f) = filename {
+        body.extend(format!("; filename=\"{f}\"").bytes());
+    }
+    body.extend(format!("\r\nContent-Type: {content_type}\r\n\r\n").bytes());
+    body.extend(data);
+    body.extend(format!("\r\n--{boundary}--\r\n").bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
 /// A request builder for `/api/v1/{path}`.
 pub fn request(method: &str, path: &str, token: Option<&str>) -> axum::http::request::Builder {
     let uri = if path.starts_with('/') { path.to_owned() } else { format!("/api/v1/{path}") };

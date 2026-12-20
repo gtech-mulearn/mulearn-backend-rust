@@ -21,9 +21,6 @@ use platform::envelope::ApiError;
 use platform::permission::{Permissions, RoleSet, role};
 use sqlx::MySqlPool;
 
-/// The suffix of a cluster lead's title.
-const CLUSTER_SUFFIX: &str = " clusteriglead";
-
 /// The caller's verified, active, unrevoked role titles.
 #[derive(Debug, Clone, Default)]
 pub struct TaskRoles {
@@ -57,23 +54,9 @@ impl TaskRoles {
         self.set.per_ig_lead_codes().collect()
     }
 
-    /// The clusters the caller reviews, lowercased.
-    ///
-    /// ```
-    /// use tasks::access::TaskRoles;
-    /// let r = TaskRoles::from_titles(["Coder ClusterIGLead", " maker clusterIGLead", "ClusterIGLead"].map(String::from));
-    /// assert_eq!(r.clusters().into_iter().collect::<Vec<_>>(), ["coder", "maker"]);
-    /// ```
+    /// The clusters the caller reviews, lowercased ([`RoleSet::clusters`]).
     pub fn clusters(&self) -> BTreeSet<String> {
-        self.set
-            .titles()
-            .filter_map(|t| {
-                let lower = t.to_lowercase();
-                let cut = lower.len().checked_sub(CLUSTER_SUFFIX.len())?;
-                (cut > 0 && lower.ends_with(CLUSTER_SUFFIX)).then(|| lower[..cut].trim().to_owned())
-            })
-            .filter(|c| !c.is_empty())
-            .collect()
+        self.set.clusters()
     }
 
     /// Whether the caller leads the interest group with this code.
@@ -83,7 +66,7 @@ impl TaskRoles {
 
     /// Whether the caller reviews IG-lead tasks of this category.
     pub fn reviews_cluster(&self, category: Option<&str>) -> bool {
-        category.map(|c| c.trim().to_lowercase()).is_some_and(|c| !c.is_empty() && self.clusters().contains(&c))
+        category.is_some_and(|c| self.set.leads_cluster(c))
     }
 }
 

@@ -26,6 +26,8 @@ use crate::permission::RoleSet;
 pub mod kind {
     /// `ManagementType.PUSH_NOTIFICATIONS`: team announcements and push.
     pub const PUSH_NOTIFICATIONS: &str = "Push Notifications";
+    /// `ManagementType.ACHIEVEMENT_MANAGEMENT`: achievement administration.
+    pub const ACHIEVEMENT_MANAGEMENT: &str = "Achievement Management";
 }
 
 /// Django's `_DYNAMIC_ACCESS_VERSION_KEY` (stored under [`DjangoCache::key`]).

@@ -56,6 +56,8 @@ fn without_socials(list: &Value) -> Value {
 
 #[tokio::test]
 async fn ig_list_shows_active_groups_by_name_without_emails() {
+    // Group tests add and activate groups; hold their lock while comparing.
+    let _groups = crate::groups::serial().await;
     let Some(t) = TestApp::start().await else { return };
     let res = t.get("public/ig/list/", None).await;
     let body = std::str::from_utf8(&res.bytes).unwrap();
@@ -236,6 +238,8 @@ async fn ig_detail_has_djangos_fields() {
 
 #[tokio::test]
 async fn ig_detail_images_follow_attached_assets() {
+    // Group tests add and activate groups; hold their lock while comparing.
+    let _groups = crate::groups::serial().await;
     let Some(t) = TestApp::start().await else { return };
     let rows: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT ig.id, (SELECT a.media_id FROM media_attachment a JOIN media_asset m ON m.id = a.media_id
@@ -264,6 +268,8 @@ async fn ig_detail_images_follow_attached_assets() {
 
 #[tokio::test]
 async fn ig_detail_missing_or_inactive_is_not_found() {
+    // Group tests add and activate groups; hold their lock while comparing.
+    let _groups = crate::groups::serial().await;
     let Some(t) = TestApp::start().await else { return };
     t.get("public/ig/00000000-0000-0000-0000-000000000000/", None).await.assert_bad("Interest Group Not Found");
     let inactive: Option<String> = sqlx::query_scalar("SELECT id FROM interest_group WHERE status <> 'active' LIMIT 1")

@@ -39,33 +39,8 @@ pub const ROLE_REQUIRED_MESSAGE: &str = "You do not have the required role to ac
 pub const PERMISSION_REQUIRED_MESSAGE: &str = "You do not have permission to access this resource.";
 
 /// Role titles the rules use (Django's `RoleType`, `utils/types.py`).
-pub mod role {
-    /// `RoleType.ADMIN`.
-    pub const ADMINS: &str = "Admins";
-    /// `RoleType.ASSOCIATE`.
-    pub const ASSOCIATE: &str = "Associate";
-    /// `RoleType.FELLOW`.
-    pub const FELLOW: &str = "Fellow";
-    /// `RoleType.IG_LEAD`: leads every interest group.
-    pub const IG_LEAD: &str = "IG Lead";
-    /// `RoleType.IG_LEAD_ROLE(code)` is `"{code} IGLead"`: leads one group.
-    pub const PER_IG_LEAD_SUFFIX: &str = " IGLead";
-    /// Titles issued before release 1.91 ended in `" CampusLead"`; Django
-    /// reads them as `" CampusIGLead"` (`_with_renamed_role_titles`).
-    pub const LEGACY_IG_CAMPUS_LEAD_SUFFIX: &str = " CampusLead";
-    /// The current per-IG campus lead suffix.
-    pub const IG_CAMPUS_LEAD_SUFFIX: &str = " CampusIGLead";
-    /// `RoleType.IG_CAMPUS_COLEAD_ROLE(code)` is `"{code} CampusIGCoLead"`.
-    pub const IG_CAMPUS_COLEAD_SUFFIX: &str = " CampusIGCoLead";
-    /// `RoleType.CAMPUS_LEAD`.
-    pub const CAMPUS_LEAD: &str = "Campus Lead";
-    /// `RoleType.LEAD_ENABLER`.
-    pub const LEAD_ENABLER: &str = "Lead Enabler";
-    /// `RoleType.ENABLER`.
-    pub const ENABLER: &str = "Enabler";
-    /// The staff of one campus (`campus_staff_required`).
-    pub const CAMPUS_STAFF: &[&str] = &[CAMPUS_LEAD, LEAD_ENABLER, ENABLER];
-}
+#[path = "permission_role.rs"]
+pub mod role;
 
 /// Roles that are data, not access: the boards, profile ranks and interest
 /// group member labels read them. No rule may grant a permission through one
@@ -92,6 +67,17 @@ pub enum Permission {
     /// Admin-only task actions: task-type writes, the legacy event list, and
     /// reviewing or reading the history of any task.
     TaskAdmin,
+    /// Ask for a new interest group, list and cancel one's requests.
+    IgRequest,
+    /// Approve, reject or cancel any interest-group request.
+    IgReview,
+    /// Create, activate and deactivate interest groups.
+    IgManage,
+    /// Delete an interest group no one uses.
+    IgDelete,
+    /// Achievement administration: the catalog, rules, issuing, revoking
+    /// and the logs.
+    AchievementManage,
 }
 
 impl Permission {
@@ -104,6 +90,11 @@ impl Permission {
         Self::PushConfigWrite,
         Self::TaskManage,
         Self::TaskAdmin,
+        Self::IgRequest,
+        Self::IgReview,
+        Self::IgManage,
+        Self::IgDelete,
+        Self::AchievementManage,
     ];
 
     /// The rule that grants it.
@@ -167,86 +158,9 @@ impl Access {
     }
 }
 
-/// A user's verified, active, unrevoked role titles, compared exactly.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RoleSet(BTreeSet<String>);
-
-impl RoleSet {
-    /// The titles as stored, plus the post-1.91 name of any legacy per-IG
-    /// campus lead title.
-    ///
-    /// ```
-    /// use platform::permission::RoleSet;
-    /// let roles = RoleSet::from_titles(["Admins", "AI CampusLead"]);
-    /// assert!(roles.contains("AI CampusIGLead") && roles.contains("AI CampusLead"));
-    /// assert!(!roles.contains("admins"));
-    /// ```
-    pub fn from_titles<I, T>(titles: I) -> Self
-    where
-        I: IntoIterator<Item = T>,
-        T: Into<String>,
-    {
-        let mut set: BTreeSet<String> = titles.into_iter().map(Into::into).collect();
-        let renamed: Vec<String> = set
-            .iter()
-            .filter_map(|t| t.strip_suffix(role::LEGACY_IG_CAMPUS_LEAD_SUFFIX))
-            .map(|code| format!("{code}{}", role::IG_CAMPUS_LEAD_SUFFIX))
-            .collect();
-        set.extend(renamed);
-        Self(set)
-    }
-
-    /// Whether the user holds exactly this title.
-    pub fn contains(&self, title: &str) -> bool {
-        self.0.contains(title)
-    }
-
-    /// The titles, in order.
-    ///
-    /// ```
-    /// use platform::permission::RoleSet;
-    /// let roles = RoleSet::from_titles(["Mentor", "Admins"]);
-    /// assert_eq!(roles.titles().collect::<Vec<_>>(), ["Admins", "Mentor"]);
-    /// ```
-    pub fn titles(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(String::as_str)
-    }
-
-    /// The IG codes of the `"{code} IGLead"` titles held.
-    ///
-    /// ```
-    /// use platform::permission::RoleSet;
-    /// let roles = RoleSet::from_titles(["AI IGLead", "IG Lead", "AI CampusIGLead", " IGLead"]);
-    /// assert_eq!(roles.per_ig_lead_codes().collect::<Vec<_>>(), ["AI"]);
-    /// ```
-    pub fn per_ig_lead_codes(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().filter_map(|t| t.strip_suffix(role::PER_IG_LEAD_SUFFIX)).filter(|code| !code.is_empty())
-    }
-
-    /// A title that ties the user to their current campus: campus staff, or
-    /// a per-IG campus lead or co-lead ([ADR 0028](../../../docs/adr/0028-college-change-waits-for-campus-approval.md)).
-    ///
-    /// ```
-    /// use platform::permission::RoleSet;
-    /// assert_eq!(RoleSet::from_titles(["Student", "AI CampusLead"]).campus_role(), Some("AI CampusIGLead"));
-    /// assert_eq!(RoleSet::from_titles(["Lead Enabler"]).campus_role(), Some("Lead Enabler"));
-    /// assert_eq!(RoleSet::from_titles(["AI CampusIGCoLead"]).campus_role(), Some("AI CampusIGCoLead"));
-    /// assert_eq!(RoleSet::from_titles(["Student", "Zonal Campus Lead", " CampusIGLead", "AI IGLead"]).campus_role(), None);
-    /// ```
-    pub fn campus_role(&self) -> Option<&str> {
-        let per_ig = |t: &str| {
-            [role::IG_CAMPUS_LEAD_SUFFIX, role::IG_CAMPUS_COLEAD_SUFFIX]
-                .iter()
-                .any(|suffix| t.strip_suffix(suffix).is_some_and(|code| !code.is_empty()))
-        };
-        self.0.iter().map(String::as_str).find(|t| role::CAMPUS_STAFF.contains(t) || per_ig(t))
-    }
-
-    /// Whether one of the titles grants `rule` everywhere.
-    pub fn grants_everywhere(&self, rule: &Rule) -> bool {
-        rule.everywhere.iter().any(|t| self.contains(t))
-    }
-}
+#[path = "permission_set.rs"]
+mod set;
+pub use set::RoleSet;
 
 /// Django's per-user cache key: the id without spaces, case or hyphens.
 fn user_key(user_id: &str) -> String {

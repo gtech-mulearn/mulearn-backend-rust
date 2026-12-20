@@ -90,6 +90,9 @@ pub struct Settings {
     /// non-empty `FIREBASE_CREDENTIALS`. Only whether the credentials are set
     /// is kept, never their value.
     pub push_configured: bool,
+    /// The credential issuer (`QSEVERSE_BASE_URL`): `issue-vc` keeps only
+    /// links on its host. Unset, no link is kept.
+    pub qseverse_base_url: Option<String>,
 }
 
 /// Reads settings from any name -> value source.
@@ -185,6 +188,7 @@ impl Settings {
             gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
             push_configured: v.decouple_bool("PUSH_ENABLED", true)?
                 && (v.0)("FIREBASE_CREDENTIALS").is_some_and(|c| !c.trim().is_empty()),
+            qseverse_base_url: v.non_empty("QSEVERSE_BASE_URL"),
         })
     }
 }
@@ -225,6 +229,14 @@ mod tests {
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "1"), ("MULEARN_RS_DJANGO_CACHE_REDIS", "redis://x/1")])
             .unwrap();
         assert_eq!(s.django_cache_redis.as_deref(), Some("redis://x/1"));
+    }
+
+    #[test]
+    fn the_credential_issuer_is_optional() {
+        assert_eq!(settings(&[]).unwrap().qseverse_base_url, None);
+        assert_eq!(settings(&[("QSEVERSE_BASE_URL", "")]).unwrap().qseverse_base_url, None);
+        let issuer = settings(&[("QSEVERSE_BASE_URL", "https://vc.example")]).unwrap().qseverse_base_url;
+        assert_eq!(issuer.as_deref(), Some("https://vc.example"));
     }
 
     #[test]

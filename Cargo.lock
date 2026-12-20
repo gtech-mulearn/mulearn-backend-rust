@@ -871,6 +871,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "groups"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "catalog",
+ "chrono",
+ "moka",
+ "notify",
+ "platform",
+ "profile",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "h2"
 version = "0.4.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2335,6 +2356,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "events",
+ "groups",
  "hmac 0.12.1",
  "http-body-util",
  "identity",
@@ -2460,6 +2482,7 @@ dependencies = [
  "bytes",
  "catalog",
  "chrono",
+ "groups",
  "moka",
  "platform",
  "profile",

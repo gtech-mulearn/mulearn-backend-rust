@@ -3,9 +3,11 @@
 //! Django: `_resolve_muid_list`, `_resolve_ig_mentors` and `_strip_emails` in
 //! `api/dashboard/ig/dash_ig_serializer.py`.
 //!
-//! Public pages never show emails. A listed μID names a user only when it is
-//! exactly the stored μID (Django looks it up in a dict); the collation
-//! would also match other cases and accents.
+//! Entries are built with the user's email, as Django builds them;
+//! [`strip_emails`] then takes it out for every caller who may not see it.
+//! A listed μID names a user only when it is exactly the stored μID (Django
+//! looks it up in a dict); the collation would also match other cases and
+//! accents.
 
 use std::collections::{HashMap, HashSet};
 
@@ -27,6 +29,8 @@ pub struct Person {
     pub muid: String,
     /// Full name.
     pub full_name: String,
+    /// Email.
+    pub email: String,
     /// Profile picture URL, if the file exists.
     pub profile_pic: Option<String>,
     /// The nine social fields (all `null` without a socials row).
@@ -53,7 +57,7 @@ impl FromIterator<Person> for Listed {
 /// The string μIDs a leads or think-tank column names (others match no user).
 ///
 /// ```
-/// use site::igs::people::muids_in;
+/// use groups::card::people::muids_in;
 /// assert_eq!(muids_in(Some(r#"[{"muid": "a@mulearn"}, {"muid": 5}, "b"]"#)), vec!["a@mulearn"]);
 /// assert!(muids_in(Some("not json")).is_empty());
 /// ```
@@ -67,29 +71,33 @@ pub fn muids_in(raw: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Drops `email` from every object in a list (Django `_strip_emails`).
-fn strip_emails(items: Vec<Value>) -> Value {
-    Value::Array(
-        items
-            .into_iter()
-            .map(|mut i| {
-                if let Some(o) = i.as_object_mut() {
-                    o.shift_remove("email");
-                }
-                i
-            })
-            .collect(),
-    )
+/// Drops `email` from every object of a list (Django `_strip_emails`);
+/// anything else is left as it is.
+///
+/// ```
+/// use groups::card::people::strip_emails;
+/// use serde_json::json;
+/// assert_eq!(strip_emails(json!([{"muid": "a", "email": "e"}, 7])), json!([{"muid": "a"}, 7]));
+/// assert_eq!(strip_emails(json!({"email": "e"})), json!({"email": "e"}));
+/// ```
+pub fn strip_emails(mut value: Value) -> Value {
+    if let Value::Array(items) = &mut value {
+        for item in items.iter_mut().filter_map(Value::as_object_mut) {
+            item.shift_remove("email");
+        }
+    }
+    value
 }
 
-/// One listed person: name, picture and socials, or `null` details for a
-/// μID that names no user.
+/// One listed person: name, email, picture and socials, or `null` details
+/// for a μID that names no user.
 fn entry(muid: &Value, people: &Listed) -> Value {
     match muid.as_str().and_then(|m| people.get(m)) {
-        Some(p) => {
-            json!({ "muid": muid, "full_name": p.full_name, "profile_pic": p.profile_pic, "socials": p.socials })
-        }
-        None => json!({ "muid": muid, "full_name": null, "profile_pic": null }),
+        Some(p) => json!({
+            "muid": muid, "full_name": p.full_name, "email": p.email, "profile_pic": p.profile_pic,
+            "socials": p.socials,
+        }),
+        None => json!({ "muid": muid, "full_name": null, "email": null, "profile_pic": null }),
     }
 }
 
@@ -99,7 +107,7 @@ fn enrich(value: Value, people: &Listed) -> Option<Value> {
     let Value::Array(items) = value else { return Some(value) };
     let muid_of = |i: &Value| i.as_object().map(|o| o.get("muid").cloned().unwrap_or(Value::Null));
     if !items.iter().filter_map(muid_of).any(|m| platform::py::truthy(&m)) {
-        return Some(strip_emails(items));
+        return Some(Value::Array(items));
     }
     if items.iter().filter_map(muid_of).any(|m| m.is_array() || m.is_object()) {
         return None;
@@ -107,20 +115,21 @@ fn enrich(value: Value, people: &Listed) -> Option<Value> {
     Some(Value::Array(items.into_iter().map(|i| muid_of(&i).map_or(i, |m| entry(&m, people))).collect()))
 }
 
-/// A leads or think-tank column as the public pages show it.
+/// A leads or think-tank column, enriched as Django's serializer does it
+/// (emails included: see [`strip_emails`]).
 ///
 /// ```
 /// use serde_json::json;
-/// use site::igs::people::{Listed, people_field};
+/// use groups::card::people::{Listed, people_field};
 /// let none = Listed::default();
 /// assert_eq!(people_field(None, &none), json!(null));
 /// assert_eq!(people_field(Some("oops"), &none), json!("oops"));
 /// assert_eq!(people_field(Some(r#"{"a": 1}"#), &none), json!({"a": 1}));
-/// assert_eq!(people_field(Some(r#"[{"name": "x", "email": "e"}]"#), &none), json!([{"name": "x"}]));
+/// assert_eq!(people_field(Some(r#"[{"name": "x", "email": "e"}]"#), &none), json!([{"name": "x", "email": "e"}]));
 /// assert_eq!(
 ///     people_field(Some(r#"[{"muid": "gone@mulearn"}, 7, {"name": "x"}]"#), &none),
-///     json!([{"muid": "gone@mulearn", "full_name": null, "profile_pic": null}, 7,
-///            {"muid": null, "full_name": null, "profile_pic": null}])
+///     json!([{"muid": "gone@mulearn", "full_name": null, "email": null, "profile_pic": null}, 7,
+///            {"muid": null, "full_name": null, "email": null, "profile_pic": null}])
 /// );
 /// let raw = r#"[{"muid": "a@mulearn"}, {"muid": ["b"]}]"#;
 /// assert_eq!(people_field(Some(raw), &none), json!(raw));
@@ -154,12 +163,11 @@ async fn socials(pool: &MySqlPool, ids: &[String]) -> sqlx::Result<HashMap<Strin
     Ok(out)
 }
 
-/// Users (id, μID, name), completed with pictures and socials.
-async fn complete(
-    pool: &MySqlPool,
-    media: &MediaStore,
-    users: Vec<(String, String, String)>,
-) -> sqlx::Result<Vec<Person>> {
+/// A user row: id, μID, name and email.
+type UserRow = (String, String, String, String);
+
+/// Users, completed with pictures and socials.
+async fn complete(pool: &MySqlPool, media: &MediaStore, users: Vec<UserRow>) -> sqlx::Result<Vec<Person>> {
     let ids: Vec<String> = users.iter().map(|u| u.0.clone()).collect();
     let (pics, socials) = tokio::join!(media.urls(Picture::Profile, ids.clone()), socials(pool, &ids));
     let socials = socials?;
@@ -167,9 +175,9 @@ async fn complete(
     Ok(users
         .into_iter()
         .zip(pics)
-        .map(|((id, muid, full_name), profile_pic)| {
+        .map(|((id, muid, full_name, email), profile_pic)| {
             let socials = socials.get(&id).cloned().unwrap_or_else(|| empty.clone());
-            Person { id, muid, full_name, profile_pic, socials }
+            Person { id, muid, full_name, email, profile_pic, socials }
         })
         .collect())
 }
@@ -184,14 +192,14 @@ pub async fn by_muid(pool: &MySqlPool, media: &MediaStore, muids: &[String]) -> 
         return Ok(Listed::default());
     }
     let list: Vec<&str> = wanted.iter().copied().collect();
-    let found: Vec<(String, String, String)> =
-        fetch_in(pool, "SELECT id, muid, full_name FROM `user` WHERE muid IN ({ids})", &[], &list).await?;
+    let found: Vec<UserRow> =
+        fetch_in(pool, "SELECT id, muid, full_name, email FROM `user` WHERE muid IN ({ids})", &[], &list).await?;
     let users: Vec<_> = found.into_iter().filter(|u| wanted.contains(u.1.as_str())).collect();
     Ok(complete(pool, media, users).await?.into_iter().collect())
 }
 
 /// Active mentors of each IG, in the order they were linked, as
-/// `{muid, full_name, profile_pic, company, socials}`.
+/// `{muid, full_name, email, profile_pic, company, socials}`.
 ///
 /// # Errors
 /// A failed query.
@@ -199,17 +207,20 @@ pub async fn mentors(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx
     if igs.is_empty() {
         return Ok(HashMap::new());
     }
-    let links: Vec<(String, String, String, String)> = fetch_in(
+    let links: Vec<(String, String, String, String, String)> = fetch_in(
         pool,
-        "SELECT l.ig_id, u.id, u.muid, u.full_name FROM user_ig_link l JOIN `user` u ON u.id = l.user_id
+        "SELECT l.ig_id, u.id, u.muid, u.full_name, u.email FROM user_ig_link l JOIN `user` u ON u.id = l.user_id
          WHERE l.ig_id IN ({ids}) AND l.assignment_type = 'MENTOR' AND l.is_active = 1 ORDER BY l.created_at, l.id",
         &[],
         igs,
     )
     .await?;
     let mut seen = HashSet::new();
-    let users: Vec<_> =
-        links.iter().filter(|l| seen.insert(l.1.clone())).map(|l| (l.1.clone(), l.2.clone(), l.3.clone())).collect();
+    let users: Vec<UserRow> = links
+        .iter()
+        .filter(|l| seen.insert(l.1.clone()))
+        .map(|l| (l.1.clone(), l.2.clone(), l.3.clone(), l.4.clone()))
+        .collect();
     let ids: Vec<String> = users.iter().map(|u| u.0.clone()).collect();
     let (people, companies) = tokio::try_join!(complete(pool, media, users), companies(pool, &ids))?;
     let people: HashMap<&str, &Person> = people.iter().map(|p| (p.id.as_str(), p)).collect();
@@ -217,7 +228,7 @@ pub async fn mentors(pool: &MySqlPool, media: &MediaStore, igs: &[&str]) -> sqlx
     for (ig, user, ..) in &links {
         let Some(p) = people.get(user.as_str()) else { continue };
         out.entry(ig.clone()).or_default().push(json!({
-            "muid": p.muid, "full_name": p.full_name, "profile_pic": p.profile_pic,
+            "muid": p.muid, "full_name": p.full_name, "email": p.email, "profile_pic": p.profile_pic,
             "company": companies.get(user).cloned().flatten(), "socials": p.socials,
         }));
     }
@@ -265,32 +276,45 @@ mod tests {
     use proptest::prelude::*;
 
     fn person(muid: &str) -> Person {
-        Person { id: "u1".into(), muid: muid.into(), full_name: "Ann".into(), profile_pic: None, socials: json!({}) }
+        Person {
+            id: "u1".into(),
+            muid: muid.into(),
+            full_name: "Ann".into(),
+            email: "ann@x.org".into(),
+            profile_pic: None,
+            socials: json!({}),
+        }
     }
 
     #[test]
-    fn found_people_get_details_without_email() {
+    fn found_people_get_their_details_and_stored_email() {
         let people: Listed = [person("a@mulearn")].into_iter().collect();
         let out = people_field(Some(r#"[{"muid": "a@mulearn", "email": "x"}]"#), &people);
-        assert_eq!(out, json!([{"muid": "a@mulearn", "full_name": "Ann", "profile_pic": null, "socials": {}}]));
+        let ann =
+            json!({"muid": "a@mulearn", "full_name": "Ann", "email": "ann@x.org", "profile_pic": null, "socials": {}});
+        assert_eq!(out, json!([ann]));
+        assert_eq!(
+            strip_emails(out),
+            json!([{"muid": "a@mulearn", "full_name": "Ann", "profile_pic": null, "socials": {}}])
+        );
     }
 
     #[test]
     fn other_case_muid_is_not_the_user() {
         let people: Listed = [person("a@mulearn")].into_iter().collect();
         let out = people_field(Some(r#"[{"muid": "A@mulearn"}]"#), &people);
-        assert_eq!(out, json!([{"muid": "A@mulearn", "full_name": null, "profile_pic": null}]));
+        assert_eq!(out, json!([{"muid": "A@mulearn", "full_name": null, "email": null, "profile_pic": null}]));
     }
 
     proptest! {
-        /// No output of a list column ever carries an `email` key.
+        /// Once stripped, no list column carries an `email` key.
         #[test]
-        fn never_shows_emails(names in proptest::collection::vec("[a-z]{0,4}", 0..5), with_muid in any::<bool>()) {
+        fn stripped_never_shows_emails(names in proptest::collection::vec("[a-z]{0,4}", 0..5), with_muid in any::<bool>()) {
             let items: Vec<Value> = names.iter().map(|n| {
                 if with_muid { json!({"muid": n, "email": "e"}) } else { json!({"name": n, "email": "e"}) }
             }).collect();
             let raw = Value::Array(items).to_string();
-            let out = people_field(Some(&raw), &Listed::default());
+            let out = strip_emails(people_field(Some(&raw), &[person("a")].into_iter().collect()));
             prop_assert!(!out.to_string().contains("\"email\""));
         }
     }

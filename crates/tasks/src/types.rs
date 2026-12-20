@@ -21,6 +21,7 @@ use chrono::NaiveDateTime;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::{Body, CharSpec, Errors};
+use platform::in_use::{self as uses, Use};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
 use platform::permission::Permission;
@@ -155,16 +156,15 @@ pub async fn edit(
     Ok(envelope::ok_message(format!("{title} updated successfully")))
 }
 
-/// What still uses a type: `(label, SQL count)`.
-const USES: [(&str, &str); 2] = [
-    ("tasks", "SELECT COUNT(*) FROM task_list WHERE type_id = ?"),
-    ("company task templates", "SELECT COUNT(*) FROM company_task_template WHERE type_id = ?"),
+/// What still uses a type.
+const USES: [Use; 2] = [
+    Use { label: "tasks", table: "task_list", column: "type_id" },
+    Use { label: "company task templates", table: "company_task_template", column: "type_id" },
 ];
 
 /// The refusal for a type still in use, or `None`.
 fn in_use(counts: &[(&str, i64)]) -> Option<String> {
-    let used: Vec<String> = counts.iter().filter(|(_, n)| *n > 0).map(|(label, n)| format!("{label}: {n}")).collect();
-    (!used.is_empty()).then(|| format!("This task type is in use ({}) and cannot be deleted.", used.join(", ")))
+    uses::refusal("task type", counts)
 }
 
 /// `DELETE dashboard/task/task-type/{id}/`: refused while in use.
@@ -178,11 +178,7 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
         .fetch_optional(&mut *tx)
         .await?;
     let (found, title) = row.ok_or_else(|| ApiError::bad("task type doesnt exist"))?;
-    let mut counts = Vec::with_capacity(USES.len());
-    for (label, sql) in USES {
-        let n: i64 = sqlx::query_scalar(sql).bind(&found).fetch_one(&mut *tx).await?;
-        counts.push((label, n));
-    }
+    let counts = uses::count(&mut tx, &USES, &found).await?;
     if let Some(text) = in_use(&counts) {
         return Err(ApiError::bad(text));
     }

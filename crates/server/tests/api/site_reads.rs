@@ -69,6 +69,8 @@ async fn app_version_reads_exact_keys() {
 
 #[tokio::test]
 async fn global_count_matches_the_tables() {
+    // Group tests add and activate groups; hold their lock while comparing.
+    let _groups = crate::groups::serial().await;
     let Some(t) = TestApp::start().await else { return };
     let pool = &t.pool;
     let orgs: Vec<(String, i64)> = sqlx::query_as(
@@ -107,6 +109,8 @@ async fn global_count_matches_the_tables() {
 
 #[tokio::test]
 async fn ig_names_are_the_active_groups_by_name() {
+    // Group tests add and activate groups; hold their lock while comparing.
+    let _groups = crate::groups::serial().await;
     let Some(t) = TestApp::start().await else { return };
     let names: Vec<String> =
         sqlx::query_scalar("SELECT name FROM interest_group WHERE status = 'active' ORDER BY name, id")

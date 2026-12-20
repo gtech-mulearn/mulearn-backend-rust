@@ -6,8 +6,6 @@
 
 pub mod detail;
 pub mod list;
-pub mod people;
-pub mod projects;
 
 use axum::extract::State;
 use axum::response::Response;

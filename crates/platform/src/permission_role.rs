@@ -1,0 +1,60 @@
+//! Role titles the rules use (Django's `RoleType`, `utils/types.py`).
+
+/// `RoleType.ADMIN`.
+pub const ADMINS: &str = "Admins";
+/// `RoleType.ASSOCIATE`.
+pub const ASSOCIATE: &str = "Associate";
+/// `RoleType.FELLOW`.
+pub const FELLOW: &str = "Fellow";
+/// `RoleType.IG_LEAD`: leads every interest group.
+pub const IG_LEAD: &str = "IG Lead";
+/// `RoleType.IG_LEAD_ROLE(code)` is `"{code} IGLead"`: leads one group.
+pub const PER_IG_LEAD_SUFFIX: &str = " IGLead";
+/// Titles issued before release 1.91 ended in `" CampusLead"`; Django
+/// reads them as `" CampusIGLead"` (`_with_renamed_role_titles`).
+pub const LEGACY_IG_CAMPUS_LEAD_SUFFIX: &str = " CampusLead";
+/// The current per-IG campus lead suffix.
+pub const IG_CAMPUS_LEAD_SUFFIX: &str = " CampusIGLead";
+/// `RoleType.IG_CAMPUS_COLEAD_ROLE(code)` is `"{code} CampusIGCoLead"`.
+pub const IG_CAMPUS_COLEAD_SUFFIX: &str = " CampusIGCoLead";
+/// `"{cluster} ClusterIGLead"` (alter-1.65), lowercased: reviews one
+/// cluster's IG-lead tasks.
+pub const CLUSTER_LEAD_SUFFIX: &str = " clusteriglead";
+/// `RoleType.CAMPUS_LEAD`.
+pub const CAMPUS_LEAD: &str = "Campus Lead";
+/// `RoleType.LEAD_ENABLER`.
+pub const LEAD_ENABLER: &str = "Lead Enabler";
+/// `RoleType.ENABLER`.
+pub const ENABLER: &str = "Enabler";
+/// The staff of one campus (`campus_staff_required`).
+pub const CAMPUS_STAFF: &[&str] = &[CAMPUS_LEAD, LEAD_ENABLER, ENABLER];
+/// `RoleType.COMPANY`.
+pub const COMPANY: &str = "Company";
+/// The fixed role titles (`RoleType`). None of them is ever an
+/// interest-group member label.
+pub const FIXED: [&str; 24] = [
+    "Admins",
+    "Fellow",
+    "Associate",
+    "Tech Team",
+    "Comic Admin",
+    "Discord Moderator",
+    "Appraiser",
+    "Bot Dev",
+    "Ex Official",
+    "Campus Activation Team",
+    "Zonal Campus Lead",
+    "District Campus Lead",
+    "Campus Lead",
+    "Lead Enabler",
+    "Enabler",
+    "IG Lead",
+    "Mentor",
+    "Company",
+    "Intern",
+    "Intern Lead",
+    "Mulearner",
+    "Student",
+    "Pre Member",
+    "Suspended",
+];

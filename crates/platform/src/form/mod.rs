@@ -9,6 +9,7 @@
 //! `ListField`, `PrimaryKeyRelatedField`, ...), re-exported here.
 
 mod fields;
+pub mod multipart;
 
 use std::collections::HashMap;
 
@@ -25,6 +26,8 @@ pub const REQUIRED: &str = "This field is required.";
 pub const NULL: &str = "This field may not be null.";
 /// "This field may not be blank."
 pub const BLANK: &str = "This field may not be blank.";
+/// The strict serializers' "Unknown field.".
+pub const UNKNOWN: &str = "Unknown field.";
 
 /// A parsed request body.
 #[derive(Debug, Default)]
@@ -76,6 +79,34 @@ impl Body {
         self.data.get(key)
     }
 
+    /// Takes a field out, as if the body had not sent it; the others keep
+    /// their order.
+    ///
+    /// ```
+    /// use platform::form::Body;
+    /// use serde_json::json;
+    /// let mut body = Body::from_json(json!({"a": 1, "b": 2, "c": 3}).as_object().unwrap().clone());
+    /// assert_eq!(body.remove("b"), Some(json!(2)));
+    /// assert_eq!(body.remove("b"), None);
+    /// assert_eq!(body.keys().collect::<Vec<_>>(), ["a", "c"]);
+    /// ```
+    pub fn remove(&mut self, key: &str) -> Option<Value> {
+        self.lists.remove(key);
+        let mut taken = None;
+        self.data = std::mem::take(&mut self.data)
+            .into_iter()
+            .filter_map(|(k, v)| {
+                if k == key {
+                    taken = Some(v);
+                    None
+                } else {
+                    Some((k, v))
+                }
+            })
+            .collect();
+        taken
+    }
+
     /// The body's keys in order; a form's repeated key once.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.data.keys().map(String::as_str)
@@ -125,6 +156,27 @@ impl Body {
             e.add("non_field_errors", text);
             e
         })
+    }
+
+    /// The project's strict serializers (`mulearnbackend/__init__.py`):
+    /// every body key outside `allowed`, each with "Unknown field.", or
+    /// `None`. Django lists them from a set, in no set order; these keep the
+    /// body's order.
+    ///
+    /// ```
+    /// use platform::form::Body;
+    /// use serde_json::json;
+    /// let body = Body::from_json(json!({"name": "x", "id": 1, "is_admin": true}).as_object().unwrap().clone());
+    /// let e = body.unknown_fields(&["name"]).unwrap();
+    /// assert_eq!(serde_json::Value::Object(e.0), json!({"id": ["Unknown field."], "is_admin": ["Unknown field."]}));
+    /// assert!(body.unknown_fields(&["name", "id", "is_admin"]).is_none());
+    /// ```
+    pub fn unknown_fields(&self, allowed: &[&str]) -> Option<Errors> {
+        let mut e = Errors::default();
+        for key in self.keys().filter(|k| !allowed.contains(k)) {
+            e.add(key, UNKNOWN);
+        }
+        (!e.is_empty()).then_some(e)
     }
 
     /// [`Self::shape_errors`] as `response=serializer.errors`.

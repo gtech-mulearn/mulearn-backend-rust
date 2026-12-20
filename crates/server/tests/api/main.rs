@@ -25,6 +25,7 @@ mod common;
 mod concurrency;
 mod events_public;
 mod extractors;
+mod groups;
 mod identity;
 mod leaderboard;
 mod notify_feed;

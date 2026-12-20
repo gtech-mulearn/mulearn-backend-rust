@@ -14,6 +14,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::form::{Body, Errors, REQUIRED, list_items, uuid_field};
+use platform::permission::role;
 use platform::sql::{Arg, IDS, fetch_in, marks, query_as_in};
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Value, json};
@@ -84,35 +85,6 @@ async fn ig_ids(tx: &mut Transaction<'_, MySql>, user_id: &str) -> sqlx::Result<
     Ok(ids.into_iter().collect())
 }
 
-/// The fixed role titles (`RoleType` in Django's `utils/types.py`). None of
-/// them is ever an interest-group member label.
-const FIXED_ROLE_TITLES: [&str; 24] = [
-    "Admins",
-    "Fellow",
-    "Associate",
-    "Tech Team",
-    "Comic Admin",
-    "Discord Moderator",
-    "Appraiser",
-    "Bot Dev",
-    "Ex Official",
-    "Campus Activation Team",
-    "Zonal Campus Lead",
-    "District Campus Lead",
-    "Campus Lead",
-    "Lead Enabler",
-    "Enabler",
-    "IG Lead",
-    "Mentor",
-    "Company",
-    "Intern",
-    "Intern Lead",
-    "Mulearner",
-    "Student",
-    "Pre Member",
-    "Suspended",
-];
-
 /// Ids of the member-label roles of the given interest groups (first per name).
 ///
 /// A member label is the role Django creates with an interest group: titled
@@ -123,7 +95,7 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
     if igs.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let fixed = marks(FIXED_ROLE_TITLES.len());
+    let fixed = marks(role::FIXED.len());
     let sql = format!(
         "SELECT (SELECT r.id FROM role r
                  WHERE r.title = ig.name AND r.is_execom_role = 0
@@ -131,7 +103,7 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
                  ORDER BY r.id LIMIT 1) AS role_id
          FROM interest_group ig WHERE ig.id IN ({IDS}) HAVING role_id IS NOT NULL"
     );
-    let titles: Vec<Arg> = FIXED_ROLE_TITLES.iter().map(|t| Arg::Str((*t).to_owned())).collect();
+    let titles: Vec<Arg> = role::FIXED.iter().map(|t| Arg::Str((*t).to_owned())).collect();
     let igs: Vec<&String> = igs.iter().collect();
     let rows: Vec<(String,)> = fetch_in(&mut **tx, &sql, &titles, &igs).await?;
     Ok(rows.into_iter().map(|(id,)| id).collect())
