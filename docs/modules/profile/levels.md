@@ -24,7 +24,7 @@ The level ladder with each level's tasks, marked as completed or not for one use
 3. Build one entry per level (`levels_for`, `levels.rs:141`):
    - For levels with `level_order` 1 to 4, every task of the level is a candidate.
    - From `level_order` 5 on, only tasks of an interest group the user is in.
-   - A candidate is listed when the user completed it, or when it is `active` and not `is_deleted`.
+   - A deleted task (`is_deleted`) is never listed, even when the user completed it. Any other candidate is listed when the user completed it or when it is `active`.
 4. Answer the list:
 
 ```json
@@ -84,7 +84,7 @@ None.
 ## Changes from Django
 
 - **B2** (`api/dashboard/profile/profile_view.py:539-541`): fixed. A user with no settings row is private. Django answered 500.
-- Not numbered: a task that is still `active` but `is_deleted` is no longer listed unless the user completed it. Django listed it (`profile_serializer.py:485`).
+- Not numbered: a deleted task is not listed. Django listed it (`profile_serializer.py:485` at 61d7c949) until dev beb30fd0 added `is_deleted=False` to the query (`profile_serializer.py:445`); since then both agree, also for a deleted task the user completed.
 - Not numbered: levels with the same `level_order` end on `id`. Django ordered by `level_order` only (`profile_view.py:551`).
 - Django loaded the tasks on every request (`profile_serializer.py:443-452`). Rust shares one catalogue per process.
 
@@ -95,6 +95,6 @@ None.
 | Test | File | Pins |
 |---|---|---|
 | `logs_levels_socials_and_badges` | `profile_read.rs` | own and public lists agree and are not empty; the feed has `level_order` ≥ 1 for a user with a level and `0` for one without |
-| `filters_by_state_and_interest_group` | `levels.rs` (unit) | an open task and a closed but completed task are listed, a deleted task is not, the level-5 interest-group filter |
+| `filters_by_state_and_interest_group` | `levels.rs` (unit) | an open task and a closed but completed task are listed; a deleted task is not, even when completed; the level-5 interest-group filter |
 
 Parity rule `B2` in `tools/parity.py` explains the expected difference from Django.

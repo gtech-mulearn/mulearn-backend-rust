@@ -146,8 +146,9 @@ struct LevelOut<'a> {
 
 /// The per-level task lists for one user.
 ///
-/// A task is listed when the user completed it, or when it is open and not
-/// deleted (Django also listed deleted tasks that were still marked active).
+/// A deleted task is never listed (Django filters `is_deleted` since dev
+/// beb30fd0). Any other task is listed when the user completed it or when it
+/// is open.
 /// From level 5 on, only tasks of interest groups the user is in are listed.
 fn levels_for<'a>(cat: &'a Catalogue, completed: &HashSet<String>, igs: &HashSet<String>) -> Vec<LevelOut<'a>> {
     cat.levels
@@ -157,9 +158,10 @@ fn levels_for<'a>(cat: &'a Catalogue, completed: &HashSet<String>, igs: &HashSet
             let tasks = tasks
                 .iter()
                 .filter(|t| lv.level_order <= 4 || t.ig_name.as_ref().is_some_and(|n| igs.contains(n)))
+                .filter(|t| !t.is_deleted)
                 .filter_map(|t| {
                     let done = completed.contains(&t.id);
-                    (done || (t.active && !t.is_deleted)).then(|| TaskOut {
+                    (done || t.active).then(|| TaskOut {
                         task_name: &t.title,
                         discord_link: t.discord_link.as_deref(),
                         hashtag: &t.hashtag,
@@ -280,9 +282,11 @@ mod tests {
         cat.tasks.insert("l1".into(), vec![task("a", "l1", true, None), task("b", "l1", false, None)]);
         let mut gone = task("d", "l1", true, None);
         gone.is_deleted = true;
-        cat.tasks.get_mut("l1").unwrap().push(gone);
+        let mut gone_done = task("f", "l1", false, None);
+        gone_done.is_deleted = true;
+        cat.tasks.get_mut("l1").unwrap().extend([gone, gone_done]);
         cat.tasks.insert("l5".into(), vec![task("c", "l5", true, Some("Web")), task("e", "l5", true, Some("AI"))]);
-        let completed: HashSet<String> = ["b".to_owned()].into();
+        let completed: HashSet<String> = ["b".to_owned(), "f".to_owned()].into();
         let igs: HashSet<String> = ["Web".to_owned()].into();
         let out = levels_for(&cat, &completed, &igs);
         let names: Vec<Vec<&str>> = out.iter().map(|l| l.tasks.iter().map(|t| t.hashtag).collect()).collect();

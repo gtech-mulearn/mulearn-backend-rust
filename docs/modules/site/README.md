@@ -250,7 +250,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 
 | Bug | Change |
 |---|---|
-| W1-B36 | `list/levels/` no longer lists deleted tasks still marked open, and orders tasks by `id` |
+| W1-B36 | `list/levels/` no longer lists deleted tasks still marked open, and orders tasks by `id`. Django dropped deleted tasks too at dev beb30fd0 (`common_views.py:820`) |
 | W1-B37 | `list-ig/`, `ig/list/` and the two `global-count` lists have an order |
 | W1-B15 | `ig/{pk}/` reads mentors, socials and companies with one query each instead of one per mentor, and no longer loads every membership row |
 | W1-B40 | IG pages order projects, team, links, mentors, partners and same-day sessions |
