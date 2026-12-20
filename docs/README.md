@@ -22,7 +22,8 @@ These docs describe what is built, why it is built that way, and who can use wha
 |---|---|---|
 | 0 | Auth proxies, profile (21 operations), leaderboard: 30 paths, 34 operations | Done. 123 tests, parity 0 regressions, about 140× Django on the benchmark workload. See [slices/wave-0-auth-profile-leaderboard.md](slices/wave-0-auth-profile-leaderboard.md). |
 | 1 | Public reads: public, calendar, top100, app, location, college, community-partner, coupon | Done. 321 workspace tests, parity 0 regressions over 2,580 requests (waves 0 and 1), ×24.8 geometric mean over 40 request mixes (none slower than Django), peak memory under 110 MB against Django's 2.4 GB. See [slices/wave-1-public-reads.md](slices/wave-1-public-reads.md). |
-| 2–5 | Learner core, organisations, programmes, admin and integrations | Planned, in [slices/README.md](slices/README.md). |
+| 2 | Learner core: register, user, task (with IG tasks), IG, achievement, notification, push, the rest of profile: 185 operations | Discovery and blueprint done 2026-12-20; waiting for 6 owner decisions. See [slices/wave-2-learner-core.md](slices/wave-2-learner-core.md). |
+| 3–5 | Organisations, programmes, admin and integrations | Planned, in [slices/README.md](slices/README.md). |
 
 ## Conventions
 
