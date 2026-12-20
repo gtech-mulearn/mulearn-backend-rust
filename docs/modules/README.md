@@ -13,7 +13,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `events` | `public/events/`, `featured/`, `{id}/` (wave 1) | anyone (public); a login widens what is shown | [events/](events/README.md) |
 | `calendar` | `calendar/ig-mentor/{id}/sessions/`, `campus-mentor/{id}/sessions/`, `company/{id}/sessions/`, `events/`, `ig/{id}/events/`, `campus/{id}/events/`, `company/{id}/events/`, `dashboard/calendar/events/` (wave 1) | anyone (public); a login shows meeting links and widens what is shown | [calendar/](calendar/README.md) |
 | `notify` | `notification/`, `unread-count/`, `read-all/`, `read/`, `delete/all/`, `{id}/read/`, `{id}/archive/`, `{id}/` (wave 2, feed part) | login; own rows and the broadcasts that reach the caller | [notify/](notify/README.md) |
-| `tasks` | `dashboard/task/list-task-type/`, `task-type/{id}/`, `channel/`, `ig/`, `organization/`, `level/`, `task-types/`, `events/` (wave 2, first part) | login; writes and `events/`: Admins | [tasks/](tasks/README.md) |
+| `tasks` | `dashboard/task/list-task-type/`, `task-type/{id}/`, `channel/`, `ig/`, `organization/`, `level/`, `task-types/`, `events/`, `task/`, `active/`, `inactive/`, `{id}/` (wave 2, in progress) | reference lists: login; task types and `events/`: Admins; staff tasks: Admins, Fellow, Associate | [tasks/](tasks/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

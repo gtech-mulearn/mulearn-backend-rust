@@ -6,6 +6,7 @@
 //! test's mark (a title or hashtag prefix), and each test first removes what
 //! a failed run of it left.
 
+mod staff;
 mod types;
 
 use sqlx::MySqlPool;
@@ -25,6 +26,7 @@ pub struct Staff {
     pub t: TestApp,
     pub admin: Fixture,
     pub admin_token: String,
+    pub plain: Fixture,
     pub plain_token: String,
 }
 
@@ -34,7 +36,7 @@ impl Staff {
         let t = TestApp::start().await?;
         let admin = admin(&t.pool).await;
         let plain = pick(&t.pool, UNSTAFFED, offset).await;
-        Some(Self { admin_token: token(&admin), plain_token: token(&plain), admin, t })
+        Some(Self { admin_token: token(&admin), plain_token: token(&plain), admin, plain, t })
     }
 }
 

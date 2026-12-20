@@ -7,6 +7,9 @@
 //! | `dashboard/task/task-type/{id}/` | PUT, DELETE | `task.admin` | [`types`] |
 //! | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/` | GET | login | [`dropdowns`] |
 //! | `dashboard/task/events/` | GET | `task.admin` | [`dropdowns`] |
+//! | `dashboard/task/` | GET, POST | `task.manage` | [`staff::list`], [`staff::write`] |
+//! | `dashboard/task/active/`, `inactive/` | GET | `task.manage` | [`staff::list`] |
+//! | `dashboard/task/{id}/` | GET, PUT, DELETE | `task.manage` | [`staff::one`], [`staff::write`] |
 //!
 //! `csv/`, `import/` and `base-template/` stay on Django (spreadsheet
 //! files). The four method and path pairs Django routed but could not serve
@@ -15,11 +18,17 @@
 
 pub mod access;
 pub mod dropdowns;
+pub mod row;
+pub mod rules;
+pub mod skills;
+pub mod snapshot;
+pub mod staff;
 pub mod types;
 
 use axum::Router;
-use axum::routing::{get, put};
+use axum::routing::{any, get, put};
 use platform::Core;
+use platform::envelope::ApiError;
 
 /// State of the task routes.
 #[derive(Clone)]
@@ -42,5 +51,18 @@ pub fn router(state: TasksState) -> Router {
         .route(&format!("{BASE}/level/"), get(dropdowns::levels))
         .route(&format!("{BASE}/task-types/"), get(dropdowns::task_types))
         .route(&format!("{BASE}/events/"), get(dropdowns::events))
+        .route(&format!("{BASE}/"), get(staff::list::all).post(staff::write::create))
+        .route(&format!("{BASE}/active/"), get(staff::list::active))
+        .route(&format!("{BASE}/inactive/"), get(staff::list::inactive))
+        .route(&format!("{BASE}/{{id}}/"), get(staff::one::get).put(staff::write::edit).delete(staff::write::remove))
+        .route(&format!("{BASE}/csv/"), any(on_django))
+        .route(&format!("{BASE}/import/"), any(on_django))
+        .route(&format!("{BASE}/base-template/"), any(on_django))
         .with_state(state)
+}
+
+/// The spreadsheet routes Django keeps: named here so `{id}` never takes
+/// them, answered as routes Rust does not serve.
+async fn on_django() -> ApiError {
+    ApiError::NotFound
 }
