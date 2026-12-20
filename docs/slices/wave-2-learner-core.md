@@ -76,6 +76,6 @@ The owner answered on 2026-12-20:
 3. Admin "delete user" is erasure through the soft delete of [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md). The acting Admin is written to the audit log; the call refuses the Admin's own account and the system admin account. A ban or suspend action can come later as its own route.
 4. User search stays public, as today.
 5. A per-IG lead edits the content of their own IG: about, prerequisites, career opportunities, resources, top blogs, people to follow, office hours, thinktank, cover, icon and impact projects. They cannot change the name, code, category, status or leads. Mentors are chosen only from approved, active mentor records.
-6. Signup is ported now, at parity, with passwords never trimmed ([ADR 0014](../adr/0014-passwords-are-not-trimmed.md)), the email check in code and a throttle. Email verification is added when its branches land.
+6. Signup is ported with passwords never trimmed ([ADR 0014](../adr/0014-passwords-are-not-trimmed.md)), the email check in code, a throttle and email verification: an account is created only after the person enters a 6-digit code sent to the address (hashed, single-use, expiring, rate-limited). Google signups count as verified. A changed email is unverified again.
 
 The other recommendations in discovery are applied.
