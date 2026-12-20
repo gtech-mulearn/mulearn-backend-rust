@@ -14,7 +14,7 @@ The backend moves to Rust in waves. Each wave is a slice of related routes, with
 |---|---|---|---|---|
 | 0 | auth proxies, leaderboard, 21 profile operations | 34 | Done 2026-12-17 | [wave-0-auth-profile-leaderboard.md](wave-0-auth-profile-leaderboard.md) |
 | 1 | public, calendar, top100, app, location, college, community-partner, coupon | 85 | Done 2026-12-19 | [wave-1-public-reads.md](wave-1-public-reads.md) |
-| 2 | user, task, ig (including the new IG tasks), achievement, notification, push, register; the rest of profile (preferences, terms, account DELETE as a soft delete) | 185 | Discovery and blueprint done 2026-12-20; waiting for 6 owner decisions | [wave-2-learner-core.md](wave-2-learner-core.md) |
+| 2 | user, task, ig (including the new IG tasks), achievement, notification, push, register; the rest of profile (preferences, terms, account DELETE as a soft delete) | 185 | Discovery and blueprint done 2026-12-20; owner decisions in; building | [wave-2-learner-core.md](wave-2-learner-core.md) |
 | 3 | organisation, campus, zonal, district, affiliation, roles, enabler, home | 175 | Planned | |
 | 4 | learningcircle, events, mentor, company, intern, manage-interns, projects, problem-statements, hackathon, career-lab, skill, category, channels, feature, referral, media-content, muComics | 562 | Planned | |
 | 5 | dynamic-management, karma-voucher, error-log, task-report, discord-moderator, url-shortener, integrations, media, protected, donate | 116 | Planned | |

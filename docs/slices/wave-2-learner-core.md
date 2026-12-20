@@ -1,6 +1,6 @@
 # Wave 2: learner core (plan)
 
-- Status: discovery and blueprint done on 2026-12-20. Six questions wait for the owner (see [Decisions](#decisions)); building starts after the answers.
+- Status: discovery and blueprint done on 2026-12-20; the owner answered the six questions the same day (see [Decisions](#decisions)). Building has started.
 - Legacy: `mulearnbackend` `dev` at **beb30fd0**. Waves 0 and 1 were built against 61d7c949; the 21 commits between them are covered under [Drift](#drift-since-waves-0-and-1).
 - Scope: 185 operations: `register/`, `dashboard/user/`, `dashboard/task/`, `dashboard/ig/` (including the new `dashboard/ig/tasks/`), `dashboard/achievement/`, `notification/`, `push/`, and the five profile operations left from wave 0 (account delete as a soft delete, [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md); terms ×2; preferences ×2).
 
@@ -69,13 +69,13 @@ Each step ends as in wave 1: tests, clippy, parity rules, benchmark, docs, commi
 
 ## Decisions
 
-Six questions wait for the owner:
+The owner answered on 2026-12-20:
 
-1. A Django-side fix for a password-reset flaw (by number in the confidential plan), ahead of Rust.
-2. College membership from signup and Settings: verified at once, as today, or pending until a Campus Lead or Admin approves.
-3. Admin "delete user": erasure (the soft delete of ADR 0012) or a ban.
-4. User search: public, as today, or login only.
-5. Which fields a per-IG lead may edit on their own IG (the owner ruled on 2026-12-19 that leads edit their IG's data).
-6. Signup: port it as it is now, or only together with email verification (not yet merged in any repo).
+1. The password-reset flaw is fixed in Rust only; Django is not changed.
+2. College membership from signup and Settings stays verified at once, as today.
+3. Admin "delete user" is erasure through the soft delete of [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md). The acting Admin is written to the audit log; the call refuses the Admin's own account and the system admin account. A ban or suspend action can come later as its own route.
+4. User search stays public, as today.
+5. A per-IG lead edits the content of their own IG: about, prerequisites, career opportunities, resources, top blogs, people to follow, office hours, thinktank, cover, icon and impact projects. They cannot change the name, code, category, status or leads. Mentors are chosen only from approved, active mentor records.
+6. Signup is ported now, at parity, with passwords never trimmed ([ADR 0014](../adr/0014-passwords-are-not-trimmed.md)), the email check in code and a throttle. Email verification is added when its branches land.
 
-The other recommendations in discovery are applied unless the owner objects.
+The other recommendations in discovery are applied.
