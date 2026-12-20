@@ -1,11 +1,12 @@
 //! The review body, checked in Django's order (`AdminTaskApprovalAPI.patch`):
 //! the action, the Admin-only overrides, the reason, `expected_updated_at`.
 
-use chrono::{NaiveDateTime, Timelike};
+use chrono::NaiveDateTime;
 use platform::dateparse::parse_datetime;
 use platform::envelope::ApiError;
 use platform::form::Body;
 use platform::py;
+use platform::time::whole_second;
 use serde_json::Value;
 
 use super::coded;
@@ -137,15 +138,10 @@ fn expected(body: &Body) -> Result<Option<NaiveDateTime>, ApiError> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if s.is_empty() => Ok(None),
         Some(Value::String(s)) => {
-            parse_datetime(py::strip(s)).map(|t| Some(to_second(t))).ok_or_else(|| ApiError::bad(NOT_DATETIME))
+            parse_datetime(py::strip(s)).map(|t| Some(whole_second(t))).ok_or_else(|| ApiError::bad(NOT_DATETIME))
         }
         Some(_) => Err(ApiError::bad(NOT_DATETIME)),
     }
-}
-
-/// `t` without its fraction: `updated_at` is stored to the second.
-pub fn to_second(t: NaiveDateTime) -> NaiveDateTime {
-    t.with_nanosecond(0).unwrap_or(t)
 }
 
 /// Reads the body of a reviewer who is an Admin when `admin`.

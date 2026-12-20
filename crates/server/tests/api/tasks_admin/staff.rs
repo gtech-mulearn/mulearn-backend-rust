@@ -254,3 +254,23 @@ async fn unapproved_tasks_stay_inactive_and_system_tasks_stay() {
     cleanup(pool, MARK).await;
     cleanup(pool, SYSTEM).await;
 }
+
+/// A soft delete stamps `deleted_at` to the whole second, as Django's clock
+/// gave it, whatever the fraction of the moment it runs at.
+#[tokio::test]
+async fn a_soft_delete_stamps_the_whole_second() {
+    const MARK: &str = "#w2-cut-";
+    let Some(s) = Staff::start(0).await else { return };
+    let pool = &s.t.pool;
+    cleanup(pool, MARK).await;
+    let id = insert_task(pool, &format!("{MARK}a"), &s.admin.id, &s.admin.id, "approved").await;
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let now = day.and_hms_micro_opt(10, 20, 30, 700_000).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    tasks::changes::soft_delete(&mut conn, &id, &s.admin.id, now).await.unwrap();
+    drop(conn);
+    let stored: chrono::NaiveDateTime =
+        sqlx::query_scalar("SELECT deleted_at FROM task_list WHERE id = ?").bind(&id).fetch_one(pool).await.unwrap();
+    assert_eq!(stored, day.and_hms_opt(10, 20, 30).unwrap(), "cut, not rounded up");
+    cleanup(pool, MARK).await;
+}

@@ -2,6 +2,7 @@
 //! that applies them.
 
 use chrono::NaiveDateTime;
+use platform::time::whole_second;
 use sqlx::MySqlConnection;
 
 /// A column value to write.
@@ -130,13 +131,14 @@ pub async fn insert(
     q.bind(by).bind(by).bind(now).bind(now).execute(conn).await.map(drop)
 }
 
-/// Soft-deletes task `id`: deleted and inactive, by `by` at `now`.
+/// Soft-deletes task `id`: deleted and inactive, by `by` at `now`. Both
+/// Django views took `deleted_at` from `get_current_utc_time`, to the second.
 pub async fn soft_delete(conn: &mut MySqlConnection, id: &str, by: &str, now: NaiveDateTime) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE task_list SET is_deleted = 1, active = 0, deleted_at = ?, deleted_by = ?, updated_by = ?, updated_at = ?
          WHERE id = ?",
     )
-    .bind(now)
+    .bind(whole_second(now))
     .bind(by)
     .bind(by)
     .bind(now)

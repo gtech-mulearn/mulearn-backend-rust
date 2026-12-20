@@ -150,6 +150,35 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `push/admin/stats/` | `team_notify.manage` | Same |
 | GET | `push/admin/audience-options/` | `team_notify.manage` | Same; lists private profiles too (W2-NTF-27, kept) |
 
+### Tasks (wave 2, 27)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/task/list-task-type/` | login | No (Q10; Django: staff, Company, Mentor, IG and cluster leads) |
+| POST | `dashboard/task/list-task-type/` | role: Admins (`task.admin`) | No |
+| PUT | `dashboard/task/task-type/{id}/` | role: Admins (`task.admin`) | No |
+| DELETE | `dashboard/task/task-type/{id}/` | role: Admins (`task.admin`) | No; a type in use is kept (W2-TSK-2) |
+| GET | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/` | login | No (Q10) |
+| GET | `dashboard/task/events/` | role: Admins (`task.admin`) | No |
+| GET | `dashboard/task/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| POST | `dashboard/task/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| GET | `dashboard/task/active/`, `inactive/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| GET | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| PUT | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| DELETE | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| GET | `dashboard/task/pending/` | role: Admins, `{cluster} ClusterIGLead` | Cluster leads see the IG-lead tasks of their cluster's groups only |
+| PATCH | `dashboard/task/{id}/review/` | role: Admins, `{cluster} ClusterIGLead` | Same; nobody reviews a task they created or requested |
+| GET | `dashboard/ig/tasks/` | role: `{code} IGLead` | The tasks of the groups the caller leads |
+| POST | `dashboard/ig/tasks/` | role: `{code} IGLead` | For the groups the caller leads |
+| GET | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | The task's group must be one the caller leads |
+| PUT | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same; approved tasks are not edited |
+| PATCH | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same |
+| DELETE | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same |
+| GET | `dashboard/ig/tasks/{id}/history/` | role: `{code} IGLead`, Admins, `{cluster} ClusterIGLead` | Leads of the task's group, Admins, the leads of its cluster |
+| GET | `dashboard/task/list/` | public; a refused token is 403/1000 | A login adds the caller's campus, groups and `completed` |
+
+The reference-list row is five operations and `active/`, `inactive/` two, so the table holds 27. Titles match exactly (W2-TSK-22) and count only through a verified, active, unrevoked link (W2-TSK-23).
+
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
 ### Permissions

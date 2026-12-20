@@ -109,6 +109,30 @@ async fn out_of_reach(s: &Staff, lead: &Fixture, ty: &str) {
     }
 }
 
+/// An approved task stays; a pending one is withdrawn, its history kept.
+async fn approved_and_withdrawn(s: &Staff, lead_token: &str, id: &str) {
+    let pool = &s.t.pool;
+    let one = format!("{IG}/{id}/");
+    let hist = format!("{IG}/{id}/history/");
+    sqlx::query("UPDATE task_list SET approval_status = 'approved' WHERE id = ?").bind(id).execute(pool).await.unwrap();
+    let res = s.t.json("PATCH", &one, Some(lead_token), &json!({"title": "x"})).await;
+    assert_eq!(res.json["message"]["general"], json!(["Cannot edit an approved task."]));
+    let res = s.t.json("DELETE", &one, Some(lead_token), &json!({})).await;
+    assert_eq!(res.json["message"]["general"], json!(["Cannot delete an approved task."]));
+    sqlx::query("UPDATE task_list SET approval_status = 'pending' WHERE id = ?").bind(id).execute(pool).await.unwrap();
+    let res = s.t.json("DELETE", &one, Some(lead_token), &json!({})).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json);
+    assert_eq!(res.json["response"]["task_id"], id);
+    let stored: chrono::NaiveDateTime =
+        sqlx::query_scalar("SELECT deleted_at FROM task_list WHERE id = ?").bind(id).fetch_one(pool).await.unwrap();
+    let shown = stored.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
+    assert_eq!(res.json["response"]["deleted_at"], shown, "to the second, as stored");
+    let res = s.t.json("GET", &one, Some(lead_token), &json!({})).await;
+    assert_eq!((res.status, &res.json["message"]["general"]), (StatusCode::NOT_FOUND, &json!(["Task not found."])));
+    let res = s.t.json("GET", &hist, Some(lead_token), &json!({})).await;
+    assert_eq!(res.json["response"]["data"].as_array().map(Vec::len), Some(4), "a deleted task keeps its history");
+}
+
 #[tokio::test]
 async fn ig_leads_submit_edit_and_withdraw_tasks() {
     let Some(s) = Staff::start(7).await else { return };
@@ -130,6 +154,15 @@ async fn ig_leads_submit_edit_and_withdraw_tasks() {
     assert_eq!(res.json["response"]["approval_status"], "pending");
     assert_eq!(res.json["response"]["active"], false);
     let id = task_id(pool, &format!("{MARK}a")).await;
+    let times: (chrono::NaiveDateTime, chrono::NaiveDateTime) =
+        sqlx::query_as("SELECT created_at, requested_at FROM task_list WHERE id = ?")
+            .bind(&id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let shown = |t: chrono::NaiveDateTime| t.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
+    let answer = &res.json["response"];
+    assert_eq!((&answer["created_at"], &answer["requested_at"]), (&json!(shown(times.0)), &json!(shown(times.1))));
     let row: (i32, i32, String) =
         sqlx::query_as("SELECT usage_count, bonus_karma, requested_by FROM task_list WHERE id = ?")
             .bind(&id)
@@ -195,22 +228,6 @@ async fn ig_leads_submit_edit_and_withdraw_tasks() {
     let res = s.t.json("GET", &format!("{hist}?date_from=nope"), Some(&s.admin_token), &json!({})).await;
     assert_eq!(res.json["message"]["general"], json!(["Invalid date_from format. Use ISO-8601."]));
 
-    sqlx::query("UPDATE task_list SET approval_status = 'approved' WHERE id = ?")
-        .bind(&id)
-        .execute(pool)
-        .await
-        .unwrap();
-    let res = s.t.json("PATCH", &one, Some(&lead_token), &json!({"title": "x"})).await;
-    assert_eq!(res.json["message"]["general"], json!(["Cannot edit an approved task."]));
-    let res = s.t.json("DELETE", &one, Some(&lead_token), &json!({})).await;
-    assert_eq!(res.json["message"]["general"], json!(["Cannot delete an approved task."]));
-    sqlx::query("UPDATE task_list SET approval_status = 'pending' WHERE id = ?").bind(&id).execute(pool).await.unwrap();
-    let res = s.t.json("DELETE", &one, Some(&lead_token), &json!({})).await;
-    assert_eq!(res.status, StatusCode::OK, "{}", res.json);
-    assert_eq!(res.json["response"]["task_id"], id);
-    let res = s.t.json("GET", &one, Some(&lead_token), &json!({})).await;
-    assert_eq!((res.status, &res.json["message"]["general"]), (StatusCode::NOT_FOUND, &json!(["Task not found."])));
-    let res = s.t.json("GET", &hist, Some(&lead_token), &json!({})).await;
-    assert_eq!(res.json["response"]["data"].as_array().map(Vec::len), Some(4), "a deleted task keeps its history");
+    approved_and_withdrawn(&s, &lead_token, &id).await;
     tidy(pool, &lead, &reviewer).await;
 }

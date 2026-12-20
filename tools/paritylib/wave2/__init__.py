@@ -1,11 +1,14 @@
-"""Wave 2: the notification feed, its badge and marks, the team announcement tools and push (`notify`)."""
+"""Wave 2: the notification feed, its badge and marks, the team announcement tools and push (`notify`), and the
+task pages (`tasks`)."""
 
 from .requests import fixtures, read_requests
-from . import rules, rules_push, rules_team
+from . import rules, rules_carried, rules_push, rules_tasks, rules_team
 from .writes import hook_view, rows_for, setup_writes, write_requests
 
 NAME = "wave2"
-RULES = rules.RULES + rules_team.RULES + rules_push.RULES
+RULES = rules.RULES + rules_team.RULES + rules_push.RULES + rules_tasks.RULES
+# Last: rows an earlier write left in one copy only, then the rules above on what is left.
+RULES = RULES + [("carried", rules_carried.make(RULES))]
 # Row checks compare what each write changed (see core.run).
 ROWS = "delta"
 __all__ = ["NAME", "ROWS", "RULES", "fixtures", "hook_view", "read_requests", "rows_for", "setup_writes", "write_requests"]

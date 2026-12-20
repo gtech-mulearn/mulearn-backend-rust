@@ -32,6 +32,18 @@ pub fn now_micros() -> NaiveDateTime {
     now.with_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now)
 }
 
+/// `t` without its fraction: Django's `DateTimeUtils.format_time`, which its
+/// `get_current_utc_time` applies. A column written from that value holds
+/// the second Django truncated to, where MySQL would round a fraction.
+///
+/// ```
+/// let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_micro_opt(10, 20, 30, 900_000).unwrap();
+/// assert_eq!(platform::time::whole_second(t).to_string(), "2026-01-05 10:20:30");
+/// ```
+pub fn whole_second(t: NaiveDateTime) -> NaiveDateTime {
+    t.with_nanosecond(0).unwrap_or(t)
+}
+
 /// Python `str(aware_datetime)`: space separator and `+00:00`.
 ///
 /// ```

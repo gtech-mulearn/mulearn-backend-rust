@@ -19,7 +19,7 @@ use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Body, Errors};
-use platform::time::{now_micros, py_isoformat_utc};
+use platform::time::{now_micros, py_isoformat_utc, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -72,7 +72,7 @@ fn pending(by: &str, now: NaiveDateTime) -> Changes {
     c.put("reviewed_by_admin_id", Val::Text(None));
     c.put("reviewed_at", Val::Time(None));
     c.put("requested_by", Val::Text(Some(by.into())));
-    c.put("requested_at", Val::Time(Some(now)));
+    c.put("requested_at", Val::Time(Some(whole_second(now))));
     c
 }
 
@@ -140,11 +140,11 @@ pub async fn create(
             "active": task.active,
             "ig_id": task.ig_id,
             "requested_by": name,
-            "requested_at": py_isoformat_utc(now),
+            "requested_at": task.requested_at.map(py_isoformat_utc),
             "created_by": name,
-            "created_at": py_isoformat_utc(now),
+            "created_at": py_isoformat_utc(task.created_at),
             "updated_by": name,
-            "updated_at": py_isoformat_utc(now),
+            "updated_at": py_isoformat_utc(task.updated_at),
         }),
     ))
 }
@@ -241,7 +241,7 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
     tx.commit().await?;
     Ok(envelope::ok_with(
         &Message::general("Task deleted successfully."),
-        &json!({"task_id": saved.id, "deleted_by": name, "deleted_at": py_isoformat_utc(now)}),
+        &json!({"task_id": saved.id, "deleted_by": name, "deleted_at": py_isoformat_utc(whole_second(now))}),
     ))
 }
 
@@ -251,13 +251,14 @@ mod tests {
 
     #[test]
     fn a_submission_is_pending_inactive_and_unreviewed() {
-        let now = chrono::NaiveDate::from_ymd_opt(2026, 8, 14).and_then(|d| d.and_hms_opt(0, 0, 0)).unwrap_or_default();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 8, 14).unwrap_or_default();
+        let now = day.and_hms_micro_opt(0, 0, 0, 700_000).unwrap_or_default();
         let c = pending("u1", now);
         assert_eq!(c.get("active"), Some(&Val::Bool(false)));
         assert_eq!(c.get("approval_status"), Some(&Val::Text(Some("pending".into()))));
         assert_eq!(c.get("reviewed_by_admin_id"), Some(&Val::Text(None)));
         assert_eq!(c.get("rejection_reason"), Some(&Val::Text(None)));
         assert_eq!(c.get("requested_by"), Some(&Val::Text(Some("u1".into()))));
-        assert_eq!(c.get("requested_at"), Some(&Val::Time(Some(now))));
+        assert_eq!(c.get("requested_at"), Some(&Val::Time(day.and_hms_opt(0, 0, 0))), "Django's whole second");
     }
 }

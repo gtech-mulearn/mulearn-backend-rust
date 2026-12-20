@@ -18,11 +18,11 @@ use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
-use platform::time::{now_micros, py_isoformat_utc};
+use platform::time::{now_micros, py_isoformat_utc, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
-use super::input::{self, Review, Verdict, to_second};
+use super::input::{self, Review, Verdict};
 use super::{NO_REVIEW, coded, with_code};
 use crate::TasksState;
 use crate::access::TaskRoles;
@@ -84,7 +84,7 @@ fn admissible(task: &TaskRow, review: &Review, reviewer: &str, may: bool) -> Api
         let text = format!("Only pending tasks can be reviewed. Current status: '{}'.", task.approval_status);
         return Err(coded(text, "INVALID_STATUS_TRANSITION"));
     }
-    if review.expected.is_some_and(|t| t != to_second(task.updated_at)) {
+    if review.expected.is_some_and(|t| t != whole_second(task.updated_at)) {
         let text = "Task was modified after it was loaded for review. Please refresh and try again.";
         return Err(ApiError::Conflict(Box::new(with_code(text, "TASK_MODIFIED"))));
     }
