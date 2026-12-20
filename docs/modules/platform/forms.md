@@ -22,6 +22,8 @@ Multipart (cover upload) is parsed by axum in the cover handler.
 | `char_field(v, &CharSpec)` | `CharField` | Strips like Python's `str.strip()` (including `\x1c`–`\x1f`) when `trim` is set. Applies `allow_null`, `allow_blank`, `max_length` in characters, and refuses NUL characters. Numbers are accepted as text, as DRF does. |
 | `boolean_field(v, allow_null)` | `BooleanField` | DRF's true and false spellings (`"yes"`, `"on"`, `1`, …). |
 | `date_field(v)` | `DateField` | ISO `YYYY-MM-DD`. |
+| `datetime_field(v)` | `DateTimeField` | Text through Django's `parse_datetime` (a bare date is midnight); an offset is converted to naive UTC. Anything else is DRF's "Datetime has wrong format. Use one of these formats instead: …". Null is the caller's to refuse. |
+| `integer_field(v, min, max)` | `IntegerField` | Python's `int()` after DRF strips a trailing `.0` (so `5.0` and `" 7 "` pass, `true` and `5.5` do not), text over 1,000 characters is "String value too large.", then the bounds with DRF's messages. |
 | `uuid_field(v)` | `UUIDField` | Hex with or without dashes, any case. The error is `Must be a valid UUID.`, DRF 3.14's text. |
 | `email_ok(s)` | `EmailValidator` | Django's email rules. |
 | `Body::list(key)`, then `list_items(&items, child)` | `ListField(child=…)` | A form's repeated key is the list; in JSON anything else is `Expected a list of items but got type "str".` (the type as Python names it). Each item goes through `child`; failing items are keyed by their index as a string, `{"2": ["This field may not be null."]}`, as DRF. |

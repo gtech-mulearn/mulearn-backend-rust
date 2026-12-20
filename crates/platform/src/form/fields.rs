@@ -1,7 +1,7 @@
 //! DRF's field validators: each takes one parsed value and answers the
 //! clean value or DRF's message.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde_json::{Map, Value};
 
 use super::{BLANK, NULL};
@@ -145,6 +145,68 @@ pub fn date_field(v: &Value) -> Result<Option<NaiveDate>, String> {
         _ => return Err(wrong()),
     };
     crate::time::parse_date(s).map(Some).ok_or_else(wrong)
+}
+
+/// Validates one non-null `IntegerField` value with optional bounds. DRF
+/// strips a trailing `.0` (`re_decimal`) before Python's `int()`, so `5.0`
+/// is 5; a bool or any other fraction is refused.
+///
+/// ```
+/// use platform::form::integer_field;
+/// use serde_json::json;
+/// assert_eq!(integer_field(&json!(" 7 "), Some(1), Some(90)), Ok(7));
+/// assert_eq!(integer_field(&json!(5.0), Some(1), Some(90)), Ok(5));
+/// assert_eq!(integer_field(&json!(true), None, None).unwrap_err(), "A valid integer is required.");
+/// assert_eq!(integer_field(&json!(0), Some(1), None).unwrap_err(), "Ensure this value is greater than or equal to 1.");
+/// assert_eq!(integer_field(&json!("91"), None, Some(90)).unwrap_err(), "Ensure this value is less than or equal to 90.");
+/// ```
+pub fn integer_field(v: &Value, min: Option<i64>, max: Option<i64>) -> Result<i64, String> {
+    let text = match v {
+        Value::String(s) if s.chars().count() > 1000 => return Err("String value too large.".into()),
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        other => py::to_str(other),
+    };
+    let n = py::int(strip_decimal(&text)).ok_or_else(|| "A valid integer is required.".to_owned())?;
+    if let Some(max) = max
+        && n > i128::from(max)
+    {
+        return Err(format!("Ensure this value is less than or equal to {max}."));
+    }
+    if let Some(min) = min
+        && n < i128::from(min)
+    {
+        return Err(format!("Ensure this value is greater than or equal to {min}."));
+    }
+    i64::try_from(n).map_err(|_| "A valid integer is required.".to_owned())
+}
+
+/// DRF's `re_decimal.sub('', text)`: drops a final `\.0*\s*`.
+fn strip_decimal(text: &str) -> &str {
+    let trimmed = text.trim_end_matches(char::is_whitespace);
+    let zeros = trimmed.trim_end_matches('0');
+    zeros.strip_suffix('.').unwrap_or(text)
+}
+
+/// DRF 3.14's `DateTimeField` message for text it cannot read.
+pub const DATETIME_WRONG: &str =
+    "Datetime has wrong format. Use one of these formats instead: YYYY-MM-DDThh:mm[:ss[.uuuuuu]][+HH:MM|-HH:MM|Z].";
+
+/// Validates one non-null `DateTimeField` value as naive UTC: Django's
+/// `parse_datetime` (a bare date is midnight), an offset converted to UTC.
+/// Null is the caller's to refuse.
+///
+/// ```
+/// use platform::form::datetime_field;
+/// use serde_json::json;
+/// let t = |v| datetime_field(&v).map(|t| t.to_string());
+/// assert_eq!(t(json!("2026-12-25T10:00+05:30")).unwrap(), "2026-12-25 04:30:00");
+/// assert_eq!(t(json!("2026-12-25")).unwrap(), "2026-12-25 00:00:00");
+/// assert!(t(json!("2026-02-30T10:00")).is_err());
+/// assert!(t(json!(5)).is_err());
+/// ```
+pub fn datetime_field(v: &Value) -> Result<NaiveDateTime, String> {
+    v.as_str().and_then(crate::dateparse::parse_datetime).ok_or_else(|| DATETIME_WRONG.to_owned())
 }
 
 /// Validates one `UUIDField` value; returns the hyphenated lower-case form.

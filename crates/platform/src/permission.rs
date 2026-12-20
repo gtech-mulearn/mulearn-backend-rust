@@ -43,6 +43,8 @@ pub mod role {
     pub const ADMINS: &str = "Admins";
     /// `RoleType.ASSOCIATE`.
     pub const ASSOCIATE: &str = "Associate";
+    /// `RoleType.FELLOW`.
+    pub const FELLOW: &str = "Fellow";
     /// `RoleType.IG_LEAD`: leads every interest group.
     pub const IG_LEAD: &str = "IG Lead";
     /// `RoleType.IG_LEAD_ROLE(code)` is `"{code} IGLead"`: leads one group.

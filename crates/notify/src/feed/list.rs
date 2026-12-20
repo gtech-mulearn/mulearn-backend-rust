@@ -9,10 +9,11 @@
 //! `page` (default 1) and `page_size` (1..=100, default 20; a non-integer in
 //! either resets both).
 //!
-//! Two fixes (INTENDED in parity): rows with the same `created_at` second
+//! Three fixes (INTENDED in parity): rows with the same `created_at` second
 //! are ordered by source and id, so pages never repeat or skip a row
-//! (W2-NTF-5); and a bare `toDate=2026-08-14` covers that whole day, as the
-//! view says, where Python 3.10 read it as midnight.
+//! (W2-NTF-5); a bare `toDate=2026-08-14` covers that whole day, as the
+//! view says, where Python 3.10 read it as midnight (W2-NTF-28); and an
+//! impossible date is ignored instead of answering 500 (W2-NTF-29).
 
 use std::fmt::Write as _;
 
@@ -24,18 +25,14 @@ use platform::envelope::{ApiResult, ok};
 use platform::pagination::{query_all, query_last};
 use platform::sql::{Arg, marks};
 use platform::time::{drf_datetime, now_micros};
-use platform::{bind_args, dateparse, py};
+use platform::{bind_args, dateparse};
 use serde::Serialize;
 use sqlx::MySqlPool;
 
 use crate::NotifyState;
 use crate::audience::{VISIBLE, visible_args};
 use crate::ids::NotifId;
-
-/// Largest `page_size`.
-pub const MAX_PAGE_SIZE: u64 = 100;
-/// `page_size` when it is missing or a paging value is not an integer.
-pub const DEFAULT_PAGE_SIZE: u64 = 20;
+use crate::paging;
 
 /// The row filters, applied to both sources.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,14 +81,7 @@ impl FeedQuery {
             from: get("fromDate", "from_date").and_then(|v| range_bound(&v, false)),
             to: get("toDate", "to_date").and_then(|v| range_bound(&v, true)),
         };
-        let page = query_last(raw, "page").map_or(Some(1), |v| py::int(&v));
-        let size = query_last(raw, "page_size").map_or(Some(i128::from(DEFAULT_PAGE_SIZE)), |v| py::int(&v));
-        let (page, page_size) = match (page, size) {
-            (Some(p), Some(s)) => {
-                (p.clamp(1, i128::from(u64::MAX)) as u64, s.clamp(1, i128::from(MAX_PAGE_SIZE)) as u64)
-            }
-            _ => (1, DEFAULT_PAGE_SIZE),
-        };
+        let (page, page_size) = paging::page_and_size(raw);
         let descending = get("sortBy", "sort_by").as_deref() != Some("created_at");
         Self { filters, descending, page, page_size }
     }
@@ -270,10 +260,9 @@ struct Answer {
 pub async fn list(State(st): State<NotifyState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let q = FeedQuery::parse(raw.as_deref());
     let (pool, now) = (&st.core.pool, now_micros());
-    let offset = u128::from(q.page - 1) * u128::from(q.page_size);
     let rows = async {
         // A page past any possible row needs no query (Django answered 500 past 2^64).
-        let Ok(offset) = i64::try_from(offset) else { return Ok(Vec::new()) };
+        let Some(offset) = paging::offset(q.page, q.page_size) else { return Ok(Vec::new()) };
         let dir = if q.descending { "DESC" } else { "ASC" };
         let (sql, args) = feed_sql(user.id(), now, &q.filters);
         let sql = format!("{sql} ORDER BY f_created_at {dir}, f_source {dir}, f_id {dir} LIMIT ? OFFSET ?");

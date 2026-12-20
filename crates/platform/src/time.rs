@@ -126,3 +126,14 @@ pub fn py_isoformat(t: NaiveDateTime) -> String {
         t.format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
     }
 }
+
+/// Python `aware_utc_datetime.isoformat()`: [`py_isoformat`] with `+00:00`,
+/// as a snapshot written with `value.isoformat()` reads.
+///
+/// ```
+/// let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_micro_opt(10, 20, 30, 7).unwrap();
+/// assert_eq!(platform::time::py_isoformat_utc(t), "2026-01-05T10:20:30.000007+00:00");
+/// ```
+pub fn py_isoformat_utc(t: NaiveDateTime) -> String {
+    format!("{}+00:00", py_isoformat(t))
+}

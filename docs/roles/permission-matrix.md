@@ -118,7 +118,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `calendar/company/{id}/events/` | public | Same |
 | GET | `dashboard/calendar/events/` | public; a refused token is 403/1000 | Events as above; sessions only for a verified Mentor or an active mentor scope grant |
 
-### Notify (wave 2, 8)
+### Notify (wave 2, 15)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -130,6 +130,13 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | PATCH | `notification/{id}/read/` | owner | Same |
 | PATCH | `notification/{id}/archive/` | owner | Same |
 | DELETE | `notification/{id}/` | owner | Same |
+| GET | `notification/broadcast/list/all/` | `team_notify.manage` | Admins or Push Notifications capability; everyone else 403 |
+| POST | `notification/broadcast/create/` | `team_notify.manage` | Same; the actor's team roles go into the log row |
+| PATCH | `notification/broadcast/update/id/{id}/` | `team_notify.manage` | Same; team announcements only (W2-NTF-25) |
+| DELETE | `notification/broadcast/delete/id/{id}/` | `team_notify.manage` | Same; team announcements only |
+| DELETE | `notification/broadcast/delete/all/` | `team_notify.manage` | Same; deletes team announcements only |
+| POST | `notification/admin/broadcast/` | `team_notify.manage` | Same; at most 5 sends to everyone per sender in 24 hours |
+| GET | `notification/activity-log/` | `team_notify.manage` | Same |
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
