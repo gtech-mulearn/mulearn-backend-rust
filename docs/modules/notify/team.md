@@ -72,4 +72,6 @@ Each item has the action's label, the actor's name and muid, the roles, a title 
 | — | With fewer than 500 active users, `admin/broadcast/` wrote one personal row per user. Only a local copy of the database is that small | Always the one broadcast row |
 | — | A sender who no longer exists made `admin/broadcast/` answer success and write nothing | 400 "User not found", as `create` answers |
 
+Parity checks W2-NTF-1, 3, 19, 24, 25 and 31 with rules that also check the rows behind each difference (`tools/paritylib/wave2/rules_team.py`). The API tests cover the others ([parity](../../operations/parity.md)).
+
 A team change reaches cached badges within their 60 seconds ([feed](feed.md)).

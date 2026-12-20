@@ -4,6 +4,7 @@
 of two users per seed (`main` and `side`) and broadcasts of every target type, all in the seed's
 category (`W2P{seed}`). Requests that leave an intended difference behind (W2-NTF-1 on a bulk call,
 W2-NTF-21) run last and only on `side`, so the main user's later answers still compare exactly.
+The team announcement cases follow them (team.py).
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import uuid
 
 from ..core import mint, sql
 from .requests import ACTIVE, N, feed, forget_badge, reader_requests
+from .team import CHECKS as TEAM_CHECKS
+from .team import setup_team, team_requests
 
 WHEN = dt.datetime(2026, 12, 1)
 FAR = "2030-01-01 00:00:00"
@@ -110,6 +113,7 @@ def setup_writes(args, fx: dict, seed: int) -> None:
         for k, col in (("read", "read_at"), ("archived", "archived_at")):
             sql(db, f"""INSERT INTO broadcast_notification_read (id, broadcast_id, user_id, {col})
                         VALUES (%s, %s, %s, %s)""", hx(seed, f"r_{k}"), hx(seed, f"b_{k}"), main[0], at(0))
+    setup_team(args, main[0], seed, hx, at, FAR)
 
 
 def write_requests(fx: dict, seed: int) -> list[dict]:
@@ -175,6 +179,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
     add("v:bulk-mixed", "PATCH", "/read/", {"ids": [hx(s, "v_unread"), "nope", 5, None]}, token=ts, user=side[0])
     add("v:legacy-read", "PATCH", f"/{hx(s, 'v_legacy')}/read/", token=ts, user=side[0])
     add("v:legacy-archive", "PATCH", f"/{hy('v_legacy')}/archive/", token=ts, user=side[0])
+    team_requests(add, s, main, ts, hx, hy)
     return reqs
 
 
@@ -183,6 +188,7 @@ CHECKS = {
                    WHERE user_id = %s ORDER BY id""",
     "receipts": """SELECT broadcast_id, IF(read_at IS NULL, '-', 'set'), IF(archived_at IS NULL, '-', 'set')
                    FROM broadcast_notification_read WHERE user_id = %s ORDER BY 1, 2, 3""",
+    **TEAM_CHECKS,
 }
 
 
