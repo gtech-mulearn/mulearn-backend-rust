@@ -2,21 +2,23 @@
 //!
 //! Staff routes ask `platform::permission` for `task.manage` or
 //! `task.admin`. Review, IG-lead submissions and task history also depend on
-//! two scoped roles, read here from the caller's role links:
+//! two scoped roles, read here from the caller's role set
+//! ([`Permissions::roles`]: verified, active, unrevoked links, cached):
 //!
 //! - `"{code} IGLead"`: leads one interest group (matched exactly, case and
 //!   accents included; Django matched in SQL in some checks, W2-TSK-22);
 //! - `"{cluster} ClusterIGLead"`: reviews IG-lead tasks of interest groups
 //!   whose `category` is that cluster (compared lowercased, as Django does).
 //!
-//! Django's task helpers count a link only when it is verified, active and
-//! not revoked. Its Admin check for review and history ignored `revoked_at`
-//! (W2-TSK-23); here one rule holds for all three.
+//! Django's task helpers counted a link only when it was verified, active and
+//! not revoked, but its Admin check for review and history ignored
+//! `revoked_at` (W2-TSK-23); in Rust every role check follows the first rule.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use platform::envelope::ApiError;
-use platform::permission::role;
+use platform::permission::{Permissions, RoleSet, role};
 use sqlx::MySqlPool;
 
 /// The suffix of a cluster lead's title.
@@ -25,30 +27,23 @@ const CLUSTER_SUFFIX: &str = " clusteriglead";
 /// The caller's verified, active, unrevoked role titles.
 #[derive(Debug, Clone, Default)]
 pub struct TaskRoles {
-    titles: BTreeSet<String>,
+    set: Arc<RoleSet>,
 }
 
 impl TaskRoles {
     /// The roles of `user_id`.
-    pub async fn load(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Self> {
-        let titles: Vec<String> = sqlx::query_scalar(
-            "SELECT r.title FROM user_role_link l JOIN role r ON r.id = l.role_id
-             WHERE l.user_id = ? AND l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL",
-        )
-        .bind(user_id)
-        .fetch_all(pool)
-        .await?;
-        Ok(Self::from_titles(titles))
+    pub async fn load(permissions: &Permissions, user_id: &str) -> Result<Self, ApiError> {
+        Ok(Self { set: permissions.roles(user_id).await? })
     }
 
     /// Roles from titles (tests).
     pub fn from_titles<I: IntoIterator<Item = String>>(titles: I) -> Self {
-        Self { titles: titles.into_iter().collect() }
+        Self { set: Arc::new(RoleSet::from_titles(titles)) }
     }
 
     /// Whether the caller is an Admin.
     pub fn admin(&self) -> bool {
-        self.titles.contains(role::ADMINS)
+        self.set.contains(role::ADMINS)
     }
 
     /// The interest group codes the caller leads.
@@ -59,11 +54,7 @@ impl TaskRoles {
     /// assert_eq!(r.lead_codes().into_iter().collect::<Vec<_>>(), ["AI"]);
     /// ```
     pub fn lead_codes(&self) -> BTreeSet<&str> {
-        self.titles
-            .iter()
-            .filter_map(|t| t.strip_suffix(role::PER_IG_LEAD_SUFFIX))
-            .filter(|code| !code.is_empty())
-            .collect()
+        self.set.per_ig_lead_codes().collect()
     }
 
     /// The clusters the caller reviews, lowercased.
@@ -74,8 +65,8 @@ impl TaskRoles {
     /// assert_eq!(r.clusters().into_iter().collect::<Vec<_>>(), ["coder", "maker"]);
     /// ```
     pub fn clusters(&self) -> BTreeSet<String> {
-        self.titles
-            .iter()
+        self.set
+            .titles()
             .filter_map(|t| {
                 let lower = t.to_lowercase();
                 let cut = lower.len().checked_sub(CLUSTER_SUFFIX.len())?;

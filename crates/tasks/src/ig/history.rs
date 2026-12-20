@@ -119,7 +119,7 @@ pub async fn list(
     let mut conn = st.core.pool.acquire().await?;
     let task =
         load(&mut conn, &id, Scope::Any, false).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     let may = roles.admin() || {
         let ig_lead = task.is_ig_lead_task(&mut conn).await?;
         ig_lead && (roles.reviews_cluster(task.ig_category.as_deref()) || roles.leads(task.ig_code.as_deref()))

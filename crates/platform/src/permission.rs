@@ -6,8 +6,9 @@
 //! `docs/roles/permission-matrix.md` lists the same table, and a test keeps
 //! the two equal.
 //!
-//! Grants come from the caller's verified, active `user_role_link` rows,
-//! never from the roles in the token. They are cached for 60 s per user, as
+//! Grants come from the caller's verified, active, unrevoked `user_role_link`
+//! rows, never from the roles in the token (Django ignored `revoked_at`
+//! here, W2-TSK-23). They are cached for 60 s per user, as
 //! Django does, under Django's own per-user version key in Redis: when either
 //! system changes a user's roles it bumps the version, and both stop using the
 //! old set at once.
@@ -166,7 +167,7 @@ impl Access {
     }
 }
 
-/// A user's verified, active role titles, compared exactly.
+/// A user's verified, active, unrevoked role titles, compared exactly.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RoleSet(BTreeSet<String>);
 
@@ -198,6 +199,17 @@ impl RoleSet {
     /// Whether the user holds exactly this title.
     pub fn contains(&self, title: &str) -> bool {
         self.0.contains(title)
+    }
+
+    /// The titles, in order.
+    ///
+    /// ```
+    /// use platform::permission::RoleSet;
+    /// let roles = RoleSet::from_titles(["Mentor", "Admins"]);
+    /// assert_eq!(roles.titles().collect::<Vec<_>>(), ["Admins", "Mentor"]);
+    /// ```
+    pub fn titles(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
     }
 
     /// The IG codes of the `"{code} IGLead"` titles held.
@@ -281,7 +293,7 @@ impl Permissions {
         Self { pool, django_cache, roles, capabilities }
     }
 
-    /// The caller's verified, active role titles.
+    /// The caller's verified, active, unrevoked role titles.
     pub async fn roles(&self, user_id: &str) -> Result<Arc<RoleSet>, ApiError> {
         let key = user_key(user_id);
         // Read the version BEFORE the rows, as Django does: a set loaded from
@@ -294,7 +306,7 @@ impl Permissions {
         }
         let titles: Vec<(String,)> = sqlx::query_as(
             "SELECT r.title FROM user_role_link l JOIN role r ON r.id = l.role_id
-             WHERE l.user_id = ? AND l.verified = 1 AND l.is_active = 1",
+             WHERE l.user_id = ? AND l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL",
         )
         .bind(user_id)
         .fetch_all(&self.pool)

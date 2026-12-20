@@ -90,7 +90,7 @@ fn filters(led: &[String], raw: Option<&str>) -> Result<Where, ApiError> {
 
 /// `GET dashboard/ig/tasks/`.
 pub async fn list(State(st): State<TasksState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     let led = led_igs(&st.core.pool, &roles).await?;
     if led.is_empty() && roles.lead_codes().is_empty() {
         return Err(ApiError::Forbidden("You do not have permission to access IG tasks.".into()));

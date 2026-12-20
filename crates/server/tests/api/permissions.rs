@@ -49,7 +49,7 @@ fn denied(res: &Res) {
 }
 
 #[tokio::test]
-async fn location_write_needs_a_verified_active_admins_link() {
+async fn location_write_needs_a_verified_active_unrevoked_admins_link() {
     let Some((t, core)) = app().await else { return };
     let user = pick(&t.pool, PLAIN, 300).await;
     reset(&t.pool, &user).await;
@@ -66,6 +66,15 @@ async fn location_write_needs_a_verified_active_admins_link() {
         denied(&t.get(path, Some(&tok)).await);
         reset(&t.pool, &user).await;
     }
+    grant(&t.pool, &user, "Admins", true, true).await;
+    sqlx::query("UPDATE user_role_link SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND created_by = user_id")
+        .bind(&user.id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    core.permissions.invalidate(&user.id).await;
+    denied(&t.get(path, Some(&tok)).await);
+    reset(&t.pool, &user).await;
     for title in ["Associate", "IG Lead", "AI IGLead"] {
         grant(&t.pool, &user, title, true, true).await;
     }

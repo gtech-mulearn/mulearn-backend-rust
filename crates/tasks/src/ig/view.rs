@@ -154,7 +154,7 @@ pub async fn one(conn: &mut MySqlConnection, id: &str) -> ApiResult<Value> {
 
 /// `GET dashboard/ig/tasks/{id}/`.
 pub async fn get(State(st): State<TasksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     let mut conn = st.core.pool.acquire().await?;
     let task = authorized(&mut conn, &roles, &id, "view", false).await?;
     Ok(envelope::ok(&one(&mut conn, &task.id).await?))

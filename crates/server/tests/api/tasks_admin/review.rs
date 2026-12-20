@@ -47,7 +47,7 @@ async fn tidy(pool: &MySqlPool, users: &[&Fixture]) {
     for u in users {
         sqlx::query(
             "DELETE rl FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-             WHERE rl.user_id = ? AND r.title IN ('coder ClusterIGLead', 'Admins')",
+             WHERE rl.user_id = ? AND r.title IN ('coder ClusterIGLead', 'Admins', 'Company')",
         )
         .bind(&u.id)
         .execute(pool)
@@ -63,6 +63,15 @@ async fn tidy(pool: &MySqlPool, users: &[&Fixture]) {
         .await
         .unwrap();
     cleanup(pool, MARK).await;
+}
+
+/// Sets `revoked_at` (`UTC_TIMESTAMP()` or `NULL`) on the user's Company link.
+async fn revoke(pool: &MySqlPool, user: &str, at: &str) {
+    let sql = format!(
+        "UPDATE user_role_link rl JOIN role r ON r.id = rl.role_id SET rl.revoked_at = {at}
+         WHERE rl.user_id = ? AND r.title = 'Company'"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user).execute(pool).await.unwrap();
 }
 
 fn hashtags(res: &Value) -> Vec<&str> {
@@ -114,6 +123,14 @@ async fn queue(s: &Staff, lead: &str, revoked: &str) {
     assert_eq!(hashtags(&res.json), [format!("{MARK}a")]);
     let res = s.t.json("GET", &q("role=admin"), Some(&s.admin_token), &json!({})).await;
     assert_eq!(hashtags(&res.json), Vec::<&str>::new());
+    let pool = &s.t.pool;
+    crate::common::grant(pool, &s.plain, "Company", true, true).await;
+    revoke(pool, &s.plain.id, "UTC_TIMESTAMP()").await;
+    let res = s.t.json("GET", &q("source=company"), Some(&s.admin_token), &json!({})).await;
+    assert_eq!(hashtags(&res.json), Vec::<&str>::new(), "a revoked Company link makes no company task");
+    revoke(pool, &s.plain.id, "NULL").await;
+    let res = s.t.json("GET", &q("source=company"), Some(&s.admin_token), &json!({})).await;
+    assert_eq!(hashtags(&res.json), [format!("{MARK}b")], "IG-lead tasks are left out");
     let res = s.t.json("GET", &q("approval_status=nope"), Some(&s.admin_token), &json!({})).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
     assert_eq!(

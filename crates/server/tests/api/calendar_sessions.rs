@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use sqlx::MySqlPool;
 
-use crate::common::{Fixture, Pending, TestApp, grant, pick, request, reset, token};
+use crate::common::{Fixture, Pending, TestApp, grant, request, reset, token};
 
 type Buckets = BTreeMap<String, Vec<String>>;
 
@@ -210,14 +210,9 @@ async fn meeting_links_follow_who_takes_part() {
         assert_eq!(linked(&res), want, "Admins link verified={verified} active={active}");
     }
 
-    // A verified Admin sees every link.
-    let admin = pick(
-        &t.pool,
-        "u.suspended_at IS NULL AND EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-           WHERE rl.user_id = u.id AND rl.verified = 1 AND rl.is_active = 1 AND r.title = 'Admins')",
-        0,
-    )
-    .await;
+    // A verified Admin sees every link (the seed's: links other tests give
+    // come and go while this one runs).
+    let admin = crate::common::admin(&t.pool).await;
     let all = check(&t, &path, Some(&token(&admin)), "company_session", &entity, "").await;
     let with_link: BTreeSet<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM mentorship_session WHERE entity_id = '{entity}' AND is_deleted = 0 AND meeting_link IS NOT NULL

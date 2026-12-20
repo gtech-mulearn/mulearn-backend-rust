@@ -14,6 +14,7 @@ mod types;
 
 use serde_json::Value;
 use sqlx::MySqlPool;
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::common::{Fixture, TestApp, admin, pick, token};
 
@@ -27,8 +28,13 @@ pub const UNSTAFFED: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
     AND NOT EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id WHERE rl.user_id = u.id
                     AND rl.created_by <> rl.user_id AND r.title IN ('Admins', 'Fellow', 'Associate'))";
 
+/// Held for a whole task test: their cleanups delete overlapping ranges of
+/// `task_list` and its history rows, which deadlock when run at once.
+static TASKS: Mutex<()> = Mutex::const_new(());
+
 /// A test's callers: the Admin and a user with no staff role.
 pub struct Staff {
+    _serial: MutexGuard<'static, ()>,
     pub t: TestApp,
     pub admin: Fixture,
     pub admin_token: String,
@@ -39,10 +45,11 @@ pub struct Staff {
 impl Staff {
     /// The app, the Admin and the `offset`-th unstaffed user.
     pub async fn start(offset: u32) -> Option<Self> {
+        let serial = TASKS.lock().await;
         let t = TestApp::start().await?;
         let admin = admin(&t.pool).await;
         let plain = pick(&t.pool, UNSTAFFED, offset).await;
-        Some(Self { admin_token: token(&admin), plain_token: token(&plain), admin, plain, t })
+        Some(Self { _serial: serial, admin_token: token(&admin), plain_token: token(&plain), admin, plain, t })
     }
 }
 

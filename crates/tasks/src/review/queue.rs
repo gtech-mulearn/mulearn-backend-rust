@@ -54,7 +54,8 @@ const SEARCHED: [&str; 5] = ["t.title", "t.hashtag", "co.name", "ru.full_name", 
 
 /// The requester holds this role through a verified, active link: one `?`.
 const REQUESTER_HAS_ROLE: &str = "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-    WHERE rl.user_id = t.requested_by AND r.title = ? AND rl.verified = 1 AND rl.is_active = 1)";
+    WHERE rl.user_id = t.requested_by AND r.title = ? AND rl.verified = 1 AND rl.is_active = 1
+      AND rl.revoked_at IS NULL)";
 
 #[derive(sqlx::FromRow)]
 struct Row {
@@ -218,7 +219,7 @@ fn filters(roles: &TaskRoles, raw: Option<&str>) -> Result<Where, ApiError> {
 
 /// `GET dashboard/task/pending/`.
 pub async fn pending(State(st): State<TasksState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     if !roles.admin() && roles.clusters().is_empty() {
         return Err(ApiError::Forbidden(NO_REVIEW.into()));
     }

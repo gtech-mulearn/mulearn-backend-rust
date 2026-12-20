@@ -103,7 +103,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     if roles.lead_codes().is_empty() {
         return Err(ApiError::Forbidden(NOT_LEAD.into()));
     }
@@ -151,7 +151,7 @@ pub async fn create(
 
 /// `PUT` (`partial` false) or `PATCH` of `dashboard/ig/tasks/{id}/`.
 async fn update(st: TasksState, user: AuthUser, id: String, body: Body, partial: bool) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     if roles.lead_codes().is_empty() {
         return Err(denied("edit"));
     }
@@ -215,7 +215,7 @@ pub async fn patch(
 
 /// `DELETE dashboard/ig/tasks/{id}/`: a soft delete of an unapproved task.
 pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     let mut tx = st.core.pool.begin().await?;
     let task = authorized(&mut tx, &roles, &id, "delete", true).await?;
     if task.approval_status == "approved" {

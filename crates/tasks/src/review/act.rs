@@ -115,7 +115,7 @@ pub async fn review(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let roles = TaskRoles::load(&st.core.pool, user.id()).await?;
+    let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
     if !roles.admin() && roles.clusters().is_empty() {
         return Err(ApiError::Forbidden(NO_REVIEW.into()));
     }

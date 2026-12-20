@@ -4,7 +4,7 @@
 //! management page, so they are data, not code.
 //!
 //! A user holds a capability when a `dynamic_user` row names them, or a
-//! `dynamic_role` row names a role they hold verified and active. Role titles
+//! `dynamic_role` row names a role they hold verified, active and unrevoked. Role titles
 //! are compared exactly, in Rust, as in [`crate::permission`].
 //!
 //! The grants of a type are cached for 60 seconds ([ADR 0016](../../../docs/adr/0016-sixty-second-freshness.md))

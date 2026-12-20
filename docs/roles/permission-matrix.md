@@ -154,7 +154,7 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 
 ### Permissions
 
-Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database, matched exactly (case and accents count).
+Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database that are not revoked (Django ignored `revoked_at`, W2-TSK-23), matched exactly (case and accents count).
 
 | Permission | Granted to | Django check it copies |
 |---|---|---|
@@ -168,7 +168,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
-A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified and active). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
+A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
 
 Data roles (`Student`, `Mentor`, `Enabler`, and interest-group member labels) grant no permission; a test checks the table never uses them.
 
