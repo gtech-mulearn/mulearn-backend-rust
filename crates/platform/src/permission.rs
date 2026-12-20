@@ -86,6 +86,11 @@ pub enum Permission {
     TeamNotifyManage,
     /// Change the push settings.
     PushConfigWrite,
+    /// Staff task administration: list, create, edit and delete tasks.
+    TaskManage,
+    /// Admin-only task actions: task-type writes, the legacy event list, and
+    /// reviewing or reading the history of any task.
+    TaskAdmin,
 }
 
 impl Permission {
@@ -96,6 +101,8 @@ impl Permission {
         Self::CommunityPartnerWrite,
         Self::TeamNotifyManage,
         Self::PushConfigWrite,
+        Self::TaskManage,
+        Self::TaskAdmin,
     ];
 
     /// The rule that grants it.

@@ -10,6 +10,7 @@ members = [
     "crates/events",
     "crates/calendar",
     "crates/notify",
+    "crates/tasks",
     "crates/server",
 ]
 
@@ -30,6 +31,7 @@ site = { path = "crates/site" }
 events = { path = "crates/events" }
 calendar = { path = "crates/calendar" }
 notify = { path = "crates/notify" }
+tasks = { path = "crates/tasks" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

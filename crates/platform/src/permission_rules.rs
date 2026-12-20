@@ -45,4 +45,20 @@ pub const RULES: &[Rule] = &[
         capability: None,
         django: "api/push/views.py `@verified_role_required([ADMINS])` on config `patch`",
     },
+    Rule {
+        permission: Permission::TaskManage,
+        name: "task.manage",
+        everywhere: &[role::ADMINS, role::FELLOW, role::ASSOCIATE],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`",
+    },
+    Rule {
+        permission: Permission::TaskAdmin,
+        name: "task.admin",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`",
+    },
 ];

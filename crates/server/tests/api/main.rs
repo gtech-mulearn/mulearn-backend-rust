@@ -42,3 +42,4 @@ mod site_external;
 mod site_igs;
 mod site_jobs;
 mod site_reads;
+mod tasks_admin;

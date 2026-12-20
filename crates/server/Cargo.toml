@@ -19,6 +19,7 @@ anyhow.workspace = true
 axum.workspace = true
 calendar.workspace = true
 notify.workspace = true
+tasks.workspace = true
 catalog.workspace = true
 identity.workspace = true
 leaderboard.workspace = true
