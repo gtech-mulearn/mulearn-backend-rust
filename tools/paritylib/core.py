@@ -316,6 +316,13 @@ def change(before: list, after: list) -> dict:
     return {"added": sorted(map(list, (b - a).elements())), "removed": sorted(map(list, (a - b).elements()))}
 
 
+def send(base: str, req: dict) -> dict:
+    """`call`, after the request's `before` hook (e.g. dropping a cache key both servers share)."""
+    if req.get("before"):
+        req["before"]()
+    return call(base, req)
+
+
 def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream | None = None) -> list[dict]:
     """Sends each request to both servers and classes it. A write also compares the rows it names
     (`check`, read by `wave.rows_for` in each copy) and the Discord messages each server sent. A wave
@@ -329,7 +336,7 @@ def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream 
         checks = req.get("check", ())
         before = {c: (wave.rows_for(args.dj_db, c, req), wave.rows_for(args.rs_db, c, req)) for c in checks} \
             if delta else {}
-        dj, rs = call(args.django, req), call(args.rust, req)
+        dj, rs = send(args.django, req), send(args.rust, req)
         diffs = compare(dj, rs, req.get("mask", ()))
         for check in checks:
             a, b = wave.rows_for(args.dj_db, check, req), wave.rows_for(args.rs_db, check, req)

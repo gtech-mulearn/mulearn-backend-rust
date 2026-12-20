@@ -87,8 +87,8 @@ INTENDED in parity:
 - **W2-NTF-5**: rows created in the same second keep one order, so pages never repeat or skip a row.
 - **W2-NTF-9**: `read/` takes at most 100 ids.
 - **W2-NTF-21**: personal rows with a hyphenated id (written before 2023-07-27) can be read, archived and deleted. mu_dev has none today.
-- A bare `toDate=2026-08-14` covers that whole day, as the Django view intends. On Python 3.10, `parse_datetime` accepts a bare date first and returns midnight, so Django's end-of-day branch never runs.
-- An impossible date or an offset of 24 hours in `fromDate` / `toDate` is ignored, where Django answered 500.
+- **W2-NTF-28**: a bare `toDate=2026-08-14` covers that whole day, as the Django view intends. On Python 3.10, `parse_datetime` accepts a bare date first and returns midnight, so Django's end-of-day branch never runs.
+- **W2-NTF-29**: an impossible date in `fromDate` / `toDate` (`2026-02-30`) is ignored, as an unreadable one is; Django answered 500.
 - The badge key is deleted after a broadcast is marked, not only after a personal row.
 - Bulk receipts are written under the unique key, so concurrent calls cannot create duplicates.
 

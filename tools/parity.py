@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A/B differential parity: Django dev (the baseline) against mulearn-api, request by request.
 
-    tools/parity.py [--waves 0 1] [--seeds 1 2 3 4 5] [--reads-only] [--bodies] [--out FILE]
+    tools/parity.py [--waves 0 1 2] [--seeds 1 2 3 4 5] [--reads-only] [--bodies] [--out FILE]
 
 Normally started by scripts/parity_run.sh, which makes the two database copies and starts both
 servers; this script serves the fake authserver and Discord webhook on 127.0.0.1:8199, so nothing
@@ -19,7 +19,7 @@ the answers, the rows each write changes in its own copy and the Discord message
 Exits 1 if any request is a REGRESSION.
 
 The harness is in tools/paritylib: `core` (database, fakes, HTTP, diff, classification, the run
-loop) and one package per wave (`wave0`, `wave1`), each with its fixtures, requests and rules.
+loop) and one package per wave (`wave0`, `wave1`, `wave2`), each with its fixtures, requests and rules.
 """
 
 from __future__ import annotations
@@ -30,17 +30,17 @@ import json
 import threading
 from pathlib import Path
 
-from paritylib import wave0, wave1
+from paritylib import wave0, wave1, wave2
 from paritylib.core import EPSILON, Upstream, run
 
 HERE = Path(__file__).resolve().parent
-WAVES = {0: wave0, 1: wave1}
+WAVES = {0: wave0, 1: wave1, 2: wave2}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3, 4, 5])
-    ap.add_argument("--waves", type=int, nargs="+", default=[0, 1], choices=sorted(WAVES))
+    ap.add_argument("--waves", type=int, nargs="+", default=[0, 1, 2], choices=sorted(WAVES))
     ap.add_argument("--django", default="http://127.0.0.1:8101")
     ap.add_argument("--rust", default="http://127.0.0.1:8201")
     ap.add_argument("--dj-db", default="mu_parity_dj")
