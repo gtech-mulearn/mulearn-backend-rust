@@ -70,6 +70,22 @@ impl DjangoCache {
         self.run("delete", &cmd).await;
     }
 
+    /// `cache.get(name)` for a value django-redis stored as a plain integer;
+    /// `None` when it is absent, not an integer, or the cache fails. Made on
+    /// hot paths, so a failure is logged at debug level only.
+    pub async fn get_int(&self, op: &'static str, name: &str) -> Option<i64> {
+        let cmd = redis::cmd("GET").arg(Self::key(name)).to_owned();
+        let raw = self.query::<Option<String>>(op, &cmd, Level::Debug).await.flatten();
+        raw.and_then(|v| v.parse().ok())
+    }
+
+    /// `cache.set(name, value, ttl)` for an integer, stored the way
+    /// django-redis stores one (plain text), so Django reads it back.
+    pub async fn set_int(&self, op: &'static str, name: &str, value: i64, ttl_secs: u64) {
+        let cmd = redis::cmd("SET").arg(Self::key(name)).arg(value).arg("EX").arg(ttl_secs).to_owned();
+        self.run(op, &cmd).await;
+    }
+
     /// Increments Django's version key `name` when it exists, so Django
     /// rebuilds what it versions.
     pub async fn bump(&self, name: &str) {

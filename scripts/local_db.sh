@@ -20,6 +20,7 @@
 # Both get the same --today, computed once, so a run across midnight UTC cannot split them.
 # seed_w1.py rebuilds seed.py's base in process to learn its ids, so its layer fits a database only
 # when given the --seed, --users and --today that database was seeded with.
+# seeded, clone and bench-w1 then apply the db-scripts alters the port needs (RUST_ALTERS below).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -49,6 +50,18 @@ analyze() {
                WHERE table_schema = '$target' AND table_type = 'BASE TABLE'" | sql "$target" >/dev/null
 }
 
+# The db-scripts alters the Rust port needs that are not on db-scripts main yet: they live on the local
+# branch rust-migration (worktree _worktrees/db-scripts-rust-migration). Each one is idempotent.
+RUST_ALTERS=(1.97 1.98 1.99)
+
+alters() {
+    local dir="$root/_worktrees/db-scripts-rust-migration/alter" v out
+    for v in "${RUST_ALTERS[@]}"; do
+        out="$(sql "$target" < "$dir/alter-$v.sql")"
+        grep -E '^\[(ok|WARN)\]' <<<"$out" || true
+    done
+}
+
 # load SCRIPT SEED USERS TODAY: pipe one seeder's SQL into TARGET.
 load() {
     python3 "$root/mulearn-rs/tools/$1" --seed "$2" --users "$3" --today "$4" | sql --default-character-set=utf8mb4 "$target"
@@ -76,10 +89,12 @@ copy)
     ;;
 clone)
     clone_from "${3:-}"
+    alters
     ;;
 bench-w1)
     clone_from mu_bench
     load seed_w1.py "${BENCH_RECIPE[@]}"
+    alters
     analyze
     summary "layered wave 1 data (seed ${BENCH_RECIPE[0]}, today ${BENCH_RECIPE[2]}) on"
     ;;
@@ -89,6 +104,7 @@ seeded)
     copy
     load seed.py "$seed" "$users" "$today"
     load seed_w1.py "$seed" "$users" "$today"
+    alters
     analyze
     summary "seeded (seed $seed, today $today)"
     ;;

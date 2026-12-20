@@ -12,7 +12,7 @@
 //! * [`form`]: request bodies and DRF's field rules; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
-//!   Django password hashes, Discord sync queue, datetime text.
+//!   Django password hashes, Discord sync queue, datetime text; [`dateparse`]: Django's ISO date filters.
 //! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
 //!   deadlines, metrics, health probes, logs.
 #![forbid(unsafe_code)]
@@ -24,6 +24,7 @@ pub mod capability;
 pub mod celery;
 pub mod client_ip;
 pub mod config;
+pub mod dateparse;
 pub mod db;
 pub mod django_cache;
 pub mod envelope;

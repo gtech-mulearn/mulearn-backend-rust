@@ -4,7 +4,7 @@ Part 1 lists every route Rust serves today, with its access and the ways roles c
 
 Access words are defined in [README.md](README.md#how-access-is-decided).
 
-## 1. Routes served by Rust (wave 0)
+## 1. Routes served by Rust (waves 0 to 2)
 
 ### Identity (4)
 
@@ -117,6 +117,19 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `calendar/campus/{id}/events/` | public | Same |
 | GET | `calendar/company/{id}/events/` | public | Same |
 | GET | `dashboard/calendar/events/` | public; a refused token is 403/1000 | Events as above; sessions only for a verified Mentor or an active mentor scope grant |
+
+### Notify (wave 2, 8)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `notification/` | owner | No role; broadcasts reach the caller through verified organisation links, active LEARNER IG links and event links (an IG's mentors and leads do not get its broadcasts) |
+| GET | `notification/unread-count/` | owner | Same |
+| PATCH | `notification/read-all/` | owner | Same |
+| PATCH | `notification/read/` | owner | Same |
+| DELETE | `notification/delete/all/` | owner | Same |
+| PATCH | `notification/{id}/read/` | owner | Same |
+| PATCH | `notification/{id}/archive/` | owner | Same |
+| DELETE | `notification/{id}/` | owner | Same |
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 

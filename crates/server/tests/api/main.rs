@@ -27,6 +27,7 @@ mod events_public;
 mod extractors;
 mod identity;
 mod leaderboard;
+mod notify_feed;
 mod ops;
 mod permissions;
 mod profile_read;

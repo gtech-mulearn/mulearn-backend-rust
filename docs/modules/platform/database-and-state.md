@@ -35,7 +35,7 @@ Routes that build a `WHERE` from optional filters collect the values as `sql::Ar
 - `media`: `MediaStore`;
 - `webhooks`: the Discord dispatcher;
 - `http`: one reqwest client (5 s connect, 30 s total) for the authserver;
-- `django_cache`: an optional Redis connection to Django's cache, used only to make Django's copies stale (IG lists, role and capability versions);
+- `django_cache`: an optional Redis connection to Django's cache. It makes Django's copies stale (IG lists, role and capability versions) and shares a few plain integers with Django (`get_int`, `set_int`: the notification badge, stored as text under django-redis's `:1:<name>` key, as Django writes it). An unreachable Redis reads as a miss and a failed write is only logged;
 - `celery`: an optional connection to Django's Celery broker ([audit-and-celery.md](audit-and-celery.md));
 - `settings`.
 

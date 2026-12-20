@@ -39,6 +39,10 @@ Django's answers depend on a few Python rules, so they live in one place:
 | `py::type_name(v)` | the type name DRF puts in messages (`bool`, `float`, `list`, …). |
 | `py::to_str(v)`, `py::repr(v)` | `str()` and `repr()`: a string as itself, `True`/`False`/`None`, lists and dicts in `repr` form, for messages that quote a value. |
 
+### Django's date parsers (`dateparse.rs`)
+
+`dateparse::parse_datetime` and `parse_date` read text as Django 4.2's `django.utils.dateparse` does on Python 3.10, because some filters pass query text through them. `parse_datetime` tries Python 3.10's `datetime.fromisoformat` first (a `YYYY-MM-DD` date, any one-character separator, `HH[:MM[:SS[.fff[fff]]]]`, an offset of `+HH:MM`, `+HH:MM:SS` or `+HH:MM:SS.ffffff`), then Django's `datetime_re` (`T` or a space, 1–2 digit fields, up to 12 fraction digits of which 6 count, `Z` or `±HH[[:]MM]`, one trailing newline allowed). An aware value becomes naive UTC. Text Django would raise on (an impossible date, an offset of 24 hours or more, a result outside years 1–9999) gives `None`, so the caller drops the filter instead of answering 500. The unit tests hold 40 cases run on Django 4.2 and Python 3.10.
+
 `CharSpec::text(n)` is a required text column; `CharSpec::optional(n)` is a `null=True, blank=True` column.
 
 `Errors` collects messages per field in insertion order; `set` puts a nested error (a list's items) under a field. It renders into `response` (`into_response_error`), into `message` (`into_message_error`), or into `message` beside a general text (`into_message_error_with("Invalid data.")`, Django's `CustomResponse(general_message=…, message=serializer.errors)`), matching where each Django view put `serializer.errors`.

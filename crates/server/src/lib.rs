@@ -24,6 +24,7 @@ pub fn api(core: &Core) -> Router {
         .merge(calendar::router(calendar::CalendarState::new(core.clone())))
         .merge(identity::router(core.clone()))
         .merge(catalog::router(catalog::CatalogState::new(core.clone())))
+        .merge(notify::router(notify::NotifyState { core: core.clone() }))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

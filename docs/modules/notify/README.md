@@ -1,0 +1,27 @@
+# Notify (`crates/notify`)
+
+The notify module owns notifications: each user's feed, the unread badge, read and archive marks, and, later in wave 2, broadcast administration, push devices, push preferences, campaigns and the library other crates call to write a notification.
+
+Wave 2 ports it in three parts. This page lists what is served today.
+
+| Part | Routes | Status | Page |
+|---|---|---|---|
+| Feed | `notification/`, `unread-count/`, `read-all/`, `read/`, `delete/all/`, `{id}/read/`, `{id}/archive/`, `{id}/` | served | [feed.md](feed.md) |
+| Team | `notification/admin/broadcast/`, broadcast list, create, update, delete, delete-all, activity log | next | |
+| Push | `push/` devices, opened, preferences, config, campaigns, stats, audience options | after the team part | |
+
+## Shared pieces
+
+| File | What it holds |
+|---|---|
+| `audience.rs` | `VISIBLE`: the one SQL term that says which broadcasts a user sees, and `visible_args` to bind it. The feed, the badge and every mark use it, so they cannot disagree. |
+| `ids.rs` | `NotifId`: a notification id read as Python's `uuid.UUID` reads it (hyphens, braces, `urn:uuid:`, any case). It keeps the 32-digit hex form, which Django stores, and the hyphenated form, which rows written before 2023-07-27 may have. |
+| `feed/sync.rs` | Writes broadcast receipts (`broadcast_notification_read`): one upsert for one broadcast, and a three-step bulk write for many. |
+
+## Roles
+
+Every route needs a login and works only on the caller's own rows and the broadcasts that reach the caller. No role widens or narrows the feed: a broadcast's audience is decided by the caller's verified organisations, LEARNER IG links and event links (see [feed.md](feed.md#audience)).
+
+## Depends on
+
+`platform` (auth, envelope, Django cache, date parsers, paging helpers, SQL binds). Schema: `db-scripts` alter 1.99 on `rust-migration` (unique receipt key, `broadcast_notification (expires_at)` index).

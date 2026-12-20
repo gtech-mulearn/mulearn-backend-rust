@@ -1,6 +1,6 @@
 # Wave 2: learner core (plan)
 
-- Status: discovery and blueprint done on 2026-12-20; the owner answered the six questions the same day (see [Decisions](#decisions)). Building has started.
+- Status: discovery and blueprint done on 2026-12-20; the owner answered the six questions the same day (see [Decisions](#decisions)). Building has started: alter 1.99, the platform pieces (audit rows, Celery hand-off, capability grants) and the notification feed ([notify](../modules/notify/README.md)) are done.
 - Legacy: `mulearnbackend` `dev` at **beb30fd0**. Waves 0 and 1 were built against 61d7c949; the 21 commits between them are covered under [Drift](#drift-since-waves-0-and-1).
 - Scope: 185 operations: `register/`, `dashboard/user/`, `dashboard/task/`, `dashboard/ig/` (including the new `dashboard/ig/tasks/`), `dashboard/achievement/`, `notification/`, `push/`, and the five profile operations left from wave 0 (account delete as a soft delete, [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md); terms ×2; preferences ×2).
 

@@ -21,6 +21,7 @@ Every handler returns `ApiResult<Response>`, which is `Result<Response, ApiError
 | `Forbidden(text)` | 403 | `statusCode: 403` |
 | `Token(text)` | 403 | `{"hasError": true, "message": {"general": [text]}, "statusCode": 1000}`: the clients' refresh signal |
 | `NotFound` | 404 | `message.general: ["Not found"]` |
+| `NotFoundText(text)` | 404 | `message.general: [text]` and `statusCode: 404`: a view's `CustomResponse(general_message=…).get_failure_response(status_code=404, http_status_code=404)` |
 | `Missing(text)` | 404 | `message.general: [text]` and `statusCode: 400`: a view's `get_failure_response(http_status_code=404)`, whose body code keeps its default |
 | `MethodNotAllowed(method)` | 405 | `message.general: ["Method \"PUT\" not allowed."]`, DRF's text. The router's `method_not_allowed_fallback` answers it for every served path, and axum adds the `Allow` header. It comes before any token check: DRF authenticates first, so on a view that needs a login Django answers a missing or bad token's 403 before the 405. No client sends these methods; parity classes the difference as INTENDED |
 | `Unsupported(text)` | 415 | a body type DRF has no parser for |

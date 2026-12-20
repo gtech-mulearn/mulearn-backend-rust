@@ -124,6 +124,10 @@ pub enum ApiError {
     /// `404` for a route or resource the Rust API does not serve.
     #[error("not found")]
     NotFound,
+    /// `404` with `statusCode: 404` and a view's own text
+    /// (`get_failure_response(status_code=404, http_status_code=404)`).
+    #[error("not found: {0}")]
+    NotFoundText(String),
     /// `404` with a view's own text (`get_failure_response(http_status_code=404)`):
     /// the body's `statusCode` keeps that call's default, 400.
     #[error("missing: {0}")]
@@ -223,6 +227,7 @@ impl IntoResponse for ApiError {
                 (StatusCode::FORBIDDEN, axum::Json(body)).into_response()
             }
             Self::NotFound => failure(StatusCode::NOT_FOUND, 404, &Message::general("Not found"), &json!({})),
+            Self::NotFoundText(text) => failure(StatusCode::NOT_FOUND, 404, &Message::general(text), &json!({})),
             Self::Missing(text) => failure(StatusCode::NOT_FOUND, 400, &Message::general(text), &json!({})),
             Self::MethodNotAllowed(method) => failure(
                 StatusCode::METHOD_NOT_ALLOWED,
