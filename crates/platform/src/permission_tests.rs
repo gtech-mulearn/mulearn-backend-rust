@@ -85,6 +85,9 @@ fn expected_row(rule: &Rule) -> String {
     if rule.per_ig_lead {
         granted.push("`{code} IGLead` (that IG only)".to_owned());
     }
+    if let Some(kind) = rule.capability {
+        granted.push(format!("holders of the `{kind}` capability (everywhere)"));
+    }
     format!("| `{}` | {} | {} |", rule.name, granted.join(", "), rule.django)
 }
 

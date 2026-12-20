@@ -70,6 +70,9 @@ pub struct Settings {
     /// Redis URL of Django's cache (database 1), used only to keep Django's
     /// cached IG lists coherent after Rust writes IG links.
     pub django_cache_redis: Option<String>,
+    /// Redis URL of the Celery broker (database 2, Django's `CELERY_BROKER_URL`),
+    /// for work Rust hands to Django's workers ([`crate::celery`]).
+    pub celery_broker_redis: Option<String>,
     /// How often ranked leaderboard snapshots are rebuilt (`MULEARN_RS_BOARD_REFRESH_SECS`, default 60).
     pub board_refresh: Duration,
     /// Per-request deadline (`MULEARN_RS_REQUEST_TIMEOUT_SECS`, default 30).
@@ -139,8 +142,8 @@ impl Settings {
         if secret_key.is_empty() {
             bail!("SECRET_KEY is empty");
         }
-        let redis = match (v.non_empty("REDIS_HOST"), (v.0)("REDIS_PORT")) {
-            (Some(h), Some(p)) => Some(format!("redis://{h}:{p}/1")),
+        let redis_db = |db: u8| match (v.non_empty("REDIS_HOST"), (v.0)("REDIS_PORT")) {
+            (Some(h), Some(p)) => Some(format!("redis://{h}:{p}/{db}")),
             _ => None,
         };
         Ok(Self {
@@ -159,7 +162,8 @@ impl Settings {
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
             media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),
             discord_webhook: v.non_empty("DISCORD_WEBHOOK_LINK").map(Secret),
-            django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or(redis),
+            django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or_else(|| redis_db(1)),
+            celery_broker_redis: v.non_empty("MULEARN_RS_CELERY_BROKER").or_else(|| redis_db(2)),
             board_refresh: Duration::from_secs(v.parse_or("MULEARN_RS_BOARD_REFRESH_SECS", 60)?),
             request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
             trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
@@ -197,9 +201,10 @@ mod tests {
         assert_eq!(s.throttle_factor, 1);
         assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "1000")]).unwrap().throttle_factor, 1000);
         assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "0")]).unwrap().throttle_factor, 1, "never below 1");
-        assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none());
+        assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none() && s.celery_broker_redis.is_none());
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "6379"), ("DISCORD_WEBHOOK_LINK", "")]).unwrap();
         assert_eq!(s.django_cache_redis.as_deref(), Some("redis://r:6379/1"));
+        assert_eq!(s.celery_broker_redis.as_deref(), Some("redis://r:6379/2"));
         assert!(s.discord_webhook.is_none());
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "1"), ("MULEARN_RS_DJANGO_CACHE_REDIS", "redis://x/1")])
             .unwrap();

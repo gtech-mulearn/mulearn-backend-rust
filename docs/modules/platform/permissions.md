@@ -1,4 +1,4 @@
-# Permissions (`permission.rs`)
+# Permissions (`permission.rs`, `permission_rules.rs`, `capability.rs`)
 
 [ADR 0021](../../adr/0021-permissions-named-in-code-roles-as-data-later.md): handlers ask for a named permission, never for a role title. One table, `RULES`, says which roles grant each permission today. The same table is printed in [permission-matrix.md](../../roles/permission-matrix.md#permissions), and a unit test fails when the two differ.
 
@@ -27,6 +27,8 @@ Call it first in the handler, before reading the body, so the order of refusals 
 | Matching | Exact, in Rust. The collation folds case and accents, so the database never decides whether `ai IGLead` leads `AI` |
 | Per-IG leads | `"{code} IGLead"` grants a rule with `per_ig_lead` inside the interest group whose `code` is exactly `{code}`. `"{code} CampusIGLead"` and `"{code} CampusIGCoLead"` grant nothing ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
 | Data roles | `Student`, `Mentor`, `Enabler` and interest-group member labels never grant a permission; a test checks `RULES` |
+| Capabilities | A rule with `capability` also grants everywhere to holders of that dynamic management type (`capability.rs`): a `dynamic_user` row naming the user (ids compared without spaces, case or hyphens), or a `dynamic_role` row naming a role the user holds, title matched exactly. Django's `capability_required`, `allow_admin=True` |
+| Refusal | 403, statusCode 403. The text is `ROLE_REQUIRED_MESSAGE`, or `PERMISSION_REQUIRED_MESSAGE` ("You do not have permission to access this resource.") for a rule with a capability, as in Django |
 
 ## Cache
 
@@ -36,6 +38,8 @@ A user's role set is cached for 60 s (moka, 100,000 users), Django's `VERIFIED_R
 - `Permissions::invalidate(user_id)` drops the local entry and bumps the same key. Call it after Rust writes a user's role links: Django's signals do not see SQL written by Rust.
 - A version written before the rows were read can never be stored under a newer one, so a slow reader cannot bring a removed role back.
 - Without Redis, or when it does not answer within 100 ms, the version is `0` and the 60-second TTL alone bounds staleness, as before. Such failures count `mulearn_django_cache_errors_total{op="role_version"}`.
+
+The grants of a capability type are cached for 60 s ([ADR 0016](../../adr/0016-sixty-second-freshness.md); Django keeps them 5 minutes) under Django's single version `:1:dynamic_access:version`, read before the rows. Django bumps it on every grant change, so a removed grant stops working at once. A missing version is created from the clock with no expiry, as Django's `cache.add(..., None)` does. Rust writes no grants yet.
 
 ## Adding a permission
 

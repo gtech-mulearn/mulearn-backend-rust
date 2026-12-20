@@ -2,10 +2,12 @@
 //!
 //! Domain crates (`leaderboard`, `profile`, `identity`) build on these pieces:
 //!
+//! * [`audit`]: rows in `system_action_log`, written inside the caller's transaction.
+//! * [`celery`]: work handed to Django's Celery workers through its Redis broker.
 //! * [`envelope`]: the `{hasError, statusCode, message, response}` JSON shape and [`envelope::ApiError`].
 //! * [`token`] + [`auth`]: main-app access tokens, checked exactly like Django, and the [`auth::AuthUser`],
 //!   [`auth::MaybeUser`] and [`auth::MaybeUserStrict`] extractors.
-//! * [`permission`]: named permissions granted by verified roles (ADR 0021).
+//! * [`permission`]: named permissions granted by verified roles (ADR 0021), and [`capability`]: Django's dynamic management grants.
 //! * [`client_ip`] and [`throttle`]: the caller's address behind trusted proxies, and per-client limits.
 //! * [`form`]: request bodies and DRF's field rules; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
@@ -15,8 +17,11 @@
 //!   deadlines, metrics, health probes, logs.
 #![forbid(unsafe_code)]
 
+pub mod audit;
 pub mod auth;
 pub mod browser;
+pub mod capability;
+pub mod celery;
 pub mod client_ip;
 pub mod config;
 pub mod db;

@@ -35,7 +35,8 @@ Routes that build a `WHERE` from optional filters collect the values as `sql::Ar
 - `media`: `MediaStore`;
 - `webhooks`: the Discord dispatcher;
 - `http`: one reqwest client (5 s connect, 30 s total) for the authserver;
-- `django_cache`: an optional Redis connection, used only to bump Django's IG-list cache version;
+- `django_cache`: an optional Redis connection to Django's cache, used only to make Django's copies stale (IG lists, role and capability versions);
+- `celery`: an optional connection to Django's Celery broker ([audit-and-celery.md](audit-and-celery.md));
 - `settings`.
 
 Each domain adds its own state on top: the leaderboard `Boards` refresher, the profile caches.

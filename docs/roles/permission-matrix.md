@@ -129,8 +129,12 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `location.read` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get` |
 | `location.write` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
 | `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+| `team_notify.manage` | Admins (everywhere), holders of the `Push Notifications` capability (everywhere) | api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)` |
+| `push_config.write` | Admins (everywhere) | api/push/views.py `@verified_role_required([ADMINS])` on config `patch` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
+
+A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified and active). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
 
 Data roles (`Student`, `Mentor`, `Enabler`, and interest-group member labels) grant no permission; a test checks the table never uses them.
 

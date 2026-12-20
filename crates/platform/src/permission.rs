@@ -14,6 +14,9 @@
 //!
 //! Titles are compared exactly, in Rust. The database collation folds case
 //! and accents, so `"ai IGLead"` must not stand for the `AI` group's lead.
+//!
+//! A rule may also accept a dynamic management capability
+//! ([`crate::capability`]), as Django's `capability_required` does.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -23,12 +26,16 @@ use moka::future::Cache;
 use sqlx::MySqlPool;
 
 use crate::auth::AuthUser;
+use crate::capability::Capabilities;
 use crate::django_cache::DjangoCache;
 use crate::envelope::ApiError;
 use crate::sql::fetch_in;
 
 /// Django's `ROLE_REQUIRED_MESSAGE`, the 403 text for a missing permission.
 pub const ROLE_REQUIRED_MESSAGE: &str = "You do not have the required role to access this page.";
+
+/// Django's `PERMISSION_REQUIRED_MESSAGE`, the 403 text of `capability_required`.
+pub const PERMISSION_REQUIRED_MESSAGE: &str = "You do not have permission to access this resource.";
 
 /// Role titles the rules use (Django's `RoleType`, `utils/types.py`).
 pub mod role {
@@ -73,11 +80,21 @@ pub enum Permission {
     LocationWrite,
     /// Create, edit and delete community partners and their IG links.
     CommunityPartnerWrite,
+    /// Team announcements, push campaigns and the team activity log.
+    TeamNotifyManage,
+    /// Change the push settings.
+    PushConfigWrite,
 }
 
 impl Permission {
     /// Every permission, in [`RULES`] order.
-    pub const ALL: &[Self] = &[Self::LocationRead, Self::LocationWrite, Self::CommunityPartnerWrite];
+    pub const ALL: &[Self] = &[
+        Self::LocationRead,
+        Self::LocationWrite,
+        Self::CommunityPartnerWrite,
+        Self::TeamNotifyManage,
+        Self::PushConfigWrite,
+    ];
 
     /// The rule that grants it.
     pub fn rule(self) -> &'static Rule {
@@ -101,34 +118,22 @@ pub struct Rule {
     pub everywhere: &'static [&'static str],
     /// Whether `"{code} IGLead"` grants it inside that one interest group.
     pub per_ig_lead: bool,
+    /// A dynamic management type ([`crate::capability::kind`]) whose holders have it everywhere.
+    pub capability: Option<&'static str>,
     /// The Django check it copies (backend `dev`).
     pub django: &'static str,
 }
 
-/// The permission table. Position `i` holds the rule of `Permission::ALL[i]`.
-pub const RULES: &[Rule] = &[
-    Rule {
-        permission: Permission::LocationRead,
-        name: "location.read",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        django: "api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get`",
-    },
-    Rule {
-        permission: Permission::LocationWrite,
-        name: "location.write",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        django: "api/dashboard/location/location_views.py `@role_required([ADMIN])`",
-    },
-    Rule {
-        permission: Permission::CommunityPartnerWrite,
-        name: "community_partner.write",
-        everywhere: &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD],
-        per_ig_lead: true,
-        django: "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032",
-    },
-];
+#[path = "permission_rules.rs"]
+mod rules;
+pub use rules::RULES;
+
+impl Rule {
+    /// Django's 403 text when the caller lacks it.
+    pub fn refusal(&self) -> &'static str {
+        if self.capability.is_some() { PERMISSION_REQUIRED_MESSAGE } else { ROLE_REQUIRED_MESSAGE }
+    }
+}
 
 /// Where a caller holds a permission.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,6 +255,7 @@ pub struct Permissions {
     pool: MySqlPool,
     django_cache: DjangoCache,
     roles: Cache<String, (i64, Arc<RoleSet>)>,
+    capabilities: Capabilities,
 }
 
 impl std::fmt::Debug for Permissions {
@@ -262,7 +268,8 @@ impl Permissions {
     /// A checker with a 60-second role cache (Django's `VERIFIED_ROLES_CACHE_TTL`).
     pub fn new(pool: MySqlPool, django_cache: DjangoCache) -> Self {
         let roles = Cache::builder().max_capacity(100_000).time_to_live(Duration::from_secs(60)).build();
-        Self { pool, django_cache, roles }
+        let capabilities = Capabilities::new(pool.clone(), django_cache.clone());
+        Self { pool, django_cache, roles, capabilities }
     }
 
     /// The caller's verified, active role titles.
@@ -295,6 +302,11 @@ impl Permissions {
         if roles.grants_everywhere(rule) {
             return Ok(Access::Everywhere);
         }
+        if let Some(kind) = rule.capability
+            && self.capabilities.grants(kind).await?.holds(user.id(), &roles)
+        {
+            return Ok(Access::Everywhere);
+        }
         if !rule.per_ig_lead {
             return Ok(Access::Nowhere);
         }
@@ -307,14 +319,14 @@ impl Permissions {
     pub async fn require(&self, user: &AuthUser, permission: Permission) -> Result<(), ApiError> {
         match self.access(user, permission).await? {
             Access::Everywhere => Ok(()),
-            _ => Err(forbidden()),
+            _ => Err(forbidden(permission)),
         }
     }
 
     /// Where `user` holds `permission`, or Django's 403 when it is nowhere.
     pub async fn require_somewhere(&self, user: &AuthUser, permission: Permission) -> Result<Access, ApiError> {
         match self.access(user, permission).await? {
-            Access::Nowhere => Err(forbidden()),
+            Access::Nowhere => Err(forbidden(permission)),
             access => Ok(access),
         }
     }
@@ -346,8 +358,8 @@ impl Permissions {
     }
 }
 
-fn forbidden() -> ApiError {
-    ApiError::Forbidden(ROLE_REQUIRED_MESSAGE.to_owned())
+fn forbidden(permission: Permission) -> ApiError {
+    ApiError::Forbidden(permission.rule().refusal().to_owned())
 }
 
 fn now_ns() -> i64 {

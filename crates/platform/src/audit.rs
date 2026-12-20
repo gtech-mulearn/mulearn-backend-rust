@@ -1,0 +1,151 @@
+//! Rows in `system_action_log`, the audit trail Django's task, announcement
+//! and push pages write (`utils/task_verification.py:log_task_action`,
+//! `api/notification/audit.py:record`).
+//!
+//! A row is written inside the caller's transaction, so the change and its
+//! audit row commit or roll back together, as in Django. The `TASK_*` values
+//! exist in the column's ENUM only from db-scripts alter 1.99; without them
+//! MySQL (strict mode) refuses the row and the whole write fails.
+
+use serde_json::Value;
+use sqlx::MySqlConnection;
+
+/// `system_action_log.remarks` is `VARCHAR(500)`; Django slices to 500 characters.
+pub const REMARKS_MAX: usize = 500;
+
+/// The `action_type` values Rust writes (`SystemActionLog.ActionType`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A task created (staff or IG lead).
+    TaskCreate,
+    /// A task edited.
+    TaskUpdate,
+    /// A rejected IG-lead task edited and sent for review again.
+    TaskResubmit,
+    /// A task soft-deleted.
+    TaskDelete,
+    /// A task approved or rejected.
+    TaskReview,
+    /// An announcement created.
+    NotifBroadcastCreate,
+    /// An announcement sent to everyone.
+    NotifBroadcastSend,
+    /// An announcement edited.
+    NotifBroadcastUpdate,
+    /// An announcement deleted.
+    NotifBroadcastDelete,
+    /// Every announcement deleted.
+    NotifBroadcastDelAll,
+    /// A push campaign created.
+    PushCampaignCreate,
+    /// A push campaign cancelled.
+    PushCampaignCancel,
+    /// The push settings changed.
+    PushConfigUpdate,
+}
+
+impl Action {
+    /// The stored spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TaskCreate => "TASK_CREATE",
+            Self::TaskUpdate => "TASK_UPDATE",
+            Self::TaskResubmit => "TASK_RESUBMIT",
+            Self::TaskDelete => "TASK_DELETE",
+            Self::TaskReview => "TASK_REVIEW",
+            Self::NotifBroadcastCreate => "NOTIF_BROADCAST_CREATE",
+            Self::NotifBroadcastSend => "NOTIF_BROADCAST_SEND",
+            Self::NotifBroadcastUpdate => "NOTIF_BROADCAST_UPDATE",
+            Self::NotifBroadcastDelete => "NOTIF_BROADCAST_DELETE",
+            Self::NotifBroadcastDelAll => "NOTIF_BROADCAST_DEL_ALL",
+            Self::PushCampaignCreate => "PUSH_CAMPAIGN_CREATE",
+            Self::PushCampaignCancel => "PUSH_CAMPAIGN_CANCEL",
+            Self::PushConfigUpdate => "PUSH_CONFIG_UPDATE",
+        }
+    }
+}
+
+/// One audit row. `entity_name` names the table the row is about
+/// (`task_list`, `broadcast_notification`, ...), `entity_id` its id.
+#[derive(Debug)]
+pub struct Entry<'a> {
+    /// What happened.
+    pub action: Action,
+    /// Who did it.
+    pub actor_id: &'a str,
+    /// The user it was done to, if any.
+    pub subject_id: Option<&'a str>,
+    /// The interest group it concerns, if any.
+    pub ig_id: Option<&'a str>,
+    /// The table the row is about.
+    pub entity_name: &'a str,
+    /// That row's id.
+    pub entity_id: &'a str,
+    /// The state before, as JSON.
+    pub old_data: Option<Value>,
+    /// The state after, as JSON.
+    pub new_data: Option<Value>,
+    /// Free text, cut to [`REMARKS_MAX`] characters.
+    pub remarks: Option<String>,
+}
+
+/// Writes `entry` and returns the new row's id (a hyphenated UUID, as
+/// Django's `default=uuid.uuid4` stores it).
+pub async fn record(conn: &mut MySqlConnection, entry: Entry<'_>) -> sqlx::Result<String> {
+    let id = uuid::Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO system_action_log (id, action_type, actor_user_id, subject_user_id, ig_id, \
+         entity_name, entity_id, old_data, new_data, remarks, created_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?, ?)",
+    )
+    .bind(&id)
+    .bind(entry.action.as_str())
+    .bind(entry.actor_id)
+    .bind(entry.subject_id)
+    .bind(entry.ig_id)
+    .bind(entry.entity_name)
+    .bind(entry.entity_id)
+    .bind(entry.old_data.map(|v| v.to_string()))
+    .bind(entry.new_data.map(|v| v.to_string()))
+    .bind(entry.remarks.as_deref().map(clip_remarks))
+    .bind(crate::time::now_micros())
+    .execute(conn)
+    .await?;
+    Ok(id)
+}
+
+/// Python `remarks[:500]`: at most [`REMARKS_MAX`] characters, never a byte cut.
+pub fn clip_remarks(text: &str) -> &str {
+    match text.char_indices().nth(REMARKS_MAX) {
+        Some((end, _)) => &text[..end],
+        None => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remarks_are_cut_at_500_characters_not_bytes() {
+        let long = "é".repeat(600);
+        assert_eq!(clip_remarks(&long).chars().count(), 500);
+        assert_eq!(clip_remarks("short"), "short");
+        let exact = "a".repeat(500);
+        assert_eq!(clip_remarks(&exact), exact);
+    }
+
+    #[test]
+    fn spellings_match_django() {
+        // db/mentor.py SystemActionLog.ActionType; each fits action_type's 25 characters.
+        for (a, s) in [
+            (Action::TaskCreate, "TASK_CREATE"),
+            (Action::TaskResubmit, "TASK_RESUBMIT"),
+            (Action::NotifBroadcastDelAll, "NOTIF_BROADCAST_DEL_ALL"),
+            (Action::PushConfigUpdate, "PUSH_CONFIG_UPDATE"),
+        ] {
+            assert_eq!(a.as_str(), s);
+            assert!(s.len() <= 25);
+        }
+    }
+}
