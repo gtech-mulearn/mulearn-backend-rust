@@ -15,6 +15,7 @@
 
 mod audience;
 mod list;
+mod producers;
 mod writes;
 
 use chrono::{Duration, NaiveDateTime};

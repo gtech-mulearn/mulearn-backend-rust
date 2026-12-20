@@ -21,6 +21,17 @@ pub fn strip(s: &str) -> &str {
     s.trim_matches(is_space)
 }
 
+/// Python's `s[:n]`: the first `n` characters (code points, as MySQL counts
+/// a `varchar` width).
+///
+/// ```
+/// assert_eq!(platform::py::prefix("μLearn", 2), "μL");
+/// assert_eq!(platform::py::prefix("ab", 5), "ab");
+/// ```
+pub fn prefix(s: &str, n: usize) -> &str {
+    s.char_indices().nth(n).map_or(s, |(at, _)| &s[..at])
+}
+
 /// Python truthiness of a JSON value.
 ///
 /// ```

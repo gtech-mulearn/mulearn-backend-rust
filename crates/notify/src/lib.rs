@@ -37,6 +37,8 @@
 //!
 //! "team" is a verified Admin or a holder of the Push Notifications
 //! capability ([`team`]).
+//!
+//! Other crates write notifications through [`write`].
 #![forbid(unsafe_code)]
 
 pub mod audience;
@@ -47,6 +49,7 @@ pub mod links;
 pub mod paging;
 pub mod push;
 pub mod team;
+pub mod write;
 
 use axum::Router;
 use axum::routing::{delete, get, patch, post};

@@ -1,8 +1,8 @@
 # Notify (`crates/notify`)
 
-The notify module owns notifications: each user's feed, the unread badge, read and archive marks, broadcast administration, push devices, push preferences and campaigns, and, later in wave 2, the library other crates call to write a notification.
+The notify module owns notifications: each user's feed, the unread badge, read and archive marks, broadcast administration, push devices, push preferences and campaigns, and the library other crates call to write a notification.
 
-Wave 2 ports it in three parts. This page lists what is served today.
+Wave 2 ports it in three parts plus that library. This page lists what is served today.
 
 | Part | Routes | Status | Page |
 |---|---|---|---|
@@ -20,6 +20,22 @@ Wave 2 ports it in three parts. This page lists what is served today.
 | `paging.rs` | `page` and `page_size` as the notification views read them (capped at 100), and the row offset of a page. The feed and the team list use it. |
 | `links.rs` | The link rule for announcements: an `https://` URL or an app path (W2-NTF-24). |
 | `body.rs` | A JSON or form body read as DRF reads it, with shape errors as one general message. The team and push routes use it. |
+| `write.rs` | The library producers call (see below). |
+
+## Writing a notification (`write.rs`)
+
+Wave 2's producers (IG lead and mentor grants, IG request decisions, IG task review, impact projects) write Django's two plain kinds:
+
+- **Personal rows** (Django's `NotificationUtils.insert_notification`): `Outbox::personal` writes one note to each distinct recipient. The rows have type `LEGACY` and category `SYSTEM`, and the link goes into both `url` and `redirect_url`. They are never pushed. `Outbox::commit` commits the producer's transaction and then drops each recipient's badge cache (`:1:notif:unread:<id>`), as Django's `on_commit` does.
+- **Announcements** (Django's `BroadcastUtils.create_broadcast`): `broadcast` writes one `broadcast_notification` row. `Broadcast::plain` gives Django's defaults: category `SYSTEM`, the writer as actor, shown for 7 days. The team routes write through the same function.
+
+How this differs from Django:
+
+- Rows are written in the producer's transaction, so an action that rolls back leaves no notification.
+- One `INSERT` writes a note for every recipient. Django's task review wrote them one at a time in a loop.
+- Text is cut to the column widths (title 50, description 200, button 10, link 100 characters; announcements 100, 300 and 100), so no text can make the write fail.
+
+Django's typed `NotificationService.dispatch` (templates, dedupe keys, push for eligible types) has no producer in wave 2. It is ported together with its first producer.
 
 ## Roles
 

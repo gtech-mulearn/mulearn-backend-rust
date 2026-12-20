@@ -12,6 +12,18 @@
 use platform::form::uuid_field;
 use serde_json::Value;
 
+/// A new row id: Django's `uuid4().hex`, 32 hex digits.
+///
+/// ```
+/// let (a, b) = (notify::ids::new_hex(), notify::ids::new_hex());
+/// assert!(a.len() == 32 && a.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+/// assert_eq!(&a[12..13], "4", "a version 4 uuid");
+/// assert_ne!(a, b);
+/// ```
+pub fn new_hex() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+
 /// One parsed id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NotifId {

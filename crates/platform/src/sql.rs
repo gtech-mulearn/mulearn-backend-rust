@@ -90,6 +90,15 @@ pub fn marks(n: usize) -> String {
     vec!["?"; n].join(", ")
 }
 
+/// `rows` groups of `cols` marks for a multi-row `INSERT ... VALUES`.
+///
+/// ```
+/// assert_eq!(platform::sql::rows(2, 3), "(?, ?, ?), (?, ?, ?)");
+/// ```
+pub fn rows(rows: usize, cols: usize) -> String {
+    vec![format!("({})", marks(cols)); rows].join(", ")
+}
+
 /// Where an id list goes in the SQL given to [`fetch_in`], [`query_in`] and
 /// [`query_as_in`]; in `format!` text write `{IDS}`.
 pub const IDS: &str = "{ids}";

@@ -9,6 +9,7 @@ use platform::sql::{Arg, IDS, fetch_in, marks, query_in};
 use sqlx::MySqlConnection;
 
 use crate::audience::{VISIBLE, visible_args};
+use crate::ids::new_hex;
 
 /// Which receipt timestamp a write sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,11 +30,6 @@ impl Mark {
     }
 }
 
-/// A new receipt id: Django's `uuid4().hex`.
-pub fn new_id() -> String {
-    uuid::Uuid::new_v4().simple().to_string()
-}
-
 /// Sets `mark` on the user's receipt for one broadcast, creating the
 /// receipt when there is none (Django's `get_or_create`, then set the field
 /// when it is empty).
@@ -50,7 +46,7 @@ pub async fn mark_one(
          ON DUPLICATE KEY UPDATE {col} = IFNULL({col}, ?)"
     );
     sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(new_id())
+        .bind(new_hex())
         .bind(broadcast_id)
         .bind(user_id)
         .bind(now)
@@ -97,7 +93,7 @@ pub async fn mark_all(
         let sql =
             format!("INSERT IGNORE INTO broadcast_notification_read (id, broadcast_id, user_id, {col}) VALUES {rows}");
         let q = missing.iter().fold(sqlx::query(sqlx::AssertSqlSafe(sql)), |q, id| {
-            q.bind(new_id()).bind(id.to_string()).bind(user_id.to_owned()).bind(now)
+            q.bind(new_hex()).bind(id.to_string()).bind(user_id.to_owned()).bind(now)
         });
         inserted = q.execute(&mut *conn).await?.rows_affected();
     }

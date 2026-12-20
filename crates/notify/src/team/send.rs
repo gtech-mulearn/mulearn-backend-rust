@@ -33,10 +33,10 @@ use sqlx::MySqlConnection;
 use super::audit::{ENTITY, Spec, record};
 use super::fields::{DESCRIPTION, TITLE, link};
 use super::require;
-use super::write::new_id;
 use crate::NotifyState;
 use crate::body::parse as parse_body;
 use crate::ids::NotifId;
+use crate::write::{Broadcast, Target, broadcast};
 
 /// Seconds in which an identical send is refused (W2-NTF-19).
 pub const DUPLICATE_SECS: i64 = 60;
@@ -128,23 +128,17 @@ pub async fn send(
         sqlx::query_scalar("SELECT COUNT(*) FROM `user` WHERE suspended_at IS NULL AND suspended_by IS NULL")
             .fetch_one(&mut *tx)
             .await?;
-    let id = new_id();
-    sqlx::query(
-        "INSERT INTO broadcast_notification (id, title, description, url, target_type, target_id, created_by, \
-         created_at, expires_at, notif_type, category, context, actor_id) \
-         VALUES (?, ?, ?, ?, 'global', NULL, ?, ?, ?, 'ADMIN_BROADCAST', 'ADMIN', CAST(? AS JSON), ?)",
-    )
-    .bind(&id)
-    .bind(&f.title)
-    .bind(&f.description)
-    .bind(&f.redirect_url)
-    .bind(user.id())
-    .bind(now)
-    .bind(now + Duration::days(f.days))
-    .bind(json!({"title": f.title, "body": f.description}).to_string())
-    .bind(user.id())
-    .execute(&mut *tx)
-    .await?;
+    let context = json!({"title": f.title, "body": f.description});
+    let written = Broadcast {
+        url: f.redirect_url.as_deref(),
+        created_at: now,
+        expires_at: now + Duration::days(f.days),
+        notif_type: Some("ADMIN_BROADCAST"),
+        category: "ADMIN",
+        context: Some(&context),
+        ..Broadcast::plain(&f.title, &f.description, Target::Global, user.id())
+    };
+    let id = broadcast(&mut tx, &written).await?;
     let mut new_data = Map::new();
     new_data.insert("title".into(), json!(f.title));
     new_data.insert("description".into(), json!(f.description));

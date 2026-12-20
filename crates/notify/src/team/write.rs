@@ -19,6 +19,7 @@ use super::rows::{BroadcastRow, Names};
 use super::{lock_team_row, require};
 use crate::NotifyState;
 use crate::body::parse as parse_body;
+use crate::write::{Broadcast, Target, broadcast};
 
 /// The active user's name; `None` for no such user or a suspended one.
 pub(super) async fn active_name(
@@ -29,11 +30,6 @@ pub(super) async fn active_name(
         .bind(user_id)
         .fetch_optional(conn)
         .await
-}
-
-/// A new announcement id: a random uuid in the 32-digit form Django stores.
-pub(super) fn new_id() -> String {
-    uuid::Uuid::new_v4().simple().to_string()
 }
 
 /// `POST notification/broadcast/create/`: a global announcement with no
@@ -50,32 +46,32 @@ pub async fn create(
     let roles = st.core.permissions.roles(user.id()).await?;
     let mut tx = st.core.pool.begin().await?;
     let Some(name) = active_name(&mut tx, user.id()).await? else { return Err(ApiError::bad("User not found")) };
+    let title = c.title.unwrap_or_default();
+    let description = c.description.unwrap_or_default();
+    let expires_at = c.expires_at.unwrap_or_default();
+    let now = now_micros();
+    // Django's create route stores no actor.
+    let written = Broadcast {
+        url: c.url.as_deref(),
+        created_at: now,
+        expires_at,
+        actor_id: None,
+        ..Broadcast::plain(&title, &description, Target::Global, user.id())
+    };
+    let id = broadcast(&mut tx, &written).await?;
     let row = BroadcastRow {
-        id: new_id(),
-        title: c.title.unwrap_or_default(),
-        description: c.description.unwrap_or_default(),
+        id,
+        title,
+        description,
         url: c.url,
         target_type: "global".into(),
         target_id: None,
         notif_type: None,
         created_by: user.id().to_owned(),
         created_by_name: name,
-        created_at: now_micros(),
-        expires_at: c.expires_at.unwrap_or_default(),
+        created_at: now,
+        expires_at,
     };
-    sqlx::query(
-        "INSERT INTO broadcast_notification (id, title, description, url, target_type, target_id, created_by, \
-         created_at, expires_at, notif_type, category) VALUES (?, ?, ?, ?, 'global', NULL, ?, ?, ?, NULL, 'SYSTEM')",
-    )
-    .bind(&row.id)
-    .bind(&row.title)
-    .bind(&row.description)
-    .bind(&row.url)
-    .bind(&row.created_by)
-    .bind(row.created_at)
-    .bind(row.expires_at)
-    .execute(&mut *tx)
-    .await?;
     let names = Names::default();
     let spec = Spec {
         action: Action::NotifBroadcastCreate,
