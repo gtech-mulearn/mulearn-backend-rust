@@ -10,6 +10,22 @@ use crate::common::{Fixture, pick, token};
 
 const MARK: &str = "#w2-review-";
 const NOTES: &str = "('Task Approved', 'Task Rejected', 'Task Changes Requested')";
+/// Two company rows for one user: the table has no unique key on the user.
+const COMPANIES: [&str; 2] = ["w2-review-co-1", "w2-review-co-2"];
+
+/// Gives `user` two company profiles, named after their ids.
+async fn companies(pool: &MySqlPool, user: &str) {
+    for id in COMPANIES {
+        sqlx::query("INSERT INTO company (id, company_user_id, name, description, slug) VALUES (?, ?, ?, 'test', ?)")
+            .bind(id)
+            .bind(user)
+            .bind(id)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
 
 /// Gives `user` a verified link to `role` (revoked when `revoked`).
 async fn grant(pool: &MySqlPool, user: &str, role: &str, revoked: bool) {
@@ -40,6 +56,12 @@ async fn tidy(pool: &MySqlPool, users: &[&Fixture]) {
         let sql = format!("DELETE FROM notification WHERE user_id = ? AND title IN {NOTES}");
         sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&u.id).execute(pool).await.unwrap();
     }
+    sqlx::query("DELETE FROM company WHERE id IN (?, ?)")
+        .bind(COMPANIES[0])
+        .bind(COMPANIES[1])
+        .execute(pool)
+        .await
+        .unwrap();
     cleanup(pool, MARK).await;
 }
 
@@ -57,8 +79,9 @@ async fn queue(s: &Staff, lead: &str, revoked: &str) {
     let res = s.t.json("GET", &q(""), Some(&s.admin_token), &json!({})).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.json);
     assert_eq!(res.json["message"]["general"], json!(["Tasks fetched successfully."]));
-    assert_eq!(hashtags(&res.json), [format!("{MARK}a"), format!("{MARK}b")], "oldest first, then by id");
+    assert_eq!(hashtags(&res.json), [format!("{MARK}a"), format!("{MARK}b")], "oldest first, once each");
     let row = &res.json["response"]["tasks"][0];
+    assert_eq!(row["company_name"], COMPANIES[0], "the requester's first company");
     let keys: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(
         keys,
@@ -151,6 +174,7 @@ async fn reviewers_see_their_queue_and_decide_once() {
         .execute(pool)
         .await
         .unwrap();
+    companies(pool, &s.plain.id).await;
     let (lead_token, revoked_token) = (token(&lead), token(&revoked));
     queue(&s, &lead_token, &revoked_token).await;
     let own = insert_task(pool, &format!("{MARK}c"), &s.admin.id, &s.admin.id, "pending").await;

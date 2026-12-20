@@ -76,6 +76,11 @@ impl Body {
         self.data.get(key)
     }
 
+    /// The body's keys in order; a form's repeated key once.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.data.keys().map(String::as_str)
+    }
+
     /// True for form-encoded bodies (HTML input rules apply).
     pub fn is_form(&self) -> bool {
         self.form

@@ -8,6 +8,8 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | Reference lists | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/`; `events/` | login; `events/`: `task.admin` | served |
 | Staff tasks | `dashboard/task/` (GET, POST), `active/`, `inactive/`, `{id}/` (GET, PUT, DELETE) | `task.manage` (Admins, Fellow, Associate) | served |
 | Review queue | `dashboard/task/pending/` (GET), `{id}/review/` (PATCH) | Admins (any task), cluster leads (IG-lead tasks of their cluster) | served |
+| IG-lead submissions | `dashboard/ig/tasks/` (GET, POST), `{id}/` (GET, PUT, PATCH, DELETE), `{id}/history/` (GET) | IG leads of the task's group; history also Admins and the cluster's leads | served |
+| Public list | `dashboard/task/list/` (GET) | anyone; a login adds the caller's campus, IGs and `completed` | served |
 | Spreadsheets | `dashboard/task/csv/`, `import/`, `base-template/` | | stay on Django (Rust answers 404 so `{id}/` never takes them) |
 
 ## Behaviour
@@ -24,6 +26,10 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 - **Reviewers** are Admins and cluster leads (`"{cluster} ClusterIGLead"`). Both count only through a verified, active, unrevoked role link. A cluster lead sees and reviews only IG-lead tasks of interest groups in their cluster.
 - **The queue** shows live tasks, `pending` ones unless `approval_status` says otherwise (empty means any). `source` (or its alias `role`) keeps one origin: `mentor`, `company`, `ig_lead` or `admin` (no requester). Other filters: `ig_id`, `cluster`, `level_id`, `type_id`, `requested_by`, and for Admins `company_name` and `mentor_name`. The answer is `{tasks, pagination}`, oldest first.
 - **A review** (`action`: `approve`, `reject` or `request_changes`) runs Django's checks in its order. Refusals carry `message.error_code` where Django set one (`INVALID_ACTION`, `REASON_REQUIRED`, `TASK_NOT_FOUND`, `INVALID_STATUS_TRANSITION`, `TASK_MODIFIED`). Admins may set `usage_count`, `variable_karma`, `bonus_karma` and `bonus_time` when they approve. Nobody reviews a task they created or requested. A rejection or change request needs a reason. The review writes one `TASK_REVIEW` history row and notifies the requester, unless the requester is the reviewer. For IG-lead tasks the notification links to the task.
+- **IG leads** (`"{code} IGLead"`, verified, active, unrevoked) submit tasks for the groups they lead. The form follows `_BaseIGTaskWriteSerializer`: `hashtag`, `title`, `karma`, `type` and `ig` are required on a create or `PUT`; a `PATCH` is partial. The group must be active, and the skills active ("Invalid or inactive skill IDs: …"). Admin-only and server-managed fields are refused by name ("This field cannot be set by IG Leads."). A form body is read as Django normalises it: last values, and `skill_ids` as a repeated key or one JSON string.
+- **A submission** is inactive and pending (`usage_count` 1, no variable or bonus karma) and records `TASK_CREATE` with `submission_source` `ig_lead`. An edit sends the task back to pending, clears the review and records `TASK_UPDATE`, or `TASK_RESUBMIT` after a rejection or change request. Approved tasks cannot be edited or deleted; a delete is soft. Creates and edits notify the cluster's leads, or the Admins when the cluster has none, with a "Review" button to the verification page.
+- **The IG list** shows the lead's groups' IG-lead tasks, newest first, with filters on group, status, cluster, level, type, channel, author and `active`. **The history** lists a task's rows newest first, deleted tasks included, filtered by action, actor and dates (a date covers its whole UTC day).
+- **The public list** answers `{start_journey, become_expert, events}`, unpaged. `start_journey` holds tasks with no IG and no event, minus interns' tasks; `become_expert` company tasks and the caller's IG tasks (or the previewed `ig_id`); `events` tasks of live events the caller may see. Each section is ordered by level (events by event title), then title. `completed` reads the caller's approved karma for the listed tasks only.
 
 ## Changes from Django
 
@@ -36,6 +42,9 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | W2-TSK-6 | System tasks (the LC meeting, intern, introduction and flagging hashtags, and `#social_*`) keep their hashtag and cannot be deleted. |
 | W2-TSK-8 | `expected_updated_at` stays optional and is compared to the second, as `updated_at` is stored; a mismatch is 409 with `statusCode` 409. |
 | W2-TSK-9 | An approval re-checks the task: its interest group must be active and its hashtag still free (400). Django approved it as it stood. |
+| W2-TSK-10 | Reviewer notifications link to the verification page (`/dashboard/management/tasks/task-verification`); Django linked a page that does not exist. "IG Task Resubmitted" is used only when the task came back from a rejection or a change request; Django said it on every edit. |
+| W2-TSK-11 | The public list applies the campus rule to all three sections. Django applied it to `start_journey` only, so campus-only IG and event tasks were listed to anyone. |
+| W2-TSK-12 | The public list refuses a bad token (403, `statusCode` 1000), as Django's `OptionalAuthentication` did; no token is anonymous. |
 | W2-TSK-13 | `created_by` is never read from the body. |
 | W2-TSK-14 | karma is null or at least 1, `usage_count` at least 1, `bonus_karma` at least 0. |
 | W2-TSK-15 | A form body's `skill_ids` (a repeated key or one JSON string) is read. Django dropped it. |
@@ -43,11 +52,13 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | W2-TSK-19 | The review queue checks `approval_status` (400 on an unknown value) and orders by creation time, then id. The `mentor` and `company` sources need a verified, active role link; Django took any link. |
 | W2-TSK-20 | The reference lists have a fixed order. |
 | W2-TSK-25 | Skill links are written for the row's id, not the id as typed in the URL. |
+| W2-TSK-22 | Role titles match exactly. Django matched IG-lead codes case-insensitively in some checks and exactly in others. |
 | W2-TSK-23 | A revoked role link never makes a reviewer. Django's Admin check read the token's roles and ignored `revoked_at`. |
 | W2-TSK-26 | `discord_link` must be `http` or `https`. |
+| W2-TSK-29 | A requester's company is read as one row, the first by id: the `company` table has no unique key on its user, and Django's join listed a task once per company row in the review queue and the public list. |
 | Q10 | The task-type list and the five reference lists are open to any logged-in user. Django allowed staff, Company, Mentor and IG or cluster leads. The rule table never grants access on a data role, and these lists are public reference data. |
 
 ## Tests
 
-- Unit tests: `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) and `review/act.rs` (the checks' order, the written columns, the texts).
+- Unit tests: `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) `review/act.rs` (the checks' order, the written columns, the texts), `fields.rs`, `ig/*` (body normalising, locked fields, the views' filters, dates) and `public.rs` (the sections' filters).
 - API tests: `crates/server/tests/api/tasks_admin/`.

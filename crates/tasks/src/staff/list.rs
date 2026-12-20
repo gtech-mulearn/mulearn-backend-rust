@@ -25,6 +25,7 @@ use serde::Serialize;
 
 use crate::TasksState;
 use crate::row::{IG_LEAD_LOG, IG_LEAD_TASK};
+use crate::skills::{self, Linked};
 
 const FROM: &str = "FROM task_list t
     LEFT JOIN channel c ON c.id = t.channel_id
@@ -147,15 +148,6 @@ struct Row {
     bonus_karma: Option<i32>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
-struct Skill {
-    #[serde(skip)]
-    task_id: String,
-    id: String,
-    name: String,
-    code: String,
-}
-
 /// A row as `TaskListSerializer` writes it.
 #[derive(Serialize)]
 struct Item<'a> {
@@ -181,11 +173,11 @@ struct Item<'a> {
     created_at: String,
     bonus_time: Option<String>,
     bonus_karma: Option<i32>,
-    skills: Vec<&'a Skill>,
+    skills: Vec<&'a Linked>,
 }
 
 /// The page's gainer counts and skills, one query each.
-async fn extras(st: &TasksState, ids: &[&str]) -> sqlx::Result<(HashMap<String, i64>, Vec<Skill>)> {
+async fn extras(st: &TasksState, ids: &[&str]) -> sqlx::Result<(HashMap<String, i64>, Vec<Linked>)> {
     let counts: Vec<(String, i64)> = fetch_in(
         &st.core.pool,
         &format!(
@@ -196,17 +188,7 @@ async fn extras(st: &TasksState, ids: &[&str]) -> sqlx::Result<(HashMap<String, 
         ids,
     )
     .await?;
-    let skills: Vec<Skill> = fetch_in(
-        &st.core.pool,
-        &format!(
-            "SELECT k.task_id, s.id, s.name, s.code FROM task_skill_link k JOIN skill s ON s.id = k.skill_id
-             WHERE k.task_id IN ({IDS}) ORDER BY k.task_id, k.id"
-        ),
-        &[],
-        ids,
-    )
-    .await?;
-    Ok((counts.into_iter().collect(), skills))
+    Ok((counts.into_iter().collect(), skills::of_tasks(&st.core.pool, ids).await?))
 }
 
 async fn respond(st: &TasksState, user: &AuthUser, raw: Option<&str>, which: Which) -> ApiResult<Response> {
@@ -234,7 +216,7 @@ async fn respond(st: &TasksState, user: &AuthUser, raw: Option<&str>, which: Whi
     };
     let page = list.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     let ids: Vec<&str> = page.rows.iter().map(|r| r.id.as_str()).collect();
-    let (counts, skills) = extras(st, &ids).await?;
+    let (counts, linked) = extras(st, &ids).await?;
     let items: Vec<Item<'_>> = page
         .rows
         .iter()
@@ -261,7 +243,7 @@ async fn respond(st: &TasksState, user: &AuthUser, raw: Option<&str>, which: Whi
             created_at: drf_datetime(r.created_at),
             bonus_time: r.bonus_time.map(drf_datetime),
             bonus_karma: r.bonus_karma,
-            skills: skills.iter().filter(|s| s.task_id == r.id).collect(),
+            skills: skills::of(&linked, &r.id),
         })
         .collect();
     Ok(paged::respond(&items, &page.pagination))

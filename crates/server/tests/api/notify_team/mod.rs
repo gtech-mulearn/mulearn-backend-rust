@@ -16,10 +16,11 @@ use tokio::sync::RwLockWriteGuard;
 use crate::common::{Fixture, Pending, Res, TestApp, admin, pick, token};
 use crate::notify_feed::GLOBAL;
 
-/// Active users with no verified team role (on `user u`).
+/// Active users with no team role from the seed (on `user u`): the links a
+/// test gives are created by the user and left out.
 const TEAMLESS: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
     AND NOT EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id WHERE rl.user_id = u.id
-                    AND r.title IN ('Admins', 'Fellow', 'Associate'))";
+                    AND rl.created_by <> rl.user_id AND r.title IN ('Admins', 'Fellow', 'Associate'))";
 
 /// A log row's action, remarks, old and new data as text.
 type LogText = (String, Option<String>, Option<String>, Option<String>);

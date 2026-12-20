@@ -84,6 +84,11 @@ pub async fn hashtag_clash(
     Ok(deleted.map(|d| if d { HASHTAG_DELETED } else { HASHTAG_TAKEN }))
 }
 
+/// A write error, with a race on the hashtag's unique key as its 400.
+pub fn clash(err: sqlx::Error) -> platform::envelope::ApiError {
+    if is_hashtag_clash(&err) { crate::fields::error("hashtag", HASHTAG_TAKEN) } else { err.into() }
+}
+
 /// Whether a write failed on the hashtag's unique key (a race the check in
 /// [`hashtag_clash`] could not see).
 pub fn is_hashtag_clash(err: &sqlx::Error) -> bool {

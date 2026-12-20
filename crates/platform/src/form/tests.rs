@@ -81,3 +81,11 @@ fn form_empty_reads_as_null_only_for_nullable_fields_without_blank() {
     assert_eq!(j.char("nil", &nullable, false), Ok(None));
     assert_eq!(j.char("nil", &CharSpec::text(36), true), Err(NULL.into()));
 }
+
+#[test]
+fn keys_come_once_in_order() {
+    let f = Body::parse(&headers("application/x-www-form-urlencoded"), b"b=1&a=2&b=3").unwrap();
+    assert_eq!(f.keys().collect::<Vec<_>>(), ["b", "a"]);
+    let j = Body::parse(&headers("application/json"), b"{\"z\":1,\"y\":2}").unwrap();
+    assert_eq!(j.keys().collect::<Vec<_>>(), ["z", "y"]);
+}

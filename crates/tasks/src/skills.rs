@@ -8,8 +8,40 @@
 use platform::form::Body;
 use platform::sql::{IDS, fetch_in, marks, rows};
 use platform::time::now_micros;
+use serde::Serialize;
 use serde_json::Value;
 use sqlx::MySqlConnection;
+
+/// A skill linked to a task, as the task lists show it.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct Linked {
+    /// The task it is linked to.
+    #[serde(skip)]
+    pub task_id: String,
+    /// The skill.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its code.
+    pub code: String,
+}
+
+/// The skills linked to `tasks`, in link order, in one query.
+pub async fn of_tasks<'c, E>(exec: E, tasks: &[&str]) -> sqlx::Result<Vec<Linked>>
+where
+    E: sqlx::Executor<'c, Database = sqlx::MySql>,
+{
+    let sql = format!(
+        "SELECT k.task_id, s.id, s.name, s.code FROM task_skill_link k JOIN skill s ON s.id = k.skill_id
+         WHERE k.task_id IN ({IDS}) ORDER BY k.task_id, k.id"
+    );
+    fetch_in(exec, &sql, &[], tasks).await
+}
+
+/// The skills of `task` among `all`.
+pub fn of<'a>(all: &'a [Linked], task: &str) -> Vec<&'a Linked> {
+    all.iter().filter(|s| s.task_id == task).collect()
+}
 
 /// The ids in `value`: a list, or text holding a JSON list.
 fn ids_of(value: &Value) -> Option<Vec<String>> {
@@ -93,4 +125,20 @@ pub async fn active_or_unknown(
     let active = q.fetch_all(conn).await?;
     let unknown: Vec<String> = wanted.iter().filter(|w| !active.iter().any(|a| a == *w)).cloned().collect();
     Ok(if unknown.is_empty() { Ok(wanted) } else { Err(unknown) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn of_keeps_the_task_s_links_in_order() {
+        let l =
+            |t: &str, id: &str| Linked { task_id: t.into(), id: id.into(), name: String::new(), code: String::new() };
+        let all = [l("a", "1"), l("b", "2"), l("a", "3")];
+        let ids: Vec<&str> = of(&all, "a").iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["1", "3"]);
+        assert_eq!(of(&all, "c").len(), 0);
+        assert_eq!(serde_json::to_value(&all[0]).ok(), Some(serde_json::json!({"id": "1", "name": "", "code": ""})));
+    }
 }

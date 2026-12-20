@@ -10,8 +10,12 @@
 //! | `dashboard/task/` | GET, POST | `task.manage` | [`staff::list`], [`staff::write`] |
 //! | `dashboard/task/active/`, `inactive/` | GET | `task.manage` | [`staff::list`] |
 //! | `dashboard/task/{id}/` | GET, PUT, DELETE | `task.manage` | [`staff::one`], [`staff::write`] |
+//! | `dashboard/task/list/` | GET | anyone (a bad token is refused) | [`public`] |
 //! | `dashboard/task/pending/` | GET | Admins, cluster leads | [`review::queue`] |
 //! | `dashboard/task/{id}/review/` | PATCH | Admins, cluster leads | [`review::act`] |
+//! | `dashboard/ig/tasks/` | GET, POST | IG leads | [`ig::list`], [`ig::write`] |
+//! | `dashboard/ig/tasks/{id}/` | GET, PUT, PATCH, DELETE | IG leads of the task's group | [`ig::view`], [`ig::write`] |
+//! | `dashboard/ig/tasks/{id}/history/` | GET | Admins, cluster leads, the group's leads | [`ig::history`] |
 //!
 //! `csv/`, `import/` and `base-template/` stay on Django (spreadsheet
 //! files). The four method and path pairs Django routed but could not serve
@@ -21,7 +25,10 @@
 pub mod access;
 pub mod changes;
 pub mod dropdowns;
+pub mod fields;
+pub mod ig;
 pub mod notice;
+pub mod public;
 pub mod review;
 pub mod row;
 pub mod rules;
@@ -47,6 +54,7 @@ platform::auth_from_core!(TasksState);
 /// Every task route.
 pub fn router(state: TasksState) -> Router {
     const BASE: &str = "/api/v1/dashboard/task";
+    const IG: &str = "/api/v1/dashboard/ig/tasks";
     Router::new()
         .route(&format!("{BASE}/list-task-type/"), get(types::list).post(types::create))
         .route(&format!("{BASE}/task-type/{{id}}/"), put(types::edit).delete(types::remove))
@@ -60,9 +68,16 @@ pub fn router(state: TasksState) -> Router {
         .route(&format!("{BASE}/active/"), get(staff::list::active))
         .route(&format!("{BASE}/inactive/"), get(staff::list::inactive))
         .route(&format!("{BASE}/{{id}}/"), get(staff::one::get).put(staff::write::edit).delete(staff::write::remove))
+        .route(&format!("{BASE}/list/"), get(public::list))
         .route(&format!("{BASE}/pending/"), get(review::queue::pending))
         .route(&format!("{BASE}/{{id}}/review/"), patch(review::act::review))
         .route(&format!("{BASE}/csv/"), any(on_django))
+        .route(&format!("{IG}/"), get(ig::list::list).post(ig::write::create))
+        .route(
+            &format!("{IG}/{{id}}/"),
+            get(ig::view::get).put(ig::write::put).patch(ig::write::patch).delete(ig::write::remove),
+        )
+        .route(&format!("{IG}/{{id}}/history/"), get(ig::history::list))
         .route(&format!("{BASE}/import/"), any(on_django))
         .route(&format!("{BASE}/base-template/"), any(on_django))
         .with_state(state)

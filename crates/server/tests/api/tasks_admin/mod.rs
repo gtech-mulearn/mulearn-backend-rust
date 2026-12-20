@@ -6,6 +6,8 @@
 //! test's mark (a title or hashtag prefix), and each test first removes what
 //! a failed run of it left.
 
+mod ig;
+mod public;
 mod review;
 mod staff;
 mod types;
@@ -18,10 +20,12 @@ use crate::common::{Fixture, TestApp, admin, pick, token};
 /// The task routes' prefix (under `/api/v1/`).
 pub const T: &str = "dashboard/task";
 
-/// Active users with no Admins, Fellow or Associate link (on `user u`).
+/// Active users the seed gave no Admins, Fellow or Associate link (on `user u`).
+/// Links a test gives are created by the user and left out, so a grant shifts
+/// no other test's pick.
 pub const UNSTAFFED: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
     AND NOT EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id WHERE rl.user_id = u.id
-                    AND r.title IN ('Admins', 'Fellow', 'Associate'))";
+                    AND rl.created_by <> rl.user_id AND r.title IN ('Admins', 'Fellow', 'Associate'))";
 
 /// A test's callers: the Admin and a user with no staff role.
 pub struct Staff {

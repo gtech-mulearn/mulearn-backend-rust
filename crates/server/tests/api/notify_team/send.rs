@@ -111,18 +111,28 @@ async fn check_log(team: &Team) {
     assert!(first["new_data"].get("_audit").is_none(), "the bookkeeping stays in the log");
     assert!(first["created_at"].as_str().unwrap().ends_with("+00:00"));
 
+    // The sends only: users are picked by offset, so another module's rows may share the holder.
     let today = Utc::now().date_naive();
-    let window = format!("notification/activity-log/?actor={}&from={today}&to={today}", team.holder.muid);
+    let window = format!(
+        "notification/activity-log/?action=NOTIF_BROADCAST_SEND&actor={}&from={today}&to={today}",
+        team.holder.muid
+    );
     assert_eq!(team.holder("GET", &window, &json!({})).await.ok()["pagination"]["count"], 5);
-    let past = format!("notification/activity-log/?actor={}&to={}", team.holder.muid, today - Duration::days(1));
+    let past = format!(
+        "notification/activity-log/?action=NOTIF_BROADCAST_SEND&actor={}&to={}",
+        team.holder.muid,
+        today - Duration::days(1)
+    );
     assert_eq!(
         team.holder("GET", &past, &json!({})).await.ok()["pagination"]["count"],
         0,
         "to is inclusive of its own day only"
     );
-    let open = format!("notification/activity-log/?actor={}&to=9999-12-31", team.holder.muid);
+    let open =
+        format!("notification/activity-log/?action=NOTIF_BROADCAST_SEND&actor={}&to=9999-12-31", team.holder.muid);
     assert_eq!(team.holder("GET", &open, &json!({})).await.ok()["pagination"]["count"], 5, "no 500 (W2-NTF-31)");
-    let upper = format!("notification/activity-log/?actor={}", team.holder.muid.to_uppercase());
+    let upper =
+        format!("notification/activity-log/?action=NOTIF_BROADCAST_SEND&actor={}", team.holder.muid.to_uppercase());
     if team.holder.muid != team.holder.muid.to_uppercase() {
         assert_eq!(
             team.holder("GET", &upper, &json!({})).await.ok()["pagination"]["count"],

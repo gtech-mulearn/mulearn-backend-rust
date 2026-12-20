@@ -12,45 +12,14 @@
 //! - Legacy `event` text that is the id of an existing event moves to
 //!   `event_id`, as Django's `validate` does.
 
-use platform::form::{
-    Body, CharSpec, Errors, INVALID_URL, NULL, REQUIRED, boolean_field, char_field, datetime_field, integer_field,
-    primary_key_field, uuid_field,
-};
+use platform::form::{Body, CharSpec, Errors, INVALID_URL, datetime_field, uuid_field};
 use serde_json::Value;
 use sqlx::MySqlConnection;
 
 use crate::changes::{Changes, Val};
+use crate::fields::{Input, boolean, input, int, key, text};
 use crate::row::TaskRow;
-use crate::rules::{self, BONUS_MIN, INT_MAX, KARMA_MIN, USAGE_MIN};
-
-/// What DRF's `get_value` makes of a field.
-enum Input<'a> {
-    /// Not given: the field is skipped.
-    Skip,
-    /// Null.
-    Null,
-    /// A value to validate.
-    Given(&'a Value),
-}
-
-const FALSE: Value = Value::Bool(false);
-const EMPTY: &Value = &Value::String(String::new());
-
-/// DRF's `Field.get_value` with its HTML-input rules.
-fn input<'a>(body: &'a Body, key: &str, spec: (bool, bool), create: bool, boolean: bool) -> Input<'a> {
-    let (allow_null, allow_blank) = spec;
-    match body.get(key) {
-        None if body.is_form() && create && boolean => Input::Given(&FALSE),
-        None => Input::Skip,
-        Some(Value::Null) => Input::Null,
-        Some(v) if body.is_form() && v.as_str() == Some("") => match (allow_null, allow_blank) {
-            (_, true) => Input::Given(EMPTY),
-            (true, false) => Input::Null,
-            (false, false) => Input::Skip,
-        },
-        Some(v) => Input::Given(v),
-    }
-}
+use crate::rules::{self, BONUS_MIN, KARMA_MIN, USAGE_MIN};
 
 const HASHTAG: CharSpec = CharSpec::text(75);
 const LINK: CharSpec = CharSpec::optional(200);
@@ -97,19 +66,19 @@ pub async fn validate(
     if let Some(description) = text(body, "description", &DESCRIPTION, false, &mut errors) {
         out.put("description", Val::Text(description));
     }
-    int(body, "karma", "karma", (true, KARMA_MIN), create, &mut out, &mut errors);
+    int(body, "karma", "karma", (true, KARMA_MIN), false, &mut out, &mut errors);
     key(conn, body, "channel", "channel_id", false, create, &mut out, &mut errors).await?;
     key(conn, body, "type", "type_id", true, create, &mut out, &mut errors).await?;
     boolean(body, "active", create, &mut out, &mut errors);
     boolean(body, "variable_karma", create, &mut out, &mut errors);
-    int(body, "usage_count", "usage_count", (false, USAGE_MIN), create, &mut out, &mut errors);
+    int(body, "usage_count", "usage_count", (false, USAGE_MIN), false, &mut out, &mut errors);
     key(conn, body, "level", "level_id", false, create, &mut out, &mut errors).await?;
     key(conn, body, "org", "org_id", false, create, &mut out, &mut errors).await?;
     key(conn, body, "ig", "ig_id", false, create, &mut out, &mut errors).await?;
     if let Some(event) = text(body, "event", &EVENT, false, &mut errors) {
         out.put("event", Val::Text(event));
     }
-    int(body, "bonus_karma", "bonus_karma", (true, BONUS_MIN), create, &mut out, &mut errors);
+    int(body, "bonus_karma", "bonus_karma", (true, BONUS_MIN), false, &mut out, &mut errors);
     match input(body, "bonus_time", (true, false), create, false) {
         Input::Skip => {}
         Input::Null => out.put("bonus_time", Val::Time(None)),
@@ -146,189 +115,4 @@ async fn move_event_text(conn: &mut MySqlConnection, out: &mut Changes) -> sqlx:
         out.put("event_id", Val::Text(Some(text)));
     }
     Ok(())
-}
-
-/// A `CharField`: `None` when skipped, `Some(value)` when given (null is
-/// `Some(None)`: DRF's skipped and null differ on an edit).
-#[allow(clippy::option_option)]
-fn text(body: &Body, key: &str, spec: &CharSpec, required: bool, errors: &mut Errors) -> Option<Option<String>> {
-    match input(body, key, (spec.allow_null, spec.allow_blank), false, false) {
-        Input::Skip if required => {
-            errors.add(key, REQUIRED);
-            None
-        }
-        Input::Skip => None,
-        Input::Null if spec.allow_null => Some(None),
-        Input::Null => {
-            errors.add(key, NULL);
-            None
-        }
-        Input::Given(v) => match char_field(v, spec) {
-            Ok(value) => Some(value),
-            Err(message) => {
-                errors.add(key, message);
-                None
-            }
-        },
-    }
-}
-
-/// An `IntegerField`: `(allow_null, min)`.
-fn int(
-    body: &Body,
-    key: &str,
-    column: &'static str,
-    (allow_null, min): (bool, i64),
-    create: bool,
-    out: &mut Changes,
-    errors: &mut Errors,
-) {
-    match input(body, key, (allow_null, false), create, false) {
-        Input::Skip => {}
-        Input::Null if allow_null => out.put(column, Val::Int(None)),
-        Input::Null => errors.add(key, NULL),
-        Input::Given(v) => match integer_field(v, Some(min), Some(INT_MAX)) {
-            Ok(n) => out.put(column, Val::Int(Some(n))),
-            Err(message) => errors.add(key, message),
-        },
-    }
-}
-
-/// A `BooleanField` (not null).
-fn boolean(body: &Body, key: &'static str, create: bool, out: &mut Changes, errors: &mut Errors) {
-    match input(body, key, (false, false), create, true) {
-        Input::Skip => {}
-        Input::Null => errors.add(key, NULL),
-        Input::Given(v) => match boolean_field(v, false) {
-            Ok(b) => out.put(key, Val::Bool(b.unwrap_or(false))),
-            Err(message) => errors.add(key, message),
-        },
-    }
-}
-
-/// A `PrimaryKeyRelatedField` on the table named like `key`.
-#[allow(clippy::too_many_arguments)]
-async fn key(
-    conn: &mut MySqlConnection,
-    body: &Body,
-    key: &str,
-    column: &'static str,
-    required: bool,
-    create: bool,
-    out: &mut Changes,
-    errors: &mut Errors,
-) -> sqlx::Result<()> {
-    let table = match key {
-        "channel" => "channel",
-        "type" => "task_type",
-        "level" => "level",
-        "org" => "organization",
-        _ => "interest_group",
-    };
-    match input(body, key, (!required, false), false, false) {
-        Input::Skip if required && create => errors.add(key, REQUIRED),
-        Input::Skip => {}
-        Input::Null if required => errors.add(key, NULL),
-        Input::Null => out.put(column, Val::Text(None)),
-        Input::Given(v) => match primary_key_field(&mut *conn, table, v, !required).await? {
-            Ok(id) => out.put(column, Val::Text(id)),
-            Err(message) => errors.add(key, message),
-        },
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::http::{HeaderMap, HeaderValue, header};
-
-    fn form(text: &str) -> Body {
-        let mut h = HeaderMap::new();
-        h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-www-form-urlencoded"));
-        Body::parse(&h, text.as_bytes()).unwrap_or_default()
-    }
-
-    fn json(v: &Value) -> Body {
-        Body::from_json(v.as_object().cloned().unwrap_or_default())
-    }
-
-    fn kind(i: &Input<'_>) -> String {
-        match i {
-            Input::Skip => "skip".into(),
-            Input::Null => "null".into(),
-            Input::Given(v) => v.to_string(),
-        }
-    }
-
-    #[test]
-    fn form_input_reads_as_drf_reads_html() {
-        let body = form("a=&b=x");
-        assert_eq!(kind(&input(&body, "a", (true, false), false, false)), "null");
-        assert_eq!(kind(&input(&body, "a", (true, true), false, false)), "\"\"");
-        assert_eq!(kind(&input(&body, "a", (false, false), false, false)), "skip");
-        assert_eq!(kind(&input(&body, "b", (false, false), false, false)), "\"x\"");
-        assert_eq!(kind(&input(&body, "missing", (false, false), true, true)), "false");
-        assert_eq!(kind(&input(&body, "missing", (false, false), false, true)), "skip");
-        assert_eq!(kind(&input(&body, "missing", (false, false), true, false)), "skip");
-    }
-
-    #[test]
-    fn json_input_keeps_empty_text_and_null() {
-        let body = json(&serde_json::json!({"a": "", "n": null}));
-        assert_eq!(kind(&input(&body, "a", (true, false), false, false)), "\"\"");
-        assert_eq!(kind(&input(&body, "n", (false, false), false, false)), "null");
-        assert_eq!(kind(&input(&body, "missing", (false, false), true, true)), "skip");
-    }
-
-    #[test]
-    fn changes_hold_one_value_per_column() {
-        let mut c = Changes::default();
-        c.put("event", Val::Text(Some("x".into())));
-        c.put("event", Val::Text(None));
-        assert_eq!(c.set.len(), 1);
-        assert_eq!(c.get("event"), Some(&Val::Text(None)));
-        assert_eq!(c.event_id(), None);
-        c.put("event_id", Val::Text(Some("e".into())));
-        assert_eq!(c.event_id(), Some(Some("e")));
-    }
-
-    #[test]
-    fn text_fields_report_required_null_and_length() {
-        let mut errors = Errors::default();
-        let body = json(&serde_json::json!({"t": null, "long": "x".repeat(76)}));
-        assert_eq!(text(&body, "missing", &TITLE, true, &mut errors), None);
-        assert_eq!(text(&body, "t", &TITLE, false, &mut errors), None);
-        assert_eq!(text(&body, "t", &DESCRIPTION, false, &mut errors), Some(None));
-        assert_eq!(text(&body, "long", &TITLE, false, &mut errors), None);
-        assert_eq!(
-            Value::Object(errors.0),
-            serde_json::json!({
-                "missing": [REQUIRED],
-                "t": [NULL],
-                "long": ["Ensure this field has no more than 75 characters."],
-            })
-        );
-    }
-
-    #[test]
-    fn numbers_and_booleans_keep_their_bounds() {
-        let body = json(&serde_json::json!({"k": 0, "n": null, "u": null, "b": "yes", "bad": "maybe"}));
-        let (mut out, mut errors) = (Changes::default(), Errors::default());
-        int(&body, "k", "karma", (true, KARMA_MIN), true, &mut out, &mut errors);
-        int(&body, "n", "karma2", (true, KARMA_MIN), true, &mut out, &mut errors);
-        int(&body, "u", "usage_count", (false, USAGE_MIN), true, &mut out, &mut errors);
-        boolean(&body, "b", true, &mut out, &mut errors);
-        boolean(&body, "bad", true, &mut out, &mut errors);
-        assert_eq!(out.get("karma2"), Some(&Val::Int(None)));
-        assert_eq!(out.get("b"), Some(&Val::Bool(true)));
-        assert_eq!(
-            Value::Object(errors.0),
-            serde_json::json!({
-                "k": ["Ensure this value is greater than or equal to 1."],
-                "u": [NULL],
-                "bad": ["Must be a valid boolean."],
-            })
-        );
-    }
 }

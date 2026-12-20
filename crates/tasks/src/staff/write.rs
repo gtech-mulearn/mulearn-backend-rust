@@ -29,10 +29,11 @@ use sqlx::MySqlConnection;
 use super::form::validate;
 use super::one::{Form, NOT_FOUND};
 use crate::TasksState;
-use crate::changes::{self, Changes, Val, bind};
+use crate::changes::{self, Changes, Val};
+use crate::fields;
 use crate::notice::{self, Notice};
 use crate::row::{Scope, TaskRow, load};
-use crate::rules::{self, HASHTAG_TAKEN};
+use crate::rules;
 use crate::skills;
 use crate::snapshot::{self, Log, Source};
 
@@ -42,42 +43,6 @@ const EVENT_REFUSED: &str = "Selected event does not exist or is not accessible.
 pub const IG_LEAD_INACTIVE: &str = "Pending or unapproved IG Lead tasks cannot be activated outside verification.";
 /// The same refusal for any other unapproved task (W2-TSK-5).
 pub const UNAPPROVED_INACTIVE: &str = "Pending or unapproved tasks cannot be activated outside verification.";
-
-/// The columns a create writes and their model defaults.
-fn defaults() -> Vec<(&'static str, Val)> {
-    let null = || Val::Text(None);
-    vec![
-        ("hashtag", null()),
-        ("discord_link", null()),
-        ("title", null()),
-        ("description", null()),
-        ("karma", Val::Int(None)),
-        ("channel_id", null()),
-        ("type_id", null()),
-        ("active", Val::Bool(true)),
-        ("variable_karma", Val::Bool(false)),
-        ("usage_count", Val::Int(Some(1))),
-        ("level_id", null()),
-        ("org_id", null()),
-        ("ig_id", null()),
-        ("event", null()),
-        ("bonus_karma", Val::Int(None)),
-        ("bonus_time", Val::Time(None)),
-        ("event_id", null()),
-    ]
-}
-
-/// One field error as `message = {field: [text]}`.
-fn field_error(field: &str, text: &str) -> ApiError {
-    let mut errors = Errors::default();
-    errors.add(field, text);
-    errors.into_message_error()
-}
-
-/// A write error, with a race on the hashtag's unique key as its 400.
-fn clash(err: sqlx::Error) -> ApiError {
-    if rules::is_hashtag_clash(&err) { field_error("hashtag", HASHTAG_TAKEN) } else { err.into() }
-}
 
 /// Django's `_is_event_accessible`: a live event the caller may see.
 async fn event_visible(st: &TasksState, user: &AuthUser, id: &str) -> sqlx::Result<bool> {
@@ -96,7 +61,7 @@ async fn check_event(st: &TasksState, user: &AuthUser, changes: &Changes) -> Api
         && !id.is_empty()
         && !event_visible(st, user, id).await?
     {
-        return Err(field_error("event_id", EVENT_REFUSED));
+        return Err(fields::error("event_id", EVENT_REFUSED));
     }
     Ok(())
 }
@@ -124,26 +89,10 @@ pub async fn create(
     let mut tx = st.core.pool.begin().await?;
     let changes = validated(&mut tx, &body, None).await?;
     check_event(&st, &user, &changes).await?;
-    let mut columns = defaults();
-    for (column, value) in changes.set {
-        if let Some(slot) = columns.iter_mut().find(|(c, _)| *c == column) {
-            slot.1 = value;
-        }
-    }
+    let mut columns = Changes::defaults();
+    columns.apply(changes);
     let id = uuid::Uuid::new_v4().to_string();
-    let names: Vec<&str> = columns.iter().map(|(c, _)| *c).collect();
-    let sql = format!(
-        "INSERT INTO task_list (id, {}, approval_status, is_deleted, created_by, updated_by, created_at, updated_at)
-         VALUES (?, {}, 'approved', 0, ?, ?, ?, ?)",
-        names.join(", "),
-        platform::sql::marks(names.len())
-    );
-    let now = now_micros();
-    let mut insert = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&id);
-    for (_, value) in &columns {
-        insert = bind(insert, value);
-    }
-    insert.bind(user.id()).bind(user.id()).bind(now).bind(now).execute(&mut *tx).await.map_err(clash)?;
+    changes::insert(&mut tx, &id, &columns, user.id(), now_micros()).await.map_err(rules::clash)?;
     if !skill_ids.is_empty() {
         skills::replace(&mut tx, &id, &skill_ids, user.id()).await?;
     }
@@ -183,7 +132,7 @@ pub async fn edit(
         return Err(ApiError::bad(text));
     }
     let old = snapshot::of(&mut tx, &task, None).await?;
-    changes::update(&mut tx, &task.id, &changes, user.id(), now_micros()).await.map_err(clash)?;
+    changes::update(&mut tx, &task.id, &changes, user.id(), now_micros()).await.map_err(rules::clash)?;
     if let Some(ids) = &skill_ids {
         skills::replace(&mut tx, &task.id, ids, user.id()).await?;
     }
@@ -214,18 +163,7 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
     }
     let ig_lead = task.is_ig_lead_task(&mut tx).await?;
     let old = snapshot::of(&mut tx, &task, None).await?;
-    let now = now_micros();
-    sqlx::query(
-        "UPDATE task_list SET is_deleted = 1, active = 0, deleted_at = ?, deleted_by = ?, updated_by = ?, updated_at = ?
-         WHERE id = ?",
-    )
-    .bind(now)
-    .bind(user.id())
-    .bind(user.id())
-    .bind(now)
-    .bind(&task.id)
-    .execute(&mut *tx)
-    .await?;
+    changes::soft_delete(&mut tx, &task.id, user.id(), now_micros()).await?;
     let saved = reload(&mut tx, &task.id).await?;
     let new = snapshot::of(&mut tx, &saved, None).await?;
     let log = Log {
@@ -251,30 +189,4 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
     }
     outbox.commit(tx, &st.core.django_cache).await?;
     Ok(envelope::ok_message("Task deleted successfully"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::Value;
-
-    #[test]
-    fn a_create_writes_every_model_column_once() {
-        let names: Vec<&str> = defaults().iter().map(|(c, _)| *c).collect();
-        let mut unique = names.clone();
-        unique.sort_unstable();
-        unique.dedup();
-        assert_eq!(unique.len(), names.len());
-        assert_eq!(defaults().iter().find(|(c, _)| *c == "active").map(|(_, v)| v), Some(&Val::Bool(true)));
-        assert_eq!(defaults().iter().find(|(c, _)| *c == "usage_count").map(|(_, v)| v), Some(&Val::Int(Some(1))));
-        assert_eq!(defaults().iter().find(|(c, _)| *c == "bonus_karma").map(|(_, v)| v), Some(&Val::Int(None)));
-    }
-
-    #[test]
-    fn errors_name_the_field() {
-        let err = field_error("event_id", EVENT_REFUSED);
-        let ApiError::BadRequest { message, .. } = err else { panic!("400 expected") };
-        assert_eq!(message.extra.get("event_id"), Some(&Value::from(vec![EVENT_REFUSED])));
-        assert_eq!(message.general, Vec::<Value>::new());
-    }
 }
