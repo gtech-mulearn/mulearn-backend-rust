@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the legacy Django backend (the mulearnbackend checkout, branch dev) against the local benchmark
+# Runs the legacy Django backend (the mulearnbackend checkout, branch dev, or DJANGO_DIR) against the local benchmark
 # database, for the parity harness and the baseline benchmark.
 #
 #   tools/run_django.sh gunicorn [port] [workers]   # best-effort: gthread workers, 4 threads each
@@ -28,7 +28,9 @@ export MEDIA_GRANT_KEY_ID=bench MEDIA_GRANT_PRIVATE_KEY=bench MEDIA_PUBLIC_BASE_
 export MEDIA_SERVICE_SECRET=bench MEDIA_WORKER_URL=http://media-worker.invalid
 export R2_PUBLIC_BASE_URL=http://r2.invalid
 
-cd "$root/mulearnbackend"
+# DJANGO_DIR picks another checkout of the backend (a worktree at a later baseline); it needs
+# the same .env (a symlink) and a logs/ folder.
+cd "${DJANGO_DIR:-$root/mulearnbackend}"
 case "$mode" in
   gunicorn)
     exec "$venv/bin/python" -m gunicorn -k gthread --threads 4 -w "$workers" -b "127.0.0.1:$port" \
