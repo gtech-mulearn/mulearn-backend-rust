@@ -128,7 +128,9 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 |---|---|---|
 | `location.read` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get` |
 | `location.write` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only; deleting a partner shared with other IGs takes it off their IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+| `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+
+A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
 Data roles (`Student`, `Mentor`, `Enabler`, and interest-group member labels) grant no permission; a test checks the table never uses them.
 
