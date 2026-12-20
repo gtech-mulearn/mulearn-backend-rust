@@ -33,8 +33,9 @@ use sqlx::MySqlConnection;
 use super::audit::{ENTITY, Spec, record};
 use super::fields::{DESCRIPTION, TITLE, link};
 use super::require;
-use super::write::{new_id, parse_body};
+use super::write::new_id;
 use crate::NotifyState;
+use crate::body::parse as parse_body;
 use crate::ids::NotifId;
 
 /// Seconds in which an identical send is refused (W2-NTF-19).

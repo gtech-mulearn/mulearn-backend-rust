@@ -47,7 +47,7 @@ pub fn not_team() -> ApiError {
 pub const TEAM_ROW: &str = "(b.notif_type = 'ADMIN_BROADCAST' OR (b.notif_type IS NULL AND b.target_type = 'global'))";
 
 /// `Ok` for a verified Admin or a Push Notifications capability holder.
-async fn require(core: &Core, user: &AuthUser) -> Result<(), ApiError> {
+pub(crate) async fn require(core: &Core, user: &AuthUser) -> Result<(), ApiError> {
     core.permissions.require(user, Permission::TeamNotifyManage).await
 }
 

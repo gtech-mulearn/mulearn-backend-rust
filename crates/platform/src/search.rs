@@ -47,14 +47,33 @@ pub fn fold(text: &str) -> String {
 pub fn like_contains(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('%');
+    escape_into(&mut out, text);
+    out.push('%');
+    out
+}
+
+/// The `LIKE` pattern for "starts with `text`" (`text%`, escaped as in
+/// [`like_contains`]). On an indexed column it is a range scan.
+///
+/// ```
+/// use platform::search::like_prefix;
+/// assert_eq!(like_prefix("a_b%"), "a\\_b\\%%");
+/// ```
+pub fn like_prefix(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 1);
+    escape_into(&mut out, text);
+    out.push('%');
+    out
+}
+
+/// `text` with `LIKE`'s backslash, `%` and `_` escaped.
+fn escape_into(out: &mut String, text: &str) {
     for c in text.chars() {
         if matches!(c, '\\' | '%' | '_') {
             out.push('\\');
         }
         out.push(c);
     }
-    out.push('%');
-    out
 }
 
 /// Django's search box: `Q(a__icontains=text) | Q(b__icontains=text) | ...`

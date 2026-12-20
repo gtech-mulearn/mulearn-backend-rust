@@ -2,6 +2,8 @@
 //!
 //! MySQL `DATETIME` columns hold naive UTC (Django `USE_TZ = True`).
 
+use std::fmt::Write as _;
+
 use chrono::{NaiveDate, NaiveDateTime, Timelike};
 
 /// DRF `DateTimeField` output: ISO 8601 with `Z`, microseconds only when non-zero.
@@ -136,4 +138,57 @@ pub fn py_isoformat(t: NaiveDateTime) -> String {
 /// ```
 pub fn py_isoformat_utc(t: NaiveDateTime) -> String {
     format!("{}+00:00", py_isoformat(t))
+}
+
+/// Python `aware.isoformat()` for wall time `t` at `offset_us` east of UTC
+/// (`_format_offset`: seconds and microseconds only when non-zero).
+///
+/// ```
+/// use platform::time::py_isoformat_offset;
+/// let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 20, 30).unwrap();
+/// assert_eq!(py_isoformat_offset(t, 19_800_000_000), "2026-01-05T10:20:30+05:30");
+/// assert_eq!(py_isoformat_offset(t, -3_600_000_000 - 5_000_000), "2026-01-05T10:20:30-01:00:05");
+/// assert_eq!(py_isoformat_offset(t, 0), "2026-01-05T10:20:30+00:00");
+/// ```
+pub fn py_isoformat_offset(t: NaiveDateTime, offset_us: i64) -> String {
+    let sign = if offset_us < 0 { '-' } else { '+' };
+    let off = offset_us.unsigned_abs();
+    let (secs, micros) = (off / 1_000_000, off % 1_000_000);
+    let mut s = format!("{}{sign}{:02}:{:02}", py_isoformat(t), secs / 3600, secs % 3600 / 60);
+    if secs % 60 != 0 || micros != 0 {
+        let _ = write!(s, ":{:02}", secs % 60);
+        if micros != 0 {
+            let _ = write!(s, ".{micros:06}");
+        }
+    }
+    s
+}
+
+/// DRF's encoding of an aware datetime: [`py_isoformat_offset`], with `Z`
+/// for UTC.
+///
+/// ```
+/// let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 20, 30).unwrap();
+/// assert_eq!(platform::time::drf_aware(t, 0), "2026-01-05T10:20:30Z");
+/// assert_eq!(platform::time::drf_aware(t, 19_800_000_000), "2026-01-05T10:20:30+05:30");
+/// ```
+pub fn drf_aware(t: NaiveDateTime, offset_us: i64) -> String {
+    let s = py_isoformat_offset(t, offset_us);
+    match s.strip_suffix("+00:00") {
+        Some(head) => format!("{head}Z"),
+        None => s,
+    }
+}
+
+/// An IANA zone name exactly as the zone database spells it (Python
+/// `ZoneInfo(name).key == name`): `Asia/Kolkata`, `UTC`, but not `asia/kolkata`
+/// or `Mars/Base`.
+///
+/// ```
+/// use platform::time::is_zone;
+/// assert!(is_zone("Asia/Kolkata") && is_zone("UTC") && is_zone("Asia/Calcutta"));
+/// assert!(!is_zone("asia/kolkata") && !is_zone("") && !is_zone("Mars/Base") && !is_zone("../etc"));
+/// ```
+pub fn is_zone(name: &str) -> bool {
+    name.parse::<chrono_tz::Tz>().is_ok()
 }

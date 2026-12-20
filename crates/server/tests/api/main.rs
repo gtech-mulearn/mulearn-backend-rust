@@ -28,6 +28,7 @@ mod extractors;
 mod identity;
 mod leaderboard;
 mod notify_feed;
+mod notify_push;
 mod notify_team;
 mod ops;
 mod permissions;

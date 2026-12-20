@@ -118,7 +118,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `calendar/company/{id}/events/` | public | Same |
 | GET | `dashboard/calendar/events/` | public; a refused token is 403/1000 | Events as above; sessions only for a verified Mentor or an active mentor scope grant |
 
-### Notify (wave 2, 15)
+### Notify (wave 2, 27)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -137,6 +137,18 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | DELETE | `notification/broadcast/delete/all/` | `team_notify.manage` | Same; deletes team announcements only |
 | POST | `notification/admin/broadcast/` | `team_notify.manage` | Same; at most 5 sends to everyone per sender in 24 hours |
 | GET | `notification/activity-log/` | `team_notify.manage` | Same |
+| POST | `push/devices/` | owner | No role; registering moves a token to the caller (W2-NTF-23); 10 active devices and 30 registrations an hour per account (W2-NTF-22) |
+| DELETE | `push/devices/` | owner | No role; only the caller's own token |
+| POST | `push/opened/` | owner | No role; only the caller's own deliveries |
+| GET | `push/preferences/` | owner | No role |
+| PATCH | `push/preferences/` | owner | No role |
+| GET | `push/admin/config/` | `team_notify.manage` | Admins or Push Notifications capability; everyone else 403 |
+| PATCH | `push/admin/config/` | `push_config.write` | Admins only; capability holders get 403 |
+| GET | `push/admin/campaigns/` | `team_notify.manage` | Same as the config read |
+| POST | `push/admin/campaigns/` | `team_notify.manage` | Same; the actor's team roles go into the log row |
+| POST | `push/admin/campaigns/{id}/cancel/` | `team_notify.manage` | Same; `send` stays on Django until wave 5 |
+| GET | `push/admin/stats/` | `team_notify.manage` | Same |
+| GET | `push/admin/audience-options/` | `team_notify.manage` | Same; lists private profiles too (W2-NTF-27, kept) |
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 

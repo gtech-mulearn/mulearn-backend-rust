@@ -9,7 +9,7 @@ use bytes::Bytes;
 use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, Message, ok_with};
-use platform::form::{Body, Errors};
+use platform::form::Errors;
 use platform::time::now_micros;
 use serde_json::{Map, Value};
 
@@ -18,15 +18,7 @@ use super::fields::content;
 use super::rows::{BroadcastRow, Names};
 use super::{lock_team_row, require};
 use crate::NotifyState;
-
-/// A request body, or the serializer's shape error.
-pub(super) fn parse_body(headers: &HeaderMap, bytes: &[u8]) -> Result<Body, ApiError> {
-    let body = Body::parse(headers, bytes)?;
-    match body.shape_errors() {
-        Some(errors) => Err(errors.into_general_error()),
-        None => Ok(body),
-    }
-}
+use crate::body::parse as parse_body;
 
 /// The active user's name; `None` for no such user or a suspended one.
 pub(super) async fn active_name(

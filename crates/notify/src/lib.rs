@@ -18,6 +18,17 @@
 //! | `notification/broadcast/update/id/{id}/` | PATCH | team | [`team::write`] |
 //! | `notification/broadcast/delete/id/{id}/` | DELETE | team | [`team::delete`] |
 //! | `notification/broadcast/delete/all/` | DELETE | team | [`team::delete`] |
+//! | `push/devices/` | POST, DELETE | login | [`push::devices`] |
+//! | `push/opened/` | POST | login | [`push::devices`] |
+//! | `push/preferences/` | GET, PATCH | login | [`push::prefs`] |
+//! | `push/admin/config/` | GET, PATCH | team; PATCH Admin | [`push::config`] |
+//! | `push/admin/campaigns/` | GET, POST | team | [`push::campaigns`] |
+//! | `push/admin/campaigns/{id}/{action}/` | POST | team | [`push::campaigns`] |
+//! | `push/admin/stats/` | GET | team | [`push::stats`] |
+//! | `push/admin/audience-options/` | GET | team | [`push::options`] |
+//!
+//! `push/admin/test/` and the campaign `send` action stay on Django until
+//! wave 5 ([`push`]).
 //!
 //! The feed merges a user's own `notification` rows with the
 //! `broadcast_notification` rows their memberships reach ([`audience`]).
@@ -29,21 +40,40 @@
 #![forbid(unsafe_code)]
 
 pub mod audience;
+pub mod body;
 pub mod feed;
 pub mod ids;
 pub mod links;
 pub mod paging;
+pub mod push;
 pub mod team;
 
 use axum::Router;
 use axum::routing::{delete, get, patch, post};
 use platform::Core;
+use platform::throttle::Limiter;
 
 /// State of the notification routes.
 #[derive(Clone)]
 pub struct NotifyState {
     /// Shared dependencies.
     pub core: Core,
+    /// Device registrations per account (W2-NTF-22).
+    pub device_registrations: Limiter,
+    /// Push stats answers per `days` (W2-NTF-16).
+    pub push_stats: push::stats::StatsCache,
+}
+
+impl NotifyState {
+    /// Fresh limits and caches.
+    pub fn new(core: Core) -> Self {
+        let rate = push::devices::REGISTER_RATE.times(core.settings.throttle_factor);
+        Self {
+            core,
+            device_registrations: Limiter::new("push_device_register", rate),
+            push_stats: push::stats::cache(),
+        }
+    }
 }
 
 platform::auth_from_core!(NotifyState);
@@ -51,6 +81,7 @@ platform::auth_from_core!(NotifyState);
 /// Every notification route.
 pub fn router(state: NotifyState) -> Router {
     use feed::{badge, list, receipts};
+    use push::{campaigns, config, devices, options, prefs, stats};
     use team::{activity, delete as remove, list as team_list, send, write};
     Router::new()
         .route("/api/v1/notification/", get(list::list))
@@ -68,5 +99,13 @@ pub fn router(state: NotifyState) -> Router {
         .route("/api/v1/notification/broadcast/update/id/{id}/", patch(write::update))
         .route("/api/v1/notification/broadcast/delete/id/{id}/", delete(remove::delete_one))
         .route("/api/v1/notification/broadcast/delete/all/", delete(remove::delete_all))
+        .route("/api/v1/push/devices/", post(devices::register).delete(devices::unregister))
+        .route("/api/v1/push/opened/", post(devices::opened))
+        .route("/api/v1/push/preferences/", get(prefs::get_prefs).patch(prefs::patch_prefs))
+        .route("/api/v1/push/admin/config/", get(config::get_config).patch(config::patch_config))
+        .route("/api/v1/push/admin/campaigns/", get(campaigns::list).post(campaigns::create))
+        .route("/api/v1/push/admin/campaigns/{id}/{action}/", post(campaigns::action))
+        .route("/api/v1/push/admin/stats/", get(stats::stats))
+        .route("/api/v1/push/admin/audience-options/", get(options::audience_options))
         .with_state(state)
 }

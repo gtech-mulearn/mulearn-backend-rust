@@ -65,6 +65,29 @@ pub fn is_iso_date(text: &str) -> bool {
     iso_date(text.as_bytes()).is_some() && text.len() == 10
 }
 
+/// Python 3.10 `datetime.fromisoformat(text)`: the wall time and its offset
+/// east of UTC in microseconds (`None` for a naive value); `None` where
+/// Python raises.
+///
+/// ```
+/// use platform::dateparse::fromisoformat;
+/// let (t, off) = fromisoformat("2026-12-21T10:00:00.250+05:30").unwrap();
+/// assert_eq!((t.to_string().as_str(), off), ("2026-12-21 10:00:00.250", Some(19_800_000_000)));
+/// assert_eq!(fromisoformat("2026-12-21").unwrap().1, None);
+/// assert_eq!(fromisoformat("2026-12-21T10:00+24:00"), None);
+/// assert_eq!(fromisoformat("2026-02-30T10:00"), None);
+/// ```
+pub fn fromisoformat(text: &str) -> Option<(NaiveDateTime, Option<i64>)> {
+    let p = from_isoformat(text)?;
+    let (year, month, day) = p.date;
+    let (hour, minute, second, micro) = p.time;
+    if year < 1 || p.offset_us.is_some_and(|o| o.abs() >= 86_400_000_000) {
+        return None;
+    }
+    let date = NaiveDate::from_ymd_opt(year, month, day)?;
+    Some((date.and_time(NaiveTime::from_hms_micro_opt(hour, minute, second, micro)?), p.offset_us))
+}
+
 #[allow(clippy::needless_pass_by_value)] // consumed by `and_then`
 fn to_utc(p: Parts) -> Option<NaiveDateTime> {
     let (year, month, day) = p.date;

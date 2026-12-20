@@ -86,6 +86,10 @@ pub struct Settings {
     /// The college counts behind `public/gta-sandshore/`
     /// (`MULEARN_RS_GTA_RANK_URL`, default Django's fixed URL).
     pub gta_rank_url: String,
+    /// Django's `fcm.is_configured()`: `PUSH_ENABLED` (default true) and a
+    /// non-empty `FIREBASE_CREDENTIALS`. Only whether the credentials are set
+    /// is kept, never their value.
+    pub push_configured: bool,
 }
 
 /// Reads settings from any name -> value source.
@@ -102,6 +106,16 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
 
     fn non_empty(&self, name: &str) -> Option<String> {
         (self.0)(name).filter(|s| !s.is_empty())
+    }
+
+    /// python-decouple's `cast=bool`.
+    fn decouple_bool(&self, name: &str, default: bool) -> Result<bool> {
+        let Some(v) = (self.0)(name) else { return Ok(default) };
+        match v.trim().to_lowercase().as_str() {
+            "1" | "yes" | "true" | "on" => Ok(true),
+            "0" | "no" | "false" | "off" | "" => Ok(false),
+            _ => bail!("{name}: not a boolean"),
+        }
     }
 
     fn parse_or<T: std::str::FromStr>(&self, name: &str, default: T) -> Result<T>
@@ -169,6 +183,8 @@ impl Settings {
             trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
             throttle_factor: v.parse_or::<u32>("MULEARN_RS_THROTTLE_FACTOR", 1)?.max(1),
             gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
+            push_configured: v.decouple_bool("PUSH_ENABLED", true)?
+                && (v.0)("FIREBASE_CREDENTIALS").is_some_and(|c| !c.trim().is_empty()),
         })
     }
 }
@@ -209,6 +225,17 @@ mod tests {
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "1"), ("MULEARN_RS_DJANGO_CACHE_REDIS", "redis://x/1")])
             .unwrap();
         assert_eq!(s.django_cache_redis.as_deref(), Some("redis://x/1"));
+    }
+
+    #[test]
+    fn push_is_configured_like_django() {
+        assert!(!settings(&[]).unwrap().push_configured);
+        assert!(!settings(&[("FIREBASE_CREDENTIALS", "  ")]).unwrap().push_configured);
+        assert!(settings(&[("FIREBASE_CREDENTIALS", "/x.json")]).unwrap().push_configured);
+        let off = [("FIREBASE_CREDENTIALS", "/x.json"), ("PUSH_ENABLED", "Off")];
+        assert!(!settings(&off).unwrap().push_configured);
+        let bad = [("FIREBASE_CREDENTIALS", "/x.json"), ("PUSH_ENABLED", "maybe")];
+        assert!(settings(&bad).unwrap_err().to_string().contains("PUSH_ENABLED"));
     }
 
     #[test]

@@ -1,0 +1,97 @@
+# Push notifications (`push/`)
+
+The app registers its FCM token here and keeps each learner's push settings. The dashboard's Push tab uses the admin routes to change the push engine's settings, write campaigns, and read the delivery numbers.
+
+Rust keeps the rows. Python still sends every push until wave 5, through Celery and FCM:
+
+- The proxy sends `push/admin/test/` and `push/admin/campaigns/{id}/send/` to Django.
+- The Python beat task starts scheduled campaigns.
+- Rust never reads the Firebase credentials. It only needs to know whether they are set: `configured` is true when `PUSH_ENABLED` is on (default) and `FIREBASE_CREDENTIALS` is not empty, as in Django.
+
+## Routes
+
+| Method | Path | Access | Django view | Module |
+|---|---|---|---|---|
+| POST, DELETE | `push/devices/` | login | `DeviceAPI` | `devices.rs` |
+| POST | `push/opened/` | login | `OpenedAPI` | `devices.rs` |
+| GET, PATCH | `push/preferences/` | login | `PreferenceAPI` | `prefs.rs` |
+| GET | `push/admin/config/` | team | `AdminConfigAPI` | `config/` |
+| PATCH | `push/admin/config/` | verified Admin | `AdminConfigAPI` | `config/` |
+| GET, POST | `push/admin/campaigns/` | team | `AdminCampaignAPI` | `campaigns/` |
+| POST | `push/admin/campaigns/{id}/cancel/` | team | `AdminCampaignActionAPI` | `campaigns/` |
+| GET | `push/admin/stats/` | team | `AdminStatsAPI` | `stats.rs` |
+| GET | `push/admin/audience-options/` | team | `AdminAudienceOptionsAPI` | `options.rs` |
+
+"team" is `team_notify.manage`: a verified Admin, or a holder of the Push Notifications capability ([team](team.md#access)). Changing the settings needs `push_config.write`, which only a verified Admin has.
+
+## Devices
+
+`POST push/devices/` takes `token`, `platform` (`android`, `ios` or `web`, any case), `app_version` (cut to 20 characters) and `timezone`. A timezone that is not an IANA name is dropped, as in Django. The answer is `{"registered": true}`.
+
+A token belongs to whoever registered it last, so a phone shared by two accounts only gets the pushes of the one signed in. Registering a stopped token starts it again with its failure count at 0. `last_seen_at` is written at most once an hour when nothing else changed.
+
+`DELETE push/devices/` stops the caller's own token. The token comes from the body, else the query string. `POST push/opened/` marks the caller's delivery with that `dedupe_key` as opened.
+
+## Settings
+
+`GET push/preferences/` answers the learner's settings. Before the first save, those are the defaults of the push config: push and engagement on, nothing muted, and the default quiet hours and zone. `PATCH` changes any of:
+
+- `push_enabled`, `engagement_enabled`: JSON booleans.
+- `muted_categories`: a list of names, sorted, each kept once, at most 20.
+- `quiet_start`, `quiet_end`: whole hours from 0 to 23.
+- `timezone`: an IANA name.
+
+It saves every field and answers "Notification settings saved." with them.
+
+## Push config
+
+`GET push/admin/config/` answers `{configured, global, rules, types}`. These are the code defaults merged with the `push_config` rows. `types` lists the 43 notification types that can push, with each one's switch. `PATCH` takes any of `global`, `rules` and `types`:
+
+- Every value is checked before anything is written, with Django's messages.
+- Each section that changes is saved under a row lock and logged as `PUSH_CONFIG_UPDATE`, with the sections before and after.
+- A rule change that sets `variants` drops the rule's old single-copy fields, as in Django.
+- After the commit, Rust deletes Django's cached copy (`:1:push:config:v1`), so the Python engine reads the new settings at once.
+
+The defaults live in `config/defaults.rs` and in Django's `api/push/config.py`. Until the engine moves (wave 5), a change to one must be made in the other.
+
+## Campaigns
+
+`GET push/admin/campaigns/` lists the newest 100 campaigns. `POST` saves one, with Django's checks and messages, in this order:
+
+1. `title`: 1 to 100 characters.
+2. `body`: 1 to 240 characters.
+3. `route`: an app path of at most 255 characters, or none.
+4. `audience`: `{type, ids}` (all, roles, igs, colleges, or up to 5,000 muids).
+5. `scheduled_at`: an ISO time with a zone, at most a minute ago.
+6. `respect_quiet_hours`: a JSON boolean, default true.
+
+A campaign with a time is `scheduled`, one without is a `draft`. `target_count` is the number of people with an active device in the audience. The answer gives `scheduled_at` with the offset it was sent with; the list gives it in UTC. The campaign is logged as `PUSH_CAMPAIGN_CREATE`.
+
+`POST push/admin/campaigns/{id}/cancel/` cancels a draft, scheduled or sending campaign and logs `PUSH_CAMPAIGN_CANCEL`. A finished campaign answers 400 "This campaign is already {status}.". An unknown campaign or action answers 404 with statusCode 400, as in Django.
+
+## Stats and the audience picker
+
+`GET push/admin/stats/?days=N` covers the last N days (1 to 90, default 14). It answers:
+
+- deliveries by source, kind and status, with how many were opened;
+- sent and opened counts per copy variant;
+- the number of active devices and of their users.
+
+`GET push/admin/audience-options/?type=roles|igs|colleges|muids` lists the choices for a campaign's audience. It takes `search`, `pageIndex` and `perPage` (1 to 50, default 25). People are paged by muid: pass the previous page's `nextCursor` as `after`.
+
+## Changes from Django
+
+| Number | Django | Rust |
+|---|---|---|
+| W2-NTF-22 | Any text of up to 255 characters registered as a token, an account could hold any number of active devices, and registration had no limit | Only FCM-shaped tokens (32 to 255 characters of letters, digits, `_`, `-` and `:`) register: anything else is 400 "This is not a device token.". An account keeps 10 active devices; registering an 11th stops the one seen longest ago. An account registers at most 30 times an hour (429) |
+| W2-NTF-23 | A token moved to whoever registered it | Kept for shared phones. Each move to another account is logged |
+| W2-NTF-13 | A campaign's `target_count` counted suspended accounts, unverified or inactive role links and former IG members | Only active, unsuspended accounts with an active device, through verified active roles, active IG links and verified colleges. The picker does not offer suspended accounts. The Python sender follows in wave 5 |
+| W2-NTF-10 | A value of the wrong JSON type gave 500: a token, key or version that is not text, a timezone that is not text, a `days` that is not a number | 400 with the field's message ("A device token is required.", "dedupe_key is required.", "app_version must be text.", "timezone must be an IANA name like Asia/Kolkata.", "days must be a whole number.") |
+| W2-NTF-11 | Python truthiness was taken as data: `true` saved as hour 1 or cap 1, and the text `"false"` as `respect_quiet_hours` true | Hours and caps must be numbers, switches JSON booleans: "quiet_start must be an hour from 0 to 23.", "respect_quiet_hours must be true or false." |
+| W2-NTF-12 | Settings were read, merged and written without a lock, so two admins saving the same section lost one change. Any `types` key was stored | Each section is saved under a row lock. A `types` key that cannot push is 400 "{type} is not a notification type that can push." |
+| W2-NTF-16 | Each stats visit scanned up to 90 days of deliveries | One answer per `days` is kept for a minute |
+| W2-NTF-17 | The people search matched any part of every user's muid and name | A muid matches from its start (the unique index), a name from 3 characters |
+
+The people picker still lists private profiles: it is a team tool (W2-NTF-27, kept as Django).
+
+Parity checks W2-NTF-10, 11, 12 and 22 with rules that also check the rows behind each difference (`tools/paritylib/wave2/rules_push.py`). The API tests in `crates/server/tests/api/notify_push/` cover the others ([parity](../../operations/parity.md)).

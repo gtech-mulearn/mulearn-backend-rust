@@ -4,7 +4,7 @@
 of two users per seed (`main` and `side`) and broadcasts of every target type, all in the seed's
 category (`W2P{seed}`). Requests that leave an intended difference behind (W2-NTF-1 on a bulk call,
 W2-NTF-21) run last and only on `side`, so the main user's later answers still compare exactly.
-The team announcement cases follow them (team.py).
+The team announcement cases follow them (team.py), then the push cases (push.py).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import uuid
 
 from ..core import mint, sql
 from .requests import ACTIVE, N, feed, forget_badge, reader_requests
+from .push import ADMIN, PUSH_CHECKS, push_requests, push_rows, setup_push
 from .team import CHECKS as TEAM_CHECKS
 from .team import setup_team, team_requests
 
@@ -60,7 +61,7 @@ def write_fixtures(db: str, seed: int) -> dict:
     other_ig = sql(db, """SELECT id FROM interest_group WHERE id NOT IN (SELECT ig_id FROM user_ig_link
                           WHERE user_id = %s AND assignment_type = 'LEARNER' AND is_active = 1)
                           ORDER BY id LIMIT 1""", main[0])[0][0]
-    return {"main": main, "side": users[1], "reader": users[2], "other_ig": other_ig}
+    return {"main": main, "side": users[1], "reader": users[2], "other_ig": other_ig, "admin": sql(db, ADMIN)[0]}
 
 
 # name -> (seconds after WHEN, is_read, is_archived, expired)
@@ -114,6 +115,7 @@ def setup_writes(args, fx: dict, seed: int) -> None:
             sql(db, f"""INSERT INTO broadcast_notification_read (id, broadcast_id, user_id, {col})
                         VALUES (%s, %s, %s, %s)""", hx(seed, f"r_{k}"), hx(seed, f"b_{k}"), main[0], at(0))
     setup_team(args, main[0], seed, hx, at, FAR)
+    setup_push(args, w, seed)
 
 
 def write_requests(fx: dict, seed: int) -> list[dict]:
@@ -125,7 +127,8 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
 
     def add(name, method, path, body=None, token=tm, user=main[0], **kw):
         sent = {} if body is None else {"body": body}
-        reqs.append({"name": name, "method": method, "path": N + path, "token": token, **sent,
+        full = path if path.startswith("/api/") else N + path
+        reqs.append({"name": name, "method": method, "path": full, "token": token, **sent,
                      "meta": {"seed": s, "user": user}, "check": rows, **kw})
 
     def badge(name):
@@ -180,6 +183,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
     add("v:legacy-read", "PATCH", f"/{hx(s, 'v_legacy')}/read/", token=ts, user=side[0])
     add("v:legacy-archive", "PATCH", f"/{hy('v_legacy')}/archive/", token=ts, user=side[0])
     team_requests(add, s, main, ts, hx, hy)
+    push_requests(add, s, w, w["admin"])
     return reqs
 
 
@@ -193,6 +197,8 @@ CHECKS = {
 
 
 def rows_for(db: str, check: str, req: dict) -> list[list[str]]:
+    if check in PUSH_CHECKS:
+        return push_rows(db, check, req["meta"])
     return sql(db, CHECKS[check], req["meta"]["user"])
 
 

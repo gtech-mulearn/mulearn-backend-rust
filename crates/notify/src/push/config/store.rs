@@ -1,0 +1,117 @@
+//! The stored push settings: one `push_config` row per section (`global`,
+//! `rule:<KEY>`, `types`), each overriding the code defaults key by key.
+//!
+//! Django keeps the merged settings in its cache for 60 seconds under
+//! [`CACHE_KEY`], pickled. Rust reads the rows themselves (a handful of
+//! small rows) and deletes Django's copy after a change commits, so the
+//! Python workers read the change at once.
+
+use platform::py;
+use serde_json::{Map, Value, json};
+use sqlx::MySqlConnection;
+
+use super::defaults::{GLOBAL, PUSH_TYPES, RULES, TYPES_OFF};
+
+/// Django's cache key for the merged settings.
+pub const CACHE_KEY: &str = "push:config:v1";
+
+/// Stored sections by key.
+pub type Rows = Map<String, Value>;
+
+/// `rows` of `keys` (every row when `keys` is empty), locked when `lock`.
+///
+/// # Errors
+/// The query fails, or a stored value is not JSON.
+pub async fn load(conn: &mut MySqlConnection, keys: &[&str], lock: bool) -> sqlx::Result<Rows> {
+    let mut sql = String::from("SELECT `key`, CAST(value AS CHAR) FROM push_config");
+    if !keys.is_empty() {
+        sql.push_str(" WHERE `key` IN (");
+        sql.push_str(&platform::sql::marks(keys.len()));
+        sql.push(')');
+    }
+    if lock {
+        sql.push_str(" FOR UPDATE");
+    }
+    let mut q = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
+    for k in keys {
+        q = q.bind(*k);
+    }
+    q.fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(|(k, v)| serde_json::from_str(&v).map(|v| (k, v)).map_err(|e| sqlx::Error::Decode(e.into())))
+        .collect()
+}
+
+/// `_merge`: `over`'s keys over `base`'s, objects merged key by key.
+///
+/// ```
+/// use notify::push::config::store::merge;
+/// use serde_json::json;
+/// let m = merge(&json!({"a": 1, "b": {"c": 1, "d": 2}}), &json!({"b": {"d": 3}, "e": 4}));
+/// assert_eq!(m.to_string(), r#"{"a":1,"b":{"c":1,"d":3},"e":4}"#);
+/// ```
+pub fn merge(base: &Value, over: &Value) -> Value {
+    let mut out = base.clone();
+    if let (Value::Object(out_map), Value::Object(over)) = (&mut out, over) {
+        for (k, v) in over {
+            let merged = match out_map.get(k) {
+                Some(b @ Value::Object(_)) if v.is_object() => merge(b, v),
+                _ => v.clone(),
+            };
+            out_map.insert(k.clone(), merged);
+        }
+    }
+    out
+}
+
+fn stored<'a>(rows: &'a Rows, key: &str) -> &'a Value {
+    static EMPTY: Value = Value::Null;
+    rows.get(key).unwrap_or(&EMPTY)
+}
+
+/// The global settings: the defaults under the stored `global` row.
+pub fn global(rows: &Rows) -> Value {
+    merge(&GLOBAL, stored(rows, "global"))
+}
+
+/// The `admin/config/` answer (`AdminConfigAPI.get`): whether FCM is set
+/// up, the merged settings, and each push-eligible type's switch.
+pub fn answer(rows: &Rows, configured: bool) -> Value {
+    let rules: Map<String, Value> = RULES
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, default)| (key.clone(), merge(default, stored(rows, &format!("rule:{key}")))))
+        .collect();
+    let overrides = stored(rows, "types");
+    let types: Map<String, Value> = PUSH_TYPES
+        .iter()
+        .map(|t| {
+            let on = match overrides.get(t) {
+                Some(v) if !v.is_null() => py::truthy(v),
+                _ => !TYPES_OFF.contains(t),
+            };
+            ((*t).to_owned(), Value::Bool(on))
+        })
+        .collect();
+    json!({"configured": configured, "global": global(rows), "rules": rules, "types": types})
+}
+
+/// `update_or_create` of one section by `user_id`.
+///
+/// # Errors
+/// The write fails.
+pub async fn save(conn: &mut MySqlConnection, key: &str, value: &Value, user_id: &str) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO push_config (`key`, value, updated_by, updated_at) VALUES (?, CAST(? AS JSON), ?, ?) \
+         ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)",
+    )
+    .bind(key)
+    .bind(value.to_string())
+    .bind(user_id)
+    .bind(platform::time::now_micros())
+    .execute(conn)
+    .await
+    .map(drop)
+}
