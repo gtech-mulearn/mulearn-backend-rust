@@ -24,8 +24,15 @@ pub const IG: &str = "dashboard/ig";
 
 /// Active users with a private profile and no seeded role, organisation or
 /// interest-group link (on `user u`). Links a test gives are created by the
-/// user and left out, so a grant or a join shifts no pick.
+/// user and left out, so a grant or a join shifts no pick. The user other
+/// modules' tests take as `common::someone` (the first active user without
+/// the seed's Admins link) is left out too: a lead role given here would
+/// let them past those tests' role checks while both run.
 pub const LONE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
+    AND u.id <> (SELECT f.id FROM `user` f WHERE f.suspended_at IS NULL AND f.suspended_by IS NULL
+        AND NOT EXISTS (SELECT 1 FROM user_role_link fl JOIN role fr ON fr.id = fl.role_id WHERE fl.user_id = f.id
+            AND fr.title = 'Admins' AND fl.verified = 1 AND fl.is_active = 1 AND fl.created_by <> fl.user_id)
+        ORDER BY f.id LIMIT 1)
     AND NOT EXISTS (SELECT 1 FROM user_role_link rl WHERE rl.user_id = u.id AND rl.created_by <> rl.user_id)
     AND NOT EXISTS (SELECT 1 FROM user_organization_link o WHERE o.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM user_ig_link l WHERE l.user_id = u.id AND l.created_by <> l.user_id)

@@ -209,7 +209,7 @@ impl Body {
 }
 
 /// Field errors in DRF's shape: `{"field": ["message", ...]}`.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Errors(pub Map<String, Value>);
 
 impl Errors {

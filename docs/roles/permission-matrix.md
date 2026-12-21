@@ -179,7 +179,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 
 The reference-list row is five operations and `active/`, `inactive/` two, so the table holds 27. Titles match exactly (W2-TSK-22) and count only through a verified, active, unrevoked link (W2-TSK-23).
 
-### Groups (wave 2, 15 so far)
+### Groups (wave 2, 21)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -196,8 +196,37 @@ The reference-list row is five operations and `active/`, `inactive/` two, so the
 | POST | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | No |
 | PUT, PATCH | `dashboard/ig/{pk}/`, `dashboard/ig/get/{pk}/` | role: Admins, IG Lead, `{code} IGLead` | `{code} IGLead` changes content only, not name, code, category or leads (Q5); Django's PUT refused per-IG leads and its PATCH let them change everything (W2-IGA-22, -43) |
 | DELETE | `dashboard/ig/{pk}/` | role: Admins (`ig.delete`) | No; Django also let IG Lead delete (Q4) |
+| GET | `dashboard/ig/impact-projects/public/` | public | No; projects of active groups only (W2-IGA-58) |
+| GET | `dashboard/ig/{ig_id}/impact-projects/` | login | Projects of a group that is not active only to those who see the group (W2-IGA-58) |
+| POST | `dashboard/ig/{ig_id}/impact-projects/` | role: the group's managers | No; Django refused others with 400 (W2-IGA-4) |
+| PATCH, DELETE | `dashboard/ig/{ig_id}/impact-projects/{project_id}/` | role: the group's managers | No |
+| POST | `dashboard/ig/{ig_id}/impact-projects/{project_id}/image/` | role: the group's managers | No |
 
-The activate row is two operations and the edit row two (PUT on one path, PATCH on the other). Managers of a group are Admins, IG Lead and its `{code} IGLead`. Impact projects are still on Django.
+The activate row is two operations, the edit row two (PUT on one path, PATCH on the other) and the project edit row two. Managers of a group are Admins, IG Lead and its `{code} IGLead`.
+
+### Achievements (wave 2, 23)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/achievement/list/` | login | No |
+| GET | `dashboard/achievement/eligible/`, `progress/` | login | No; the caller's own standing |
+| POST | `dashboard/achievement/claim/{id}/` | login | No; the caller's own claim |
+| POST | `dashboard/achievement/issue-vc/` | login | No; the caller's own holding |
+| GET | `dashboard/achievement/list/user/{muid}/` | public | No; a private profile reads as unknown (Q14) |
+| POST | `dashboard/achievement/create/` | `achievement.manage` | No |
+| PUT | `dashboard/achievement/update/{id}/` | `achievement.manage` | No |
+| DELETE | `dashboard/achievement/delete/{id}/` | `achievement.manage` | No; refused while anyone holds it (Q9) |
+| GET | `dashboard/achievement/simulate/{muid}/`, `debug/{muid}/{id}/` | `achievement.manage` | No |
+| GET | `dashboard/achievement/rules/`, `rules/{id}/` | `achievement.manage` | No |
+| POST | `dashboard/achievement/rules/create/` | `achievement.manage` | No |
+| PATCH | `dashboard/achievement/rules/{id}/` | `achievement.manage` | No |
+| POST | `dashboard/achievement/rules/{id}/activate/`, `deactivate/` | `achievement.manage` | No |
+| POST | `dashboard/achievement/manual-issue/`, `revoke/` | `achievement.manage` | No; never on the caller's own achievements (Q13) |
+| GET | `dashboard/achievement/audit/{muid}/`, `issued-log/` | `achievement.manage` | No |
+| POST | `dashboard/achievement/bulk-issue/` | `achievement.manage` | No; rows naming the caller are refused (Q13) |
+| GET | `dashboard/achievement/bulk-issue/template/` | `achievement.manage` | No |
+
+`achievement.manage` is verified Admins and holders of the `Achievement Management` capability. Rows naming two paths or two methods are two operations each. `bulk-claim/` (Api-Key) stays on Django.
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 

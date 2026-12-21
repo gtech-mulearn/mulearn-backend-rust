@@ -32,6 +32,7 @@ pub mod form;
 pub mod http;
 pub mod ig_media;
 pub mod in_use;
+pub mod json_text;
 pub mod media;
 pub mod media_attach;
 pub mod memo;

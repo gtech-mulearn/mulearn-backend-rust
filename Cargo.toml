@@ -12,6 +12,7 @@ members = [
     "crates/notify",
     "crates/tasks",
     "crates/groups",
+    "crates/achievements",
     "crates/server",
 ]
 
@@ -34,12 +35,14 @@ calendar = { path = "crates/calendar" }
 notify = { path = "crates/notify" }
 tasks = { path = "crates/tasks" }
 groups = { path = "crates/groups" }
+achievements = { path = "crates/achievements" }
 
 anyhow = "1.0.105"
 arc-swap = "1"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "macros", "multipart", "matched-path", "original-uri"] }
 base64 = "0.22"
 bytes = "1.12"
+calamine = "0.40"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10.4", default-features = false, features = ["std"] }
 dotenvy = "0.15"
@@ -71,6 +74,7 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
 unicode-normalization = "0.1.26"
 uuid = { version = "1.29", features = ["v4"] }
+zip = { version = "9.10", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

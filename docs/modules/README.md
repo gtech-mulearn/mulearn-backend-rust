@@ -15,6 +15,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `notify` | `notification/`, `unread-count/`, `read-all/`, `read/`, `delete/all/`, `{id}/read/`, `{id}/archive/`, `{id}/` (wave 2, feed part) | login; own rows and the broadcasts that reach the caller | [notify/](notify/README.md) |
 | `tasks` | `dashboard/task/list-task-type/`, `task-type/{id}/`, `channel/`, `ig/`, `organization/`, `level/`, `task-types/`, `events/`, `task/`, `active/`, `inactive/`, `{id}/` (wave 2, in progress) | reference lists: login; task types and `events/`: Admins; staff tasks: Admins, Fellow, Associate | [tasks/](tasks/README.md) |
 | `groups` | `dashboard/ig/`, `get/{pk}/`, `list/`, `{pk}/join/`, `{pk}/leave/`, `request/`, `request/{pk}/`, `{pk}/activate/`, `{pk}/deactivate/`, `{pk}/`, `impact-projects/public/`, `{pk}/impact-projects/…` (wave 2) | lists: login or anyone; requests: Admins and Company; status and create: Admins, IG Lead; edits: a group's managers; delete: Admins | [groups/](groups/README.md) |
+| `achievements` | `dashboard/achievement/list/`, `eligible/`, `progress/`, `claim/{id}/`, `issue-vc/`, `list/user/{muid}/`, `create/`, `update/{id}/`, `delete/{id}/`, `simulate/…`, `debug/…`, `rules/…`, `manual-issue/`, `revoke/`, `audit/{muid}/`, `issued-log/`, `bulk-issue/…` (wave 2) | learner routes: login; public list: anyone; the rest: Admins and the Achievement Management capability | [achievements/](achievements/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

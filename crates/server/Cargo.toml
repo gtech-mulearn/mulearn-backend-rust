@@ -21,6 +21,7 @@ calendar.workspace = true
 notify.workspace = true
 tasks.workspace = true
 groups.workspace = true
+achievements.workspace = true
 catalog.workspace = true
 identity.workspace = true
 leaderboard.workspace = true
@@ -46,6 +47,7 @@ sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 tower.workspace = true
 uuid.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true
