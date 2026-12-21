@@ -40,7 +40,7 @@ export AUTH_DOMAIN=http://127.0.0.1:8199
 DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj \
     "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
 pids+=($!)
-DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_rs \
+DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_rs QSEVERSE_BASE_URL=https://vc.parity.example \
     "$here/serve_rust.sh" "$profile" 8201 >"$logs/rust.log" 2>&1 &
 pids+=($!)
 

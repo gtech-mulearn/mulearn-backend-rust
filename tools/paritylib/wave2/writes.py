@@ -16,6 +16,7 @@ import uuid
 from ..core import mint, sql
 from .requests import ACTIVE, N, feed, forget_badge, reader_requests
 from .push import ADMIN, PUSH_CHECKS, push_requests, push_rows, setup_push
+from .achievements import ACH_CHECKS, ach_rows, achievement_fixtures, achievement_requests, setup_achievements
 from .groups import GROUP_CHECKS, group_fixtures, group_requests, group_rows, setup_groups
 from .tasks import TASK_CHECKS, setup_tasks, task_fixtures, task_requests, task_rows
 from .team import CHECKS as TEAM_CHECKS
@@ -65,7 +66,8 @@ def write_fixtures(db: str, seed: int) -> dict:
                           WHERE user_id = %s AND assignment_type = 'LEARNER' AND is_active = 1)
                           ORDER BY id LIMIT 1""", main[0])[0][0]
     return {"main": main, "side": users[1], "reader": users[2], "other_ig": other_ig, "admin": sql(db, ADMIN)[0],
-            "tasks": task_fixtures(db, seed), "groups": group_fixtures(db, seed)}
+            "tasks": task_fixtures(db, seed), "groups": group_fixtures(db, seed),
+            "achievements": achievement_fixtures(db, seed)}
 
 
 # name -> (seconds after WHEN, is_read, is_archived, expired)
@@ -122,6 +124,7 @@ def setup_writes(args, fx: dict, seed: int) -> None:
     setup_push(args, w, seed)
     setup_tasks(args, w["tasks"], seed)
     setup_groups(args, w["groups"], seed)
+    setup_achievements(args, w["achievements"], seed)
 
 
 def write_requests(fx: dict, seed: int) -> list[dict]:
@@ -192,6 +195,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
     push_requests(add, s, w, w["admin"])
     reqs += task_requests(w["tasks"], s)
     reqs += group_requests(w["groups"], s)
+    reqs += achievement_requests(w["achievements"], s)
     return reqs
 
 
@@ -211,6 +215,8 @@ def rows_for(db: str, check: str, req: dict) -> list[list[str]]:
         return task_rows(db, check, req["meta"])
     if check in GROUP_CHECKS:
         return group_rows(db, check, req["meta"])
+    if check in ACH_CHECKS:
+        return ach_rows(db, check, req["meta"])
     return sql(db, CHECKS[check], req["meta"]["user"])
 
 
