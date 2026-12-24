@@ -7,23 +7,25 @@
 //! `muid`, `karma` or `level` (its order), always then by id; a missing or unknown `sortBy` keeps the default
 //! order, the id (Django dropped every order then: W3-ZD-6). The file holds every member by id, ignores the
 //! search and sort as Django did, is streamed page by page, is recorded first ([`users::export`],
-//! W3-ZD-14) and counts against [`super::EXPORTS`] (W3-ZD-13).
+//! W3-ZD-14) and counts against [`super::EXPORTS`] (W3-ZD-13). Paging, ranks and the stream are
+//! [`crate::scope::roster`]'s, shared with the campus lists.
 
 use axum::response::Response;
 use chrono::NaiveDateTime;
-use leaderboard::peers::{PeerBoard, WalletKey};
+use leaderboard::peers::WalletKey;
 use platform::auth::AuthUser;
-use platform::csv_export::{self, Keyset, Page, Pages};
+use platform::csv_export::{self, Page, Pages};
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
 use platform::sql::Where;
 use serde_json::{Map, Value, json};
-use sqlx::{FromRow, MySqlPool};
+use sqlx::FromRow;
 
 use super::{Kind, home_of};
 use crate::CampusState;
-use crate::scope::{Scope, ranks};
+use crate::scope::Scope;
+use crate::scope::roster::{self, Ranked, Rows};
 
 /// The columns of a row and of the file, in order.
 pub const HEADER: [&str; 5] = ["full_name", "muid", "karma", "rank", "level"];
@@ -95,12 +97,17 @@ pub struct Student {
     level: Option<String>,
 }
 
-impl Student {
-    /// The wallet's rank key; `None` without a wallet.
-    pub fn key(&self) -> Option<WalletKey> {
-        Some(WalletKey::new(self.karma?, self.wallet_updated?, self.wallet_created?))
+impl Ranked for Student {
+    fn user_id(&self) -> &str {
+        &self.id
     }
 
+    fn wallet(&self) -> Option<WalletKey> {
+        Some(WalletKey::new(self.karma?, self.wallet_updated?, self.wallet_created?))
+    }
+}
+
+impl Student {
     /// The values in [`HEADER`] order, with the member's `rank`.
     pub fn values(&self, rank: Option<u64>) -> [Value; 5] {
         [json!(self.full_name), json!(self.muid), json!(self.karma), json!(rank), json!(self.level)]
@@ -119,35 +126,18 @@ pub async fn list(kind: Kind, st: &CampusState, user: &AuthUser, raw: Option<&st
     let search = PageQuery::parse(raw).search;
     let w = filter(&scope, search.as_deref());
     let list = List { count_from: count_from(search.is_some()), ..STUDENTS };
-    let page = list.fetch::<Student>(&st.core.pool, raw, &w.sql(), w.args()).await?;
-    let ids: Vec<String> = page.rows.iter().map(|r| r.id.clone()).collect();
-    let ranks = ranks::of(&st.core.pool, &scope, &ids).await?;
-    let data: Vec<Value> = page.rows.iter().map(|r| r.json(ranks.get(&r.id).copied())).collect();
+    let page = roster::page::<Student>(&st.core.pool, &list, raw, &w, &scope.members()).await?;
+    let data: Vec<Value> = page.rows.iter().map(|(r, rank)| r.json(*rank)).collect();
     Ok(paged::respond(&data, &page.pagination))
 }
 
 /// Every member, by id, a page at a time, ranked on the board loaded at the start.
-struct Export {
-    pool: MySqlPool,
-    keys: Keyset,
-    board: PeerBoard,
-}
+struct Export(Rows<Student>);
 
 impl Pages for Export {
     async fn next(&mut self) -> sqlx::Result<Option<Page>> {
-        let Some((w, tail)) = self.keys.page() else { return Ok(None) };
-        let sql = format!("{} WHERE {}{tail}", STUDENTS.select, w.sql());
-        let rows: Vec<Student> =
-            platform::bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), w.args().iter().cloned())
-                .fetch_all(&self.pool)
-                .await?;
-        self.keys.advance(rows.last().map(|r| r.id.clone()), rows.len());
-        let board = &self.board;
-        let cells = |r: &Student| {
-            let rank = r.key().map(|k| u64::from(board.rank(k)));
-            r.values(rank).iter().map(csv_export::cell).collect()
-        };
-        Ok(Some(rows.iter().map(cells).collect()))
+        let Some(rows) = self.0.next().await? else { return Ok(None) };
+        Ok(Some(rows.iter().map(|(r, rank)| r.values(*rank).iter().map(csv_export::cell).collect()).collect()))
     }
 }
 
@@ -161,9 +151,8 @@ pub async fn csv(kind: Kind, st: &CampusState, user: &AuthUser) -> ApiResult<Res
     let route = kind.route("student-details/csv/");
     let detail = json!({ kind.region_key(): kind.region_id(&home) });
     users::export::record(&st.core.pool, user.id(), ("user", &route), STUDENTS.count_from, &w, detail).await?;
-    let board = ranks::board(&st.core.pool, &scope).await?;
-    let pages = Export { pool: st.core.pool.clone(), keys: Keyset::new(w, "u.id"), board };
-    Ok(csv_export::download(kind.students_file(), &HEADER, pages))
+    let rows = Rows::new(&st.core.pool, STUDENTS.select, w, &scope.members()).await?;
+    Ok(csv_export::download(kind.students_file(), &HEADER, Export(rows)))
 }
 
 #[cfg(test)]
@@ -194,7 +183,8 @@ mod tests {
             s.json(Some(3)).to_string(),
             r#"{"full_name":"Asha, K","muid":"asha@mulearn","karma":40,"rank":3,"level":null}"#
         );
-        assert_eq!(s.key(), Some(WalletKey::new(40, t(2), t(1))));
+        assert_eq!(s.wallet(), Some(WalletKey::new(40, t(2), t(1))));
+        assert_eq!(s.user_id(), "u");
         let cells: Vec<String> = s.values(Some(3)).iter().map(csv_export::cell).collect();
         assert_eq!(csv_export::line(&cells), "\"Asha, K\",asha@mulearn,40,3,\r\n");
     }
@@ -202,7 +192,7 @@ mod tests {
     #[test]
     fn no_wallet_no_karma_no_rank() {
         let s = student(None);
-        assert_eq!(s.key(), None);
+        assert_eq!(s.wallet(), None);
         assert_eq!(s.json(None)["karma"], Value::Null);
         assert_eq!(s.json(None)["rank"], Value::Null);
     }

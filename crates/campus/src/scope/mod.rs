@@ -14,9 +14,14 @@
 //!   CSV of this crate reads members through [`Scope::members`] (a term over `user u`) or [`pairs`] (a
 //!   member per group), and both are built from [`MEMBER_LINKS`] and [`Scope::member_links`].
 //!
+//! - **A campus mentor** of a college holds an active `CAMPUS_MENTOR` grant for it from an approved mentor
+//!   application ([`campus_mentor`]): Django's `is_approved_campus_mentor`, which admits them to the campus
+//!   staff pages of their own college.
+//!
 //! Organisation types are compared in SQL, as Django compared them: the collation folds case and accents.
 
 pub mod ranks;
+pub mod roster;
 pub mod totals;
 
 use platform::sql::{Arg, Where};
@@ -187,6 +192,24 @@ pub async fn home(conn: &mut MySqlConnection, user_id: &str) -> sqlx::Result<Opt
     .await
 }
 
+/// The test of [`campus_mentor`]: the user's active `CAMPUS_MENTOR` grant for the college, from an approved
+/// application (`get_mentor_scopes`; the status and the scope type are compared in SQL, as Django's ORM did).
+///
+/// ```
+/// assert!(campus::scope::CAMPUS_MENTOR.contains("a.status = 'APPROVED' AND g.is_active = 1"));
+/// ```
+pub const CAMPUS_MENTOR: &str = "SELECT EXISTS (SELECT 1 FROM mentor_scope_grant g JOIN mentor_application a \
+     ON a.id = g.application_id WHERE a.user_id = ? AND a.status = 'APPROVED' AND g.is_active = 1 \
+     AND g.scope_type = 'CAMPUS_MENTOR' AND g.scope_id = ?)";
+
+/// Whether `user_id` is an approved campus mentor of `college` ([`CAMPUS_MENTOR`]).
+///
+/// # Errors
+/// A failed query.
+pub async fn campus_mentor(conn: &mut MySqlConnection, user_id: &str, college: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar(CAMPUS_MENTOR).bind(user_id).bind(college).fetch_one(conn).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,6 +245,14 @@ mod tests {
         let w = Scope::Assigned("me".into()).colleges();
         assert_eq!(w.sql(), format!("mo.org_type = 'College' AND {ASSIGNED}"));
         assert_eq!(w.args(), &[Arg::Str("me".into())]);
+    }
+
+    #[test]
+    fn a_campus_mentor_holds_a_grant_for_that_college() {
+        for term in ["a.user_id = ?", "g.scope_type = 'CAMPUS_MENTOR'", "g.scope_id = ?", "g.is_active = 1"] {
+            assert!(CAMPUS_MENTOR.contains(term), "{term}");
+        }
+        assert_eq!(CAMPUS_MENTOR.matches('?').count(), 2);
     }
 
     #[test]

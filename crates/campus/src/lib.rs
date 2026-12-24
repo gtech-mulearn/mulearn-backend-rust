@@ -1,5 +1,6 @@
 //! Campus pages (wave 3): the verified-college and region scope with the one membership query
-//! ([`scope`]), the zonal and district dashboards ([`region`]) and the enabler workspace ([`enabler`]).
+//! ([`scope`]), the zonal and district dashboards ([`region`]), the enabler workspace ([`enabler`]) and the
+//! campus pages of one college ([`college`]).
 //!
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
@@ -7,8 +8,14 @@
 //! | `dashboard/district/district-details/`, `top-campus/`, `student-level/`, `student-details/`, `student-details/csv/`, `college-details/`, `college-details/csv/` | GET | `district.dashboard`, own district | [`region`] |
 //! | `dashboard/enabler/home-summary/`, `reports/`, `campuses/`, `campuses/<campus_id>/review/` | GET | `enabler.workspace`, own verified campuses | [`enabler`] |
 //! | `dashboard/enabler/campuses/<campus_id>/notes/` | GET, POST, PATCH, DELETE | `enabler.workspace`, own notes | [`enabler::notes`] |
+//! | `dashboard/campus/home-summary/`, `member-funnel/`, `circle-health/`, `recent-activity/` | GET | login, own college | [`college::home`], [`college::circles`] |
+//! | `dashboard/campus/campus-list/`, `student-level/[<org_id>/]`, `weekly-karma/[<org_id>/]` | GET | login | [`college::charts`] |
+//! | `dashboard/campus/campus-details/`, `student-details/`, `student-details/csv/`, `students/<muid>/activity/` | GET | campus staff, own college | [`college`] |
+//! | `dashboard/campus/<org_id>/`, `<org_id>/karma-by-cluster/`, `<org_id>/leaderboard/` | GET | login, any college | [`college::public`], [`college::leaderboard`] |
+//! | `dashboard/campus/student-list/` | none (405) | | [`college`] |
 #![forbid(unsafe_code)]
 
+pub mod college;
 pub mod enabler;
 pub mod region;
 pub mod scope;
@@ -54,5 +61,5 @@ pub fn router(state: CampusState) -> Router {
     for kind in region::Kind::BOTH {
         router = router.merge(region::router(kind));
     }
-    router.merge(enabler::router()).with_state(state)
+    router.merge(enabler::router()).merge(college::router()).with_state(state)
 }

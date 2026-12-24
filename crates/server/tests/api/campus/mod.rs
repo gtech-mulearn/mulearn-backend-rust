@@ -1,7 +1,8 @@
-//! The zonal and district dashboards (`dashboard/zonal/*`, `dashboard/district/*`) and the enabler
-//! workspace (`dashboard/enabler/*`) against a small world each test builds ([`World`]): zones, districts
-//! and colleges named `W3ZD …` with ids `w3zd-…` (they sort after every seeded id, so no other suite's
-//! first-row pick meets them), throwaway members, wallets, levels, karma logs, role links and notes.
+//! The zonal and district dashboards (`dashboard/zonal/*`, `dashboard/district/*`), the enabler workspace
+//! (`dashboard/enabler/*`) and the campus pages (`dashboard/campus/*`) against a small world each test builds
+//! ([`World`]): zones, districts and colleges named `W3ZD …` with ids `w3zd-…` (they sort after every seeded
+//! id, so no other suite's first-row pick meets them), throwaway members, wallets, levels, karma logs, role
+//! links and notes.
 //!
 //! Every row a world writes is created by its owner, a throwaway account, or belongs to one of its
 //! throwaway members: dropping them removes all of it (the foreign keys cascade), and a world first sweeps
@@ -9,12 +10,17 @@
 //! would rank against each other.
 
 mod access;
+mod college_world;
 mod colleges;
 mod details;
 mod enabler;
 mod enabler_notes;
 mod enabler_reads;
 mod levels;
+mod staff_access;
+mod staff_home;
+mod staff_pages;
+mod staff_students;
 mod students;
 mod top;
 
@@ -376,6 +382,7 @@ pub enum Link {
 /// Removes what a failed run left: its accounts (and with them, by the foreign keys, everything they made),
 /// then any row named like a world's.
 async fn sweep(pool: &MySqlPool) {
+    college_world::leftovers(pool).await;
     let left: Vec<(String, String)> =
         sqlx::query_as("SELECT id, muid FROM `user` WHERE muid LIKE 'rs-tmp-w3zd-%'").fetch_all(pool).await.unwrap();
     for (id, muid) in left {

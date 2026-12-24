@@ -5,6 +5,7 @@ The campus module owns the pages of people who look after colleges. Wave 3 build
 - **`campus::scope`**: which colleges a page covers (a college, a district, a zone, an Enabler's campuses or the whole platform) and who counts as a member of them. Every card, list, rank, chart and file of the module reads members through this one definition, and the later campus pieces (the campus staff pages) use it too.
 - **`campus::region`**: the zonal and district dashboards, one implementation for both, mounted under `dashboard/zonal/` and `dashboard/district/`.
 - **`campus::enabler`**: the enabler workspace under `dashboard/enabler/`: an Enabler's campuses, their summary and report, and the Enabler's private follow-up notes on each campus.
+- **`campus::college`**: the campus pages of one college under `dashboard/campus/`: the staff home, details, charts and member lists of the caller's college, and the pages any login reads about any college.
 
 | Part | Routes (`dashboard/zonal/…` / `dashboard/district/…`) | Methods | Access | Status |
 |---|---|---|---|---|
@@ -50,6 +51,36 @@ The campus module owns the pages of people who look after colleges. Wave 3 build
   - Each write is one transaction that first locks the caller's row (ADR 0017), so their links cannot change before the commit; a caller suspended or erased meanwhile gets 400 "User not found". A body that is not a JSON object is DRF's 400.
 - **Report** (`reports/`): Django's shape and numbers: `period` `"30d"`, `summary` `{assigned_campuses, active_campuses (= assigned), at_risk_campuses: 0, followups_closed, followups_pending}` and one `{campus_id, campus_name, followups_pending}` per campus, by title then id. The follow-ups are the caller's own notes on their campuses, `open` and `closed` compared in SQL (case-insensitive), in one query.
 
+## The campus pages
+
+| Part | Routes (`dashboard/campus/…`) | Methods | Access | Status |
+|---|---|---|---|---|
+| Home summary and funnel | `home-summary/`, `member-funnel/` | GET | a verified College link | served |
+| Circle health and recent circles | `circle-health/`, `recent-activity/` | GET | same | served |
+| Own charts | `student-level/`, `weekly-karma/` | GET | same | served |
+| Details | `campus-details/` | GET | campus staff | served |
+| Student list and file | `student-details/`, `student-details/csv/` | GET | same | served |
+| A member's karma timeline | `students/<muid>/activity/` | GET | same, members of their college | served |
+| Campus list | `campus-list/` | GET | any login | served |
+| A college's charts | `student-level/<org_id>/`, `weekly-karma/<org_id>/` | GET | same | served |
+| A college's page and clusters | `<org_id>/`, `<org_id>/karma-by-cluster/` | GET | same | served |
+| A college's leaderboard | `<org_id>/leaderboard/` | GET | same; staff fields for its staff | served |
+| Old student list | `student-list/` | none | | 405 (W3-CMP-2) |
+
+The fixed paths win over `<org_id>/` (axum matches static segments first). Every other method answers 405. The caller's college is their newest verified College link (`users::org_verify::campus_college`; owner default Q-B1). **Campus staff** hold a verified, active Campus Lead, Lead Enabler or Enabler role link (`campus.read`), or an approved, active campus mentor grant for that college (`campus::scope::campus_mentor`). Others get 403 with Django's text; staff without a college get 400 "User have no organization" (owner default B-Q9). The home pages answer 404 `CAMPUS_NOT_FOUND` without a college, as in Django; the own charts answer 400 "User have no organization". An `<org_id>` that is not a College is 400 "College not found" (page) or "Campus not found" (the others).
+
+- **Members** are the scope's: verified College links of active accounts, each person once. Each is shown on their member link, their newest verified link to the college, which gives the join date, graduation year, department and alumni flag.
+- **Home summary** (`home-summary/?period=7d|30d|60d|90d`, default `30d`): the campus head, four cards (active members, total karma, active circles, campus rank), the funnel, circle health and the ten newest circles, read in parallel. "Active" is approved karma in the period; each delta compares the period with the one before it; total karma's delta is the karma earned in the period. The campus rank is its place by `cached_total_karma` among colleges with members, as on the details page.
+- **Funnel**: `registered` (active accounts with any link to the college), then of its members: `onboarded` (all of them), `active` (approved karma in 30 days), `level_2_plus` and `circle_lead` (leading one of its circles); each with its share of `registered` (`max`), rounded to two places.
+- **Circle health**: each circle of the college with its accepted members, its meetings in 30 days and its last meeting, by id. **Recent circles** take `limit` (default 10, clamped to 1–50; not an integer is 400) and come newest first, with their creators' pictures read in one batch.
+- **Charts**: members per level by `level_order`, and approved karma per UTC day for the last seven days, zeros included, in one grouped query.
+- **Details** (`campus-details/`): totals, active members (30 days), karma of the last 7 and 30 days, the campus level, the active chapters, the rank, the Campus Lead and the Lead Enabler (the first link of each), and the social links, in parallel. Office holders are held role links of members, by link id.
+- **The public page** (`<org_id>/`): the college's head, totals, rank, offices, execom (titles flagged `is_execom_role`), the ten members with most karma (ties by wallet creation, then id), active chapters with their members' karma, clusters and social links; every picture in one batch. **Clusters** sum members' karma by the IG category of their first active LEARNER link; members without one are `unclustered`.
+- **The student list** shows each member's `user_id`, name, μID, karma, rank, level, join date, last karma date, graduation year, department, alumni flag, active LEARNER IG links and accepted circles. It filters by `is_alumni` (when present: `true` in any case keeps alumni, anything else the others), `ig` and `category` (one IG link matching both); ranks are among the members the filters keep, the search aside. It searches name and level name and sorts by `full_name`, `muid`, `karma`, `level`, `join_date`, `email`, `mobile` or `is_alumni`, then by id.
+- **The file** "Campus Student Details.csv" has Django's twelve columns (no `user_id`), keeps the filters and the search, and streams every row by id, gzip-compressed. Each download first writes a `USER_EXPORT` audit row with the route `campus/student-details/csv/`, the college and the number of rows.
+- **The leaderboard** ranks a college's members among all of them and lists them in rank order, then id. Any login reads names, μIDs, karma, rank, level, IG and circle counts and pictures; the dates, graduation year, department and alumni flag are only for the college's staff, and only staff can filter by `pass_out_year` or `is_alumni` or sort by `join_date`, `graduation_year` or `is_alumni` (owner default B-Q3). Everyone filters by `ig_id` and `category` and searches name and μID.
+- **The activity timeline** lists a member's karma logs newest first, with the task, its IG (left out when there is none), the karma and `Approved`, `Rejected` or `Pending`; it searches the task title and IG name. An unknown μID is 400 "Student not found"; a person who is not a member of the caller's college is 400 "Student not found in this campus".
+
 ## Changes from Django
 
 | Number | Change |
@@ -78,6 +109,16 @@ The campus module owns the pages of people who look after colleges. Wave 3 build
 | W3-ENH-9 | Notes come newest first, then by id; campuses by title, then id. Django had no tiebreak and listed campuses in id order. |
 | W3-ENH-10 | The note author's name and the campus zone are read in the page query. Django read them once per row. |
 | W3-ENH-15 | Sensitive: see the confidential list (owner default E-Q2). |
+| W3-CMP-2 | `student-list/` is not served (405). Django failed with a 500 on every call. |
+| W3-CMP-3 | Student list and leaderboard rows carry `user_id`. The leaderboard counts `lc_count`; Django always sent 0. |
+| W3-CMP-8 | Office holders, execom and leads are verified, active role links of members only, by link id. |
+| W3-CMP-9 | Each member shows once, on their member link, and every filter reads that link. Chapter counts and karma count each member once; the top learners skip suspended accounts and break ties by id. |
+| W3-CMP-10 | The home cards show the asked period, deltas against the previous period and the campus rank. "Active" is approved karma in 30 days (in the period on the home cards) on every campus page. |
+| W3-CMP-11 | A `limit` that is not an integer is 400, and the limit is clamped to 1–50. Django failed with a 500. |
+| W3-CMP-13 | The pages read in a few bounded queries, with no query per row; the file streams by id. Django loaded and ranked every wallet of the platform in Python. |
+| W3-CMP-17 | Staff refusals are 403 with Django's text (owner default B-Q9). |
+| W3-ZD-4, -7, -9, -11 | The campus pages use the shared scope: the same members, levels by `level_order`, and ranks where equal wallets share a place. The leaderboard's default order is the rank order, then id. |
+| W3-CMP-18, -23 | Sensitive: see the confidential list (owner defaults Q-B1 and B-Q3). |
 
 A college without a district answers 400 like a caller without a college; Django failed with a 500.
 
