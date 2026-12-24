@@ -4,18 +4,11 @@
 //! compared as it settles, and parents are picked from the seed's rows.
 
 use serde_json::{Value, json};
-use sqlx::MySqlPool;
 
-use crate::common::{TestApp, settled};
+use crate::common::{TestApp, pairs, settled};
 
 /// Rows the location admin tests write are named `w1-...`.
 const SEEDED: &str = "name NOT LIKE 'w1-%'";
-
-async fn pairs(pool: &MySqlPool, sql: &str, key: &str) -> Value {
-    let rows: Vec<(String, String)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(sql.to_owned())).fetch_all(pool).await.unwrap();
-    Value::Array(rows.into_iter().map(|(id, v)| json!({"id": id, key: v})).collect())
-}
 
 /// `{wrap: rows of sql}` equals the answer at `path` as it settles; returns
 /// the answer.

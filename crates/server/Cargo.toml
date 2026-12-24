@@ -23,6 +23,7 @@ tasks.workspace = true
 groups.workspace = true
 achievements.workspace = true
 users.workspace = true
+accounts.workspace = true
 catalog.workspace = true
 identity.workspace = true
 leaderboard.workspace = true

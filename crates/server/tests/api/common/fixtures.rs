@@ -114,3 +114,10 @@ pub async fn admin(pool: &MySqlPool) -> Fixture {
 pub async fn someone(pool: &MySqlPool) -> Fixture {
     pick(pool, &format!("{ACTIVE} AND NOT {SEED_ADMIN}"), 0).await
 }
+
+/// `[{id, <key>: value}]` from the `(id, value)` rows of `sql`, in order.
+pub async fn pairs(pool: &MySqlPool, sql: &str, key: &str) -> Value {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.to_owned())).fetch_all(pool).await.unwrap();
+    Value::Array(rows.into_iter().map(|(id, v)| json!({"id": id, key: v})).collect())
+}

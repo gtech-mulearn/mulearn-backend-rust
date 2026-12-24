@@ -1,4 +1,5 @@
-"""Wave 2 reads: the notification feed and the unread badge, then the user pages (users.py).
+"""Wave 2 reads: the notification feed and the unread badge, then the user pages (users.py) and the
+signup lists (accounts.py).
 
 The seeded parity copy has no notifications of its own users, so the read phase only covers
 tokens and an empty feed. The filter matrix (`reader_requests`) runs at the start of the writes
@@ -28,8 +29,10 @@ def fixtures(db: str, seed: int) -> dict:
                         AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.user_id = u.id)
                         ORDER BY u.id LIMIT 1 OFFSET {seed}""")[0]
     stranger = sql(db, "SELECT id FROM notification ORDER BY id LIMIT 1")[0][0]
+    from .accounts import account_fixtures
     from .users import user_fixtures
-    return {"empty": empty, "stranger": stranger, "writes": write_fixtures(db, seed), "users": user_fixtures(db, seed)}
+    return {"empty": empty, "stranger": stranger, "writes": write_fixtures(db, seed), "users": user_fixtures(db, seed),
+            "accounts": account_fixtures(db, seed)}
 
 
 def feed(query: str = "") -> str:
@@ -50,8 +53,9 @@ def read_requests(fx: dict, seed: int) -> list[dict]:
     add("badge:no-token", f"{N}/unread-count/", None)
     add("feed:bad-token", feed(), mint(euid, emuid, bad_signature=True))
     add("feed:expired-token", feed(), mint(euid, emuid, expired=True))
+    from .accounts import account_reads
     from .users import user_reads
-    return reqs + user_reads(fx["users"], seed)
+    return reqs + user_reads(fx["users"], seed) + account_reads(fx["accounts"], seed)
 
 
 def reader_requests(user: list[str], day: str, seed: int) -> list[dict]:

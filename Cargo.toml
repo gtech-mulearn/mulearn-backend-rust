@@ -14,6 +14,7 @@ members = [
     "crates/groups",
     "crates/achievements",
     "crates/users",
+    "crates/accounts",
     "crates/server",
 ]
 
@@ -38,6 +39,7 @@ tasks = { path = "crates/tasks" }
 groups = { path = "crates/groups" }
 achievements = { path = "crates/achievements" }
 users = { path = "crates/users" }
+accounts = { path = "crates/accounts" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

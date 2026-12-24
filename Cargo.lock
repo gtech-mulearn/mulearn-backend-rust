@@ -3,6 +3,19 @@
 version = 4
 
 [[package]]
+name = "accounts"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "moka",
+ "platform",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "achievements"
 version = "0.1.0"
 dependencies = [
@@ -2457,6 +2470,7 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "accounts",
  "achievements",
  "anyhow",
  "axum",
