@@ -155,9 +155,12 @@ pub async fn write(
     req: &Request,
 ) -> sqlx::Result<(String, bool)> {
     let now = now_micros();
-    let org_type: String =
-        sqlx::query_scalar("SELECT org_type FROM organization WHERE id = ?").bind(org).fetch_one(&mut *conn).await?;
-    let is_college = org_type == "College";
+    // Compared in SQL, as the college memberships below are: a type stored
+    // as `college` is a College too (W3-ORG-9).
+    let is_college: bool = sqlx::query_scalar("SELECT org_type = 'College' FROM organization WHERE id = ?")
+        .bind(org)
+        .fetch_one(&mut *conn)
+        .await?;
     let link = if is_college {
         let alumni = is_alumni(req.graduation_year.as_deref());
         let ids: Vec<String> = sqlx::query_scalar(

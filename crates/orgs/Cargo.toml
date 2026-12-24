@@ -1,6 +1,6 @@
 [package]
 name = "orgs"
-description = "μLearn organisations: affiliations (both route sets) today; organisations, departments and verification later."
+description = "μLearn organisations: organisation records and their lists, departments, organisation requests and affiliations."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,12 +8,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+accounts.workspace = true
 axum.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 platform.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+users.workspace = true
 uuid.workspace = true
 
 [lints]

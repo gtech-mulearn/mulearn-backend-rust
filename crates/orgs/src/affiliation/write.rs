@@ -16,7 +16,7 @@ use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
-use platform::audit::{self, Action, Entry};
+use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Body, CharSpec, Errors};
@@ -28,6 +28,7 @@ use sqlx::MySqlConnection;
 
 use super::{Set, TAKEN, UNKNOWN, deleted, edited};
 use crate::OrgsState;
+use crate::trail::{self, About};
 
 /// What still uses an affiliation.
 pub const USES: [Use; 1] = [Use { label: "organisations", table: "organization", column: "affiliation_id" }];
@@ -78,18 +79,9 @@ async fn record(
     old: Option<&str>,
     new: Option<&str>,
 ) -> sqlx::Result<()> {
-    let entry = Entry {
-        action,
-        actor_id: user.id(),
-        subject_id: None,
-        ig_id: None,
-        entity_name: ENTITY,
-        entity_id: id,
-        old_data: old.map(|t| json!({"title": t})),
-        new_data: new.map(|t| json!({"title": t})),
-        remarks: None,
-    };
-    audit::record(conn, entry).await.map(|_| ())
+    let about = About { entity: ENTITY, id, subject: None };
+    let title = |t: &str| json!({"title": t});
+    trail::record(conn, action, user.id(), about, old.map(title), new.map(title)).await
 }
 
 /// A create on route set `set`.

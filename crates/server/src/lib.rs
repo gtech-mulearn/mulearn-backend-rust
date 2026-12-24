@@ -16,6 +16,8 @@ pub fn api(core: &Core) -> Router {
     let boards = leaderboard::LeaderboardState::new(core.clone());
     let profile_state = profile::ProfileState::new(core.clone(), boards.boards.clone());
     let site_state = site::SiteState::new(core.clone(), profile_state.catalogue.clone());
+    let accounts_state = accounts::AccountsState::new(core.clone());
+    let orgs_state = orgs::OrgsState::new(core.clone(), accounts_state.lists.clone());
     let api = Router::new()
         .merge(leaderboard::router(boards))
         .merge(profile::router(profile_state))
@@ -29,11 +31,11 @@ pub fn api(core: &Core) -> Router {
         .merge(groups::router(groups::GroupsState::new(core.clone())))
         .merge(achievements::router(achievements::AchievementsState::new(core.clone())))
         .merge(users::router(users::UsersState::new(core.clone())))
-        .merge(accounts::router(accounts::AccountsState::new(core.clone())))
+        .merge(accounts::router(accounts_state))
         .merge(email_verification::router(email_verification::EmailState::new(core.clone())))
         .merge(campus::router(campus::CampusState::new(core.clone())))
         .merge(roles::router(roles::RolesState { core: core.clone() }))
-        .merge(orgs::router(orgs::OrgsState { core: core.clone() }))
+        .merge(orgs::router(orgs_state))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

@@ -251,7 +251,7 @@ A row with several methods or paths is one operation for each method on each pat
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
-### Roles and affiliations (wave 3, 21)
+### Roles and organisations (wave 3, 35)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -265,8 +265,19 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 | GET, POST | `dashboard/organisation/institutes/org/affiliation/show/`, `create/` | `organisation.manage` | No |
 | PUT, DELETE | `dashboard/organisation/institutes/org/affiliation/edit/{id}/`, `delete/{id}/` | `organisation.manage` | No |
 | GET | `dashboard/organisation/affiliation/list/` | `organisation.manage` | No |
+| GET | `dashboard/organisation/institutes/{org_type}/`, `{org_type}/{district_id}/` | public, 600 a minute per client | No |
+| GET | `dashboard/organisation/institutes/{org_type}/csv/`, `info/{org_code}/`, `prefill/{org_code}/` | `organisation.manage` | No |
+| POST | `dashboard/organisation/institutes/create/` | `organisation.manage` | No |
+| PUT | `dashboard/organisation/institutes/edit/{org_code}/` | `organisation.manage` | No |
+| DELETE | `dashboard/organisation/institutes/delete/{org_code}/` | `organisation.manage` | No; refused while anything uses the organisation |
+| GET | `dashboard/organisation/departments/` | `organisation.manage` | No |
+| POST | `dashboard/organisation/departments/create/` | `organisation.manage` | No |
+| PUT | `dashboard/organisation/departments/edit/{department_id}/` | `organisation.manage` | No |
+| DELETE | `dashboard/organisation/departments/delete/{department_id}/` | `organisation.manage` | No; refused while anything names the department |
+| GET | `dashboard/organisation/verify/list/` | `organisation.manage` | No |
+| POST | `dashboard/organisation/verify/{uorg_id}/` | `organisation.manage` | No; a College approval grants the requester the Student role |
 
-The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django.
+The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django. So do organisation merges, `transfer/`, `import/`, `base-template/` and the organisation karma routes.
 
 ### Permissions
 

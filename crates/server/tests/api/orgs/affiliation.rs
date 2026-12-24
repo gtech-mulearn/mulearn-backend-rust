@@ -11,16 +11,12 @@ const TAKEN: &str = "Affiliation already exist";
 
 /// `(action, actor, old_data, new_data)` of the audit rows about `id`.
 async fn audits(pool: &MySqlPool, id: &str) -> Vec<(String, String, Option<Value>, Option<Value>)> {
-    let rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT action_type, actor_user_id, CAST(old_data AS CHAR), CAST(new_data AS CHAR) FROM system_action_log
-          WHERE entity_name = 'org_affiliation' AND entity_id = ? ORDER BY created_at, id",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await
-    .unwrap();
-    let parse = |t: Option<String>| t.map(|t| serde_json::from_str(&t).unwrap());
-    rows.into_iter().map(|(a, b, o, n)| (a, b, parse(o), parse(n))).collect()
+    let some = |v: Value| (!v.is_null()).then_some(v);
+    super::audits(pool, "org_affiliation", id)
+        .await
+        .into_iter()
+        .map(|(a, b, _, o, n)| (a, b, some(o), some(n)))
+        .collect()
 }
 
 /// The id of the affiliation titled `title`.

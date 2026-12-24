@@ -22,10 +22,12 @@
 //! 400 (W2-REG-16: Django 500), and a `search` that is not text "Not a valid
 //! string." (W2-REG-15: Django 500).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{MethodRouter, get};
 use bytes::Bytes;
@@ -113,13 +115,39 @@ pub fn labelled(rows: Vec<(String, String)>, label: &str) -> Vec<Value> {
 }
 
 /// The fixed lists' envelope bytes, kept 60 s and built once for requests
-/// that ask together.
+/// that ask together. Entries are keyed by a generation that
+/// [`Self::invalidate`] moves on (as `catalog::lists::Dropdowns`), so a list
+/// built from rows read before a write lands under a key no later request
+/// asks for: moka's `invalidate_all` alone would keep such a build's result.
 #[derive(Clone)]
-pub struct Cached(Cache<Fixed, Bytes>);
+pub struct Cached {
+    cache: Cache<(Fixed, u64), Bytes>,
+    generation: Arc<AtomicU64>,
+}
 
 impl Default for Cached {
     fn default() -> Self {
-        Self(Cache::builder().max_capacity(8).time_to_live(Duration::from_mins(1)).build())
+        let cache = Cache::builder().max_capacity(16).time_to_live(Duration::from_mins(1)).build();
+        Self { cache, generation: Arc::default() }
+    }
+}
+
+impl Cached {
+    /// The cached bytes of `kind`, or `load`'s, built once for requests
+    /// that ask together.
+    async fn get_with<F>(&self, kind: Fixed, load: F) -> ApiResult<Bytes>
+    where
+        F: Future<Output = Result<Bytes, ApiError>>,
+    {
+        let generation = self.generation.load(Ordering::Acquire);
+        memo::get_or_build(&self.cache, (kind, generation), kind.spec().0, load).await
+    }
+
+    /// After a committed organisation or department write (the `orgs`
+    /// routes): the next request reads the lists again.
+    pub fn invalidate(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.cache.invalidate_all();
     }
 }
 
@@ -133,7 +161,8 @@ async fn load(pool: MySqlPool, kind: Fixed) -> Result<Bytes, ApiError> {
 pub fn fixed(kind: Fixed) -> MethodRouter<AccountsState> {
     get(move |State(st): State<AccountsState>| async move {
         let pool = st.core.pool.clone();
-        memo::envelope(&st.lists.0, kind, kind.spec().0, load(pool, kind)).await
+        let bytes = st.lists.get_with(kind, load(pool, kind)).await?;
+        Ok::<_, ApiError>(envelope::json_bytes(StatusCode::OK, bytes))
     })
 }
 
@@ -266,5 +295,34 @@ mod tests {
         ] {
             assert!(kind.spec().2.ends_with(", id"), "{kind:?}");
         }
+    }
+
+    /// A list built from rows read before a write must not be served after
+    /// it: moka's `invalidate_all` alone keeps what a running build inserts.
+    #[tokio::test]
+    async fn a_build_running_across_a_write_is_not_kept() {
+        let lists = Cached::default();
+        let kept = lists.get_with(Fixed::Roles, async { Ok(Bytes::from_static(b"kept")) }).await.unwrap();
+        let cached = lists.get_with(Fixed::Roles, async { Ok(Bytes::from_static(b"other")) }).await.unwrap();
+        assert_eq!((kept.as_ref(), cached.as_ref()), (&b"kept"[..], &b"kept"[..]), "kept until a write");
+        let (started, building) = tokio::sync::oneshot::channel::<()>();
+        let (release, wait) = tokio::sync::oneshot::channel::<()>();
+        let slow = lists.clone();
+        let before = tokio::spawn(async move {
+            slow.get_with(Fixed::Colleges, async move {
+                started.send(()).unwrap();
+                wait.await.unwrap();
+                Ok(Bytes::from_static(b"before"))
+            })
+            .await
+        });
+        building.await.unwrap();
+        lists.invalidate();
+        release.send(()).unwrap();
+        assert_eq!(before.await.unwrap().unwrap(), "before", "the running request gets its build");
+        let after = lists.get_with(Fixed::Colleges, async { Ok(Bytes::from_static(b"after")) }).await.unwrap();
+        assert_eq!(after, "after", "the next request reads again");
+        let roles = lists.get_with(Fixed::Roles, async { Ok(Bytes::from_static(b"fresh")) }).await.unwrap();
+        assert_eq!(roles, "fresh", "every list is read again");
     }
 }
