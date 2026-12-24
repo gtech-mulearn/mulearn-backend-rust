@@ -13,6 +13,7 @@ mod admin_write;
 mod me;
 mod org_links;
 mod org_verify;
+mod plans;
 mod reset;
 mod search;
 mod verification;

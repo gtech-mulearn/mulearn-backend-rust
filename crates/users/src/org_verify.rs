@@ -48,10 +48,13 @@ macro_rules! columns {
     };
 }
 
-/// A link with its user and organisation.
+/// A link with its user and organisation. `STRAIGHT_JOIN` reads the links
+/// first: left to itself MySQL starts from every active user (its
+/// `suspended_by` index) and probes each one's links, ten times slower.
 macro_rules! from {
     () => {
-        "FROM user_organization_link l JOIN `user` u ON u.id = l.user_id JOIN organization o ON o.id = l.org_id"
+        "FROM user_organization_link l STRAIGHT_JOIN `user` u ON u.id = l.user_id
+         JOIN organization o ON o.id = l.org_id"
     };
 }
 

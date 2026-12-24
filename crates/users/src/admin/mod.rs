@@ -46,6 +46,10 @@ macro_rules! from {
     };
 }
 
+/// The user alone: what the count reads when no filter reads the wallet or
+/// level (each one row or none per user, so they never change the count).
+pub const BARE: &str = "FROM `user` u";
+
 /// The list: Django's search fields and sort map, `pk` when no sort is asked.
 pub const USERS: List = List {
     count_from: from!(),
@@ -116,21 +120,43 @@ pub fn list_param(raw: Option<&str>, key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The list's filter and the `FROM` its count needs.
+#[derive(Debug)]
+pub struct Filter {
+    /// The `WHERE` terms and their values.
+    pub w: Where,
+    /// [`USERS`]'s joins when a term reads the wallet or level, else [`BARE`]
+    /// (Django's `count()` also leaves out the `select_related` joins).
+    pub count_from: &'static str,
+}
+
 /// The list's filters (`minKarma`, `level`, `skillIds`, `interestGroupIds`,
 /// `achievementIds`) and search. Every filter keeps a user at most once.
 ///
+/// ```
+/// use users::admin::{BARE, USERS, filter};
+/// assert_eq!(filter(None).unwrap().count_from, BARE);
+/// assert_eq!(filter(Some("skillIds=a")).unwrap().count_from, BARE);
+/// for raw in ["minKarma=5", "level=lvl1", "search=an"] {
+///     assert_eq!(filter(Some(raw)).unwrap().count_from, USERS.count_from, "{raw}");
+/// }
+/// ```
+///
 /// # Errors
 /// 400 [`BAD_KARMA`] for a `minKarma` Python's `int()` refuses.
-pub fn filter(raw: Option<&str>) -> Result<Where, ApiError> {
+pub fn filter(raw: Option<&str>) -> Result<Filter, ApiError> {
     let mut w = Where::default();
+    let mut joined = false;
     w.and(ACTIVE, []);
     if let Some(text) = query_last(raw, "minKarma").filter(|k| !k.is_empty()) {
         let min =
             platform::py::int(&text).and_then(|k| i64::try_from(k).ok()).ok_or_else(|| ApiError::bad(BAD_KARMA))?;
         w.and("w.karma >= ?", [Arg::Int(min)]);
+        joined = true;
     }
     if let Some(level) = query_last(raw, "level").filter(|l| !l.is_empty()) {
         w.and("lv.name = ?", [Arg::Str(level)]);
+        joined = true;
     }
     let linked = [
         ("skillIds", "user_skill_progress x WHERE x.user_id = u.id AND x.skill_id"),
@@ -144,16 +170,17 @@ pub fn filter(raw: Option<&str>) -> Result<Where, ApiError> {
         }
     }
     let search = PageQuery::parse(raw).search;
+    joined |= search.is_some();
     w.search(&["u.muid", "u.full_name", "u.email", "u.mobile", "lv.name"], search.as_deref());
-    Ok(w)
+    Ok(Filter { w, count_from: if joined { USERS.count_from } else { BARE } })
 }
 
 /// `GET ""`: a page of active users.
 pub async fn list(State(st): State<UsersState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::UserManage).await?;
     let raw = raw.as_deref();
-    let w = filter(raw)?;
-    let page = USERS.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
+    let Filter { w, count_from } = filter(raw)?;
+    let page = List { count_from, ..USERS }.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     let data: Vec<Value> = page.rows.iter().map(Row::json).collect();
     Ok(paged::respond(&data, &page.pagination))
 }

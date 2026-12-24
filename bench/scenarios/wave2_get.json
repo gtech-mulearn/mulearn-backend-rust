@@ -1,0 +1,35 @@
+{
+ "about": "Wave 2 (learner core) GET workload on a copy of mu_bench (seed 42: 50,001 users, 101,063 interest-group links, 374,172 karma rows, 2,611 pending role links, 163 tasks; no notifications or achievements). The learner is the active user with a verified role and an organisation who has the most group links; the admin is mu_bench's one verified Admin. Writes, the CSV exports and the routes that mail or call out are left out. Ids are mu_bench rows; tools/bench_wave1.py checks each one before it runs (scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave2_get.json).",
+ "concurrency": 16,
+ "ids": {
+  "learner": ["user", "00b3c064-a8b1-4a02-af4c-542c7d10ff8b"],
+  "admin": ["user", "1e2c2e7d-502c-40ee-a24a-66a6ac0f6801"],
+  "ig": ["interest_group", "dd2467ac-778e-4db3-a93d-ffbc6c6fa611"],
+  "task": ["task_list", "0343f564-2c3d-4dcb-9adc-206b6221c70c"]
+ },
+ "scenarios": [
+  {"name": "reg_roles", "group": "cheap", "n": 1000, "path": "api/v1/register/role/list/"},
+  {"name": "reg_countries", "group": "cheap", "n": 1000, "path": "api/v1/register/country/list/"},
+  {"name": "reg_interests", "group": "cheap", "n": 1000, "path": "api/v1/register/area-of-interest/list/"},
+  {"name": "reg_colleges", "group": "cheap", "n": 1000, "path": "api/v1/register/colleges/"},
+  {"name": "user_info", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/user/info/", "auth": "learner"},
+  {"name": "user_preferences", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/user/preferences/", "auth": "learner"},
+  {"name": "user_college", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/user/organization/", "auth": "learner"},
+  {"name": "notif_feed", "group": "cheap", "n": 1000, "path": "api/v1/notification/", "auth": "learner"},
+  {"name": "notif_badge", "group": "cheap", "n": 1000, "path": "api/v1/notification/unread-count/", "auth": "learner"},
+  {"name": "ig_active", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/ig/list/", "auth": "learner"},
+  {"name": "task_public", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/task/list/", "auth": "learner"},
+  {"name": "task_types", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/task/list-task-type/", "auth": "admin"},
+  {"name": "achievement_list", "group": "cheap", "n": 1000, "path": "api/v1/dashboard/achievement/list/", "auth": "learner"},
+  {"name": "ig_admin_list", "group": "heavy", "n": 160, "path": "api/v1/dashboard/ig/", "auth": "admin"},
+  {"name": "ig_admin_one", "group": "heavy", "n": 160, "path": "api/v1/dashboard/ig/get/{ig}/", "auth": "admin"},
+  {"name": "task_admin_list", "group": "heavy", "n": 160, "path": "api/v1/dashboard/task/", "auth": "admin"},
+  {"name": "task_admin_one", "group": "heavy", "n": 160, "path": "api/v1/dashboard/task/{task}/", "auth": "admin"},
+  {"name": "user_admin_list", "group": "heavy", "n": 160, "path": "api/v1/dashboard/user/", "auth": "admin"},
+  {"name": "user_admin_search", "group": "heavy", "n": 160, "path": "api/v1/dashboard/user/?search=an&perPage=20", "auth": "admin"},
+  {"name": "user_admin_one", "group": "heavy", "n": 160, "path": "api/v1/dashboard/user/{learner}/", "auth": "admin"},
+  {"name": "user_directory", "group": "heavy", "n": 160, "path": "api/v1/dashboard/user/search/?search=an", "auth": "learner"},
+  {"name": "role_verification", "group": "heavy", "n": 160, "path": "api/v1/dashboard/user/verification/", "auth": "admin"},
+  {"name": "org_verification", "group": "heavy", "n": 160, "path": "api/v1/dashboard/user/unverified-org-links/", "auth": "admin"}
+ ]
+}

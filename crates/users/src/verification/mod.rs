@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use crate::UsersState;
-use rows::{Extras, Row, columns, from};
+use rows::{Extras, Row, columns, from, linked};
 
 /// The export's columns: the list's keys.
 pub const HEADER: &[&str] = &[
@@ -50,9 +50,10 @@ pub const HEADER: &[&str] = &[
     "role_profile",
 ];
 
-/// The queue: Django's sort map, newest request first by default.
+/// The queue: Django's sort map, newest request first by default. The count
+/// leaves out the place, which is one row or none per user.
 pub const QUEUE: List = List {
-    count_from: from!(),
+    count_from: linked!(),
     select: concat!(columns!(), " ", from!()),
     sort: SortMap(&[
         ("full_name", &["u.full_name"]),

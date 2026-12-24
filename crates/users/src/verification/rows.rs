@@ -23,15 +23,26 @@ macro_rules! columns {
     };
 }
 
+/// A role link with its user and role: what the filter reads. `STRAIGHT_JOIN`
+/// reads the links first: left to itself MySQL starts from every active user
+/// (its `suspended_by` index) and probes each one's links, ten times slower.
+macro_rules! linked {
+    () => {
+        "FROM user_role_link l STRAIGHT_JOIN `user` u ON u.id = l.user_id JOIN role r ON r.id = l.role_id"
+    };
+}
+
 /// A role link with its user, role and place.
 macro_rules! from {
     () => {
-        "FROM user_role_link l JOIN `user` u ON u.id = l.user_id JOIN role r ON r.id = l.role_id
-         LEFT JOIN district d ON d.id = u.district_id LEFT JOIN zone z ON z.id = d.zone_id
+        concat!(
+            linked!(),
+            " LEFT JOIN district d ON d.id = u.district_id LEFT JOIN zone z ON z.id = d.zone_id
          LEFT JOIN state s ON s.id = z.state_id LEFT JOIN country c ON c.id = s.country_id"
+        )
     };
 }
-pub(crate) use {columns, from};
+pub(crate) use {columns, from, linked};
 
 /// One role request.
 #[derive(Debug, FromRow)]
