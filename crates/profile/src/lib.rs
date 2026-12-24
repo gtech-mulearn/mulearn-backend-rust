@@ -17,12 +17,16 @@
 //!
 //! A route with `{muid}` shows a public profile only; the same route without
 //! it shows the caller's own and needs a login.
+//!
+//! The learner home (`/api/v1/dashboard/home/learner/{summary,streak}/`,
+//! login) is here too: it shows the profile's rank ([`home`]).
 #![forbid(unsafe_code)]
 
 pub mod account;
 pub mod activity;
 pub mod cover;
 pub mod feed;
+pub mod home;
 pub mod interests;
 pub mod karma;
 pub mod levels;
@@ -68,10 +72,13 @@ impl ProfileState {
     }
 }
 
-/// Every profile route.
+/// Every profile route, and the learner home.
 pub fn router(state: ProfileState) -> Router {
     const P: &str = "/api/v1/dashboard/profile";
+    const H: &str = "/api/v1/dashboard/home/learner";
     Router::new()
+        .route(&format!("{H}/summary/"), get(home::summary::summary))
+        .route(&format!("{H}/streak/"), get(home::streak::streak))
         .route(&format!("{P}/"), get(account::edit_get).patch(account::edit_patch))
         .route(&format!("{P}/user-profile/"), get(profile::own))
         .route(&format!("{P}/user-profile/{{muid}}/"), get(profile::public))

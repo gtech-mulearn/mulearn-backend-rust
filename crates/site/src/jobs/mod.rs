@@ -2,8 +2,9 @@
 //! of verified companies, paged, as `{data, pagination}`.
 //!
 //! - Listed: `status` Active, not deleted, the company verified, and not
-//!   past `expires_at` (W1-B12: Django listed postings whose expiry had
-//!   passed until the daily task closed them; the task's rule is used here).
+//!   past `expires_at` ([`platform::jobs`], W1-B12: Django listed postings
+//!   whose expiry had passed until the daily task closed them; the task's
+//!   rule is used here).
 //! - `search` matches title, location, job type or company name; `sortBy`
 //!   takes `title` or `created_at`. Without one the newest come first, then
 //!   by id (W1-B41: Django had no order).
@@ -23,6 +24,7 @@ use axum::response::Response;
 use chrono::{NaiveDateTime, Utc};
 use platform::auth::MaybeUser;
 use platform::envelope::ApiResult;
+use platform::jobs::{FROM, LISTED};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
 use platform::sql::{Arg, Where, fetch_in};
@@ -34,9 +36,6 @@ use crate::{SiteState, json_text};
 /// `sort_fields` of `PublicJobAPI`.
 pub const SORT: SortMap = SortMap(&[("title", &["j.title"]), ("created_at", &["j.created_at"])]);
 
-const FROM: &str = "FROM company_jobs j JOIN company c ON c.id = j.company_id";
-const LISTED: &str = "j.status = 'Active' AND j.is_deleted = 0 AND c.status = 'verified'
-    AND (j.expires_at IS NULL OR j.expires_at >= ?)";
 /// The columns `search` matches.
 const SEARCHED: &[&str] = &["j.title", "j.location", "j.job_type", "c.name"];
 const SELECT: &str = "SELECT j.id, c.name AS company_name, c.logo AS company_logo, j.title, j.experience,

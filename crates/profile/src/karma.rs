@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use chrono::NaiveDateTime;
 use leaderboard::peers::WalletKey;
 use leaderboard::snapshot::Snapshot;
 use serde_json::{Map, Value, json};
@@ -130,6 +131,26 @@ pub fn breakdown(rows: &[KarmaRow], intern_log: i64) -> Value {
     })
 }
 
+/// The rank key of a wallet read through a `LEFT JOIN`: `None` when the user
+/// has no wallet (any of the three columns is `NULL`).
+///
+/// ```
+/// let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
+/// let key = profile::karma::wallet_key(Some(5), Some(t), Some(t));
+/// assert_eq!(key, Some(leaderboard::peers::WalletKey::new(5, t, t)));
+/// assert_eq!(profile::karma::wallet_key(None, Some(t), Some(t)), None);
+/// ```
+pub fn wallet_key(
+    karma: Option<i64>,
+    updated_at: Option<NaiveDateTime>,
+    created_at: Option<NaiveDateTime>,
+) -> Option<WalletKey> {
+    match (karma, updated_at, created_at) {
+        (Some(k), Some(up), Some(cr)) => Some(WalletKey::new(k, up, cr)),
+        _ => None,
+    }
+}
+
 /// Profile rank, by the first rule that applies:
 /// 1. on the student board: the board position;
 /// 2. holds a Mentor (then Enabler) link: position among verified holders
@@ -221,6 +242,8 @@ mod tests {
         assert_eq!(rank(&snap, "u", key(10), &[link("Mentor", false)]), None);
         assert_eq!(rank(&snap, "y", key(5), &[link("Student", true)]), Some(2));
         assert_eq!(rank(&snap, "y", None, &[]), None);
+        assert_eq!(wallet_key(Some(5), Some(t), None), None);
+        assert_eq!(wallet_key(Some(5), None, Some(t)), None);
         assert_eq!(percentile(&Snapshot::default(), 3), json!(0));
     }
 }

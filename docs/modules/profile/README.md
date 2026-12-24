@@ -1,6 +1,6 @@
 # Profile (`crates/profile`)
 
-The profile module serves the profile area of the dashboard and the app: a user's own profile and its edit form, public profiles by muid, karma logs, levels, social links, learner interest groups, the karma feed and the cover picture. It ports 21 of the 32 operations under Django's `api/dashboard/profile/urls.py`.
+The profile module serves the profile area of the dashboard and the app: a user's own profile and its edit form, public profiles by muid, karma logs, levels, social links, learner interest groups, the karma feed and the cover picture. It ports 21 of the 32 operations under Django's `api/dashboard/profile/urls.py`, and since wave 3 the two learner home operations of `api/dashboard/home/urls.py`, which show the profile's rank.
 
 Routes are relative to `/api/v1/`. The access words (public, login, owner, public profile, role rule) are defined in [modules/README.md](../README.md#access-words-used-everywhere).
 
@@ -29,6 +29,8 @@ Routes are relative to `/api/v1/`. The access words (public, login, owner, publi
 | 19 | GET | `dashboard/profile/cover-pic/` | owner | [cover.md](cover.md) |
 | 20 | POST | `dashboard/profile/cover-pic/` | owner | [cover.md](cover.md) |
 | 21 | DELETE | `dashboard/profile/cover-pic/` | owner | [cover.md](cover.md) |
+| 22 | GET | `dashboard/home/learner/summary/` | owner (wave 3) | [home.md](home.md) |
+| 23 | GET | `dashboard/home/learner/streak/` | owner (wave 3) | [home.md](home.md) |
 
 The rank, percentile and karma breakdown on profiles are built by `karma.rs`, which has no routes of its own: see [karma.md](karma.md).
 
@@ -73,6 +75,9 @@ All in `crates/profile/src/`.
 | `interests.rs` | `GET ig-edit/` and `PATCH ig-edit/`: learner interest groups and the role links named after them. |
 | `feed.rs` | `GET karma-feed/`: last month's top user and top college. |
 | `cover.rs` | `GET`, `POST`, `DELETE cover-pic/`: the cover file on disk. |
+| `home/mod.rs` | The learner home and its 401 for an account gone meanwhile. |
+| `home/summary.rs` | `GET dashboard/home/learner/summary/`. |
+| `home/streak.rs` | `GET dashboard/home/learner/streak/` and the streak rule. |
 
 ## Writes lock the user row first
 
@@ -99,12 +104,22 @@ Every write that changes more than one of a user's rows opens a transaction and 
 
 Everything else is read live on each request.
 
+## Changes from Django
+
+Each page lists its own changes. The wave 3 ones, by number:
+
+| Number | Change |
+|---|---|
+| W3-ENH-11 | The learner streak ends today or yesterday and counts approved days only; weekly karma sums approved logs only ([home.md](home.md)). |
+| W3-ENH-12 | The learner home's rank is the profile rank ([home.md](home.md)). |
+| W3-ENH-13 | The learner home's job count counts the postings `public/jobs/` lists ([home.md](home.md)). |
+
 ## Depends on
 
 `platform` (envelope, auth, forms, passwords, pictures, webhooks), `leaderboard` (the snapshot, `WalletKey`), sqlx, moka, redis (one Django cache key), uuid.
 
 ## Tests
 
-- Integration tests on the local test database: `crates/server/tests/api/profile_read.rs` (4 tests), `profile_write/` (10: `account.rs`, `interest_groups.rs`, `socials_and_covers.rs`), `concurrency.rs` (3). Each page lists the ones that pin its behaviour.
+- Integration tests on the local test database: `crates/server/tests/api/profile_read.rs` (4 tests), `profile_home.rs` (4), `profile_write/` (10: `account.rs`, `interest_groups.rs`, `socials_and_covers.rs`), `concurrency.rs` (3). Each page lists the ones that pin its behaviour.
 - Unit tests and doc-tests inside the crate.
 - Parity requests and rules for every operation in `tools/parity.py` ([ADR 0009](../../adr/0009-ab-parity-harness.md)).

@@ -4,7 +4,7 @@ Three parts of the profile answer that need more than a column read: `karma_dist
 
 ## Routes
 
-None of its own. `GET dashboard/profile/user-profile/` and `GET dashboard/profile/user-profile/{muid}/` call it ([profile.md](profile.md)). Access is decided there.
+None of its own. `GET dashboard/profile/user-profile/` and `GET dashboard/profile/user-profile/{muid}/` call it ([profile.md](profile.md)), and the learner home calls the rank ([home.md](home.md)). Access is decided there.
 
 ## Behaviour
 
@@ -50,6 +50,8 @@ None of its own. `GET dashboard/profile/user-profile/` and `GET dashboard/profil
 | 3 | The user has any `Mentor` link | position among wallets of users with a verified `Mentor` link, if one of the user's `Mentor` links is verified; otherwise `null` |
 | 4 | The user has any `Enabler` link | the same, with `Enabler` |
 | 5 | Anyone else | position among wallets of users with no `Mentor` or `Enabler` link at all |
+
+The wallet's key comes from `wallet_key(karma, updated_at, created_at)`, the three wallet columns of a `LEFT JOIN`: `None` (no wallet) when any is `NULL`. The profile view and the learner home ([home.md](home.md)) both call `rank` this way, so they show the same rank.
 
 A position is 1 plus the number of wallets strictly ahead. A wallet is ahead when it has more karma, or the same karma and a later `updated_at`, or both equal and an earlier `created_at`. Two wallets equal on all three share a rank. All four boards are sorted columns in the snapshot, so each lookup is a binary search ([snapshot-and-rank.md](../leaderboard/snapshot-and-rank.md)).
 
@@ -115,4 +117,6 @@ The breakdown follows `get_karma_breakdown` (`api/dashboard/profile/profile_seri
 | `breakdown_rolls_up_by_bucket` | `karma.rs` (unit) | per-bucket sums, sort order, intern total plus the intern log, the cross-bucket `level` list, empty `events` |
 | `rank_rules` | `karma.rs` (unit) | a verified `Mentor` ranked among mentors, an unverified `Mentor` gets `null`, others ranked among others, no wallet gives `null`, percentile `0` with no users |
 | doc-test on `percentile` | `karma.rs` | the formula and the float result |
+| doc-test on `wallet_key`, `rank_rules` | `karma.rs` | a key from three columns, `None` when one is missing |
+| `rank_is_the_profile_rank` | `profile_home.rs` | the learner home shows the profile's rank |
 | `public_and_own_profiles_agree` | `profile_read.rs` | an on-board student has a numeric rank, `karma_distribution` and `percentile` are present |

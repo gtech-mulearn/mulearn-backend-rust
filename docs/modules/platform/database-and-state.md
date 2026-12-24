@@ -29,6 +29,10 @@ Transactions run at READ COMMITTED, the level Django sets on its own connections
 
 `db::lock_user(tx, id)` locks the user's row and says whether the account is still active (`Locked`, which must be read); a write refuses a gone account with `db::NO_USER` (ADR 0017). `db::lock_users(tx, ids)` locks many users' rows in id order, so two writes naming the same people queue instead of deadlocking.
 
+## Listed job postings (`jobs.rs`)
+
+`jobs::FROM`, `jobs::LISTED` and `jobs::COUNT` are the one definition of a posting a learner can open: `Active`, not deleted, of a `verified` company, and not past `expires_at` (W1-B12), compared in SQL. The one `?` is the current UTC time. `site::jobs` lists these postings and the learner home (`profile::home`) counts them; `site` already depends on `profile`, so the rule lives here rather than in either.
+
 ## Bind values (`sql.rs`)
 
 Routes that build a `WHERE` from optional filters collect the values as `sql::Arg` (text, datetime, date, integer, boolean, nullable text) next to the SQL text, then bind them in order with `bind_args!`. Values are always bound, never written into the SQL. The events lists and the career lab use it. `sql::execute(conn, sql, args)` runs such a statement; `sql::rows(n, cols)` and `sql::repeat_row(row, n)` write the `VALUES` list of a multi-row insert, and `fetch_in`, `query_in` and `query_as_in` expand an `{ids}` list (`sql::IDS`). `user_fields::UserUpdate` writes only the `user` columns an edit sets, text or flags, in one `UPDATE`.

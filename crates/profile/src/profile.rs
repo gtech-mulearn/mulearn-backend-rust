@@ -9,7 +9,6 @@
 use axum::extract::{Path, State};
 use axum::response::Response;
 use chrono::NaiveDateTime;
-use leaderboard::peers::WalletKey;
 use platform::auth::AuthUser;
 use platform::time::drf_datetime;
 use platform::{ApiResult, envelope};
@@ -213,10 +212,7 @@ async fn render(st: &ProfileState, u: UserCore) -> ApiResult<Response> {
     )?;
     let college = orgs.iter().find(|o| o.org_type == "College");
     let company = orgs.iter().find(|o| o.org_type == "Company");
-    let wallet = match (u.karma, u.wallet_updated, u.wallet_created) {
-        (Some(k), Some(up), Some(cr)) => Some(WalletKey::new(k, up, cr)),
-        _ => None,
-    };
+    let wallet = karma::wallet_key(u.karma, u.wallet_updated, u.wallet_created);
     let out = ProfileOut {
         id: &u.id,
         joined: drf_datetime(u.created_at),

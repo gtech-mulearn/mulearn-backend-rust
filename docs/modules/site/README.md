@@ -12,6 +12,7 @@ The site module serves the reads behind the public μLearn website and the mobil
 | GET | `public/campus-details/{college_code}/` | public, 60 a minute per client | `college_details_views.py::CollegeDetailsAPI` | `{campus_details, top_learners, ig_details, lc_details}` of one college |
 | GET | `public/career-lab/ongoing/` | public | `career_lab_views.py::PublicOngoingHiringAPI` | `{data, pagination}` of hiring posts still open |
 | GET | `public/career-lab/previous/` | public | `career_lab_views.py::PublicPreviousHiringAPI` | `{data, pagination}` of closed hiring posts |
+| GET | `public/enablers/` | public, 60 a minute per client | `common_views.py::PublicEnablerListAPI` | `{data, pagination}` of `{full_name, muid, profile_pic}` (wave 3) |
 | GET | `public/external/user/` | public, 100 a minute per client | `external_api_views.py::ExternalUserDetailsAPI` | `{full_name, muid, interest_groups, organizations, profile_pic, karma}` of a public profile |
 | GET | `public/global-count/` | public | `common_views.py::GlobalCountAPI` | landing page counters, below |
 | GET | `public/gta-sandshore/` | public | `common_views.py::GTASANDSHOREAPI` | `{college: count}` from an outside site |
@@ -49,6 +50,17 @@ The card's keys are `full_name, muid, interest_groups, organizations, profile_pi
 - `profile_pic` is the picture URL, or `null`.
 
 Every request counts towards the limit, whatever the answer. The client is the address the trusted proxy recorded, not the first `X-Forwarded-For` entry (W1-B31). The limit allows a burst of 100, then one more every 0.6 s; Django counted 100 in a fixed minute from the first request.
+
+### `public/enablers/`
+
+The enablers the public website may show, paged with `pageIndex` and `perPage`. A user is listed once when all of these hold:
+- the account is active (neither suspended nor erased);
+- the profile is public: a `user_settings` row with `is_public`; no row counts as private, as on the profile pages;
+- a verified, active role link titled `Enabler` (compared in SQL, as Django). A Lead Enabler without an `Enabler` link is not listed, as shipped (owner default E-Q7).
+
+`search` matches the full name or the μID. `sortBy` takes `full_name` or `muid` (a leading `-` for descending), then the user id. Without `sortBy`, or with another key: by name, then id. Each row is `{full_name, muid, profile_pic}` and nothing else; `profile_pic` is the picture URL when the file exists, otherwise `null`. The page's pictures are checked in one blocking task.
+
+Two queries per request (count and page). Nothing is cached, so a profile made private leaves the list at once, as on Django. 60 requests a minute per client (DRF's throttle text and `Retry-After`), every answer counted; the client is the address the trusted proxy recorded (W1-B31).
 
 ### `public/global-count/`
 
@@ -111,7 +123,7 @@ One group with `status = 'active'`; otherwise 400 `Interest Group Not Found`. Fi
 
 ### `public/jobs/`
 
-Postings with `status` Active, not deleted, of a `verified` company, and not past `expires_at` (Django's daily task closes a posting once `expires_at < now`; until then Django still listed it). Paged with `pageIndex` and `perPage`; `search` matches title, location, job type or company name; `sortBy` takes `title` or `created_at` (a leading `-` for descending), then `id`. Without `sortBy`: newest first, then `id`.
+Postings with `status` Active, not deleted, of a `verified` company, and not past `expires_at` (Django's daily task closes a posting once `expires_at < now`; until then Django still listed it). The rule is `platform::jobs`; the learner home counts the same postings ([profile/home.md](../profile/home.md)). Paged with `pageIndex` and `perPage`; `search` matches title, location, job type or company name; `sortBy` takes `title` or `created_at` (a leading `-` for descending), then `id`. Without `sortBy`: newest first, then `id`.
 
 Each posting, in Django's key order: `id, company_name, company_logo, title, experience, job_description, location, salary_range, job_type, status, duration_value, duration_unit, hourly_rate, deliverables, stipend, certificate_provided, rules, eligibility, created_at, created_by_name, rejection_reason, approved_at, approved_by_name, expires_at`. `hourly_rate` is a string with two decimals; `deliverables` is the stored JSON; `rules` are `[{id, rule_type, rule_value}]` in the order they were added.
 
@@ -219,11 +231,11 @@ Finds the user by μID (the first by id, as Django's `.first()`). An unknown μI
 
 ## Roles
 
-None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link. `campus-details` shows members' Campus Lead and execom role links.
+None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link. `campus-details` shows members' Campus Lead and execom role links. `enablers/` lists holders of a verified, active `Enabler` link.
 
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card `user_settings`; for the coupon check `user_coupon_link`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card and the enablers list `user_settings`; for the coupon check `user_coupon_link`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. Writes nothing.
 
 ## Caching and freshness
 
@@ -240,6 +252,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | `public/campus-details/{college_code}/` | none; the rank reads totals Django's scheduler refreshes every 15 minutes |
 | `public/career-lab/*` | none |
 | `public/external/user/` | none; the limit's counters are in memory, per process |
+| `public/enablers/` | none: a profile made private leaves the list at once. The limit's counters are in memory, per process |
 | `public/leaderboard/top-100/` | 5 minutes, one build at a time (W1-B25), as Django's |
 | `public/list-ig-top100/` | 60 s per set of group names (sorted, repeats dropped), at most 256 sets. Django had no cache (W1-B43) |
 | `top100/leaderboard/` | 10 minutes, one build at a time, as Django's |
@@ -270,6 +283,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B44 | The campus page orders social links, execom, chapters and its group and circle lists, and shows same-titled learning circles apart |
 | W1-B45 | The campus page leaves out revoked Campus Lead and execom role links |
 | W1-B43 | `list-ig-top100/` is cached for 60 s |
+| W1-B31 | `enablers/` (wave 3) takes 60 requests a minute per client; Django's had no limit |
 
 ## Tests
 
@@ -286,5 +300,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 `crates/server/tests/api/site_campus.rs`: every section of one college against SQL written apart from the route's (totals, rank, social links, learner lists, groups, circles, chapters, clusters), the key order, an added Campus Lead and execom member, a revoked link left out, an unknown code; the limit's 61st request and another client counted apart.
 
 `crates/server/tests/api/site_coupon.rs`: every 400, the exact success bytes for an added code, a form body's last value matched ignoring case, GET refused; the 11th request from one client and the 11th try of one code from many clients.
+
+`crates/server/tests/api/site_enablers.rs`: the seeded list against SQL written apart from the route's (order, count, keys, paging, the default page size); for throwaway accounts the exact body (picture and `null`), unverified, revoked, private, settings-less, suspended, Lead Enabler and Mentor accounts left out, a doubled link listed once, search by name and μID (a private μID not revealed), every sort, the id tie-break, paging, and a profile made private leaving at once; the 61st request from one client and another client counted apart.
 
 `crates/server/tests/api/site_jobs.rs`: listed postings against SQL (expired ones left out), key order, paging, search, every sort, and for an added posting the full eligibility answer (karma met and not met, a non-integer level rule, a missing skill by name, an other rule), anonymous and refused-token viewers. `jobs/eligibility.rs` has unit tests and property tests (eligible exactly when every rule is met; non-integer values never met).

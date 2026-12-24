@@ -8,6 +8,7 @@
 //! | `public/campus-details/{college_code}/` | GET | public, 60 a minute per client | [`campus`] |
 //! | `public/career-lab/ongoing/` | GET | public | [`careers`] |
 //! | `public/career-lab/previous/` | GET | public | [`careers`] |
+//! | `public/enablers/` | GET | public, 60 a minute per client | [`enablers`] |
 //! | `public/external/user/` | GET | public, 100 a minute per client | [`external`] |
 //! | `public/global-count/` | GET | public | [`counts`] |
 //! | `public/gta-sandshore/` | GET | public | [`gta`] |
@@ -27,6 +28,7 @@ pub mod campus;
 pub mod careers;
 pub mod counts;
 pub mod coupon;
+pub mod enablers;
 pub mod external;
 pub mod gta;
 pub mod igs;
@@ -66,6 +68,8 @@ pub struct SiteState {
     pub external: Limiter,
     /// The public campus page's per-client limit.
     pub campus: Limiter,
+    /// The public enablers list's per-client limit.
+    pub enablers: Limiter,
     /// The GTA Sandshore counts (5 minutes, last good answer kept).
     pub gta: gta::Feed,
     /// The coupon check's limits.
@@ -89,6 +93,7 @@ impl SiteState {
             programme: Cache::builder().max_capacity(1).time_to_live(Duration::from_mins(10)).build(),
             external: external::limiter(factor),
             campus: campus::limiter(factor),
+            enablers: enablers::limiter(factor),
             gta,
             coupon: coupon::Limits::new(factor),
         }
@@ -107,6 +112,7 @@ pub fn router(state: SiteState) -> Router {
         .route(&format!("{P}/campus-details/{{college_code}}/"), get(campus::details))
         .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))
+        .route(&format!("{P}/enablers/"), get(enablers::list))
         .route(&format!("{P}/external/user/"), get(external::user))
         .route(&format!("{P}/global-count/"), get(counts::global))
         .route(&format!("{P}/gta-sandshore/"), get(gta::sandshore))
