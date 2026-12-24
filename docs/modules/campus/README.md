@@ -81,6 +81,30 @@ The fixed paths win over `<org_id>/` (axum matches static segments first). Every
 - **The leaderboard** ranks a college's members among all of them and lists them in rank order, then id. Any login reads names, μIDs, karma, rank, level, IG and circle counts and pictures; the dates, graduation year, department and alumni flag are only for the college's staff, and only staff can filter by `pass_out_year` or `is_alumni` or sort by `join_date`, `graduation_year` or `is_alumni` (owner default B-Q3). Everyone filters by `ig_id` and `category` and searches name and μID.
 - **The activity timeline** lists a member's karma logs newest first, with the task, its IG (left out when there is none), the karma and `Approved`, `Rejected` or `Pending`; it searches the task title and IG name. An unknown μID is 400 "Student not found"; a person who is not a member of the caller's college is 400 "Student not found in this campus".
 
+## Campus role writes (`campus::manage`)
+
+| Page | Path under `/api/v1/dashboard/campus/` | Methods | Who | Status |
+|---|---|---|---|---|
+| Student type | `change-student-type/<member_id>/` | PATCH | Campus Lead, Lead Enabler (`campus.manage`) | served |
+| Lead transfers | `transfer-lead-role/`, `transfer-enabler-role/` | POST | the Campus Lead only (owner default B-Q2) | served |
+| IG lead seat | `transfer-ig-role/` | GET, POST | `campus.manage` | served |
+| Execom | `execom/` | GET, POST | GET campus staff; POST `campus.manage` | served |
+| Execom removal | `execom/<member_id>/` (a role link id) | DELETE | `campus.manage` | served |
+| Execom role directory | `execom/roles/` | GET, POST | GET campus staff; POST `campus.manage` | served |
+| Member search | `execom/search/?q=` | GET | campus staff | served |
+| Campus mentor nomination | `assign-mentor/` | POST | `campus.manage` | served |
+| Old execom combinations | `DELETE execom/`, `GET` and `POST execom/<member_id>/` | none | | 405 (W3-CMP-1) |
+
+- **Whom a write names**: a current member of the caller's college: an active account whose newest verified College link is that college, that link not an alumnus's (`campus::manage::members`). **The holder of an office** at the college is a held link of someone whose campus is the college.
+- **Every role change** runs in one transaction: it locks the caller's and the named accounts' rows first (in id order, ADR 0017), then the role links it changes; it writes an audit row (`CAMPUS_LEAD_TRANSFER`, `CAMPUS_ROLE_GRANT`, `CAMPUS_ROLE_REMOVE`, owner default B-Q7) and, once committed, drops the changed users' cached roles here and in Django and sends the bot `user-role<|=|>update<|=|><user_id>` for each.
+- **Transfers** keep Django's order and texts: the field ("Required data is missing"), the account ("Can't find the user"), the caller's college ("User have no organization"), the target a current member ("Can't find the user in your college"), not the caller, the role row ("Can't find the role"), then the target's own link ("User already has this role."). A pending, inactive or revoked link of the target is verified again. The college's holder loses the role; a college with two holders is refused: "Your campus has more than one {title}. Ask an admin to remove the extra role links first."
+- **The IG lead seat**: `GET` lists the codes of the college's active chapters in code order; `POST` takes `new_ig_muid` and `ig_code` (compared without case), needs an active chapter ("Interest Group chapter not found in your campus"), makes the role `"{code} CampusIGLead"` when it is missing, hands it over as above and sets the chapter's lead. The group's other roles and directory entries Django made on the way are not made here.
+- **Execom** (`GET`): the held Campus Lead, Lead Enabler and execom-flagged links of current members, by link id, with Django's row keys. **A grant** (`POST`, `muid` and `role_title`) refuses every `RoleType` title and interest-group role pattern however it is spelt ("Cannot assign highly privileged system role: …", or "'…' is an Interest Group role. Use transfer-ig-role or the chapter settings instead."); the Campus Lead and the Lead Enabler are refused after the membership check and change through their transfers. The title must be Enabler or in the directory; a role row of another feature is refused; a missing one is made, flagged as an execom role and spelt as the directory spells it. **A removal** takes an execom-flagged link of a current member (else "Role link not found or not part of this campus"), never the Campus Lead or the Lead Enabler, and clears the matching chapter seat when its holder sits in it.
+- **The directory** lists its titles that are no system title, and Enabler, sorted. A new title (`role_title`, spaces collapsed, Python's `str.title()` spelling, at most 75 characters) is refused when it is or folds to a system title or an interest-group pattern; one already there answers "Role already exists" with the stored row.
+- **The search** returns the first 20 current members whose name or μID contains `q` (stripped, required), by name then id, with their pictures in one batch.
+- **The nomination** (`muid`) writes, in one transaction under both accounts' locks, a `PENDING` `CAMPUS_MENTOR` application for the college that expires in 14 days, the student's mentor profile when missing and their notification, with Django's texts; a pending or approved application or an active grant for the college is refused.
+- The execom routes say "User has no organization" and the campus views "User have no organization", as in Django.
+
 ## Changes from Django
 
 | Number | Change |
@@ -119,7 +143,18 @@ The fixed paths win over `<org_id>/` (axum matches static segments first). Every
 | W3-CMP-17 | Staff refusals are 403 with Django's text (owner default B-Q9). |
 | W3-ZD-4, -7, -9, -11 | The campus pages use the shared scope: the same members, levels by `level_order`, and ranks where equal wallets share a place. The leaderboard's default order is the rank order, then id. |
 | W3-CMP-18, -23 | Sensitive: see the confidential list (owner defaults Q-B1 and B-Q3). |
+| W3-CMP-1 | `DELETE execom/`, `GET execom/<member_id>/` and `POST execom/<member_id>/` are not served (405). Django answered 400 "member_id is required" to the first and failed with a 500 on the others; no client calls them. |
+| W3-CMP-3 | `change-student-type/` answers 400 "Student not found" for someone who is not a member of the college, requires `is_alumni`, and writes only that flag, on the member link. Django failed with a 500, and an empty body cleared the flag. |
+| W3-CMP-4 | `transfer-ig-role/` needs an active chapter. |
+| W3-CMP-7 | Every campus role change writes an audit row and, after commit, a Discord role update for each changed user; the mentor nomination is audited. |
+| W3-CMP-8 | `execom/` lists held links of current members only. |
+| W3-CMP-12 | Execom titles are compared folded (case, accents, runs of spaces), as the role and directory columns' collation compares them; a title is looked up with its spaces collapsed. |
+| W3-CMP-13 | The execom role list is one query; the execom list and the search read pictures in one batch. |
+| W3-CMP-17 (role writes) | A transfer or grant to someone with a pending, inactive or revoked link verifies that link again. Django answered "User already has this role." and left it pending. |
+| W3-CMP-18 (role writes), -19 to -22 | Sensitive: see the confidential list (owner defaults Q-B1, B-Q2, B-Q4 and B-Q5). |
 
 A college without a district answers 400 like a caller without a college; Django failed with a 500.
 
 On the enabler notes, `PATCH` and `DELETE` with a body that is not a JSON object answer DRF's 400; Django failed with a 500. `PATCH` also needs the campus to be one of the caller's, which Django never checked (owner default E-Q2 keeps only reading and deleting open after a campus goes).
+
+On the role writes, a directory title longer than 75 characters is 400 "Ensure role_title has no more than 75 characters."; Django's insert failed with a 500. The execom role list no longer offers Lead Enabler or chapter seats, which change through their own routes. `transfer-ig-role/` lists codes in code order and the search breaks name ties by id; Django left both orders to the database. The nomination and its notification commit together; Django wrote the notification outside the transaction and ignored its failure.

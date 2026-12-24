@@ -10,9 +10,12 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
+groups.workspace = true
 leaderboard.workspace = true
 moka.workspace = true
+notify.workspace = true
 platform.workspace = true
+roles.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 site.workspace = true

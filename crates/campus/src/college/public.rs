@@ -20,7 +20,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{self, ApiResult};
 use platform::media::Picture;
 use serde_json::{Value, json};
-use site::campus::parts::{execom_ig, social_links};
+use site::campus::parts::social_links;
 
 use super::campus::{self, Campus, Figures, Office, Windows};
 use super::sections::{self, Learner};
@@ -72,15 +72,7 @@ pub fn body(c: &Campus, f: &Figures, s: &Sections, pics: &Pictures) -> Value {
     let lead = s.lead().map(|o| {
         json!({ "user_id": o.user_id, "full_name": o.full_name, "muid": o.muid, "profile_pic": pic(&o.user_id), "role": o.title })
     });
-    let execom: Vec<Value> = s
-        .execom()
-        .map(|o| {
-            json!({
-                "id": o.id, "user_id": o.user_id, "full_name": o.full_name, "muid": o.muid,
-                "profile_pic": pic(&o.user_id), "role_title": o.title, "ig_name": execom_ig(&o.title),
-            })
-        })
-        .collect();
+    let execom: Vec<Value> = s.execom().map(|o| crate::manage::execom::row(o, pic(&o.user_id).as_deref())).collect();
     let top: Vec<Value> = s
         .top
         .iter()

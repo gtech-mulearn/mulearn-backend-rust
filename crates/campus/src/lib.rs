@@ -13,10 +13,13 @@
 //! | `dashboard/campus/campus-details/`, `student-details/`, `student-details/csv/`, `students/<muid>/activity/` | GET | campus staff, own college | [`college`] |
 //! | `dashboard/campus/<org_id>/`, `<org_id>/karma-by-cluster/`, `<org_id>/leaderboard/` | GET | login, any college | [`college::public`], [`college::leaderboard`] |
 //! | `dashboard/campus/student-list/` | none (405) | | [`college`] |
+//! | `dashboard/campus/change-student-type/<member_id>/`, `transfer-lead-role/`, `transfer-enabler-role/`, `transfer-ig-role/`, `assign-mentor/` | PATCH, POST, GET | `campus.manage`; the lead transfers the Campus Lead's | [`manage`] |
+//! | `dashboard/campus/execom/`, `execom/<member_id>/`, `execom/roles/`, `execom/search/` | GET, POST, DELETE | campus staff reads, `campus.manage` writes | [`manage::execom`] |
 #![forbid(unsafe_code)]
 
 pub mod college;
 pub mod enabler;
+pub mod manage;
 pub mod region;
 pub mod scope;
 
@@ -61,5 +64,6 @@ pub fn router(state: CampusState) -> Router {
     for kind in region::Kind::BOTH {
         router = router.merge(region::router(kind));
     }
+    router = router.merge(manage::router());
     router.merge(enabler::router()).merge(college::router()).with_state(state)
 }

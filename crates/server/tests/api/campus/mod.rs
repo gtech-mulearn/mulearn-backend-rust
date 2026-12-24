@@ -17,6 +17,7 @@ mod enabler;
 mod enabler_notes;
 mod enabler_reads;
 mod levels;
+mod manage;
 mod staff_access;
 mod staff_home;
 mod staff_pages;
@@ -383,6 +384,7 @@ pub enum Link {
 /// then any row named like a world's.
 async fn sweep(pool: &MySqlPool) {
     college_world::leftovers(pool).await;
+    manage::leftovers(pool).await;
     let left: Vec<(String, String)> =
         sqlx::query_as("SELECT id, muid FROM `user` WHERE muid LIKE 'rs-tmp-w3zd-%'").fetch_all(pool).await.unwrap();
     for (id, muid) in left {
