@@ -146,13 +146,11 @@ async fn edit(
     if !everywhere && let Some(field) = lead_refusal(&current, &draft) {
         return Err(ApiError::Forbidden(not_content(field)));
     }
-    let mentors = match &draft.mentors {
-        Some(muids) => Some(mentors::approved_mentors(pool, Some(pk), muids).await.map_err(|b| b.into_error(false))?),
-        None => None,
-    };
     let caller = platform::db::full_name(&st.core.pool, user.id()).await?;
     let actor = Actor { id: user.id(), name: caller.as_deref() };
+    let leads = draft.leads.as_deref().filter(|_| everywhere);
     let mut tx = pool.begin().await?;
+    super::lock_people(&mut tx, leads, draft.mentors.as_deref()).await?;
     let locked: Option<Current> =
         sqlx::query_as(sqlx::AssertSqlSafe(format!("{CURRENT} FOR UPDATE"))).bind(pk).fetch_optional(&mut *tx).await?;
     match locked {
@@ -160,6 +158,12 @@ async fn edit(
         Some(locked) if locked != current => return Err(ApiError::bad(super::CHANGED)),
         Some(_) => {}
     }
+    let mentors = match &draft.mentors {
+        Some(muids) => {
+            Some(mentors::approved_mentors(&mut tx, Some(pk), muids).await.map_err(|b| b.into_error(false))?)
+        }
+        None => None,
+    };
     let (old_name, old_code) = (current.name.clone(), current.code.clone());
     let name = draft.name.clone().unwrap_or_else(|| old_name.clone());
     let code = draft.code.clone().unwrap_or_else(|| old_code.clone());
@@ -172,7 +176,7 @@ async fn edit(
     super::attach(&mut tx, pk, &draft, user.id()).await?;
     let ig = Target { id: pk, name: &name, code: &code };
     let mut outbox = Outbox::new();
-    if let Some(leads) = draft.leads.as_ref().filter(|_| everywhere) {
+    if let Some(leads) = leads {
         changed.extend(staff::sync_leads(&mut tx, &mut outbox, &ig, leads, &actor).await?);
     }
     if let Some(mentors) = &mentors {

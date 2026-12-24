@@ -7,13 +7,15 @@
 //! its transaction and left the co-lead role and the campus catalog rows
 //! (W2-IGA-8, -9), and answered success for an unknown id (W2-IGA-3). Here
 //! the roles, the catalog rows, the image attachments and the row go in one
-//! transaction, after the uses are counted under the row's lock.
+//! transaction, after the uses are counted under the row's lock (and
+//! W2-IGA-64).
 
 use axum::extract::{Path, State};
 use axum::response::Response;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::in_use::{self, Use};
+use platform::media::Picture;
 use platform::media_attach;
 use platform::permission::Permission;
 
@@ -62,9 +64,8 @@ pub async fn remove(State(st): State<GroupsState>, user: AuthUser, Path(pk): Pat
     media_attach::clear(&mut tx, "interest_group", &id, user.id()).await?;
     sqlx::query("DELETE FROM interest_group WHERE id = ?").bind(&id).execute(&mut *tx).await?;
     tx.commit().await?;
-    for holder in &holders {
-        st.core.permissions.invalidate(holder).await;
-    }
+    super::drop_legacy(&st, &id, &[Picture::IgCover, Picture::IgIcon]).await;
+    st.core.permissions.invalidate_many(&holders).await;
     st.core.django_cache.bump_ig_list().await;
     st.core.webhooks.general_update("ig", "delete", &[&name, &code]);
     Ok(envelope::ok_message("ig deleted successfully"))

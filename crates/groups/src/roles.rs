@@ -134,32 +134,40 @@ pub async fn ensure(conn: &mut MySqlConnection, name: &str, code: &str, actor: &
     check_name(conn, name).await?;
     let mut created = false;
     for r in of(name, code) {
-        let found: Option<String> = sqlx::query_scalar("SELECT id FROM role WHERE title = ? ORDER BY id LIMIT 1")
-            .bind(&r.title)
-            .fetch_optional(&mut *conn)
-            .await?;
-        if found.is_some() {
-            continue;
-        }
-        let now = now_micros();
-        sqlx::query(
-            "INSERT INTO role (id, title, description, updated_by, updated_at, created_by, created_at, is_execom_role)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(uuid::Uuid::new_v4().to_string())
-        .bind(&r.title)
-        .bind(&r.description)
-        .bind(actor)
-        .bind(now)
-        .bind(actor)
-        .bind(now)
-        .bind(r.execom)
-        .execute(&mut *conn)
-        .await
-        .map_err(crate::write::unique)?;
-        created = true;
+        created |= find_or_create(conn, &r, actor).await.map_err(crate::write::unique)?.1;
     }
     Ok(created)
+}
+
+/// The id of the role titled `role.title` (the first by id), created from
+/// `role` when there is none; and whether it was created.
+///
+/// # Errors
+/// A failed query, such as a duplicate title written meanwhile.
+pub async fn find_or_create(conn: &mut MySqlConnection, role: &GroupRole, actor: &str) -> sqlx::Result<(String, bool)> {
+    let found: Option<String> = sqlx::query_scalar("SELECT id FROM role WHERE title = ? ORDER BY id LIMIT 1")
+        .bind(&role.title)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if let Some(id) = found {
+        return Ok((id, false));
+    }
+    let (id, now) = (uuid::Uuid::new_v4().to_string(), now_micros());
+    sqlx::query(
+        "INSERT INTO role (id, title, description, updated_by, updated_at, created_by, created_at, is_execom_role)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&role.title)
+    .bind(&role.description)
+    .bind(actor)
+    .bind(now)
+    .bind(actor)
+    .bind(now)
+    .bind(role.execom)
+    .execute(&mut *conn)
+    .await?;
+    Ok((id, true))
 }
 
 #[cfg(test)]

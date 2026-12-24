@@ -18,11 +18,11 @@ use std::collections::{HashMap, HashSet};
 
 use notify::write::Outbox;
 use platform::search::fold;
-use platform::sql::{Arg, fetch_in, query_in};
+use platform::sql::{Arg, execute, fetch_in, query_in, repeat_row};
 use platform::time::now_micros;
-use platform::{bind_args, py};
+use platform::py;
 use serde_json::Value;
-use sqlx::{MySqlConnection, MySqlPool};
+use sqlx::MySqlConnection;
 
 use super::fields::Bad;
 use super::staff::{Actor, Target, mentor_note, notify, page};
@@ -62,16 +62,21 @@ impl Candidate {
 }
 
 /// Checks every μID in `muids`: an approved mentor, or one group `ig`
-/// already has.
+/// already has. Run in the write's transaction, once the mentors' rows are
+/// locked ([`super::lock_people`], W2-IGA-63).
 ///
 /// # Errors
 /// [`Bad::Text`] naming the others, or a failed query.
-pub async fn approved_mentors(pool: &MySqlPool, ig: Option<&str>, muids: &[String]) -> Result<Vec<Candidate>, Bad> {
+pub async fn approved_mentors(
+    conn: &mut MySqlConnection,
+    ig: Option<&str>,
+    muids: &[String],
+) -> Result<Vec<Candidate>, Bad> {
     if muids.is_empty() {
         return Ok(Vec::new());
     }
     let found: Vec<Candidate> = fetch_in(
-        pool,
+        &mut *conn,
         "SELECT u.id AS user_id, u.muid,
                 (SELECT m.id FROM user_mentor m WHERE m.user_id = u.id ORDER BY m.created_at, m.id LIMIT 1) AS profile,
                 (SELECT a.id FROM mentor_application a WHERE a.user_id = u.id AND a.status = 'APPROVED'
@@ -94,16 +99,6 @@ pub async fn approved_mentors(pool: &MySqlPool, ig: Option<&str>, muids: &[Strin
         return Err(Bad::Text(format!("Not approved mentors in 'mentors': {}", py::repr(&Value::Array(refused)))));
     }
     Ok(muids.iter().filter_map(|m| ok.get(&fold(m)).map(|c| (*c).clone())).collect())
-}
-
-/// Runs `sql` with `args` bound in order.
-async fn run(conn: &mut MySqlConnection, sql: String, args: Vec<Arg>) -> sqlx::Result<()> {
-    bind_args!(sqlx::query(sqlx::AssertSqlSafe(sql)), args).execute(conn).await.map(|_| ())
-}
-
-/// `n` copies of a `VALUES` row.
-fn rows_of(row: &str, n: usize) -> String {
-    vec![row; n].join(", ")
 }
 
 /// Makes `mentors` (from [`approved_mentors`]) the group's mentors.
@@ -182,9 +177,9 @@ pub async fn sync_mentors(
         let sql = format!(
             "INSERT INTO user_ig_link (id, user_id, ig_id, created_by, created_at, assignment_type, is_active,
                                        assigned_by) VALUES {}",
-            rows_of("(?, ?, ?, ?, ?, 'MENTOR', 1, ?)", new.len())
+            repeat_row("(?, ?, ?, ?, ?, 'MENTOR', 1, ?)", new.len())
         );
-        run(conn, sql, args).await?;
+        execute(conn, sql, args).await?;
     }
     let added: Vec<&str> = mentors
         .iter()
@@ -219,9 +214,9 @@ async fn grant(conn: &mut MySqlConnection, approved: &[&Candidate], ig: &str, ac
     if !fresh.is_empty() {
         let sql = format!(
             "INSERT INTO user_mentor (id, user_id, updated_by, updated_at, created_by, created_at, is_active) VALUES {}",
-            rows_of("(?, ?, ?, ?, ?, ?, 1)", fresh.len() / 6)
+            repeat_row("(?, ?, ?, ?, ?, ?, 1)", fresh.len() / 6)
         );
-        run(conn, sql, fresh).await?;
+        execute(conn, sql, fresh).await?;
     }
     let mut args = Vec::with_capacity(profiles.len() * 6);
     for (profile, application) in &profiles {
@@ -239,18 +234,7 @@ async fn grant(conn: &mut MySqlConnection, approved: &[&Candidate], ig: &str, ac
            revoked_by = IF(is_active = 1, revoked_by, NULL),
            revoked_at = IF(is_active = 1, revoked_at, NULL),
            is_active = 1",
-        rows_of("(?, ?, 'IG_MENTOR', ?, 1, ?, ?, ?)", profiles.len())
+        repeat_row("(?, ?, 'IG_MENTOR', ?, 1, ?, ?, ?)", profiles.len())
     );
-    run(conn, sql, args).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn value_rows_repeat() {
-        assert_eq!(rows_of("(?, 1)", 3), "(?, 1), (?, 1), (?, 1)");
-        assert_eq!(rows_of("(?)", 1), "(?)");
-    }
+    execute(conn, sql, args).await.map(|_| ())
 }

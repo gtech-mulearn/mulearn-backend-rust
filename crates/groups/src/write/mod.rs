@@ -3,7 +3,11 @@
 //! PATCH `ig/get/{pk}/`, owner ruling Q6) and deleting (Admins, ruling Q4).
 //!
 //! Each write is one transaction: the group row, its images, its role
-//! titles and its people. After the commit the IG list version moves on
+//! titles and its people. It locks the rows of the people it will link
+//! first, in id order, then the group's row (ADR 0017, W2-IGA-63): an
+//! account suspended or erased meanwhile gets no link, and the mentors are
+//! checked under those locks. Holders the write removes are not locked.
+//! After the commit the IG list version moves on
 //! (W2-IGA-12), the cached roles of everyone whose links changed are
 //! dropped, an image file from before media assets is removed when the
 //! slot got a new value (as Django does), and Discord hears about a
@@ -24,10 +28,33 @@ use platform::media::Picture;
 use platform::media_attach::{self, AttachError, IG_COVER, Purpose};
 use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::MySqlConnection;
+use platform::sql::fetch_in;
+use sqlx::{MySql, MySqlConnection, Transaction};
 
 use self::fields::Draft;
 use crate::GroupsState;
+
+/// The active users among `muids`, as `(id, muid)`.
+pub(crate) async fn active_by_muid<'c, E>(exec: E, muids: &[impl AsRef<str>]) -> sqlx::Result<Vec<(String, String)>>
+where
+    E: sqlx::Executor<'c, Database = MySql>,
+{
+    let sql = "SELECT id, muid FROM `user` WHERE muid IN ({ids}) AND suspended_at IS NULL AND suspended_by IS NULL";
+    fetch_in(exec, sql, &[], muids).await
+}
+
+/// Locks the rows of the users the write will link: its `leads` (when it
+/// syncs them) and its `mentors`, by μID.
+pub(crate) async fn lock_people(
+    tx: &mut Transaction<'_, MySql>,
+    leads: Option<&[String]>,
+    mentors: Option<&[String]>,
+) -> sqlx::Result<()> {
+    let muids: Vec<&String> = leads.into_iter().chain(mentors).flatten().collect();
+    let ids: Vec<(String,)> = fetch_in(&mut **tx, "SELECT id FROM `user` WHERE muid IN ({ids})", &[], &muids).await?;
+    let ids: Vec<String> = ids.into_iter().map(|(id,)| id).collect();
+    platform::db::lock_users(tx, &ids).await
+}
 
 /// A written group as Django's create and update serializer answers it.
 #[derive(Debug, sqlx::FromRow, Serialize)]
@@ -177,27 +204,19 @@ fn legacy(purpose: &Purpose) -> Picture {
 /// After the commit: the users' cached roles go, the IG list version moves
 /// on, and the legacy files of the slots that got a value are removed.
 pub(crate) async fn settle(st: &GroupsState, id: &str, draft: &Draft, users: &[String]) {
-    for user in users {
-        st.core.permissions.invalidate(user).await;
-    }
+    st.core.permissions.invalidate_many(users).await;
     st.core.django_cache.bump_ig_list().await;
-    let paths: Vec<_> = draft.images.iter().filter_map(|(p, _)| st.core.media.path(legacy(p), id)).collect();
-    if paths.is_empty() {
-        return;
-    }
-    let removed = tokio::task::spawn_blocking(move || {
-        for path in paths {
-            if let Err(e) = std::fs::remove_file(&path)
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                return Err(e);
-            }
+    let kinds: Vec<Picture> = draft.images.iter().map(|(p, _)| legacy(p)).collect();
+    drop_legacy(st, id, &kinds).await;
+}
+
+/// Removes group `id`'s legacy image files of `kinds`, after the commit; a
+/// failure is logged, as the write stands.
+pub(crate) async fn drop_legacy(st: &GroupsState, id: &str, kinds: &[Picture]) {
+    for kind in kinds {
+        if let Err(e) = st.core.media.remove(*kind, id).await {
+            tracing::warn!(error = %e, ig = id, "could not remove a legacy group image");
         }
-        Ok(())
-    })
-    .await;
-    if let Ok(Err(e)) = removed {
-        tracing::warn!(error = %e, ig = id, "could not remove a legacy group image");
     }
 }
 

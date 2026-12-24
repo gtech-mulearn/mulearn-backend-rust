@@ -10,7 +10,7 @@ use super::{IG, LONE, serial};
 use crate::common::{Fixture, TestApp, admin, pick, token};
 
 /// A mentor application of `user` in `status`.
-async fn apply(pool: &MySqlPool, user: &Fixture, admin: &Fixture, status: &str) -> String {
+pub(super) async fn apply(pool: &MySqlPool, user: &Fixture, admin: &Fixture, status: &str) -> String {
     let id = uuid::Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO mentor_application (id, user_id, mentor_tier, status, reason, created_by_id, updated_by_id,
@@ -322,8 +322,12 @@ async fn images_follow_the_ids_sent() {
     t.json("PATCH", &patch, Some(&tok), &json!({"cover_media_id": foreign}))
         .await
         .assert_bad("This image was uploaded by another user");
+    let legacy = t.media.join(format!("interest_group/cover/{id}.png"));
+    std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    std::fs::write(&legacy, b"legacy").unwrap();
     let res = t.json("PATCH", &patch, Some(&tok), &json!({"cover_media_id": cover})).await;
     assert_eq!(res.ok()["interestGroup"]["cover_media_id"], json!(cover));
+    assert!(!legacy.exists(), "the cover's file from before media assets goes");
     let status: String = sqlx::query_scalar("SELECT CAST(status AS CHAR) FROM media_asset WHERE id = ?")
         .bind(&cover)
         .fetch_one(pool)

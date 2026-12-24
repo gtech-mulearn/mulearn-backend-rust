@@ -107,7 +107,7 @@ pub async fn ensure(conn: &mut MySqlConnection, keys: &[&str], user_id: &str) ->
     if sorted.is_empty() {
         return Ok(());
     }
-    let rows = vec!["(?, CAST('{}' AS JSON), ?, ?)"; sorted.len()].join(", ");
+    let rows = platform::sql::repeat_row("(?, CAST('{}' AS JSON), ?, ?)", sorted.len());
     let sql = format!(
         "INSERT INTO push_config (`key`, value, updated_by, updated_at) VALUES {rows} ON DUPLICATE KEY UPDATE `key` = `key`"
     );

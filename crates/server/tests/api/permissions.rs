@@ -155,3 +155,36 @@ async fn a_django_side_version_bump_ends_the_cached_roles_at_once() {
     assert_eq!(after, first + 2);
     denied(&t.get(path, Some(&tok)).await);
 }
+
+#[tokio::test]
+async fn invalidating_many_users_moves_each_version_on_once() {
+    let Some((t, core)) = app().await else { return };
+    let Some(mut redis) = core.django_cache.connection() else { panic!("tests need Django's Redis on 6390") };
+    let (kept, missing) = (pick(&t.pool, PLAIN, 303).await, pick(&t.pool, PLAIN, 304).await);
+    let key = |id: &str| format!(":1:verified_roles:version:{}", id.to_lowercase().replace('-', ""));
+    let path = "/api/v1/probe/require/location.write/";
+    for user in [&kept, &missing] {
+        reset(&t.pool, user).await;
+    }
+    let (): () = redis::cmd("SET").arg(key(&kept.id)).arg(5).query_async(&mut redis).await.unwrap();
+    for user in [&kept, &missing] {
+        denied(&t.get(path, Some(&token(user))).await);
+        grant(&t.pool, user, "Admins", true, true).await;
+    }
+    let (): () = redis::cmd("DEL").arg(key(&missing.id)).query_async(&mut redis).await.unwrap();
+
+    let listed = [kept.id.clone(), kept.id.to_uppercase(), missing.id.clone(), kept.id.clone()];
+    core.permissions.invalidate_many(&listed).await;
+    let version = |id: String| {
+        let mut redis = redis.clone();
+        async move { redis::cmd("GET").arg(key(&id)).query_async::<Option<i64>>(&mut redis).await.unwrap() }
+    };
+    assert_eq!(version(kept.id.clone()).await, Some(6), "one bump for three spellings of one user");
+    assert!(version(missing.id.clone()).await.is_some_and(|v| v > 1_000_000), "a missing version starts from the clock");
+    for user in [&kept, &missing] {
+        assert_eq!(t.get(path, Some(&token(user))).await.ok(), &json!("granted"));
+        reset(&t.pool, user).await;
+    }
+    core.permissions.invalidate_many::<String>(&[]).await;
+    core.permissions.invalidate_many(&[&kept.id, &missing.id]).await;
+}

@@ -7,7 +7,8 @@
 //! WebP image and the new file is renamed over the old one
 //! ([`platform::media::MediaStore::replace`], W2-IGA-60). The picture stays
 //! a file on this server: Django's media worker takes only group covers and
-//! icons, so moving project images to it needs a Django change.
+//! icons, so moving project images to it needs a Django change. A new image
+//! moves the group list's version on, as the project writes do (W2-IGA-61).
 
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Multipart, Path, State};
@@ -54,7 +55,10 @@ pub async fn upload(
         return Err(ApiError::bad(text));
     }
     match st.core.media.replace(Picture::ImpactProject, &project_id, &bytes).await {
-        Ok(()) => Ok(envelope::ok(&json!({ "image": st.core.media.url(Picture::ImpactProject, &project_id) }))),
+        Ok(()) => {
+            st.core.django_cache.bump_ig_list().await;
+            Ok(envelope::ok(&json!({ "image": st.core.media.url(Picture::ImpactProject, &project_id) })))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => Err(ApiError::bad(NO_PROJECT)),
         Err(e) => Err(ApiError::internal(e)),
     }

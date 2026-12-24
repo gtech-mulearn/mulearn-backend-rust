@@ -98,7 +98,26 @@ pub fn marks(n: usize) -> String {
 /// assert_eq!(platform::sql::rows(2, 3), "(?, ?, ?), (?, ?, ?)");
 /// ```
 pub fn rows(rows: usize, cols: usize) -> String {
-    vec![format!("({})", marks(cols)); rows].join(", ")
+    repeat_row(&format!("({})", marks(cols)), rows)
+}
+
+/// `n` copies of the `VALUES` row `row`, for rows that hold literals too.
+///
+/// ```
+/// assert_eq!(platform::sql::repeat_row("(?, 1)", 3), "(?, 1), (?, 1), (?, 1)");
+/// assert_eq!(platform::sql::repeat_row("(?)", 1), "(?)");
+/// ```
+pub fn repeat_row(row: &str, n: usize) -> String {
+    vec![row; n].join(", ")
+}
+
+/// Runs `sql` with `args` bound in order; the number of rows it changed.
+///
+/// # Errors
+/// The statement fails.
+pub async fn execute(conn: &mut sqlx::MySqlConnection, sql: String, args: Vec<Arg>) -> sqlx::Result<u64> {
+    let done = crate::bind_args!(sqlx::query(sqlx::AssertSqlSafe(sql)), args).execute(conn).await?;
+    Ok(done.rows_affected())
 }
 
 /// Where an id list goes in the SQL given to [`fetch_in`], [`query_in`] and

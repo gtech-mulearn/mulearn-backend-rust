@@ -287,9 +287,19 @@ impl Permissions {
     /// writing their `user_role_link` rows: Django's signals do not see SQL
     /// written by Rust.
     pub async fn invalidate(&self, user_id: &str) {
-        self.roles.invalidate(&user_key(user_id)).await;
-        let args = [now_ns(), VERSION_TTL_SECS];
-        self.django_cache.eval::<i64>("role_bump", BUMP, &version_name(user_id), &args).await;
+        self.invalidate_many(&[user_id]).await;
+    }
+
+    /// [`invalidate`](Self::invalidate) for many users at once: each user
+    /// once, however often or however spelled they are listed, and Django's
+    /// versions moved on in one round trip.
+    pub async fn invalidate_many<S: AsRef<str>>(&self, user_ids: &[S]) {
+        let keys: BTreeSet<String> = user_ids.iter().map(|u| user_key(u.as_ref())).collect();
+        for key in &keys {
+            self.roles.invalidate(key).await;
+        }
+        let names: Vec<String> = keys.iter().map(|k| version_name(k)).collect();
+        self.django_cache.eval_each("role_bump", BUMP, &names, &[now_ns(), VERSION_TTL_SECS]).await;
     }
 
     /// Django's current role version for the user, created when missing (as

@@ -276,9 +276,15 @@ async fn deleting_needs_an_admin_and_an_unused_group() {
     t.json("DELETE", &path(&used), Some(&tok), &json!({}))
         .await
         .assert_bad("This Interest Group is in use (members: 1) and cannot be deleted.");
+    let files = ["cover", "icon"].map(|kind| t.media.join(format!("interest_group/{kind}/{id}.png")));
+    for file in &files {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, b"legacy").unwrap();
+    }
     let res = t.json("DELETE", &path(&id), Some(&tok), &json!({})).await;
     res.ok();
     assert_eq!(res.general(), Some("ig deleted successfully"));
+    assert!(files.iter().all(|f| !f.exists()), "W2-IGA-64");
     let left: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM interest_group WHERE id = ?").bind(&id).fetch_one(pool).await.unwrap();
     assert_eq!(left, 0);

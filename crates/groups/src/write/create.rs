@@ -46,16 +46,17 @@ pub async fn create(
     }
     let pool = &st.core.pool;
     let draft = fields::parse(pool, &body, Form::Manage, None).await.map_err(|b| b.into_error(true))?;
-    let mentors = match &draft.mentors {
-        Some(muids) => Some(mentors::approved_mentors(pool, None, muids).await.map_err(|b| b.into_error(true))?),
-        None => None,
-    };
     let (name, code) = (draft.name.clone().unwrap_or_default(), draft.code.clone().unwrap_or_default());
     let id = uuid::Uuid::new_v4().to_string();
     let caller = platform::db::full_name(&st.core.pool, user.id()).await?;
     let actor = Actor { id: user.id(), name: caller.as_deref() };
     let ig = Target { id: &id, name: &name, code: &code };
     let mut tx = pool.begin().await?;
+    super::lock_people(&mut tx, draft.leads.as_deref(), draft.mentors.as_deref()).await?;
+    let mentors = match &draft.mentors {
+        Some(muids) => Some(mentors::approved_mentors(&mut tx, None, muids).await.map_err(|b| b.into_error(true))?),
+        None => None,
+    };
     let (held,): (i64,) =
         query_as_in("SELECT COUNT(*) FROM role WHERE title IN ({ids})", &[], &titles::code_titles(&code))
             .fetch_one(&mut *tx)

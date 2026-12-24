@@ -8,6 +8,10 @@
 //! Django swallowed it. A delete removes the row (its team and links go
 //! with it) and then the image; Django deleted the image first, so a failed
 //! delete left a project without its image.
+//!
+//! The cached group list (`ig/list/`) shows each group's projects, so every
+//! write moves its version on after the commit (W2-IGA-61); Django's list
+//! had no projects.
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -15,11 +19,10 @@ use axum::response::Response;
 use bytes::Bytes;
 use notify::write::{Broadcast, Target, broadcast};
 use platform::auth::AuthUser;
-use platform::bind_args;
 use platform::envelope::{self, ApiResult};
 use platform::form::Body;
 use platform::media::Picture;
-use platform::sql::Arg;
+use platform::sql::{Arg, execute, rows};
 use platform::time::now_micros;
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -40,16 +43,6 @@ pub fn published(title: &str, group: &str) -> String {
     format!("\"{title}\" has been published in {group}.")
 }
 
-/// Runs `sql` with `args` bound in order.
-async fn run(conn: &mut MySqlConnection, sql: String, args: Vec<Arg>) -> sqlx::Result<()> {
-    bind_args!(sqlx::query(sqlx::AssertSqlSafe(sql)), args).execute(conn).await.map(|_| ())
-}
-
-/// `n` `VALUES` rows of `cols` marks.
-fn values(n: usize, cols: usize) -> String {
-    platform::sql::rows(n, cols)
-}
-
 /// Replaces the project's team with `team` (user id, leads).
 async fn replace_team(conn: &mut MySqlConnection, project: &str, team: &[(String, bool)]) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM impact_project_user_link WHERE project_id = ?").bind(project).execute(&mut *conn).await?;
@@ -64,9 +57,9 @@ async fn replace_team(conn: &mut MySqlConnection, project: &str, team: &[(String
     }
     let sql = format!(
         "INSERT INTO impact_project_user_link (id, project_id, user_id, is_lead, created_at) VALUES {}",
-        values(team.len(), 5)
+        rows(team.len(), 5)
     );
-    run(conn, sql, args).await
+    execute(conn, sql, args).await.map(|_| ())
 }
 
 /// Replaces the project's links with `links`.
@@ -85,9 +78,9 @@ async fn replace_links(conn: &mut MySqlConnection, project: &str, links: &[Link]
     }
     let sql = format!(
         "INSERT INTO impact_project_link (id, project_id, label, url, created_at) VALUES {}",
-        values(links.len(), 5)
+        rows(links.len(), 5)
     );
-    run(conn, sql, args).await
+    execute(conn, sql, args).await.map(|_| ())
 }
 
 /// Writes the team and links a body sent.
@@ -141,6 +134,7 @@ pub async fn create(
     .await?;
     people_and_links(&mut tx, &id, &checked).await?;
     tx.commit().await?;
+    st.core.django_cache.bump_ig_list().await;
     let text = published(&title, &group.name);
     let note = Broadcast::plain(PUBLISHED, &text, Target::InterestGroup(&group.id), user.id());
     let announced = match st.core.pool.acquire().await {
@@ -179,6 +173,7 @@ pub async fn patch(
     .await?;
     people_and_links(&mut tx, &project_id, &checked).await?;
     tx.commit().await?;
+    st.core.django_cache.bump_ig_list().await;
     Ok(envelope::ok(&json!({ "impactProject": shown(&st, &project_id).await? })))
 }
 
@@ -193,6 +188,7 @@ pub async fn remove(
     project_of(&mut tx, &ig_id, &project_id, true).await?;
     sqlx::query("DELETE FROM impact_project WHERE id = ?").bind(&project_id).execute(&mut *tx).await?;
     tx.commit().await?;
+    st.core.django_cache.bump_ig_list().await;
     if let Err(e) = st.core.media.remove(Picture::ImpactProject, &project_id).await {
         tracing::warn!(error = %e, project = %project_id, "could not remove a deleted impact project's image");
     }

@@ -139,7 +139,7 @@ pub async fn select(
         "INSERT INTO {} (id, user_id, {}, created_at, updated_at) VALUES {}",
         choice.table,
         choice.column,
-        vec!["(?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())"; items.len()].join(", ")
+        platform::sql::repeat_row("(?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())", items.len())
     );
     let mut insert = sqlx::query(sqlx::AssertSqlSafe(sql));
     for item in &items {

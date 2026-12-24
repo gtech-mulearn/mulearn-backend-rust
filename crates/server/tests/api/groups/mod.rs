@@ -10,6 +10,7 @@
 
 mod edits;
 mod members;
+mod people_locks;
 mod projects;
 mod read;
 mod requests;

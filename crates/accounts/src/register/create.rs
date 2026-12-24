@@ -263,7 +263,7 @@ async fn link_groups(
     if groups.is_empty() {
         return Ok(());
     }
-    let rows = vec!["(?, ?, ?, ?, ?, 'LEARNER', 1)"; groups.len()].join(", ");
+    let rows = platform::sql::repeat_row("(?, ?, ?, ?, ?, 'LEARNER', 1)", groups.len());
     let sql = format!(
         "INSERT INTO user_ig_link (id, user_id, ig_id, created_by, created_at, assignment_type, is_active) VALUES {rows}"
     );

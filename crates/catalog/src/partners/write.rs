@@ -179,7 +179,7 @@ async fn set_links(
     }
     let new: Vec<&String> = after.iter().filter(|g| !before.contains(g)).collect();
     if !new.is_empty() {
-        let rows = vec!["(?, ?, ?, ?, UTC_TIMESTAMP())"; new.len()].join(", ");
+        let rows = platform::sql::repeat_row("(?, ?, ?, ?, UTC_TIMESTAMP())", new.len());
         let sql = format!(
             "INSERT INTO ig_community_partner_link (id, community_partner_id, ig_id, created_by, created_at) VALUES {rows}"
         );

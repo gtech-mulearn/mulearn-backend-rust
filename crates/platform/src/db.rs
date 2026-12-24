@@ -116,3 +116,15 @@ pub async fn lock_user(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, user_id: &st
     .await?;
     Ok(if active == Some(true) { Locked::Active } else { Locked::Gone })
 }
+
+/// Locks the rows of the users `ids` until `tx` ends ([`lock_user`] for a
+/// write that links many people), in id order, so that two writes naming the
+/// same people queue instead of deadlocking. Missing ids lock nothing; the
+/// caller reads the users' state after this, under the locks.
+///
+/// # Errors
+/// The query fails.
+pub async fn lock_users(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, ids: &[impl AsRef<str>]) -> sqlx::Result<()> {
+    let sql = "SELECT id FROM `user` WHERE id IN ({ids}) ORDER BY id FOR UPDATE";
+    crate::sql::fetch_in::<(String,), _>(&mut **tx, sql, &[], ids).await.map(|_| ())
+}

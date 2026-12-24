@@ -151,6 +151,22 @@ impl DjangoCache {
         })
     }
 
+    /// [`eval`](Self::eval) of `script` on each of `names`, with the same
+    /// `args`, in one round trip (a pipeline); nothing is sent for no names.
+    pub async fn eval_each(&self, op: &'static str, script: &str, names: &[String], args: &[i64]) {
+        let Some(mut conn) = self.0.clone() else { return };
+        if names.is_empty() {
+            return;
+        }
+        let mut pipe = redis::pipe();
+        for name in names {
+            pipe.add_command(Self::script(script, name, args)).ignore();
+        }
+        if let Err(failed) = timed(op, TIMEOUT, pipe.query_async::<()>(&mut conn)).await {
+            tracing::warn!(op, error = %failed, "Django cache call failed");
+        }
+    }
+
     fn script(script: &str, name: &str, args: &[i64]) -> redis::Cmd {
         redis::cmd("EVAL").arg(script).arg(1).arg(Self::key(name)).arg(args).to_owned()
     }
@@ -182,14 +198,23 @@ impl DjangoCache {
         budget: Duration,
     ) -> Result<T, String> {
         let Some(mut conn) = self.0.clone() else { return Err("not configured".to_owned()) };
-        let failed = match tokio::time::timeout(budget, cmd.query_async::<T>(&mut conn)).await {
-            Ok(Ok(v)) => return Ok(v),
-            Ok(Err(e)) => e.to_string(),
-            Err(_) => "timed out".to_owned(),
-        };
-        metrics::counter!("mulearn_django_cache_errors_total", "op" => op).increment(1);
-        Err(failed)
+        timed(op, budget, cmd.query_async::<T>(&mut conn)).await
     }
+}
+
+/// Awaits `call` for at most `budget`; a failure is counted under `op`.
+async fn timed<T>(
+    op: &'static str,
+    budget: Duration,
+    call: impl Future<Output = redis::RedisResult<T>>,
+) -> Result<T, String> {
+    let failed = match tokio::time::timeout(budget, call).await {
+        Ok(Ok(v)) => return Ok(v),
+        Ok(Err(e)) => e.to_string(),
+        Err(_) => "timed out".to_owned(),
+    };
+    metrics::counter!("mulearn_django_cache_errors_total", "op" => op).increment(1);
+    Err(failed)
 }
 
 /// The cache could not run a call that must not fail silently.

@@ -9,20 +9,20 @@
 //! - the μIDs in `leads`, `mentors` and `thinktank` are stored as the user
 //!   table spells them, so a lead typed in another case still shows
 //!   (W2-IGA-17), and a plain μID string in those lists is checked too;
+//! - a people list names at most 100 people (W2-IGA-62);
 //! - `category` must be a cluster (W2-IGA-15);
 //! - an edit cannot change `status` (owner ruling Q5: review, activate and
 //!   deactivate do);
 //! - `created_by` and `updated_by` are taken and ignored: the writer is
 //!   always the caller and the creator never changes (W2-IGA-43).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use platform::envelope::ApiError;
 use platform::form::{Body, CharSpec, Errors, REQUIRED, char_field};
 use platform::media_attach::{IG_COVER, IG_ICON, Purpose, parse_media_ids};
 use platform::py;
 use platform::search::fold;
-use platform::sql::fetch_in;
 use serde_json::Value;
 use sqlx::MySqlPool;
 
@@ -143,6 +143,15 @@ impl From<sqlx::Error> for Bad {
     }
 }
 
+/// The most people one list may name: each is looked up, and the list is
+/// stored whole in a TEXT column.
+pub const MAX_PEOPLE: usize = 100;
+
+/// The refusal of a people list longer than [`MAX_PEOPLE`].
+fn too_long(key: &str, items: &[Value]) -> Option<String> {
+    (items.len() > MAX_PEOPLE).then(|| format!("At most {MAX_PEOPLE} people in '{key}'"))
+}
+
 /// The items of a people list as Django reads them: a list, or a string
 /// holding one; anything else is no list.
 pub fn people_items(raw: &Value) -> Option<Vec<Value>> {
@@ -171,17 +180,8 @@ fn named(item: &Value) -> Option<&Value> {
 
 /// The μIDs of active users among `asked`, by their folded spelling.
 async fn spellings(pool: &MySqlPool, asked: &[String]) -> sqlx::Result<HashMap<String, String>> {
-    if asked.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let found: Vec<(String,)> = fetch_in(
-        pool,
-        "SELECT muid FROM `user` WHERE muid IN ({ids}) AND suspended_at IS NULL AND suspended_by IS NULL",
-        &[],
-        asked,
-    )
-    .await?;
-    Ok(found.into_iter().map(|(m,)| (fold(&m), m)).collect())
+    let found = super::active_by_muid(pool, asked).await?;
+    Ok(found.into_iter().map(|(_, m)| (fold(&m), m)).collect())
 }
 
 /// Checks every people list and rewrites its μIDs as stored. Returns the
@@ -190,6 +190,9 @@ async fn people(pool: &MySqlPool, body: &Body) -> Result<HashMap<&'static str, V
     let mut out = HashMap::new();
     for key in PEOPLE {
         let Some(mut items) = body.get(key).and_then(people_items) else { continue };
+        if let Some(text) = too_long(key, &items) {
+            return Err(Bad::Text(text));
+        }
         let asked: Vec<String> = items.iter().filter_map(named).filter_map(Value::as_str).map(str::to_owned).collect();
         let known = spellings(pool, &asked).await?;
         let mut invalid = Vec::new();
@@ -211,13 +214,8 @@ async fn people(pool: &MySqlPool, body: &Body) -> Result<HashMap<&'static str, V
 
 /// The distinct μIDs of a checked list, in order.
 fn muids(items: &[Value]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for m in items.iter().filter_map(named).filter_map(Value::as_str) {
-        if !out.iter().any(|o| o == m) {
-            out.push(m.to_owned());
-        }
-    }
-    out
+    let mut seen = HashSet::new();
+    items.iter().filter_map(named).filter_map(Value::as_str).filter(|m| seen.insert(*m)).map(str::to_owned).collect()
 }
 
 /// Why `value` is not one of `choices`, DRF's text.

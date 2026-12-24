@@ -16,9 +16,7 @@
 use std::collections::HashSet;
 
 use notify::write::{Note, Outbox};
-use platform::bind_args;
-use platform::permission::role;
-use platform::sql::{Arg, query_in};
+use platform::sql::{Arg, execute, query_in, repeat_row};
 use platform::time::now_micros;
 use sqlx::MySqlConnection;
 
@@ -93,39 +91,8 @@ pub(crate) async fn notify(
 
 /// The id of the group's lead role, created when missing.
 async fn lead_role(conn: &mut MySqlConnection, ig: &Target<'_>, actor: &Actor<'_>) -> sqlx::Result<String> {
-    let title = format!("{}{}", ig.code, role::PER_IG_LEAD_SUFFIX);
-    let found: Option<String> = sqlx::query_scalar("SELECT id FROM role WHERE title = ? ORDER BY id LIMIT 1")
-        .bind(&title)
-        .fetch_optional(&mut *conn)
-        .await?;
-    if let Some(id) = found {
-        return Ok(id);
-    }
-    let id = uuid::Uuid::new_v4().to_string();
-    let now = now_micros();
-    sqlx::query(
-        "INSERT INTO role (id, title, description, updated_by, updated_at, created_by, created_at, is_execom_role)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
-    )
-    .bind(&id)
-    .bind(&title)
-    .bind(format!("{} Interest Group Lead", ig.name))
-    .bind(actor.id)
-    .bind(now)
-    .bind(actor.id)
-    .bind(now)
-    .execute(conn)
-    .await?;
-    Ok(id)
-}
-
-/// Active users by μID, among `muids`.
-async fn users(conn: &mut MySqlConnection, muids: &[String]) -> sqlx::Result<Vec<(String, String)>> {
-    if muids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let sql = "SELECT id, muid FROM `user` WHERE muid IN ({ids}) AND suspended_at IS NULL AND suspended_by IS NULL";
-    platform::sql::query_as_in(sql, &[], muids).fetch_all(conn).await
+    let [.., lead] = crate::roles::of(ig.name, ig.code);
+    crate::roles::find_or_create(conn, &lead, actor.id).await.map(|(id, _)| id)
 }
 
 /// Makes the users of `muids` the group's leads. Returns the users whose
@@ -141,7 +108,7 @@ pub async fn sync_leads(
     actor: &Actor<'_>,
 ) -> sqlx::Result<Vec<String>> {
     let role_id = lead_role(conn, ig, actor).await?;
-    let wanted: Vec<String> = users(conn, muids).await?.into_iter().map(|(id, _)| id).collect();
+    let wanted: Vec<String> = super::active_by_muid(&mut *conn, muids).await?.into_iter().map(|(id, _)| id).collect();
     let held: Vec<(String, String, bool)> = sqlx::query_as(concat!(
         "SELECT id, user_id, (",
         platform::held_link!(),
@@ -177,9 +144,9 @@ pub async fn sync_leads(
         let sql = format!(
             "INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at, is_active, is_primary)
              VALUES {}",
-            vec!["(?, ?, ?, 1, ?, ?, 1, 0)"; new.len()].join(", ")
+            repeat_row("(?, ?, ?, 1, ?, ?, 1, 0)", new.len())
         );
-        bind_args!(sqlx::query(sqlx::AssertSqlSafe(sql)), args).execute(&mut *conn).await?;
+        execute(conn, sql, args).await?;
     }
     notify(conn, outbox, &new, lead_note(ig, actor), &page(ig), actor).await?;
     changed.extend(new.iter().map(|u| (*u).to_owned()));

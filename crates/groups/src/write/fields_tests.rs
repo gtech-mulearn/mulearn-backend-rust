@@ -24,6 +24,14 @@ fn an_item_names_a_muid_by_object_or_string() {
 }
 
 #[test]
+fn a_people_list_names_at_most_a_hundred() {
+    let items = vec![json!("a"); MAX_PEOPLE];
+    assert_eq!(too_long("leads", &items), None);
+    let items = vec![json!("a"); MAX_PEOPLE + 1];
+    assert_eq!(too_long("mentors", &items).as_deref(), Some("At most 100 people in 'mentors'"));
+}
+
+#[test]
 fn choices_use_drfs_text() {
     assert_eq!(choice("coder", &CATEGORIES), Ok(()));
     assert_eq!(choice("Coder", &CATEGORIES), Err("\"Coder\" is not a valid choice.".into()));
