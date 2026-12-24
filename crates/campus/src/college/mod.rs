@@ -126,13 +126,7 @@ pub async fn own_college(st: &CampusState, user: &AuthUser) -> ApiResult<String>
 /// # Errors
 /// The refusals, or a failed query.
 pub async fn staff_college(st: &CampusState, user: &AuthUser) -> ApiResult<String> {
-    let staff = st.core.permissions.access(user, Permission::CampusRead).await? == Access::Everywhere;
-    let mut conn = st.core.pool.acquire().await?;
-    match users::org_verify::campus_college(&mut conn, user.id()).await? {
-        Some(c) if staff || scope::campus_mentor(&mut conn, user.id(), &c).await? => Ok(c),
-        None if staff => Err(ApiError::bad(NO_ORG)),
-        _ => Err(not_staff()),
-    }
+    crate::staff::read(st, user, crate::staff::NoCollege::Have).await
 }
 
 /// Whether the caller is staff of `college`: it is their college, and they hold [`Permission::CampusRead`]

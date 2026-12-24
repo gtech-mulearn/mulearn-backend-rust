@@ -37,11 +37,9 @@ use axum::routing::{delete, get, patch, post};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult};
 use platform::form::Body;
-use platform::permission::Permission;
-use serde_json::Value;
 
 use crate::CampusState;
-use crate::college::{self, NO_ORG};
+use crate::college;
 
 /// The execom views' 400 for a caller without a (verified) college (Django's `events_views.py` text).
 pub const HAS_NO_ORG: &str = "User has no organization";
@@ -77,30 +75,13 @@ pub fn router() -> Router<CampusState> {
         .route(path!("assign-mentor/"), post(mentor::nominate))
 }
 
-/// The caller's college for a staff read of the execom pages: [`college::staff_college`], with the execom
-/// views' wording of its 400 ([`HAS_NO_ORG`]).
+/// The caller's college for a staff read of the execom pages: the [`crate::staff::read`] gate, with the
+/// execom views' wording of its 400 ([`HAS_NO_ORG`]).
 ///
 /// # Errors
 /// The refusals, or a failed query.
 pub async fn staff_campus(st: &CampusState, user: &AuthUser) -> ApiResult<String> {
-    college::staff_college(st, user).await.map_err(reworded)
-}
-
-/// [`college::NO_ORG`]'s 400 as [`HAS_NO_ORG`]; any other error as it is.
-///
-/// ```
-/// use campus::manage::{HAS_NO_ORG, reworded};
-/// use platform::envelope::ApiError;
-/// let ApiError::BadRequest { message, .. } = reworded(ApiError::bad(campus::college::NO_ORG)) else { unreachable!() };
-/// assert_eq!(message.general, [serde_json::json!(HAS_NO_ORG)]);
-/// assert!(matches!(reworded(ApiError::bad("other")), ApiError::BadRequest { .. }));
-/// assert!(matches!(reworded(ApiError::NotFound), ApiError::NotFound));
-/// ```
-pub fn reworded(e: ApiError) -> ApiError {
-    match e {
-        ApiError::BadRequest { message, .. } if message.general == [Value::from(NO_ORG)] => ApiError::bad(HAS_NO_ORG),
-        e => e,
-    }
+    crate::staff::read(st, user, crate::staff::NoCollege::Has).await
 }
 
 /// The caller's college for an execom write: [`Permission::CampusManage`] first, then 400 [`HAS_NO_ORG`].
@@ -108,8 +89,7 @@ pub fn reworded(e: ApiError) -> ApiError {
 /// # Errors
 /// The refusals, or a failed query.
 pub async fn manager_campus(st: &CampusState, user: &AuthUser) -> ApiResult<String> {
-    st.core.permissions.require(user, Permission::CampusManage).await?;
-    has_college(st, user).await
+    crate::staff::manage(st, user, crate::staff::NoCollege::Has).await
 }
 
 /// The caller's college, or 400 [`HAS_NO_ORG`].
@@ -161,6 +141,7 @@ pub async fn after(st: &CampusState, users: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::college::NO_ORG;
 
     #[test]
     fn every_path_is_under_the_campus_prefix() {

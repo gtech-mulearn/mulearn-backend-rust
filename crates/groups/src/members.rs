@@ -23,7 +23,7 @@ pub use platform::db::NO_USER;
 
 /// What a join did.
 #[derive(Debug, PartialEq, Eq)]
-enum Joined {
+pub enum Joined {
     /// Linked now.
     Now,
     /// Already an active learner.
@@ -47,8 +47,12 @@ async fn link(tx: &mut Transaction<'_, MySql>, user: &str, ig: &str) -> sqlx::Re
 }
 
 /// Links `user` to `ig` as a learner, within the limit of their level, and
-/// starts the group at level 1 when they have no level in it.
-async fn join_in(tx: &mut Transaction<'_, MySql>, user: &str, ig: &str, max: u8) -> sqlx::Result<Joined> {
+/// starts the group at level 1 when they have no level in it. The campus
+/// chapter join reuses it (wave 3).
+///
+/// # Errors
+/// A failed query.
+pub async fn join_in(tx: &mut Transaction<'_, MySql>, user: &str, ig: &str, max: u8) -> sqlx::Result<Joined> {
     if !platform::db::lock_user(tx, user).await?.is_active() {
         return Ok(Joined::Gone);
     }
