@@ -13,7 +13,7 @@ MULEARN_RS_BIN=$HOME/.cache/mulearn-rs/target-pgo-use/dist/mulearn-api scripts/p
 1. Builds two fresh copies of `mu_parity`: `mu_parity_dj` for Django and `mu_parity_rs` for Rust. Each copy gets `ANALYZE TABLE` on every table: right after a restore InnoDB can hold near-empty statistics, and one run had two Rust queries planned as cross products that hit the 10 s statement limit.
 2. Empties the bench Redis cache (db 1), so Django serves nothing cached from an earlier run.
 3. Starts Django `dev` on 127.0.0.1:8101 (gunicorn) and `mulearn-api` on 127.0.0.1:8201.
-4. Runs `tools/parity.py`. The harness also serves a fake authserver and Discord webhook on 127.0.0.1:8199, which both servers use.
+4. Runs `tools/parity.py`. The harness also serves a fake authserver and Discord webhook on 127.0.0.1:8199, which both servers use; the script gives both servers the fake's own `PROTECTED_API_KEY`, never the real one.
 5. Stops both servers on exit.
 
 ## Options of `tools/parity.py`
@@ -30,7 +30,7 @@ MULEARN_RS_BIN=$HOME/.cache/mulearn-rs/target-pgo-use/dist/mulearn-api scripts/p
 
 ## How the harness is built
 
-`tools/parity.py` is the entry point. `tools/paritylib/core.py` holds what every wave shares: the database helper, the fake authserver and webhook, HTTP calls, normalisation, the diff, the classification and the run loop. Each wave is a package (`wave0`, `wave1`, `wave2`) with its fixtures, its requests and its rules.
+`tools/parity.py` is the entry point. `tools/paritylib/core.py` holds what every wave shares: the database helper, HTTP calls, normalisation, the diff, the classification and the run loop (a request's `before` hook runs before each server's call, its `after` hook once it is classed). `tools/paritylib/upstream.py` is the fake authserver and webhook: the login proxies' answers and signup's token calls (a Google session is the JSON of its profile). Each wave is a package (`wave0`, `wave1`, `wave2`) with its fixtures, its requests and its rules.
 
 - **Reads, then writes.** Every seed's reads of every wave come first; then each seed's writes, on rows no other seed touches.
 - **Rows a write changes.** Wave 0 compares the rows a write leaves. Wave 1 compares what each write added and removed in its own copy (`ROWS = "delta"`). An earlier intended difference, such as a row Rust refused to save, therefore cannot make every later write look different.

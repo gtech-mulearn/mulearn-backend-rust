@@ -14,6 +14,7 @@ from __future__ import annotations
 import urllib.parse
 
 from ..core import mint, placeholders, sql
+from .signup import signup_fixtures
 
 A = "/api/v1/register"
 NOWHERE = "zz-nowhere"
@@ -41,6 +42,7 @@ def account_fixtures(db: str, seed: int) -> dict:
         "fragment": max(title.split(), key=len)[:4],
         "district": district, "state_name": state, "country_name": country,
         "writers": writer_fixtures(db, seed),
+        "signup": signup_fixtures(db, seed),
     }
 
 

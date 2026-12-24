@@ -37,6 +37,8 @@ pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; }
 trap cleanup EXIT
 export AUTH_DOMAIN=http://127.0.0.1:8199
+# The fake authserver's key for its internal routes (tools/paritylib/core.py), never the real one.
+export PROTECTED_API_KEY=parity-protection-key
 DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj \
     "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
 pids+=($!)

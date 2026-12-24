@@ -8,13 +8,11 @@ from __future__ import annotations
 import base64
 import collections
 import hashlib
-import http.server
 import itertools
 import json
 import re
 import subprocess
 import sys
-import threading
 import time
 import unicodedata
 import urllib.error
@@ -31,7 +29,7 @@ from mint_token import mint  # noqa: E402,F401  (re-exported for the waves)
 EPSILON = 1e-9
 
 
-UPSTREAM_PORT = 8199
+from .upstream import PROTECTION_KEY, UPSTREAM_PORT, Upstream  # noqa: E402,F401  (re-exported)
 
 
 TIE_KEYS = ("completed_sessions", "total_karma", "karma")
@@ -67,65 +65,6 @@ def sql(db: str, query: str, *args: str) -> list[list[str]]:
         check=True, capture_output=True, text=True,
     ).stdout
     return [line.split("\t") for line in out.splitlines() if line]
-
-
-class Upstream(http.server.ThreadingHTTPServer):
-    daemon_threads = True
-
-    def __init__(self) -> None:
-        super().__init__(("127.0.0.1", UPSTREAM_PORT), UpstreamHandler)
-        self.hooks: dict[str, list[str]] = {"dj": [], "rs": []}
-        self.lock = threading.Lock()
-
-    def take_hooks(self) -> dict[str, list[str]]:
-        with self.lock:
-            out = {k: sorted(v) for k, v in self.hooks.items()}
-            for v in self.hooks.values():
-                v.clear()
-        return out
-
-
-class UpstreamHandler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_a) -> None:
-        pass
-
-    def reply(self, status: int, body: object, ctype: str = "application/json") -> None:
-        raw = body if isinstance(body, bytes) else json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def do_POST(self) -> None:  # noqa: N802
-        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        try:
-            body = json.loads(raw or b"null")
-        except ValueError:
-            body = None
-        path = self.path.split("?")[0]
-        if path.startswith("/webhook/"):
-            with self.server.lock:
-                self.server.hooks[path.rsplit("/", 1)[1]].append((body or {}).get("content", ""))
-            self.send_response(204)
-            self.end_headers()
-            return
-        if path == "/api/v1/auth/user-authentication/":
-            who = (body or {}).get("emailOrMuid") if isinstance(body, dict) else None
-            if who == "ok@mulearn.test":
-                return self.reply(200, {"hasError": False, "statusCode": 200, "message": {"general": ["Login successful"]},
-                                        "response": {"accessToken": "access-t", "refreshToken": "refresh-t", "forwarded": body}})
-            if who == "html@mulearn.test":
-                return self.reply(502, b"<html>bad gateway</html>", "text/html")
-            if who == "list@mulearn.test":
-                return self.reply(200, [1, 2])
-            if who == "plain@mulearn.test":
-                return self.reply(401, {"hasError": True})
-            return self.reply(400, {"hasError": True, "statusCode": 400, "message": {"general": ["Invalid credentials"]}})
-        if path in ("/api/v1/auth/google-mobile/", "/api/v1/auth/apple-mobile/", "/api/v1/auth/get-access-token/"):
-            return self.reply(200, {"hasError": False, "statusCode": 200, "message": {"general": []},
-                                    "response": {"forwarded": body}})
-        self.reply(404, {"detail": "not found"})
 
 
 def contract_headers(raw) -> dict:
@@ -327,7 +266,8 @@ def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream 
     """Sends each request to both servers and classes it. A write also compares the rows it names
     (`check`, read by `wave.rows_for` in each copy) and the Discord messages each server sent. A wave
     with `ROWS = "delta"` compares what each request changed in those rows, so an intended difference
-    left by an earlier write is not counted again."""
+    left by an earlier write is not counted again. A request's `after(args)` runs once it is classed
+    (e.g. removing rows it left in one copy only)."""
     results = []
     delta = getattr(wave, "ROWS", "state") == "delta"
     if upstream:
@@ -351,6 +291,8 @@ def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream 
             if hj != hr:
                 diffs.append({"path": "<discord>", "dj": hj, "rs": hr})
         verdict, why = classify(req, dj, rs, diffs, ctx, wave.RULES)
+        if req.get("after"):
+            req["after"](args)
         result = {"wave": wave.NAME, "phase": phase, "name": req["name"], "method": req["method"],
                   "path": req["path"], "verdict": verdict, "why": why, "diffs": diffs[:20],
                   "status": [dj["status"], rs["status"]]}
