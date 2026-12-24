@@ -6,7 +6,8 @@
 //! shows a `vc_url` only when it is a link from the credential issuer.
 //! `issue-vc/` keeps only such links, so a holder can no longer present
 //! any URL as their credential (Q10, W2-IGA-45), and checks the column's
-//! length (W2-IGA-39).
+//! length (W2-IGA-39). It first locks the caller's row, as every write of a
+//! user's holdings does (ADR 0017, W2-IGA-68).
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -27,6 +28,10 @@ pub const NO_PROFILE: &str = "An unexpected error occurred.";
 pub const NOT_ISSUER: &str = "VC URL must be a credential link from the issuer";
 /// `user_achievements_log.vc_url` is `varchar(100)`.
 pub const VC_URL_MAX: usize = 100;
+/// Users whose holdings anyone may see (`u` is `user`): active, with a
+/// public profile (their first settings row).
+pub const PUBLIC: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
+    AND (SELECT s.is_public FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1)";
 
 /// The host of an `https://` link: lower case, without a port, `None` for
 /// other schemes and for links naming a user (`https://issuer@evil`).
@@ -84,15 +89,9 @@ struct HoldingRow {
 /// `GET achievement/list/user/{muid}/` (public).
 pub async fn public_list(State(st): State<AchievementsState>, Path(muid): Path<String>) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
-    let user: Option<String> = sqlx::query_scalar(
-        "SELECT u.id FROM `user` u
-         WHERE u.muid = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL
-           AND (SELECT s.is_public FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1)
-         LIMIT 1",
-    )
-    .bind(&muid)
-    .fetch_optional(&mut *conn)
-    .await?;
+    let sql = format!("SELECT u.id FROM `user` u WHERE u.muid = ? AND {PUBLIC} LIMIT 1");
+    let user: Option<String> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(&muid).fetch_optional(&mut *conn).await?;
     let Some(user) = user else { return Err(ApiError::bad(NO_PROFILE)) };
     let rows: Vec<HoldingRow> = sqlx::query_as(
         "SELECT l.id, l.is_issued, l.vc_url, a.id AS achievement_id, a.name, a.description, a.icon, a.level_id, CAST(a.tags AS CHAR) AS tags,
@@ -163,6 +162,9 @@ pub async fn issue_vc(
         return Err(ApiError::bad(text));
     }
     let mut tx = st.core.pool.begin().await?;
+    if !platform::db::lock_user(&mut tx, user.id()).await?.is_active() {
+        return Err(ApiError::bad(crate::board::NO_USER));
+    }
     let current: Option<Option<String>> = sqlx::query_scalar(
         "SELECT vc_url FROM user_achievements_log WHERE user_id = ? AND achievement_id = ? ORDER BY created_at, id
          LIMIT 1 FOR UPDATE",

@@ -17,10 +17,10 @@
 use std::collections::{HashMap, HashSet};
 
 use notify::write::Outbox;
+use platform::py;
 use platform::search::fold;
 use platform::sql::{Arg, execute, fetch_in, query_in, repeat_row};
 use platform::time::now_micros;
-use platform::py;
 use serde_json::Value;
 use sqlx::MySqlConnection;
 

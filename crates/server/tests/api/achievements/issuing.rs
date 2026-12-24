@@ -19,7 +19,7 @@ async fn admins_issue_plain_achievements_and_grant_vc_ones() {
     let res = t.holder("POST", "manual-issue/", &body(&plain)).await;
     assert_eq!(res.general(), Some(&*format!("Achievement '{MARK}hand' issued to user")), "{}", res.json);
     t.holder("POST", "manual-issue/", &body(&plain)).await.assert_bad("Achievement already issued or failed");
-    assert_eq!(t.audits(&t.plain, &plain).await, [("issued".to_owned(), json!({"source": "admin_manual"}))]);
+    assert_eq!(t.audits(&t.plain, &plain).await, [("issued".to_owned(), Some(0), json!({"source": "admin_manual"}))]);
     let (by, version): (String, i32) = sqlx::query_as(
         "SELECT created_by, rule_version FROM user_achievements_log WHERE user_id = ? AND achievement_id = ?",
     )
@@ -79,7 +79,7 @@ async fn revokes_take_the_holding_or_the_grant() {
     assert_eq!(res.general(), Some("Achievement revoked successfully"), "{}", res.json);
     assert_eq!(t.holdings(&t.plain, &held).await, 0);
     assert_eq!(t.grant_status(&t.plain, &held).await.as_deref(), Some("revoked"), "W2-IGA-34");
-    assert_eq!(t.audits(&t.plain, &held).await, [("revoked".to_owned(), json!({"reason": "W2A test"}))]);
+    assert_eq!(t.audits(&t.plain, &held).await, [("revoked".to_owned(), None, json!({"reason": "W2A test"}))]);
     t.holder("POST", "revoke/", &body(&held)).await.assert_bad("Achievement not found for user");
     let res = t.holder("POST", "manual-issue/", &json!({"muid": t.plain.muid, "achievement_id": held})).await;
     assert_eq!(res.status, StatusCode::OK, "a revoked grant is granted again: {}", res.json);

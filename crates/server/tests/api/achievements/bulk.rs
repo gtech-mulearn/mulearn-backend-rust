@@ -110,6 +110,9 @@ async fn each_row_is_issued_granted_or_reported() {
     upload(&t, &t.holder_token, "excel_file", &workbook(&[&["muid", "achievement"]]))
         .await
         .assert_bad("Missing required headers. Required: ['muid', 'achievement_id']");
+    upload(&t, &t.holder_token, "excel_file", include_bytes!("../../../../achievements/fixtures/too_big.xlsx"))
+        .await
+        .assert_bad("A file may hold at most 200000 cells");
     let res = upload(&t, &t.holder_token, "excel_file", &file).await;
     assert_eq!(res.general(), Some("Bulk issue processing completed"), "{}", res.json);
     assert_eq!(
@@ -130,5 +133,79 @@ async fn each_row_is_issued_granted_or_reported() {
     assert_eq!(t.grant_status(&t.plain, &vc).await.as_deref(), Some("pending"));
     let again = upload(&t, &t.holder_token, "excel_file", &workbook(&[&["muid", "achievement_id"], &[m, &vc]])).await;
     assert_eq!(again.response()["failed_rows"][0]["reason"], "Already eligible");
+    t.done().await;
+}
+
+/// The grant row of `user` for `achievement`: (status, source, granted_by).
+async fn grant_row(t: &Ach, user: &str, achievement: &str) -> (String, String, String) {
+    sqlx::query_as(
+        "SELECT status, source, granted_by FROM achievement_eligibility_grant WHERE user_id = ? AND achievement_id = ?",
+    )
+    .bind(user)
+    .bind(achievement)
+    .fetch_one(&t.t.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn many_rows_are_written_together_in_file_order() {
+    let Some(t) = Ach::start().await else { return };
+    let (a1, a2, a3) = (
+        t.achievement("bulk 1", false).await,
+        t.achievement("bulk 2", false).await,
+        t.achievement("bulk 3", false).await,
+    );
+    let vc = t.achievement("bulk vc", true).await;
+    sqlx::query(
+        "INSERT INTO achievement_eligibility_grant (id, user_id, achievement_id, status, granted_by, source,
+                                                   created_at, updated_at)
+         VALUES (UUID(), ?, ?, 'revoked', ?, 'admin_manual', UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+    )
+    .bind(&t.admin.id)
+    .bind(&vc)
+    .bind(&t.admin.id)
+    .execute(&t.t.pool)
+    .await
+    .unwrap();
+    let (m, a) = (t.plain.muid.as_str(), t.admin.muid.as_str());
+    let file =
+        workbook(&[&["muid", "achievement_id"], &[m, &a3], &[a, &a1], &[m, &a1], &[m, &a2], &[m, &vc], &[a, &vc]]);
+    let res = upload(&t, &t.holder_token, "excel_file", &file).await;
+    assert_eq!(
+        res.response(),
+        &json!({"success_count": 4, "eligibility_granted_count": 2, "failed_count": 0, "failed_rows": []}),
+        "{}",
+        res.json
+    );
+    let issued = vec![("issued".to_owned(), Some(0), json!({"source": "admin_manual"}))];
+    for (who, ach) in [(&t.plain, &a3), (&t.admin, &a1), (&t.plain, &a1), (&t.plain, &a2)] {
+        assert_eq!((t.holdings(who, ach).await, t.audits(who, ach).await), (1, issued.clone()));
+    }
+    assert_eq!(t.holdings(&t.admin, &a2).await, 0);
+    let pending = ("pending".to_owned(), "bulk_issue".to_owned(), t.holder.id.clone());
+    assert_eq!(grant_row(&t, &t.plain.id, &vc).await, pending, "a new grant");
+    assert_eq!(grant_row(&t, &t.admin.id, &vc).await, pending, "a revoked grant is renewed");
+    t.done().await;
+}
+
+#[tokio::test]
+async fn a_file_waits_for_the_users_it_names() {
+    let Some(t) = Ach::start().await else { return };
+    let plain = t.achievement("bulk locked", false).await;
+    let file = workbook(&[&["muid", "achievement_id"], &[&t.plain.muid, &plain], &[&t.admin.muid, &plain]]);
+    let (content_type, body) = multipart("excel_file", Some("issue.xlsx"), XLSX, &file);
+    let req = request("POST", &format!("{ACH}/bulk-issue/"), Some(&t.holder_token))
+        .header(header::CONTENT_TYPE, content_type)
+        .body(Body::from(body))
+        .unwrap();
+    let res = t.t.behind_user_lock(&t.plain.id, true, req).await;
+    assert_eq!(
+        res.response()["failed_rows"],
+        json!([{"row": 2, "muid": t.plain.muid, "reason": "User not found"}]),
+        "suspended while the file waited: {}",
+        res.json
+    );
+    assert_eq!((t.holdings(&t.plain, &plain).await, t.holdings(&t.admin, &plain).await), (0, 1));
     t.done().await;
 }

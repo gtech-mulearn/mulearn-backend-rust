@@ -1,6 +1,7 @@
 """Wave 2 rules for the achievement cases (`achievements`): the lists' order and media links (W2-IGA-37, -40,
--48), the issued log's search (W2-IGA-23), and the writes Rust refuses or makes otherwise, which run last in
-each seed (W2-IGA-24 to -47, Q9 to Q14). A refusal is intended only when Rust's copy kept its rows.
+-48), the marks of another user's holdings (W2-IGA-67), the issued log's search (W2-IGA-23), and the writes
+Rust refuses or makes otherwise, which run last in each seed (W2-IGA-24 to -47, Q9 to Q14). A refusal is
+intended only when Rust's copy kept its rows.
 """
 
 from __future__ import annotations
@@ -49,8 +50,12 @@ def same(a: list, b: list) -> bool:
 
 
 # case -> (the key Rust's rows are sorted by, keys only Django's rows hold)
-LISTS = {"list": (("name", "id"), ()), "list-marked": (("name", "id"), ()),
+LISTS = {"list": (("name", "id"), ()), "list-marked": (("name", "id"), ()), "list-marked-own": (("name", "id"), ()),
          "rules": (("created_at", "id"), ()), "public": ((), ("user_id",))}
+
+
+def ordered(rows_: list, order: tuple) -> bool:
+    return rows_ == sorted(rows_, key=lambda r: tuple(str(r[k]).casefold() for k in order))
 
 
 def r_lists(req, dj, rs, diffs, ctx):
@@ -62,11 +67,25 @@ def r_lists(req, dj, rs, diffs, ctx):
     order, dropped = spec
     a = [media_path({k: v for k, v in r.items() if k not in dropped}) for r in response(dj)]
     b = [media_path(r) for r in response(rs)]
-    if not same(a, b) or (order and b != sorted(b, key=lambda r: tuple(str(r[k]).casefold() for k in order))):
+    if not same(a, b) or (order and not ordered(b, order)):
         return None
     if case(req) == "public":
         return "the same holdings, by issue time, without user_id"
     return f"the same {len(b)} rows, by {' and '.join(order)}, with media links on the configured host"
+
+
+def r_marks(req, dj, rs, diffs, ctx):
+    """W2-IGA-67: `list/?user_id=` marks another user's holdings only on a public profile (an achievement
+    manager's view and one's own excepted); Django marked a private profile's for any caller."""
+    if case(req) != "list-marked-private" or dj["status"] != 200 or rs["status"] != 200:
+        return None
+    a, b = response(dj), [media_path(r) for r in response(rs)]
+    held = sum(bool(r.get("has_achievement")) for r in a)
+    if not held or any(r.get("has_achievement") for r in b) or not ordered(b, ("name", "id")):
+        return None
+    if not same([media_path({**r, "has_achievement": False}) for r in a], b):
+        return None
+    return f"{held} holdings of a private profile left unmarked"
 
 
 def r_search(req, dj, rs, diffs, ctx):
@@ -177,7 +196,7 @@ def r_long(req, dj, rs, diffs, ctx):
     return None
 
 
-RULES = [("W2-IGA-37", r_lists), ("W2-IGA-23", r_search), ("W2-IGA-48", r_private),
+RULES = [("W2-IGA-37", r_lists), ("W2-IGA-67", r_marks), ("W2-IGA-23", r_search), ("W2-IGA-48", r_private),
          ("W2-IGA-27", r_unknown_field), ("W2-IGA-25", r_form_tags), ("W2-IGA-35", r_manual_vc),
          ("W2-IGA-47", r_bulk_self), ("W2-IGA-31", r_activate), ("W2-IGA-26", r_long)] \
     + [(code, r_refused(code)) for code in sorted({r[0] for r in REFUSED.values()})]

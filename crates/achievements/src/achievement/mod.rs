@@ -3,7 +3,10 @@
 //!
 //! `list/` shows Django's `AchievementSerializer` (`fields = "__all__"`)
 //! with `icon_url` built from the configured media base, not the request's
-//! host (W2-IGA-40), and is ordered (W2-IGA-37). An achievement someone
+//! host (W2-IGA-40), and is ordered (W2-IGA-37). Its `?user_id=` marks the
+//! holdings of the caller, of anyone for an achievement manager, and
+//! otherwise only of a public profile, as the public list shows them
+//! (W2-IGA-67). An achievement someone
 //! holds is not deleted (Q9, W2-IGA-36): Django's cascade erased earned
 //! achievements.
 
@@ -20,7 +23,7 @@ use platform::envelope::{self, ApiError, ApiResult};
 use platform::in_use::{Use, count, refusal};
 use platform::media::MediaStore;
 use platform::pagination::query_last;
-use platform::permission::Permission;
+use platform::permission::{Access, Permission};
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -28,6 +31,7 @@ use sqlx::MySqlConnection;
 use crate::AchievementsState;
 use crate::admin::NO_ACHIEVEMENT;
 use crate::board::held;
+use crate::holders::PUBLIC;
 
 /// One `achievement` row.
 #[derive(Debug, sqlx::FromRow)]
@@ -112,20 +116,40 @@ impl Row {
 }
 
 /// `GET achievement/list/`: every achievement; `?user_id=` marks those the
-/// user holds.
-pub async fn list(
-    State(st): State<AchievementsState>,
-    _user: AuthUser,
-    RawQuery(raw): RawQuery,
-) -> ApiResult<Response> {
+/// user holds, when the caller may see them ([`sees_holdings`]).
+pub async fn list(State(st): State<AchievementsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
     let holds = match query_last(raw.as_deref(), "user_id") {
-        Some(user) if !user.is_empty() => held(&mut conn, &user).await?,
+        Some(target) if !target.is_empty() && sees_holdings(&st, &mut conn, &user, &target).await? => {
+            held(&mut conn, &target).await?
+        }
         _ => HashSet::new(),
     };
     let sql = format!("SELECT {COLUMNS} FROM achievement ORDER BY name, id");
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(&mut *conn).await?;
     Ok(envelope::ok(&rows.iter().map(|r| r.shown(&st.core.media, holds.contains(&r.id))).collect::<Vec<_>>()))
+}
+
+/// Whether `user` may see what `target` holds: their own holdings, anyone's
+/// for an achievement manager, else only a public profile's
+/// ([`PUBLIC`]); the others read as an unknown user's (W2-IGA-67).
+///
+/// # Errors
+/// A failed query or permission lookup.
+pub async fn sees_holdings(
+    st: &AchievementsState,
+    conn: &mut MySqlConnection,
+    user: &AuthUser,
+    target: &str,
+) -> ApiResult<bool> {
+    if target == user.id()
+        || matches!(st.core.permissions.access(user, Permission::AchievementManage).await?, Access::Everywhere)
+    {
+        return Ok(true);
+    }
+    let sql = format!("SELECT 1 FROM `user` u WHERE u.id = ? AND {PUBLIC}");
+    let shown: Option<i32> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(target).fetch_optional(conn).await?;
+    Ok(shown.is_some())
 }
 
 /// Locks achievement `id`'s row.

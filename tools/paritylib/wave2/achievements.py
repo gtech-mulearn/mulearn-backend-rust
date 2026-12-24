@@ -157,6 +157,8 @@ def achievement_requests(fx: dict, seed: int) -> list[dict]:
     # Reads.
     read("list", "/list/", who="holder")
     read("list-marked", f"/list/?user_id={fx['holder'][0]}")
+    read("list-marked-own", f"/list/?user_id={fx['private'][0]}", who="private")
+    read("list-marked-private", f"/list/?user_id={fx['private'][0]}", who="other")
     read("list-anonymous", "/list/", who=None)
     read("eligible", "/eligible/", who="holder")
     read("progress", "/progress/", who="holder")

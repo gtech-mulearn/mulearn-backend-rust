@@ -44,7 +44,7 @@ async fn a_met_rule_is_claimed_once() {
     res.assert_bad("Achievement already claimed");
     assert_eq!(res.response(), &json!({"progress": null}));
     assert_eq!(t.holdings(&t.plain, &met).await, 1);
-    assert_eq!(t.audits(&t.plain, &met).await, [("issued".to_owned(), json!({"source": "user_claim"}))]);
+    assert_eq!(t.audits(&t.plain, &met).await, [("issued".to_owned(), Some(2), json!({"source": "user_claim"}))]);
     let version: i32 =
         sqlx::query_scalar("SELECT rule_version FROM user_achievements_log WHERE user_id = ? AND achievement_id = ?")
             .bind(&t.plain.id)
@@ -82,7 +82,10 @@ async fn grants_cover_achievements_without_rules() {
     let res = t.as_(&t.plain_token, "POST", &format!("claim/{granted}/"), &json!({})).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.json);
     assert_eq!(t.grant_status(&t.plain, &granted).await.as_deref(), Some("claimed"));
-    assert_eq!(t.audits(&t.plain, &granted).await, [("issued".to_owned(), json!({"source": "manual_grant_claim"}))]);
+    assert_eq!(
+        t.audits(&t.plain, &granted).await,
+        [("issued".to_owned(), Some(0), json!({"source": "manual_grant_claim"}))]
+    );
     t.done().await;
 }
 

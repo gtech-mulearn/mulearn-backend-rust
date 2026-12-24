@@ -182,18 +182,19 @@ impl Ach {
             .unwrap()
     }
 
-    /// The audit actions on `user`'s `achievement`, oldest first, with their metadata.
-    pub async fn audits(&self, user: &Fixture, achievement: &str) -> Vec<(String, Value)> {
-        let rows: Vec<(String, Option<platform::json_text::JsonText>)> = sqlx::query_as(
-            "SELECT action, CAST(metadata AS CHAR) FROM achievement_audit_log WHERE user_id = ? AND achievement_id = ?
-             ORDER BY created_at, id",
+    /// The audit actions on `user`'s `achievement`, oldest first, with their
+    /// rule version and metadata.
+    pub async fn audits(&self, user: &Fixture, achievement: &str) -> Vec<(String, Option<i32>, Value)> {
+        let rows: Vec<(String, Option<i32>, Option<platform::json_text::JsonText>)> = sqlx::query_as(
+            "SELECT action, rule_version, CAST(metadata AS CHAR) FROM achievement_audit_log
+             WHERE user_id = ? AND achievement_id = ? ORDER BY created_at, id",
         )
         .bind(&user.id)
         .bind(achievement)
         .fetch_all(&self.t.pool)
         .await
         .unwrap();
-        rows.into_iter().map(|(a, m)| (a, m.map_or(Value::Null, |m| m.0))).collect()
+        rows.into_iter().map(|(a, v, m)| (a, v, m.map_or(Value::Null, |m| m.0))).collect()
     }
 
     /// Removes what the test wrote.

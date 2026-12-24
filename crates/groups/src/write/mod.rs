@@ -26,9 +26,9 @@ use platform::envelope::ApiError;
 use platform::ig_media::{self, IgImages};
 use platform::media::Picture;
 use platform::media_attach::{self, AttachError, IG_COVER, Purpose};
+use platform::sql::fetch_in;
 use serde::Serialize;
 use serde_json::{Value, json};
-use platform::sql::fetch_in;
 use sqlx::{MySql, MySqlConnection, Transaction};
 
 use self::fields::Draft;

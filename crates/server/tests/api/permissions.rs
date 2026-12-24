@@ -180,7 +180,10 @@ async fn invalidating_many_users_moves_each_version_on_once() {
         async move { redis::cmd("GET").arg(key(&id)).query_async::<Option<i64>>(&mut redis).await.unwrap() }
     };
     assert_eq!(version(kept.id.clone()).await, Some(6), "one bump for three spellings of one user");
-    assert!(version(missing.id.clone()).await.is_some_and(|v| v > 1_000_000), "a missing version starts from the clock");
+    assert!(
+        version(missing.id.clone()).await.is_some_and(|v| v > 1_000_000),
+        "a missing version starts from the clock"
+    );
     for user in [&kept, &missing] {
         assert_eq!(t.get(path, Some(&token(user))).await.ok(), &json!("granted"));
         reset(&t.pool, user).await;

@@ -1,14 +1,23 @@
-//! A user's holdings: the public `list/user/{muid}/` and `issue-vc/`.
+//! A user's holdings: the public `list/user/{muid}/`, the marks of
+//! `list/?user_id=` and `issue-vc/`.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use super::{ACH, Ach, ISSUER, MARK};
-use crate::common::{PUBLIC, pick};
+use super::{ACH, Ach, ISSUER, MARK, listed};
+use crate::common::{PUBLIC, pick, suspended, token};
 
-/// An active user whose first settings row is private.
+/// An active user without an Admins link whose first settings row is private.
 const PRIVATE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
-    AND (SELECT s.is_public FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1) = 0";
+    AND (SELECT s.is_public FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1) = 0
+    AND NOT EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
+                    WHERE rl.user_id = u.id AND r.title = 'Admins')";
+
+/// Whether `list/?user_id={target}`, as `token`, marks the `seen` achievement held.
+async fn marked(t: &Ach, token: &str, target: &str) -> Value {
+    let res = t.get(token, &format!("list/?user_id={target}")).await;
+    listed(res.ok(), "seen").unwrap()["has_achievement"].clone()
+}
 
 #[tokio::test]
 async fn the_public_list_hides_private_profiles_and_foreign_credentials() {
@@ -79,5 +88,44 @@ async fn holders_record_issuer_credentials_once() {
         .assert_bad("This achievement has already been issued");
     let anon = t.t.json("POST", &format!("{ACH}/issue-vc/"), None, &json!({})).await;
     assert_eq!((anon.status, &anon.json["statusCode"]), (StatusCode::FORBIDDEN, &json!(1000)));
+    t.done().await;
+}
+
+#[tokio::test]
+async fn the_catalog_marks_holdings_only_where_the_public_list_shows_them() {
+    let Some(t) = Ach::start().await else { return };
+    let seen = t.achievement("seen", false).await;
+    let (shown, hidden) = (pick(&t.t.pool, PUBLIC, 40).await, pick(&t.t.pool, PRIVATE, 0).await);
+    t.hold(&shown, &seen, "").await;
+    t.hold(&hidden, &seen, "").await;
+    assert_eq!(marked(&t, &t.plain_token, &shown.id).await, true, "a public profile");
+    assert_eq!(marked(&t, &t.plain_token, &hidden.id).await, false, "a private one reads as unknown");
+    assert_eq!(marked(&t, &t.plain_token, "no-such-id").await, false);
+    assert_eq!(marked(&t, &token(&hidden), &hidden.id).await, true, "one's own");
+    assert_eq!(marked(&t, &t.holder_token, &hidden.id).await, true, "an achievement manager sees all");
+    suspended(&t.t.pool, &shown.id, true).await;
+    let gone = marked(&t, &t.plain_token, &shown.id).await;
+    suspended(&t.t.pool, &shown.id, false).await;
+    assert_eq!(gone, false, "a suspended profile is not shown");
+    t.done().await;
+}
+
+#[tokio::test]
+async fn recording_a_credential_waits_for_the_holder() {
+    let Some(t) = Ach::start().await else { return };
+    let a = t.achievement("vc locked", true).await;
+    t.hold(&t.plain, &a, "").await;
+    let body = json!({"achievement_id": a, "vc_url": format!("{ISSUER}/c/1")});
+    let path = format!("{ACH}/issue-vc/");
+    let res = t.t.gone_once_locked(&t.plain.id, "POST", &path, Some(&t.plain_token), &body).await;
+    res.assert_bad("User not found");
+    let url: Option<String> =
+        sqlx::query_scalar("SELECT vc_url FROM user_achievements_log WHERE user_id = ? AND achievement_id = ?")
+            .bind(&t.plain.id)
+            .bind(&a)
+            .fetch_one(&t.t.pool)
+            .await
+            .unwrap();
+    assert_eq!(url.as_deref(), Some(""), "nothing recorded for a suspended holder");
     t.done().await;
 }
