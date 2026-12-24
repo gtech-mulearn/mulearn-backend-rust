@@ -191,6 +191,8 @@ async fn many_rows_are_written_together_in_file_order() {
 
 #[tokio::test]
 async fn a_file_waits_for_the_users_it_names() {
+    // It suspends a seeded account: counts of every account wait for it.
+    let _accounts = crate::common::adding_accounts().await;
     let Some(t) = Ach::start().await else { return };
     let plain = t.achievement("bulk locked", false).await;
     let file = workbook(&[&["muid", "achievement_id"], &[&t.plain.muid, &plain], &[&t.admin.muid, &plain]]);

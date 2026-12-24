@@ -75,10 +75,20 @@ where
 
 /// The text of [`ACTIVE`], for SQL that is a literal or a `const`
 /// (`concat!("… AND ", platform::active_user!())`).
+///
+/// Both columns are NULL. It is spelled as one `COALESCE` so MySQL cannot
+/// answer it from the `suspended_by` index: nearly every account has a NULL
+/// there, so a scan of active users through that index looks up every row
+/// one by one (the active count of mu_bench's 50,000 users: 102 ms through
+/// the index, 15 ms as a scan). Lookups by id are unchanged.
+///
+/// ```
+/// assert_eq!(platform::active_user!(), "COALESCE(u.suspended_at, u.suspended_by) IS NULL");
+/// ```
 #[macro_export]
 macro_rules! active_user {
     () => {
-        "u.suspended_at IS NULL AND u.suspended_by IS NULL"
+        "COALESCE(u.suspended_at, u.suspended_by) IS NULL"
     };
 }
 

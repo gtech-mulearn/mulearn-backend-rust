@@ -93,6 +93,8 @@ async fn holders_record_issuer_credentials_once() {
 
 #[tokio::test]
 async fn the_catalog_marks_holdings_only_where_the_public_list_shows_them() {
+    // It suspends a seeded account: counts of every account wait for it.
+    let _accounts = crate::common::adding_accounts().await;
     let Some(t) = Ach::start().await else { return };
     let seen = t.achievement("seen", false).await;
     let (shown, hidden) = (pick(&t.t.pool, PUBLIC, 40).await, pick(&t.t.pool, PRIVATE, 0).await);
@@ -112,6 +114,8 @@ async fn the_catalog_marks_holdings_only_where_the_public_list_shows_them() {
 
 #[tokio::test]
 async fn recording_a_credential_waits_for_the_holder() {
+    // It suspends a seeded account: counts of every account wait for it.
+    let _accounts = crate::common::adding_accounts().await;
     let Some(t) = Ach::start().await else { return };
     let a = t.achievement("vc locked", true).await;
     t.hold(&t.plain, &a, "").await;

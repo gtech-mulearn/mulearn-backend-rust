@@ -98,6 +98,17 @@ async fn campus_leads_verify_their_own_colleges_pending_links() {
     assert!(row["link_created_at"].as_str().unwrap().ends_with('Z'));
     let res = t.get(&format!("{U}/unverified-org-links/?sortBy=-created_at&perPage=1000"), Some(&admin_tok)).await;
     assert!(ids(res.ok()).contains(&elsewhere.as_str()), "an Admin sees every college");
+    let email: String = sqlx::query_scalar("SELECT email FROM `user` WHERE id = ?")
+        .bind(&outsider.id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let search: String = form_urlencoded::byte_serialize(email.as_bytes()).collect();
+    let res = t.get(&format!("{U}/unverified-org-links/?search={search}&perPage=1000"), Some(&admin_tok)).await;
+    let found = res.ok();
+    assert!(ids(found).contains(&elsewhere.as_str()), "a search finds the member: {found}");
+    let shown = found["data"].as_array().unwrap().len();
+    assert_eq!(found["pagination"]["count"], json!(shown), "the searched count reads the same joins as the rows");
     let res = t.get(&format!("{U}/unverified-org-links/"), Some(&token(&homeless))).await;
     res.assert_bad("You do not have a verified campus organization.");
 
@@ -149,6 +160,8 @@ async fn campus_leads_verify_their_own_colleges_pending_links() {
 
 #[tokio::test]
 async fn suspended_accounts_leave_the_queue() {
+    // It suspends a seeded account: counts of every account wait for it.
+    let _accounts = crate::common::adding_accounts().await;
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
     let gone = bare(&t.pool, 11).await;

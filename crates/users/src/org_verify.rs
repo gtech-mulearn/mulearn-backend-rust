@@ -50,14 +50,35 @@ macro_rules! columns {
     };
 }
 
-/// A link with its user and organisation. `STRAIGHT_JOIN` reads the links
-/// first: left to itself MySQL starts from every active user (its
-/// `suspended_by` index) and probes each one's links, ten times slower.
+/// A link with its user. `STRAIGHT_JOIN` reads the links first: left to
+/// itself MySQL may start from every active user and probe each one's
+/// links, ten times slower.
+macro_rules! linked {
+    () => {
+        "FROM user_organization_link l STRAIGHT_JOIN `user` u ON u.id = l.user_id"
+    };
+}
+
+/// A link with its user and organisation.
 macro_rules! from {
     () => {
-        "FROM user_organization_link l STRAIGHT_JOIN `user` u ON u.id = l.user_id
-         JOIN organization o ON o.id = l.org_id"
+        concat!(linked!(), " JOIN organization o ON o.id = l.org_id")
     };
+}
+
+/// The links and users alone: the count when no search reads the
+/// organisation (`org_id` is a non-null foreign key, so the join never
+/// drops a link).
+pub const LINKED: &str = linked!();
+
+/// The `FROM` the pending count reads.
+///
+/// ```
+/// use users::org_verify::{LINKED, PENDING, count_from};
+/// assert_eq!((count_from(false), count_from(true)), (LINKED, PENDING.count_from));
+/// ```
+pub fn count_from(searched: bool) -> &'static str {
+    if searched { PENDING.count_from } else { LINKED }
 }
 
 /// The pending list: Django's sort map, `pk` when none is asked for.
@@ -171,8 +192,10 @@ pub async fn list(State(st): State<UsersState>, user: AuthUser, RawQuery(raw): R
     let scope = scope(admin, &user, &mut conn).await?;
     drop(conn);
     let raw = raw.as_deref();
-    let w = filter(&scope, platform::pagination::PageQuery::parse(raw).search.as_deref());
-    let page = PENDING.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
+    let search = platform::pagination::PageQuery::parse(raw).search;
+    let w = filter(&scope, search.as_deref());
+    let list = List { count_from: count_from(search.is_some()), ..PENDING };
+    let page = list.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     let data: Vec<Value> = page.rows.iter().map(Row::json).collect();
     Ok(paged::respond(&data, &page.pagination))
 }

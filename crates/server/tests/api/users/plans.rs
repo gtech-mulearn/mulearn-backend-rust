@@ -49,13 +49,20 @@ async fn counts(pool: &MySqlPool, list: &List<'_>, w: &Where) -> (i64, i64) {
 async fn the_org_queue_reads_pending_links_before_their_users() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    let w = users::org_verify::filter(&users::org_verify::Scope::All, None);
-    for tables in plans(&t.pool, &users::org_verify::PENDING, &w).await {
-        assert_eq!(tables.first().map(String::as_str), Some("l"), "{tables:?}");
+    for (search, read) in [(None, &["l", "u"][..]), (Some("a"), &["l", "o", "u"][..])] {
+        let w = users::org_verify::filter(&users::org_verify::Scope::All, search);
+        let count_from = users::org_verify::count_from(search.is_some());
+        let list = List { count_from, ..users::org_verify::PENDING };
+        let [mut count, page] = plans(&t.pool, &list, &w).await;
+        for tables in [&count, &page] {
+            assert_eq!(tables.first().map(String::as_str), Some("l"), "{tables:?}");
+        }
+        count.sort();
+        assert_eq!(count, read, "the count reads the organisation only for a search");
+        let (count, rows) = counts(&t.pool, &list, &w).await;
+        assert!(rows > 0, "the seed holds pending organisation links");
+        assert_eq!(count, rows, "{search:?}");
     }
-    let (count, rows) = counts(&t.pool, &users::org_verify::PENDING, &w).await;
-    assert!(rows > 0, "the seed holds pending organisation links");
-    assert_eq!(count, rows);
 }
 
 #[tokio::test]
@@ -79,7 +86,21 @@ async fn the_role_queue_reads_pending_links_before_their_users() {
 async fn the_admin_user_count_reads_the_wallet_and_level_only_when_filtered_by_them() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    for (raw, tables) in [(None, &["u"][..]), (Some("minKarma=1"), &["u", "w", "ul", "lv"][..])] {
+    let level: String = sqlx::query_scalar(
+        "SELECT lv.name FROM level lv JOIN user_lvl_link ul ON ul.level_id = lv.id ORDER BY lv.id LIMIT 1",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    let by_level = format!("level={level}");
+    let cases = [
+        (None, &["u"][..]),
+        (Some("minKarma=1"), &["u", "w"][..]),
+        (Some(by_level.as_str()), &["u", "ul", "lv"][..]),
+        (Some("search=an"), &["u", "ul", "lv"][..]),
+        (Some("minKarma=1&search=an"), &["u", "w", "ul", "lv"][..]),
+    ];
+    for (raw, tables) in cases {
         let filter = users::admin::filter(raw).unwrap();
         let list = List { count_from: filter.count_from, ..users::admin::USERS };
         let mut read = plans(&t.pool, &list, &filter.w).await[0].clone();
@@ -91,4 +112,13 @@ async fn the_admin_user_count_reads_the_wallet_and_level_only_when_filtered_by_t
         assert!(rows > 0);
         assert_eq!(count, rows, "{raw:?}");
     }
+}
+
+#[tokio::test]
+async fn the_active_user_count_scans_rather_than_probing_the_suspension_index() {
+    let Some(t) = TestApp::start().await else { return };
+    let sql = format!("EXPLAIN SELECT COUNT(*) FROM `user` u WHERE {}", platform::db::ACTIVE);
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql)).fetch_one(&t.pool).await.unwrap();
+    let key: Option<String> = row.try_get("key").unwrap();
+    assert_eq!(key, None, "an index on a column that is almost always NULL looks up every active row");
 }

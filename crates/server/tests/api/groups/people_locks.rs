@@ -13,6 +13,8 @@ const HELD: &str = "SELECT id FROM `user` WHERE id = ? FOR UPDATE";
 
 #[tokio::test]
 async fn group_writes_hold_the_people_they_link() {
+    // It suspends a seeded account: counts of every account wait for it.
+    let _accounts = crate::common::adding_accounts().await;
     let _serial = serial().await;
     let Some(t) = TestApp::start().await else { return };
     let pool = &t.pool;

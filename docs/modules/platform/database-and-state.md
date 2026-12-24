@@ -25,7 +25,7 @@ Transactions run at READ COMMITTED, the level Django sets on its own connections
 
 ## Active accounts and user locks
 
-`db::ACTIVE` is the one definition of an active account, the users Django's default manager returns: `u.suspended_at IS NULL AND u.suspended_by IS NULL`, with `u` the `user` table. Queries built with `format!` write `{ACTIVE}`; SQL that is a literal or a `const` writes `concat!("… AND ", platform::active_user!())`, the same text. `db::is_active(executor, id)` answers for one account.
+`db::ACTIVE` is the one definition of an active account, the users Django's default manager returns: neither `suspended_at` nor `suspended_by` is set, written `COALESCE(u.suspended_at, u.suspended_by) IS NULL` with `u` the `user` table. The one `COALESCE` keeps MySQL off the `suspended_by` index, which holds a NULL for nearly every account: through it, a scan of active users looks up every row (mu_bench's active count: 102 ms, against 15 ms as a scan). The users plan tests pin this. Queries built with `format!` write `{ACTIVE}`; SQL that is a literal or a `const` writes `concat!("… AND ", platform::active_user!())`, the same text. `db::is_active(executor, id)` answers for one account.
 
 `db::lock_user(tx, id)` locks the user's row and says whether the account is still active (`Locked`, which must be read); a write refuses a gone account with `db::NO_USER` (ADR 0017). `db::lock_users(tx, ids)` locks many users' rows in id order, so two writes naming the same people queue instead of deadlocking.
 
