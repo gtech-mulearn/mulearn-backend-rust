@@ -171,12 +171,24 @@ pub async fn discord_id(
 /// assert_eq!(clashing_column("Data too long for column 'email'"), None);
 /// ```
 pub fn clashing_column(message: &str) -> Option<&'static str> {
+    let key = duplicate_key(message)?;
+    UNIQUE.into_iter().map(|(c, _)| c).find(|c| *c == key)
+}
+
+/// The index a MySQL duplicate-entry `message` names, without its table.
+///
+/// ```
+/// use platform::user_fields::duplicate_key;
+/// assert_eq!(duplicate_key("Duplicate entry 'a@mulearn' for key 'user.muid'"), Some("muid"));
+/// assert_eq!(duplicate_key("Duplicate entry 'x' for key 'PRIMARY'"), Some("PRIMARY"));
+/// assert_eq!(duplicate_key("Data too long for column 'email'"), None);
+/// ```
+pub fn duplicate_key(message: &str) -> Option<&str> {
     if !message.starts_with("Duplicate entry") {
         return None;
     }
     let key = message.rsplit_once("for key '")?.1.trim_end_matches('\'');
-    let key = key.rsplit_once('.').map_or(key, |(_, k)| k);
-    UNIQUE.into_iter().map(|(c, _)| c).find(|c| *c == key)
+    Some(key.rsplit_once('.').map_or(key, |(_, k)| k))
 }
 
 /// A unique-index clash that slipped past the checks (a concurrent edit),

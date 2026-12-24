@@ -2,7 +2,7 @@
 
 `mulearn-api` reads environment variables. If `MULEARN_RS_ENV_FILE` names a file, that file is loaded first, but a variable already set in the environment wins. This lets one `.env` drive Django and Rust during the cutover, with Rust-only overrides on top.
 
-Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`) are wrapped in a type whose debug output is `<redacted>`, so they never reach logs.
+Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_API_KEY`) are wrapped in a type whose debug output is `<redacted>`, so they never reach logs.
 
 ## Shared with Django
 
@@ -14,7 +14,8 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`) are wrapped 
 | `DATABASE_USER` | yes | | MySQL user. |
 | `DATABASE_PASSWORD` | no | empty | MySQL password. |
 | `DATABASE_NAME` | yes | | Schema name. |
-| `AUTH_DOMAIN` | no | empty | Authserver base URL for the login proxies. |
+| `AUTH_DOMAIN` | no | empty | Authserver base URL for the login proxies and signup's token calls. |
+| `PROTECTED_API_KEY` | no | unset | Key of the authserver's internal routes (Google signup's session and tokens by id). Without it a Google signup answers "Auth service is temporarily unavailable". |
 | `BE_DOMAIN_NAME` | no | empty | Prefix of picture URLs (`{BE_DOMAIN_NAME}/muback-media/...`). |
 | `MEDIA_PUBLIC_BASE_URL` | no (Django: yes) | empty | Prefix of media-asset image links (`<base>/v1/media/<media_id>`), served by the media worker. |
 | `FR_DOMAIN_NAME` | no | empty | Dashboard base URL, used in links the API builds. |

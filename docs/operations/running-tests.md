@@ -36,3 +36,7 @@ Stable Rust measures lines and regions; branch coverage needs nightly. The wave 
 ## Concurrency tests
 
 `crates/server/tests/api/concurrency.rs` fires 12 identical requests at once for each profile write (ig-edit, socials edit, PATCH communities) and checks that every one succeeds and that no rows are duplicated. They fail without the user-row lock ([ADR 0017](../adr/0017-lock-user-row-in-profile-writes.md)).
+
+## Fixtures and parallel tests
+
+The API tests run in parallel on one database. `common::pick` takes a seeded user by id at a test's own offset, and only among accounts older than the test process (`common::run_start`): signup tests create accounts whose random ids sort anywhere, and they must never shift another test's pick. A test that adds accounts holds `common::adding_accounts()` for its whole run, and a test that counts every account (the user list and export, the site's member count, a broadcast to everyone) holds `common::every_account()`, so no account appears while it counts. Module locks (`users::lock`, `groups::serial`) are taken after the accounts lock, never before.

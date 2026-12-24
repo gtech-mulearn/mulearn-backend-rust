@@ -1,10 +1,11 @@
-//! Account routes under `register/` (wave 2): the signup form's reference
-//! lists and place search, and the onboarding steps after signup.
+//! Account routes under `register/` (wave 2): signup, the signup form's
+//! reference lists and place search, and the onboarding steps after signup.
 //!
 //! | Route (`register/…`) | Methods | Access | Module |
 //! |---|---|---|---|
 //! | `role/list/`, `colleges/`, `department/list/`, `company/list/`, `country/list/`, `community/list/`, `area-of-interest/list/` | GET | anyone | [`lists`] |
 //! | `state/list/`, `district/list/`, `schools/list/`, `college/list/` | POST | anyone | [`lists`] |
+//! | `` (the prefix itself) | POST | anyone | [`register`] |
 //! | `location/` | GET | anyone | [`location`] |
 //! | `select-domains/`, `select-endgoals/` | POST | login | [`choices`] |
 //! | `organization/create/` | POST | login | [`org_request`] |
@@ -16,6 +17,7 @@ pub mod discord;
 pub mod lists;
 pub mod location;
 pub mod org_request;
+pub mod register;
 
 use axum::Router;
 use axum::routing::{get, post};
@@ -39,6 +41,8 @@ pub struct AccountsState {
     pub org_requests: Limiter,
     /// Discord codes tried per user.
     pub discord: Limiter,
+    /// Signups per client.
+    pub register: Limiter,
 }
 
 platform::auth_from_core!(AccountsState);
@@ -52,6 +56,7 @@ impl AccountsState {
             location: location::limiter(factor),
             org_requests: org_request::limiter(factor),
             discord: discord::limiter(factor),
+            register: register::limiter(factor),
             core,
         }
     }
@@ -72,6 +77,7 @@ pub fn router(state: AccountsState) -> Router {
         .route(&format!("{p}/district/list/"), post(lists::districts))
         .route(&format!("{p}/schools/list/"), post(lists::schools))
         .route(&format!("{p}/college/list/"), post(lists::colleges))
+        .route(&format!("{p}/"), post(register::register))
         .route(&format!("{p}/location/"), get(location::search))
         .route(&format!("{p}/select-domains/"), post(choices::domains))
         .route(&format!("{p}/select-endgoals/"), post(choices::endgoals))

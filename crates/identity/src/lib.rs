@@ -1,7 +1,8 @@
 //! Login proxies (`/api/v1/auth/...`), all public: the caller has no
 //! access token yet. Each forwards one field set to the authserver and
 //! wraps its answer in the μLearn envelope. The password-reset routes of
-//! `dashboard/user/` are in [`reset`].
+//! `dashboard/user/` are in [`reset`]; the token calls behind signup in
+//! [`authserver`].
 //!
 //! | Route | Authserver path | Body read |
 //! |---|---|---|
@@ -16,6 +17,7 @@
 //! request's `x-request-id`, so the authserver's logs can be matched to ours.
 #![forbid(unsafe_code)]
 
+pub mod authserver;
 pub mod reset;
 
 use axum::Router;
@@ -57,17 +59,22 @@ pub fn interpret(status: u16, body: Option<Value>, failure: &str) -> Outcome {
     let Some(Value::Object(data)) = body else { return Outcome::Refused(failure.to_owned()) };
     if data.get("hasError").is_some_and(platform::py::truthy) || status >= 400 {
         let general = data.get("message").and_then(Value::as_object).and_then(|m| m.get("general"));
-        let text = match general {
-            Some(Value::Array(items)) if !items.is_empty() => match &items[0] {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            },
-            Some(Value::String(s)) if !s.is_empty() => s.clone(),
-            _ => failure.to_owned(),
-        };
-        return Outcome::Refused(text);
+        return Outcome::Refused(general.and_then(first_text).unwrap_or_else(|| failure.to_owned()));
     }
     Outcome::Granted(data.get("response").cloned().unwrap_or(Value::Null))
+}
+
+/// The text of an envelope's `general`: its first item (as JSON when not
+/// text), or itself when it is non-empty text.
+fn first_text(general: &Value) -> Option<String> {
+    match general {
+        Value::Array(items) => items.first().map(|first| match first {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        }),
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    }
 }
 
 async fn forward(
@@ -214,6 +221,16 @@ mod tests {
         );
         assert_eq!(interpret(200, None, "x"), Outcome::Refused("x".into()));
         assert_eq!(interpret(200, Some(json!({"response": null})), "x"), Outcome::Granted(Value::Null));
+    }
+
+    #[test]
+    fn first_text_reads_a_list_or_text() {
+        assert_eq!(first_text(&json!(["a", "b"])), Some("a".into()));
+        assert_eq!(first_text(&json!([{"x": 1}])), Some(r#"{"x":1}"#.into()));
+        assert_eq!(first_text(&json!("Gone")), Some("Gone".into()));
+        for none in [json!([]), json!(""), json!(5), json!(null)] {
+            assert_eq!(first_text(&none), None);
+        }
     }
 
     #[test]

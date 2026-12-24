@@ -17,6 +17,7 @@ async fn forget_sends(team: &Team) {
 
 #[tokio::test]
 async fn send_writes_one_global_row_and_logs_the_audience() {
+    let _all = crate::common::every_account().await;
     let Some(team) = Team::start(6).await else { return };
     forget_sends(&team).await;
     let holder = &team;

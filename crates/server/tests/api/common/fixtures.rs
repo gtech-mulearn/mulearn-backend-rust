@@ -1,12 +1,14 @@
 //! Signed tokens, users picked from the seed, and small fixtures.
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::MySqlPool;
+use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 /// HS256 key the test server trusts (never the real `SECRET_KEY`).
 pub const SECRET: &str = "mulearn-rs-integration-test-key";
@@ -53,11 +55,45 @@ pub const ON_BOARD: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL AN
 pub const PUBLIC: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
     AND EXISTS (SELECT 1 FROM user_settings s WHERE s.user_id = u.id AND s.is_public = 1)";
 
-/// The `offset`-th user (by id) matching `filter`. Each test uses its own
-/// offset so parallel tests never write to the same user.
+/// When this test process started, to the second below. An account
+/// created since is a test's own (signup tests make them, with random ids
+/// that sort anywhere), never a fixture: `user.created_at` has whole
+/// seconds, and MySQL rounds, so an account made after the start never
+/// reads as older than this.
+pub fn run_start() -> chrono::NaiveDateTime {
+    static START: LazyLock<chrono::NaiveDateTime> = LazyLock::new(|| {
+        let now = chrono::Utc::now().naive_utc();
+        now - chrono::Duration::nanoseconds(i64::from(chrono::Timelike::nanosecond(&now)))
+    });
+    *START
+}
+
+/// The accounts a fixture may be: those older than [`run_start`].
+pub const SEEDED: &str = "u.created_at < ?";
+
+static ACCOUNTS: RwLock<()> = RwLock::const_new(());
+
+/// Held by a test that adds accounts, for the rest of the test: a test
+/// that counts every account waits until it is done.
+pub async fn adding_accounts() -> RwLockReadGuard<'static, ()> {
+    ACCOUNTS.read().await
+}
+
+/// Held by a test that counts every account (a list of all users, a
+/// broadcast to everyone): no test adds one meanwhile.
+pub async fn every_account() -> RwLockWriteGuard<'static, ()> {
+    ACCOUNTS.write().await
+}
+
+/// The `offset`-th user (by id) matching `filter`, among the accounts that
+/// existed before the run ([`SEEDED`]). Each test uses its own offset so
+/// parallel tests never write to the same user.
 pub async fn pick(pool: &MySqlPool, filter: &str, offset: u32) -> Fixture {
-    let sql = format!("SELECT u.id, u.muid FROM `user` u WHERE {filter} ORDER BY u.id LIMIT 1 OFFSET {offset}");
+    let sql = format!(
+        "SELECT u.id, u.muid FROM `user` u WHERE ({filter}) AND {SEEDED} ORDER BY u.id LIMIT 1 OFFSET {offset}"
+    );
     let (id, muid): (String, String) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(run_start())
         .fetch_one(pool)
         .await
         .unwrap_or_else(|e| panic!("no fixture for {filter} at {offset}: {e}"));

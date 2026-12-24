@@ -63,6 +63,9 @@ pub struct Settings {
     pub fr_domain_name: String,
     /// Authserver origin for the login proxies.
     pub auth_domain: String,
+    /// The key of the authserver's internal routes (`PROTECTED_API_KEY`),
+    /// which signup needs for a Google account. Unset, those signups fail.
+    pub protected_api_key: Option<Secret>,
     /// Directory that holds `user/profile/<id>.png` and `user/cover/<id>.png`.
     pub media_root: PathBuf,
     /// Discord webhook for profile change events (none: events are dropped and counted).
@@ -195,6 +198,7 @@ impl Settings {
             media_public_base_url: v.var_or("MEDIA_PUBLIC_BASE_URL", ""),
             fr_domain_name: v.var_or("FR_DOMAIN_NAME", ""),
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
+            protected_api_key: v.non_empty("PROTECTED_API_KEY").map(Secret),
             media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),
             discord_webhook: v.non_empty("DISCORD_WEBHOOK_LINK").map(Secret),
             django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or_else(|| redis_db(1)),
@@ -282,6 +286,15 @@ mod tests {
         assert_eq!((app.client_id.as_str(), app.client_secret.expose()), ("1", "s3"));
         assert!(!format!("{app:?}").contains("s3"), "the secret is redacted");
         assert_eq!(s.discord_api, "http://f");
+    }
+
+    #[test]
+    fn the_protected_key_is_optional_and_redacted() {
+        assert!(settings(&[]).unwrap().protected_api_key.is_none());
+        assert!(settings(&[("PROTECTED_API_KEY", "")]).unwrap().protected_api_key.is_none());
+        let s = settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap();
+        assert_eq!(s.protected_api_key.as_ref().map(Secret::expose), Some("pk-9"));
+        assert!(!format!("{s:?}").contains("pk-9"), "the key is redacted");
     }
 
     #[test]

@@ -19,7 +19,7 @@ mod verification;
 use sqlx::MySqlPool;
 use tokio::sync::{Mutex, MutexGuard};
 
-use crate::common::{Fixture, pick};
+use crate::common::{Fixture, SEEDED, pick, run_start};
 
 static LOCK: Mutex<()> = Mutex::const_new(());
 
@@ -39,10 +39,8 @@ pub const BARE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
 /// The `offset`-th bare user, counted from the end so other suites' picks
 /// (from the start) never meet these.
 pub async fn bare(pool: &MySqlPool, offset: u32) -> Fixture {
-    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM `user` u WHERE {BARE}")))
-        .fetch_one(pool)
-        .await
-        .unwrap();
+    let sql = format!("SELECT COUNT(*) FROM `user` u WHERE ({BARE}) AND {SEEDED}");
+    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(run_start()).fetch_one(pool).await.unwrap();
     pick(pool, BARE, u32::try_from(n).unwrap() - 1 - offset).await
 }
 

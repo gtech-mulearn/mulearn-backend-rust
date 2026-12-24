@@ -25,6 +25,7 @@ fn ids(page: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn the_list_filters_active_users_like_django() {
+    let _all = crate::common::every_account().await;
     let Some(t) = TestApp::start().await else { return };
     let u = pick(&t.pool, LISTED, 0).await;
     let (karma, level, ig): (i64, String, String) = sqlx::query_as(
@@ -77,8 +78,11 @@ async fn the_list_filters_active_users_like_django() {
 
 #[tokio::test]
 async fn the_file_holds_every_active_user_and_is_recorded() {
+    let _all = crate::common::every_account().await;
     let Some(t) = TestApp::start().await else { return };
     let admin = admin(&t.pool).await;
+    // A run that failed before its cleanup left its record.
+    forget_exports(&t.pool, &admin.id).await;
     let res = t.get(&format!("{U}/csv/"), Some(&token(&admin))).await;
     assert_eq!(res.status, StatusCode::OK);
     assert_eq!(res.headers["content-disposition"], "attachment; filename=\"User.csv\"");
@@ -107,13 +111,7 @@ async fn the_file_holds_every_active_user_and_is_recorded() {
     .await
     .unwrap();
     assert_eq!(logged, [format!(r#"{{"rows": {active}}}"#)]);
-    sqlx::query(
-        "DELETE FROM system_action_log WHERE action_type = 'USER_EXPORT' AND entity_id = 'csv/' AND actor_user_id = ?",
-    )
-    .bind(&admin.id)
-    .execute(&t.pool)
-    .await
-    .unwrap();
+    forget_exports(&t.pool, &admin.id).await;
 }
 
 #[tokio::test]
@@ -215,6 +213,17 @@ async fn one_user_shows_every_link_by_link_id() {
 
 /// Links `user` to two groups they lack, the higher group id under the lower
 /// link id; returns the groups (lower id first).
+/// Removes `admin`'s export records.
+async fn forget_exports(pool: &sqlx::MySqlPool, admin: &str) {
+    sqlx::query(
+        "DELETE FROM system_action_log WHERE action_type = 'USER_EXPORT' AND entity_id = 'csv/' AND actor_user_id = ?",
+    )
+    .bind(admin)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn two_new_groups(pool: &sqlx::MySqlPool, user: &str) -> (String, String) {
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT id FROM interest_group WHERE id NOT IN (SELECT ig_id FROM user_ig_link WHERE user_id = ?) ORDER BY id LIMIT 2",

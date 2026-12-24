@@ -23,7 +23,7 @@ use serde_json::Value;
 use sqlx::MySqlPool;
 use tokio::task::JoinHandle;
 use tower::ServiceExt as _;
-pub use upstream::{DISCORD_CLIENT, Upstream};
+pub use upstream::{DISCORD_CLIENT, PROTECTION_KEY, Upstream};
 
 /// What a request returned.
 #[derive(Debug)]
@@ -95,6 +95,8 @@ fn env_file() -> Option<HashMap<String, String>> {
 impl Pending {
     /// `None` (test skipped) unless `MULEARN_RS_TEST_ENV_FILE` is set.
     pub async fn new(overrides: &[(&str, &str)]) -> Option<Self> {
+        // Fixed before any test can add an account.
+        run_start();
         let Some(mut vars) = env_file() else {
             eprintln!("skipped: set MULEARN_RS_TEST_ENV_FILE (and build mu_test with scripts/local_db.sh)");
             return None;
@@ -111,6 +113,8 @@ impl Pending {
         set(&mut vars, "BE_DOMAIN_NAME", "http://media.test");
         set(&mut vars, "MEDIA_PUBLIC_BASE_URL", "http://img.test/");
         set(&mut vars, "AUTH_DOMAIN", &upstream.url);
+        // Never the real key: the fake authserver checks for the test one.
+        set(&mut vars, "PROTECTED_API_KEY", PROTECTION_KEY);
         set(&mut vars, "DISCORD_WEBHOOK_LINK", &format!("{}/webhook", upstream.url));
         set(&mut vars, "MULEARN_RS_GTA_RANK_URL", &format!("{}/rank", upstream.url));
         set(&mut vars, "MULEARN_RS_MEDIA_ROOT", media.to_str().unwrap());

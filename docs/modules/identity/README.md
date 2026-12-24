@@ -36,6 +36,18 @@ The body may be JSON, a URL-encoded form or multipart, as with every Django view
 
 Passwords are forwarded exactly as typed. Nothing is trimmed ([ADR 0014](../../adr/0014-passwords-are-not-trimmed.md)).
 
+## The authserver client for signup
+
+`crates/identity/src/authserver.rs` holds the three calls signup makes ([accounts/signup.md](../accounts/signup.md)). Each is a form POST with the `x-request-id` header and a 13 s limit, as Django's helpers sent them:
+
+| Call | Path | Body | Protection key |
+|---|---|---|---|
+| `token_for_password` | `/api/v1/auth/user-authentication/` | `emailOrMuid`, `password` | no |
+| `token_for_user` | `/api/v1/auth/token-verification/{id}/` | none | yes |
+| `google_profile` | `/api/v1/auth/google/verify-temp-token/` | `tempToken` | yes |
+
+The protection key is `PROTECTED_API_KEY`, sent as the `protectionKey` header; when it is not set the call is not made and the answer is "Auth service is temporarily unavailable. Please try again." So is a network failure. A body that is not a JSON object, or a success without an object `response`, is "Auth service returned an unexpected error. Please try again." A refusal (status 400 or more, or `statusCode` other than 200) gives the first `message.general` text, or a message string, else the call's own text. Google's address must be non-empty text ("Google verification returned no email."), and it counts as checked only when `email_verified` is `true`.
+
 ## Roles
 
 Roles play no part in these routes. The authserver puts a `roles` claim in the access token it issues. The Rust service never trusts that claim: every role rule reads verified role links from the database ([ADR 0005](../../adr/0005-deny-by-default-auth-extractor.md)). See [roles/](../../roles/README.md).
@@ -55,7 +67,7 @@ The proxies follow Django's `_forward_to_auth` (`mulearnbackend/api/auth/auth_vi
 - Django logs an unreachable authserver through `hidden_error`. Rust logs a `warn` event with the path. Neither puts upstream details in the response.
 - Rust uses the shared connection pool to the authserver. Django opens a new `requests` connection on every call.
 
-Not ported, and still on Django: every other `auth/` route, and all of `register/`.
+Not ported, and still on Django: every other `auth/` route.
 
 ## Tests
 

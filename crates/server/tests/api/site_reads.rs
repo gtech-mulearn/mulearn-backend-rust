@@ -69,6 +69,7 @@ async fn app_version_reads_exact_keys() {
 
 #[tokio::test]
 async fn global_count_matches_the_tables() {
+    let _all = crate::common::every_account().await;
     // Group tests add and activate groups; hold their lock while comparing.
     let _groups = crate::groups::serial().await;
     let Some(t) = TestApp::start().await else { return };

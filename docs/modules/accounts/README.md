@@ -1,9 +1,10 @@
 # Accounts (`crates/accounts`)
 
-The accounts module owns the routes under `register/`: the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). Signup, email verification and the account's own deletion follow in this wave.
+The accounts module owns the routes under `register/`: signup itself ([signup.md](signup.md)), the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). The signup codes are in [email_verification/](../email_verification/README.md). The account's own deletion follows in this wave.
 
 | Part | Routes (`register/…`) | Access | Status |
 |---|---|---|---|
+| Signup | `register/` (POST) | anyone | served; cutover waits for the dashboard ([signup.md](signup.md#cutover)) |
 | Reference lists | `role/list/`, `colleges/`, `department/list/`, `company/list/`, `country/list/`, `community/list/`, `area-of-interest/list/` (GET); `state/list/`, `district/list/`, `schools/list/`, `college/list/` (POST) | anyone | served |
 | Place search | `location/` (GET) | anyone | served |
 | Onboarding choices | `select-domains/`, `select-endgoals/` (POST) | login | served |
@@ -30,7 +31,7 @@ The dashboard opens a fixed `NEXT_PUBLIC_DISCORD_AUTH_URL` and sends back only `
 
 ## Data
 
-Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the Discord id is written by the Celery task.
+Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the Discord id is written by the Celery task. Signup writes the account's rows ([signup.md](signup.md#steps)).
 
 ## Caching and freshness
 
@@ -52,4 +53,4 @@ The seven GET lists are kept in memory for 60 seconds ([ADR 0016](../../adr/0016
 
 ## Tests
 
-`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.
+`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.

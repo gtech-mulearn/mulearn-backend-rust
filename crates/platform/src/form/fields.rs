@@ -21,15 +21,58 @@ pub async fn primary_key_field<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    let pk = match value {
-        Value::Null => return Ok(if allow_null { Ok(None) } else { Err(NULL.to_owned()) }),
-        Value::String(s) if s.is_empty() => return Ok(if allow_null { Ok(None) } else { Err(NULL.to_owned()) }),
-        Value::Bool(_) => return Ok(Err("Incorrect type. Expected pk value, received bool.".to_owned())),
-        other => py::to_str(other),
+    let pk = match pk_text(value, allow_null) {
+        Ok(Some(pk)) => pk,
+        other => return Ok(other),
     };
     let sql = format!("SELECT id FROM `{table}` WHERE id = ? FOR SHARE");
     let found: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(&pk).fetch_optional(executor).await?;
-    Ok(found.map(Some).ok_or_else(|| format!("Invalid pk \"{pk}\" - object does not exist.")))
+    Ok(found.map(Some).ok_or_else(|| no_such_pk(&pk)))
+}
+
+/// The key a `PrimaryKeyRelatedField` looks up for `value`: `Ok(None)` for
+/// null or `""` when `allow_null`, else DRF's message.
+///
+/// ```
+/// use platform::form::pk_text;
+/// use serde_json::json;
+/// assert_eq!(pk_text(&json!("r-1"), false), Ok(Some("r-1".into())));
+/// assert_eq!(pk_text(&json!(7), false), Ok(Some("7".into())));
+/// assert_eq!(pk_text(&json!(""), true), Ok(None));
+/// assert_eq!(pk_text(&json!(null), false), Err("This field may not be null.".into()));
+/// assert_eq!(pk_text(&json!(true), true), Err("Incorrect type. Expected pk value, received bool.".into()));
+/// ```
+///
+/// # Errors
+/// DRF's null or type message.
+pub fn pk_text(value: &Value, allow_null: bool) -> Result<Option<String>, String> {
+    match value {
+        Value::Null => {
+            if allow_null {
+                Ok(None)
+            } else {
+                Err(NULL.to_owned())
+            }
+        }
+        Value::String(s) if s.is_empty() => {
+            if allow_null {
+                Ok(None)
+            } else {
+                Err(NULL.to_owned())
+            }
+        }
+        Value::Bool(_) => Err("Incorrect type. Expected pk value, received bool.".to_owned()),
+        other => Ok(Some(py::to_str(other))),
+    }
+}
+
+/// DRF's message for a key no row has.
+///
+/// ```
+/// assert_eq!(platform::form::no_such_pk("x"), "Invalid pk \"x\" - object does not exist.");
+/// ```
+pub fn no_such_pk(pk: &str) -> String {
+    format!("Invalid pk \"{pk}\" - object does not exist.")
 }
 
 /// Options of a DRF `CharField`.
