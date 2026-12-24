@@ -34,7 +34,7 @@ Writes `user.email_verified_at` and `user.email_verified_via` (alter 2.01, the s
 
 ## Cutover
 
-- The Python worker must have the two mail templates (`email_verification/code.html`, `email_changed.html`, from the design's backend branch) before these routes serve users: without them the worker fails to render and no code arrives. `code.html` gets `purpose` (`signup`, `account`, `change` or `delete`); a `delete` code's mail has the subject "Your µLearn account deletion code" and must be worded for a deletion.
+- The Python worker must have the two mail templates before these routes serve users: they are in [worker_templates/](../../../worker_templates/README.md), to be copied into the worker's `api/templates/`. Without them the worker fails to render and no code arrives. `code.html` gets `purpose` (`signup`, `account`, `change` or `delete`); a `delete` code's mail has the subject "Your µLearn account deletion code" and must be worded for a deletion.
 - The dashboard's screens (Account settings, the signup step, the profile nudge, the read-only email in Edit Profile) are on its `feat/futuremug-sso` branch.
 - The `password_reset` proof relies on W2-REG-38: it is sound once every route that changes an email (the profile edit, `dashboard/user/` edits) is served by Rust.
 - The authserver's protected identity routes for express signup (design C) are not ported here.
