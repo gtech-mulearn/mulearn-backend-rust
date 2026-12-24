@@ -1,14 +1,16 @@
 """Wave 3: the zonal and district dashboards (`campus::region`), the enabler workspace (`campus::enabler`),
 role management (`roles`), the affiliations, organisations, departments and organisation requests (`orgs`), the
-learner home (`profile::home`), the public enablers list (`site`) and the campus staff pages (`campus::college`).
+learner home (`profile::home`), the public enablers list (`site`), the campus staff pages (`campus::college`)
+and the campus role writes (`campus::manage`).
 
 The region, enabler, role and organisation pages run in the write phase: their leads, the Enabler's campuses and
 notes, and the seed's roles, affiliations and organisations (the parity copy has none of them) are created by
 `setup_writes`, identically in both copies.
 """
 
-from . import rules_campus, rules_enabler, rules_home, rules_orgs, rules_regions, rules_roles
+from . import rules_campus, rules_campus_roles, rules_enabler, rules_home, rules_orgs, rules_regions, rules_roles
 from .campus_reads import campus_fixtures, campus_requests
+from .campus_roles import campus_role_fixtures, campus_role_requests, campus_role_rows
 from .enabler import enabler_fixtures, enabler_requests, enabler_rows, setup_enabler
 from .home import home_fixtures, home_requests
 from .orgs import org_fixtures, org_requests, org_rows, setup_orgs
@@ -17,14 +19,15 @@ from .roles import role_fixtures, role_requests, role_rows, setup_roles
 
 NAME = "wave3"
 RULES = (rules_regions.RULES + rules_enabler.RULES + rules_roles.RULES + rules_orgs.RULES + rules_campus.RULES
-         + rules_home.RULES)
+         + rules_campus_roles.RULES + rules_home.RULES)
 assert all(isinstance(r, tuple) and len(r) == 2 for r in RULES), "every rule is (code, rule)"
 ROWS = "delta"
 
 
 def fixtures(db: str, seed: int) -> dict:
-    return {"campus": campus_fixtures(db, seed), "regions": region_fixtures(db, seed), "home": home_fixtures(db, seed),
-            "enabler": enabler_fixtures(db, seed), "roles": role_fixtures(db, seed),
+    campus = campus_fixtures(db, seed)
+    return {"campus": campus, "croles": campus_role_fixtures(db, seed, campus), "regions": region_fixtures(db, seed),
+            "home": home_fixtures(db, seed), "enabler": enabler_fixtures(db, seed), "roles": role_fixtures(db, seed),
             "orgs": org_fixtures(db, seed)}
 
 
@@ -40,8 +43,8 @@ def setup_writes(args, fx: dict, seed: int) -> None:
 
 
 def write_requests(fx: dict, seed: int) -> list[dict]:
-    return (region_requests(fx["regions"], seed) + enabler_requests(fx["enabler"], seed) + role_requests(fx["roles"], seed)
-            + org_requests(fx["orgs"], seed))
+    return (campus_role_requests(fx["croles"], seed) + region_requests(fx["regions"], seed)
+            + enabler_requests(fx["enabler"], seed) + role_requests(fx["roles"], seed) + org_requests(fx["orgs"], seed))
 
 
 def rows_for(db: str, check: str, req: dict) -> list[list[str]]:
@@ -51,6 +54,8 @@ def rows_for(db: str, check: str, req: dict) -> list[list[str]]:
         return role_rows(db, check, req["meta"])
     if check in ("orgs", "departments", "requests", "members"):
         return org_rows(db, check, req["meta"])
+    if check.startswith("cr_"):
+        return campus_role_rows(db, check, req["meta"])
     raise KeyError(check)
 
 

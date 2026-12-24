@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A/B differential parity: Django dev (the baseline) against mulearn-api, request by request.
 
-    tools/parity.py [--waves 0 1 2] [--seeds 1 2 3 4 5] [--reads-only] [--bodies] [--out FILE]
+    tools/parity.py [--waves 0 1 2] [--seeds 1 2 3 4 5] [--reads-only] [--only PREFIX ...] [--bodies] [--out FILE]
 
 Normally started by scripts/parity_run.sh, which makes the two database copies and starts both
 servers; this script serves the fake authserver and Discord webhook on 127.0.0.1:8199, so nothing
@@ -46,6 +46,8 @@ def main() -> int:
     ap.add_argument("--dj-db", default="mu_parity_dj")
     ap.add_argument("--rs-db", default="mu_parity_rs")
     ap.add_argument("--reads-only", action="store_true", help="skip the mutating writes")
+    ap.add_argument("--only", nargs="+", default=[], metavar="PREFIX",
+                    help="send only the requests whose name starts with one of these (e.g. cr:); setup still runs")
     ap.add_argument("--bodies", action="store_true", help="keep both answers of every REGRESSION in --out")
     ap.add_argument("--out", default=str(HERE.parent / "bench" / "results" / "parity.json"))
     args = ap.parse_args()
@@ -54,9 +56,10 @@ def main() -> int:
     threading.Thread(target=upstream.serve_forever, daemon=True).start()
     waves = [WAVES[w] for w in args.waves]
     fxs = {(w.NAME, s): w.fixtures(args.dj_db, s) for w in waves for s in args.seeds}
+    keep = lambda reqs: [r for r in reqs if not args.only or r["name"].startswith(tuple(args.only))]  # noqa: E731
     ctx = lambda w, s: {"seed": s, "fx": fxs[(w.NAME, s)], "args": args}  # noqa: E731
     seeds = [{"seed": s, "results": [r for w in waves
-                                     for r in run(args, w, "read", w.read_requests(fxs[(w.NAME, s)], s), ctx(w, s))]}
+                                     for r in run(args, w, "read", keep(w.read_requests(fxs[(w.NAME, s)], s)), ctx(w, s))]}
              for s in args.seeds]
     # Writes after every seed's reads: a write changes karma, and Django's cached boards and Rust's
     # 60 s snapshot would then disagree for a while by design.
@@ -65,7 +68,7 @@ def main() -> int:
             s = entry["seed"]
             for w in waves:
                 w.setup_writes(args, fxs[(w.NAME, s)], s)
-                entry["results"] += run(args, w, "write", w.write_requests(fxs[(w.NAME, s)], s), ctx(w, s), upstream)
+                entry["results"] += run(args, w, "write", keep(w.write_requests(fxs[(w.NAME, s)], s)), ctx(w, s), upstream)
     upstream.shutdown()
 
     total = collections.Counter()
