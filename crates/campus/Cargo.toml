@@ -1,6 +1,6 @@
 [package]
 name = "campus"
-description = "μLearn campus pages: the verified-college and region scope with the one membership query, and the zonal and district dashboards."
+description = "μLearn campus pages: the verified-college and region scope with the one membership query, the zonal and district dashboards, and the enabler workspace."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 users.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

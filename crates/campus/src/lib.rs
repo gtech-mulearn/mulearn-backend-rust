@@ -1,12 +1,15 @@
 //! Campus pages (wave 3): the verified-college and region scope with the one membership query
-//! ([`scope`]), and the zonal and district dashboards ([`region`]).
+//! ([`scope`]), the zonal and district dashboards ([`region`]) and the enabler workspace ([`enabler`]).
 //!
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
 //! | `dashboard/zonal/zonal-details/`, `top-districts/`, `student-level/`, `student-details/`, `student-details/csv/`, `college-details/`, `college-details/csv/` | GET | `zonal.dashboard`, own zone | [`region`] |
 //! | `dashboard/district/district-details/`, `top-campus/`, `student-level/`, `student-details/`, `student-details/csv/`, `college-details/`, `college-details/csv/` | GET | `district.dashboard`, own district | [`region`] |
+//! | `dashboard/enabler/home-summary/`, `reports/`, `campuses/`, `campuses/<campus_id>/review/` | GET | `enabler.workspace`, own verified campuses | [`enabler`] |
+//! | `dashboard/enabler/campuses/<campus_id>/notes/` | GET, POST, PATCH, DELETE | `enabler.workspace`, own notes | [`enabler::notes`] |
 #![forbid(unsafe_code)]
 
+pub mod enabler;
 pub mod region;
 pub mod scope;
 
@@ -51,5 +54,5 @@ pub fn router(state: CampusState) -> Router {
     for kind in region::Kind::BOTH {
         router = router.merge(region::router(kind));
     }
-    router.with_state(state)
+    router.merge(enabler::router()).with_state(state)
 }

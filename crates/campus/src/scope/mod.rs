@@ -7,6 +7,8 @@
 //! - **The caller's college** is their newest *verified* College link,
 //!   [`users::org_verify::campus_college`] (W3-ZD-12). [`home`] adds that college's district and zone in
 //!   one JOIN.
+//! - **An Enabler's campuses** are the colleges of *every* verified College link they hold,
+//!   [`Scope::Assigned`] (owner default E-Q2, W3-ENH-4); unverified links grant nothing.
 //! - **A member** of a [`Scope`] is an active account (`platform::active_user!`) with a verified link to a
 //!   College in the scope, counted once however many such links it has. Every card, list, rank, chart and
 //!   CSV of this crate reads members through [`Scope::members`] (a term over `user u`) or [`pairs`] (a
@@ -62,7 +64,14 @@ pub enum Scope {
     District(String),
     /// The colleges of one zone, through their districts (`zone.id`).
     Zone(String),
+    /// The colleges one user (`user.id`) holds a verified link to: an Enabler's campuses.
+    Assigned(String),
 }
+
+/// The term of [`Scope::Assigned`]: the organisations of the user's verified links (the College type is
+/// [`Scope::colleges`]' own term).
+pub const ASSIGNED: &str =
+    "mo.id IN (SELECT ea.org_id FROM user_organization_link ea WHERE ea.user_id = ? AND ea.verified = 1)";
 
 impl Scope {
     /// The term that narrows [`COLLEGES`] rows to the scope, and its value.
@@ -72,6 +81,7 @@ impl Scope {
             Self::College(id) => Some(("mo.id = ?", id)),
             Self::District(id) => Some(("mo.district_id = ?", id)),
             Self::Zone(id) => Some(("md.zone_id = ?", id)),
+            Self::Assigned(user) => Some((ASSIGNED, user)),
         }
     }
 
@@ -187,6 +197,7 @@ mod tests {
             (Scope::College("x".into()), "mo.id = ?"),
             (Scope::District("x".into()), "mo.district_id = ?"),
             (Scope::Zone("x".into()), "md.zone_id = ?"),
+            (Scope::Assigned("x".into()), ASSIGNED),
         ];
         for (scope, term) in cases {
             let w = scope.colleges();
@@ -203,6 +214,14 @@ mod tests {
         assert!(sql.starts_with("u.id IN (SELECT u.id FROM "), "{sql}");
         assert!(sql.contains("m.verified = 1") && sql.contains(platform::db::ACTIVE), "{sql}");
         assert!(pairs("md.zone_id", &Scope::Platform.member_links()).starts_with("SELECT DISTINCT "));
+    }
+
+    #[test]
+    fn an_enablers_campuses_are_their_verified_links() {
+        assert!(ASSIGNED.contains("ea.user_id = ? AND ea.verified = 1"), "{ASSIGNED}");
+        let w = Scope::Assigned("me".into()).colleges();
+        assert_eq!(w.sql(), format!("mo.org_type = 'College' AND {ASSIGNED}"));
+        assert_eq!(w.args(), &[Arg::Str("me".into())]);
     }
 
     #[test]

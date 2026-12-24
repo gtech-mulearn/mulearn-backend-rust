@@ -1,7 +1,7 @@
-//! The zonal and district dashboards (`dashboard/zonal/*`, `dashboard/district/*`) against a small world
-//! each test builds ([`World`]): zones, districts and colleges named `W3ZD …` with ids `w3zd-…` (they sort
-//! after every seeded id, so no other suite's first-row pick meets them), throwaway members, wallets,
-//! levels, karma logs and role links.
+//! The zonal and district dashboards (`dashboard/zonal/*`, `dashboard/district/*`) and the enabler
+//! workspace (`dashboard/enabler/*`) against a small world each test builds ([`World`]): zones, districts
+//! and colleges named `W3ZD …` with ids `w3zd-…` (they sort after every seeded id, so no other suite's
+//! first-row pick meets them), throwaway members, wallets, levels, karma logs, role links and notes.
 //!
 //! Every row a world writes is created by its owner, a throwaway account, or belongs to one of its
 //! throwaway members: dropping them removes all of it (the foreign keys cascade), and a world first sweeps
@@ -11,6 +11,9 @@
 mod access;
 mod colleges;
 mod details;
+mod enabler;
+mod enabler_notes;
+mod enabler_reads;
 mod levels;
 mod students;
 mod top;
