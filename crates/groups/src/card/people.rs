@@ -182,7 +182,14 @@ async fn complete(pool: &MySqlPool, media: &MediaStore, users: Vec<UserRow>) -> 
         .collect())
 }
 
-/// The users these μIDs name, keyed by their exact stored μID.
+/// The listed users' query: active accounts only.
+const LISTED: &str = concat!(
+    "SELECT u.id, u.muid, u.full_name, u.email FROM `user` u WHERE u.muid IN ({ids}) AND ",
+    platform::active_user!()
+);
+
+/// The active users these μIDs name, keyed by their exact stored μID. A
+/// suspended or erased account names no one, as Django's `User.objects`.
 ///
 /// # Errors
 /// A failed query.
@@ -192,8 +199,7 @@ pub async fn by_muid(pool: &MySqlPool, media: &MediaStore, muids: &[String]) -> 
         return Ok(Listed::default());
     }
     let list: Vec<&str> = wanted.iter().copied().collect();
-    let found: Vec<UserRow> =
-        fetch_in(pool, "SELECT id, muid, full_name, email FROM `user` WHERE muid IN ({ids})", &[], &list).await?;
+    let found: Vec<UserRow> = fetch_in(pool, LISTED, &[], &list).await?;
     let users: Vec<_> = found.into_iter().filter(|u| wanted.contains(u.1.as_str())).collect();
     Ok(complete(pool, media, users).await?.into_iter().collect())
 }

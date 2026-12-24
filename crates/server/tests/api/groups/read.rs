@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use super::{IG, LONE, drop_igs, insert_ig, serial};
-use crate::common::{Fixture, TestApp, admin, grant, pick, token};
+use crate::common::{Fixture, TestApp, adding_accounts, admin, drop_account, grant, pick, suspended, throwaway, token};
 
 const MARK: &str = "W2G read ";
 const TITLES: [&str; 3] = ["WGI IGLead", "AI IGLead", "maker ClusterIGLead"];
@@ -172,4 +172,33 @@ async fn the_active_list_shows_active_groups_by_name_without_emails() {
         assert_eq!(shown, ids);
     }
     drop_igs(pool, MARK).await;
+}
+
+#[tokio::test]
+async fn a_suspended_lead_is_listed_by_muid_alone() {
+    // Suspends an account: no other test may count accounts meanwhile.
+    let _accounts = adding_accounts().await;
+    let _serial = serial().await;
+    let Some(t) = TestApp::start().await else { return };
+    let pool = &t.pool;
+    let admin = admin(pool).await;
+    let lead = throwaway(pool, "ig-lead").await;
+    drop_igs(pool, MARK).await;
+    let id = insert_ig(pool, &format!("{MARK}lead"), "WGL", "inactive", &admin.id, &json!([{"muid": lead.muid}])).await;
+    let page = format!("{IG}/get/{id}/");
+
+    let res = t.get(&page, Some(&token(&admin))).await;
+    let shown = &res.ok()["interestGroup"]["leads"][0];
+    assert_eq!(shown["full_name"], json!("Throwaway"), "{shown}");
+    assert!(shown.get("socials").is_some());
+
+    suspended(pool, &lead.id, true).await;
+    let res = t.get(&page, Some(&token(&admin))).await;
+    assert_eq!(
+        res.ok()["interestGroup"]["leads"][0],
+        json!({"muid": lead.muid, "full_name": null, "email": null, "profile_pic": null}),
+        "a suspended account names no one, as Django's User.objects"
+    );
+    drop_igs(pool, MARK).await;
+    drop_account(pool, &lead).await;
 }

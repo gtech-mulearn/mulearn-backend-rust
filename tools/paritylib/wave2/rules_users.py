@@ -155,7 +155,8 @@ def r_search(req, dj, rs, diffs, ctx):
         if not at_edge and sorted(map(canon, mine)) != sorted(map(canon, theirs)):
             return None
         ties += mine != theirs
-    return f"{ties} tie(s) by user id" if ties or a != norm(response(dj)) else None
+    regrouped = a != norm(response(dj)) or b != norm(response(rs))  # either side's groups came in another order
+    return f"{ties} tie(s) by user id" if ties or regrouped else None
 
 
 MISSING = {"edit-missing": "User Not Available", "verify-missing": "Role link not found."}
@@ -264,16 +265,20 @@ def r_checked(req, dj, rs, diffs, ctx):
 
 def r_diff_roles(req, dj, rs, diffs, ctx):
     """W2-USR-6: an edit adds and removes only the roles that changed, so a pending link stays pending;
-    Django re-created every link as verified. The edit is audited (W2-USR-24)."""
+    Django re-created every link as verified. The edit is audited (W2-USR-24). A link Rust removed that
+    Django's copy never held (in neither of Django's removed nor added rows: Django drops every link the
+    edit does not name) was left by an earlier intended write, such as W2-IGA-6's lead role."""
     if case(req) != "edit-roles" or paths(diffs) != {"<rows:u_roles>", "<rows:u_audit>"}:
         return None
     a, b = rows(diffs, "u_roles")
     titles = lambda rs_: {r[1] for r in rs_}  # noqa: E731
     gone = titles(a["removed"]) - titles(a["added"])
-    if b["added"] or titles(b["removed"]) != gone or not audited(diffs, "USER_UPDATE", last_id(req)):
+    carried = titles(b["removed"]) - titles(a["removed"]) - titles(a["added"])
+    if b["added"] or titles(b["removed"]) - carried != gone or not audited(diffs, "USER_UPDATE", last_id(req)):
         return None
     kept_pending = [r for r in a["removed"] if r[2] == "0" and r[1] in titles(a["added"])]
-    return f"only {', '.join(sorted(gone))} removed; {len(kept_pending)} pending link(s) left pending"
+    extra = f"; {len(carried)} link(s) only Rust's copy held also removed" if carried else ""
+    return f"only {', '.join(sorted(gone))} removed; {len(kept_pending)} pending link(s) left pending{extra}"
 
 
 def r_one_membership(req, dj, rs, diffs, ctx):

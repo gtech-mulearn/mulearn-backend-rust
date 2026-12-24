@@ -97,7 +97,10 @@ def call(base: str, req: dict) -> dict:
         else:
             data = json.dumps(req["body"]).encode()
             headers["Content-Type"] = "application/json"
-    r = urllib.request.Request(base + req["path"], data=data, method=req["method"], headers=headers)
+    # A path may carry seed text such as a name with accents: percent-encode what is not ASCII, as a
+    # browser would, and leave the reserved characters the case wrote.
+    path = urllib.parse.quote(req["path"], safe="/?&=%:@+,;~*'()!$[]#")
+    r = urllib.request.Request(base + path, data=data, method=req["method"], headers=headers)
     try:
         with urllib.request.urlopen(r, timeout=180) as res:
             status, raw, got = res.status, res.read(), contract_headers(res.headers)
