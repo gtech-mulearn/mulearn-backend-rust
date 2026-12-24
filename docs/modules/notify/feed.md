@@ -91,6 +91,7 @@ INTENDED in parity:
 - **W2-NTF-29**: an impossible date in `fromDate` / `toDate` (`2026-02-30`) is ignored, as an unreadable one is; Django answered 500.
 - The badge key is deleted after a broadcast is marked, not only after a personal row.
 - Bulk receipts are written under the unique key, so concurrent calls cannot create duplicates.
+- **W2-NTF-35**: `read/`, `read-all/` and `delete/all/` hold the caller's row first ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)), so two bulk marks queue instead of racing for the same new receipts. An account suspended or erased meanwhile gets 400 "User not found".
 
 ## Tests
 

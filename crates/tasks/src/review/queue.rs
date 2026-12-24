@@ -53,9 +53,12 @@ const SORT: SortMap =
 const SEARCHED: [&str; 5] = ["t.title", "t.hashtag", "co.name", "ru.full_name", "g.name"];
 
 /// The requester holds this role through a verified, active link: one `?`.
-const REQUESTER_HAS_ROLE: &str = "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-    WHERE rl.user_id = t.requested_by AND r.title = ? AND rl.verified = 1 AND rl.is_active = 1
-      AND rl.revoked_at IS NULL)";
+const REQUESTER_HAS_ROLE: &str = concat!(
+    "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
+    WHERE rl.user_id = t.requested_by AND r.title = ? AND ",
+    platform::held_link!("rl"),
+    ")"
+);
 
 #[derive(sqlx::FromRow)]
 struct Row {

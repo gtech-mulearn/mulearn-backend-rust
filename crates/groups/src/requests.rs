@@ -76,13 +76,16 @@ async fn requesters(pool: &MySqlPool, rows: &[IgRow]) -> sqlx::Result<HashMap<St
     }
     let found: Vec<(String, String, String, Option<String>)> = fetch_in(
         pool,
-        "SELECT u.id, u.muid, u.full_name,
+        concat!(
+            "SELECT u.id, u.muid, u.full_name,
                 IF(EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-                           WHERE rl.user_id = u.id AND r.title = 'Company' AND rl.verified = 1
-                             AND rl.is_active = 1 AND rl.revoked_at IS NULL),
+                           WHERE rl.user_id = u.id AND r.title = 'Company' AND ",
+            platform::held_link!("rl"),
+            "),
                    (SELECT o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id
                     WHERE l.user_id = u.id AND o.org_type = 'Company' ORDER BY l.id LIMIT 1), NULL)
-         FROM `user` u WHERE u.id IN ({ids})",
+         FROM `user` u WHERE u.id IN ({ids})"
+        ),
         &[],
         &ids,
     )

@@ -50,11 +50,11 @@ pub const REVIEW_PAGE: &str = "/dashboard/management/tasks/task-verification";
 async fn reviewer_ids(conn: &mut MySqlConnection, cluster: &str, excluded: [&str; 3]) -> sqlx::Result<Vec<String>> {
     let lead = format!("{cluster} ClusterIGLead");
     for title in [lead.as_str(), "Admins"] {
-        let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT rl.user_id FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-             WHERE r.title = ? AND rl.is_active = 1 AND rl.verified = 1 AND rl.revoked_at IS NULL
-               AND rl.user_id NOT IN (?, ?, ?) ORDER BY rl.user_id",
-        )
+        let ids: Vec<String> = sqlx::query_scalar(concat!(
+            "SELECT DISTINCT rl.user_id FROM user_role_link rl JOIN role r ON r.id = rl.role_id WHERE r.title = ? AND ",
+            platform::held_link!("rl"),
+            " AND rl.user_id NOT IN (?, ?, ?) ORDER BY rl.user_id"
+        ))
         .bind(title)
         .bind(excluded[0])
         .bind(excluded[1])

@@ -235,10 +235,10 @@ impl Permissions {
         {
             return Ok(set);
         }
-        let titles: Vec<(String,)> = sqlx::query_as(
-            "SELECT r.title FROM user_role_link l JOIN role r ON r.id = l.role_id
-             WHERE l.user_id = ? AND l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL",
-        )
+        let titles: Vec<(String,)> = sqlx::query_as(concat!(
+            "SELECT r.title FROM user_role_link l JOIN role r ON r.id = l.role_id WHERE l.user_id = ? AND ",
+            crate::held_link!("l")
+        ))
         .bind(user_id)
         .fetch_all(&self.pool)
         .await?;

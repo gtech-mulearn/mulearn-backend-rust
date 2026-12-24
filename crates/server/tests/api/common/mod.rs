@@ -216,6 +216,30 @@ impl TestApp {
         res
     }
 
+    /// Sends `req` while another transaction holds `FOR UPDATE` on the rows
+    /// `held` selects (its one `?` bound to `key`). Once the request waits
+    /// on them, `meanwhile` runs; then the rows are let go. Asserts the
+    /// request waited.
+    pub async fn behind_rows(
+        &self,
+        held: &str,
+        key: &str,
+        req: Request<Body>,
+        meanwhile: impl Future<Output = ()>,
+    ) -> Res {
+        let what = format!("{} {}", req.method(), req.uri());
+        let mut tx = self.pool.begin().await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(held)).bind(key).execute(&mut *tx).await.unwrap();
+        let res = tokio::spawn(send(self.app.clone(), req));
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let waited = !res.is_finished();
+        meanwhile.await;
+        tx.rollback().await.unwrap();
+        let res = res.await.unwrap();
+        assert!(waited, "{what} went on without the held rows: {}", res.json);
+        res
+    }
+
     /// [`Self::behind_user_lock`] for a JSON request.
     pub async fn waits_for_user(
         &self,

@@ -68,8 +68,7 @@ async fn producers_write_personal_rows_and_announcements() {
 /// An interest group announcement as `create_broadcast` writes it.
 async fn announcement(f: &Feed) {
     let me = f.user.id.as_str();
-    let forget = "DELETE FROM broadcast_notification WHERE created_by = ? AND title = ?";
-    sqlx::query(forget).bind(me).bind(ANNOUNCEMENT).execute(&f.t.pool).await.unwrap();
+    crate::common::drop_broadcasts(&f.t.pool, "b.created_by = ? AND b.title = ?", &[me, ANNOUNCEMENT]).await;
     let ig: String =
         sqlx::query_scalar("SELECT id FROM interest_group ORDER BY id LIMIT 1").fetch_one(&f.t.pool).await.unwrap();
     let text = "x".repeat(320);
@@ -86,5 +85,5 @@ async fn announcement(f: &Feed) {
     .unwrap();
     assert_eq!(row, ("interest_group".into(), Some(ig), "SYSTEM".into(), None, Some(me.to_owned()), 7, 300));
     assert_eq!(id.len(), 32, "Django's uuid hex");
-    sqlx::query(forget).bind(me).bind(ANNOUNCEMENT).execute(&f.t.pool).await.unwrap();
+    crate::common::drop_broadcasts(&f.t.pool, "b.created_by = ? AND b.title = ?", &[me, ANNOUNCEMENT]).await;
 }

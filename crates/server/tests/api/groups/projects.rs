@@ -13,14 +13,8 @@ const MARK: &str = "W2G pj ";
 const CODE: &str = "WWP";
 
 async fn tidy(pool: &MySqlPool, users: &[&Fixture]) {
-    sqlx::query(
-        "DELETE b FROM broadcast_notification b JOIN interest_group g ON g.id = b.target_id
-         WHERE b.target_type = 'interest_group' AND g.name LIKE CONCAT(?, '%')",
-    )
-    .bind(MARK)
-    .execute(pool)
-    .await
-    .unwrap();
+    let ours = "b.target_type = 'interest_group' AND b.target_id IN (SELECT g.id FROM interest_group g WHERE g.name LIKE CONCAT(?, '%'))";
+    crate::common::drop_broadcasts(pool, ours, &[MARK]).await;
     drop_igs(pool, MARK).await;
     for user in users {
         sqlx::query(

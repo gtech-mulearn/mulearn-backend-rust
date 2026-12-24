@@ -61,6 +61,10 @@ pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
     Ok(pool)
 }
 
+/// The refusal of a write whose account is suspended or erased by the time
+/// it holds the user's row ([`Locked::Gone`]).
+pub const NO_USER: &str = "User not found";
+
 /// What [`lock_user`] found. It must be read: a write for a suspended or
 /// erased account is refused, or kept on purpose with the reason beside it.
 #[must_use = "a suspended or erased account must be refused"]

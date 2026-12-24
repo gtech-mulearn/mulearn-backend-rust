@@ -102,6 +102,25 @@ pub async fn throwaway(pool: &MySqlPool, tag: &str) -> Fixture {
 }
 
 /// Removes a [`throwaway`] account, its audit rows first.
+/// Deletes the broadcasts `filter` selects (alias `b`, its `?` bound to
+/// `args` in order) and their receipts. The ids are read first without
+/// locks and deleted by id: a filtered delete locks every row it scans, and
+/// two tests cleaning at once deadlocked on that.
+pub async fn drop_broadcasts(pool: &MySqlPool, filter: &str, args: &[&str]) {
+    let sql = format!("SELECT b.id FROM broadcast_notification b WHERE {filter}");
+    let q = args.iter().fold(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)), |q, a| q.bind(a.to_string()));
+    let ids: Vec<String> = q.fetch_all(pool).await.unwrap();
+    if ids.is_empty() {
+        return;
+    }
+    for sql in [
+        "DELETE FROM broadcast_notification_read WHERE broadcast_id IN ({ids})",
+        "DELETE FROM broadcast_notification WHERE id IN ({ids})",
+    ] {
+        platform::sql::query_in(sql, &[], &ids).execute(pool).await.unwrap();
+    }
+}
+
 pub async fn drop_account(pool: &MySqlPool, user: &Fixture) {
     let sql = "DELETE FROM system_action_log WHERE actor_user_id = ? OR subject_user_id = ?";
     sqlx::query(sql).bind(&user.id).bind(&user.id).execute(pool).await.unwrap();

@@ -5,7 +5,7 @@
 //! once and never moved.
 
 use chrono::NaiveDateTime;
-use platform::sql::{Arg, IDS, fetch_in, marks, query_in};
+use platform::sql::{Arg, IDS, fetch_in, query_in};
 use sqlx::MySqlConnection;
 
 use crate::audience::{VISIBLE, visible_args};
@@ -89,7 +89,7 @@ pub async fn mark_all(
     let missing: Vec<&str> = visible.iter().filter(|(_, has)| *has == 0).map(|(id, _)| id.as_str()).collect();
     let mut inserted = 0;
     if !missing.is_empty() {
-        let rows = vec![format!("({})", marks(4)); missing.len()].join(", ");
+        let rows = platform::sql::rows(missing.len(), 4);
         let sql =
             format!("INSERT IGNORE INTO broadcast_notification_read (id, broadcast_id, user_id, {col}) VALUES {rows}");
         let q = missing.iter().fold(sqlx::query(sqlx::AssertSqlSafe(sql)), |q, id| {

@@ -164,3 +164,21 @@ macro_rules! bind_args {
         q
     }};
 }
+
+/// The SQL test for a role link that grants its role: verified, active and
+/// not revoked. `held_link!("l")` names the columns through alias `l`,
+/// `held_link!()` leaves them bare. It is a literal, so it fits `concat!`.
+///
+/// ```
+/// assert_eq!(platform::held_link!("l"), "l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL");
+/// assert_eq!(platform::held_link!(), "verified = 1 AND is_active = 1 AND revoked_at IS NULL");
+/// ```
+#[macro_export]
+macro_rules! held_link {
+    () => {
+        "verified = 1 AND is_active = 1 AND revoked_at IS NULL"
+    };
+    ($a:literal) => {
+        concat!($a, ".verified = 1 AND ", $a, ".is_active = 1 AND ", $a, ".revoked_at IS NULL")
+    };
+}

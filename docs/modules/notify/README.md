@@ -19,7 +19,6 @@ Wave 2 ports it in three parts plus that library. This page lists what is served
 | `feed/sync.rs` | Writes broadcast receipts (`broadcast_notification_read`): one upsert for one broadcast, and a three-step bulk write for many. |
 | `paging.rs` | `page` and `page_size` as the notification views read them (capped at 100), and the row offset of a page. The feed and the team list use it. |
 | `links.rs` | The link rule for announcements: an `https://` URL or an app path (W2-NTF-24). |
-| `body.rs` | A JSON or form body read as DRF reads it, with shape errors as one general message. The team and push routes use it. |
 | `write.rs` | The library producers call (see below). |
 
 ## Writing a notification (`write.rs`)

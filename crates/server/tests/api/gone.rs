@@ -81,3 +81,22 @@ async fn joining_a_group_refuses_an_account_gone_meanwhile() {
     res.assert_bad(groups::members::NO_USER);
     assert_eq!(left, 0);
 }
+
+#[tokio::test]
+async fn notification_writes_refuse_an_account_gone_meanwhile() {
+    let Some(t) = TestApp::start().await else { return };
+    let device =
+        |u: &Fixture| json!({"token": format!("gone:{}{}", u.id.replace('-', ""), "a".repeat(8)), "platform": "web"});
+    let (res, left) = gone(&t, false, "POST", "push/devices/", device, "user_push_device").await;
+    res.assert_bad(platform::db::NO_USER);
+    assert_eq!(left, 0, "no device");
+    let quiet = |_: &Fixture| json!({"engagement_enabled": false});
+    let (res, left) = gone(&t, false, "PATCH", "push/preferences/", quiet, "user_push_preference").await;
+    res.assert_bad(platform::db::NO_USER);
+    assert_eq!(left, 0, "no preferences");
+    for (method, path) in [("PATCH", "notification/read-all/"), ("DELETE", "notification/delete/all/")] {
+        let (res, left) = gone(&t, false, method, path, |_| json!({}), "broadcast_notification_read").await;
+        res.assert_bad(platform::db::NO_USER);
+        assert_eq!(left, 0, "{path}: no receipts");
+    }
+}

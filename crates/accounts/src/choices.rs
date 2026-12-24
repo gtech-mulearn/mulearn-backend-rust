@@ -31,7 +31,7 @@ pub const MAX_ITEMS: usize = 10;
 pub const MAX_LENGTH: usize = 100;
 
 /// The caller's account is suspended or gone.
-pub const NO_USER: &str = "User not found";
+pub use platform::db::NO_USER;
 
 /// One list a user picks: its body key, table, column and messages.
 #[derive(Debug, Clone, Copy)]

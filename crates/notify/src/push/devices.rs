@@ -6,6 +6,9 @@
 //! move is logged). Rust adds what Django lacked (W2-NTF-22): only
 //! FCM-shaped tokens, [`REGISTER_RATE`] per account, and at most
 //! [`MAX_ACTIVE`] active devices per account, the longest unseen dropped.
+//! A registration holds the account's row first (ADR 0017), so two at once
+//! cannot both stay under the cap, and a suspended or erased account
+//! registers nothing (W2-NTF-33).
 
 use std::time::Duration;
 
@@ -15,10 +18,12 @@ use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDateTime;
 use platform::auth::AuthUser;
+use platform::db::{NO_USER, lock_user};
 use platform::envelope::{ApiError, ApiResult, ok};
 use platform::form::Body;
 use platform::pagination::query_last;
 use platform::py;
+use platform::sql::{Arg, IDS, query_in};
 use platform::throttle::Rate;
 use platform::time::{is_zone, now_micros};
 use serde_json::{Value, json};
@@ -124,6 +129,9 @@ pub async fn register(
     st.device_registrations.check(user.id())?;
     let now = now_micros();
     let mut tx = st.core.pool.begin().await?;
+    if !lock_user(&mut tx, user.id()).await?.is_active() {
+        return Err(ApiError::bad(NO_USER));
+    }
     let mut found = by_token(&mut tx, &reg.token).await?;
     if found.is_none() {
         let id = uuid::Uuid::new_v4().to_string();
@@ -211,15 +219,8 @@ async fn cap_active(
     if extra.is_empty() {
         return Ok(());
     }
-    let sql = format!(
-        "UPDATE user_push_device SET is_active = 0, updated_at = ? WHERE id IN ({})",
-        platform::sql::marks(extra.len())
-    );
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(now);
-    for id in extra {
-        q = q.bind(id);
-    }
-    q.execute(tx).await.map(drop)
+    let sql = format!("UPDATE user_push_device SET is_active = 0, updated_at = ? WHERE id IN ({IDS})");
+    query_in(&sql, &[Arg::Time(now)], extra).execute(tx).await.map(drop)
 }
 
 /// A text field of the body or the query string, stripped (Django's

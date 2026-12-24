@@ -65,6 +65,7 @@ Each item has the action's label, the actor's name and muid, the roles, a title 
 | W2-NTF-19 | A double click sent the announcement twice | The same title and body from the same sender within 60 seconds is refused: "This announcement was sent a moment ago" |
 | W2-NTF-26 | No limit on sends to everyone | One sender sends at most 5 in 24 hours: "You can send at most 5 announcements to everyone in 24 hours". Both checks read the activity log under a lock on the sender, so deleting an announcement does not reset them |
 | W2-NTF-8 | Delete-all counted, listed and deleted in separate statements, so a row written in between was deleted without being counted or logged | One transaction locks the rows, deletes them with their receipts and logs the count |
+| W2-NTF-32 | (Rust, before release) Delete-all deleted by its filter after locking, so under READ COMMITTED an announcement written in between was deleted without being counted or logged | The deletes name the locked rows by id: a row written meanwhile stays |
 | W2-NTF-1 | An id that is not a uuid gave 500 | 400 "Broadcast notification not found", as for an unknown id |
 | W2-NTF-21 | Only the 32-digit stored form was found | A hyphenated legacy row is found too |
 | W2-NTF-30 | The `actor` filter looked the muid up among active users only, so a suspended team member's changes disappeared from a filtered log | Suspended actors are found too |

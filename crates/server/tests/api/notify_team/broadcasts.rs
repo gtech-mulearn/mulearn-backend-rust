@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use super::Team;
+use crate::common::json_request;
 use crate::notify_feed::hex_id;
 
 const ROUTES: [(&str, &str); 7] = [
@@ -46,7 +47,7 @@ async fn system_row(team: &Team) -> String {
 }
 
 async fn drop_system_rows(team: &Team) {
-    sqlx::query("DELETE FROM broadcast_notification WHERE category = 'NTT'").execute(&team.t.pool).await.unwrap();
+    crate::common::drop_broadcasts(&team.t.pool, "b.category = 'NTT'", &[]).await;
 }
 
 #[tokio::test]
@@ -189,4 +190,51 @@ async fn delete_all_removes_team_rows_only() {
         assert_eq!(gone, 0);
     }
     drop_system_rows(&team).await;
+}
+
+/// An announcement written while delete-all runs is neither deleted nor
+/// left out of its log: the delete reaches the rows it locked, not every
+/// row its filter would find later (W2-NTF-32).
+#[tokio::test]
+async fn delete_all_keeps_an_announcement_written_meanwhile() {
+    let Some(team) = Team::start(4).await else { return };
+    let body = json!({"title": "first", "description": "d", "expires_at": "2030-01-01"});
+    let first = team.admin("POST", "notification/broadcast/create/", &body).await;
+    let first = first.ok()["id"].as_str().unwrap().replace('-', "");
+    sqlx::query("INSERT INTO broadcast_notification_read (id, broadcast_id, user_id, read_at) VALUES (?, ?, ?, UTC_TIMESTAMP())")
+        .bind(hex_id())
+        .bind(&first)
+        .bind(&team.holder.id)
+        .execute(&team.t.pool)
+        .await
+        .unwrap();
+    let late = hex_id();
+    let write_late = async {
+        sqlx::query(
+            "INSERT INTO broadcast_notification (id, title, description, target_type, created_by, created_at,
+                 expires_at, notif_type, category)
+             VALUES (?, 'late', 'd', 'global', ?, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 DAY,
+                 'ADMIN_BROADCAST', 'ADMIN')",
+        )
+        .bind(&late)
+        .bind(&team.admin.id)
+        .execute(&team.t.pool)
+        .await
+        .unwrap();
+    };
+    let held = "SELECT id FROM broadcast_notification_read WHERE broadcast_id = ? FOR UPDATE";
+    let req = json_request("DELETE", "notification/broadcast/delete/all/", Some(&team.admin_token), &json!({}));
+    let res = team.t.behind_rows(held, &first, req, write_late).await;
+    res.ok();
+    assert_eq!(res.general(), Some("All 1 broadcast notification(s) deleted successfully"));
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM broadcast_notification WHERE id IN (?, ?)")
+        .bind(&first)
+        .bind(&late)
+        .fetch_all(&team.t.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [late]);
+    let (_, _, old, _) = team.last_log("all", "NOTIF_BROADCAST_DEL_ALL").await.unwrap();
+    assert_eq!(old["count"], json!(1));
+    super::clean(&team.t.pool).await;
 }

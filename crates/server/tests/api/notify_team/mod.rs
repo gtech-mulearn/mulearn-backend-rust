@@ -51,6 +51,16 @@ impl Team {
         let holder = pick(&t.pool, TEAMLESS, offset).await;
         let plain = pick(&t.pool, TEAMLESS, offset + 1).await;
         clean(&t.pool).await;
+        // Log rows keep whole seconds: an earlier test's row about the same
+        // shared entity (every announcement, the push settings) would tie
+        // with this test's own.
+        sqlx::query(
+            "DELETE FROM system_action_log WHERE (entity_id, action_type)
+             IN (('all', 'NOTIF_BROADCAST_DEL_ALL'), ('config', 'PUSH_CONFIG_UPDATE'))",
+        )
+        .execute(&t.pool)
+        .await
+        .unwrap();
         sqlx::query("DELETE FROM dynamic_user WHERE type = ? AND created_by = user_id")
             .bind(KIND)
             .execute(&t.pool)
@@ -117,11 +127,5 @@ impl Team {
 
 /// Deletes every team row and its receipts (the seed has none).
 pub async fn clean(pool: &sqlx::MySqlPool) {
-    let team = notify::team::TEAM_ROW;
-    let receipts = format!(
-        "DELETE r FROM broadcast_notification_read r JOIN broadcast_notification b ON b.id = r.broadcast_id WHERE {team}"
-    );
-    sqlx::query(sqlx::AssertSqlSafe(receipts)).execute(pool).await.unwrap();
-    let rows = format!("DELETE b FROM broadcast_notification b WHERE {team}");
-    sqlx::query(sqlx::AssertSqlSafe(rows)).execute(pool).await.unwrap();
+    crate::common::drop_broadcasts(pool, notify::team::TEAM_ROW, &[]).await;
 }

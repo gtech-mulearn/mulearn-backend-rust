@@ -71,6 +71,8 @@ pub async fn patch_config(
     let roles = st.core.permissions.roles(user.id()).await?;
     let keys: Vec<&str> = sections.iter().map(|s| s.key.as_str()).collect();
     let mut tx = st.core.pool.begin().await?;
+    let committed = store::load(&mut tx, &keys, false).await?;
+    store::ensure(&mut tx, &keys, user.id()).await?;
     let stored = store::load(&mut tx, &keys, true).await?;
     let (mut old, mut new) = (Map::new(), Map::new());
     for s in &sections {
@@ -82,6 +84,10 @@ pub async fn patch_config(
         }
         let merged = Value::Object(merged);
         if merged == before {
+            // A section that had no row and stays empty keeps none.
+            if !committed.contains_key(&s.key) && before.as_object().is_some_and(Map::is_empty) {
+                store::forget(&mut tx, &s.key).await?;
+            }
             continue;
         }
         store::save(&mut tx, &s.key, &merged, user.id()).await?;

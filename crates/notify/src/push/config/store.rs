@@ -7,6 +7,7 @@
 //! Python workers read the change at once.
 
 use platform::py;
+use platform::sql::{IDS, fetch_in};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
 
@@ -23,22 +24,14 @@ pub type Rows = Map<String, Value>;
 /// # Errors
 /// The query fails, or a stored value is not JSON.
 pub async fn load(conn: &mut MySqlConnection, keys: &[&str], lock: bool) -> sqlx::Result<Rows> {
-    let mut sql = String::from("SELECT `key`, CAST(value AS CHAR) FROM push_config");
-    if !keys.is_empty() {
-        sql.push_str(" WHERE `key` IN (");
-        sql.push_str(&platform::sql::marks(keys.len()));
-        sql.push(')');
-    }
-    if lock {
-        sql.push_str(" FOR UPDATE");
-    }
-    let mut q = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
-    for k in keys {
-        q = q.bind(*k);
-    }
-    q.fetch_all(conn)
-        .await?
-        .into_iter()
+    let lock = if lock { " FOR UPDATE" } else { "" };
+    let base = "SELECT `key`, CAST(value AS CHAR) FROM push_config";
+    let rows: Vec<(String, String)> = if keys.is_empty() {
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{base}{lock}"))).fetch_all(conn).await?
+    } else {
+        fetch_in(conn, &format!("{base} WHERE `key` IN ({IDS}){lock}"), &[], keys).await?
+    };
+    rows.into_iter()
         .map(|(k, v)| serde_json::from_str(&v).map(|v| (k, v)).map_err(|e| sqlx::Error::Decode(e.into())))
         .collect()
 }
@@ -96,6 +89,41 @@ pub fn answer(rows: &Rows, configured: bool) -> Value {
         })
         .collect();
     json!({"configured": configured, "global": global(rows), "rules": rules, "types": types})
+}
+
+/// Gives every section of `keys` a row, empty when it had none, and holds
+/// each: under READ COMMITTED a lock on a missing row holds nothing, and two
+/// first saves of one section each started from empty, the later dropping
+/// the other's keys (W2-NTF-37). `ON DUPLICATE KEY` takes an existing row's
+/// exclusive lock at once (`INSERT IGNORE` took a shared one, and two saves
+/// holding it deadlocked on the upgrade); rows go in sorted order.
+///
+/// # Errors
+/// The write fails.
+pub async fn ensure(conn: &mut MySqlConnection, keys: &[&str], user_id: &str) -> sqlx::Result<()> {
+    let mut sorted = keys.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    if sorted.is_empty() {
+        return Ok(());
+    }
+    let rows = vec!["(?, CAST('{}' AS JSON), ?, ?)"; sorted.len()].join(", ");
+    let sql = format!(
+        "INSERT INTO push_config (`key`, value, updated_by, updated_at) VALUES {rows} ON DUPLICATE KEY UPDATE `key` = `key`"
+    );
+    let now = platform::time::now_micros();
+    let q = sorted
+        .iter()
+        .fold(sqlx::query(sqlx::AssertSqlSafe(sql)), |q, key| q.bind(*key).bind(user_id.to_owned()).bind(now));
+    q.execute(conn).await.map(drop)
+}
+
+/// Deletes the row of one section.
+///
+/// # Errors
+/// The write fails.
+pub async fn forget(conn: &mut MySqlConnection, key: &str) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM push_config WHERE `key` = ?").bind(key).execute(conn).await.map(drop)
 }
 
 /// `update_or_create` of one section by `user_id`.

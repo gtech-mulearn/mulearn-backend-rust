@@ -7,6 +7,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
+use platform::db::{NO_USER, lock_user};
 use platform::envelope::{ApiError, ApiResult, Message, ok, ok_with};
 use platform::form::Body;
 use platform::time::{is_zone, now_micros};
@@ -109,6 +110,11 @@ pub async fn patch_prefs(
 ) -> ApiResult<Response> {
     let body = Body::parse_object(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
+    // The user's row first (ADR 0017): two saves at once each read the
+    // other's changes instead of losing one (W2-NTF-34).
+    if !lock_user(&mut tx, user.id()).await?.is_active() {
+        return Err(ApiError::bad(NO_USER));
+    }
     let mut prefs = current(&mut tx, user.id()).await?;
     apply(&mut prefs, |k| body.get(k)).map_err(ApiError::bad)?;
     sqlx::query(

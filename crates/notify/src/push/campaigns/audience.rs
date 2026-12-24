@@ -4,13 +4,17 @@
 //! Only people with an active device can get a push, so the count starts
 //! from `user_push_device`. Rust also leaves out suspended accounts,
 //! unverified or revoked roles and past IG members (W2-NTF-13); the Python
-//! sender applies the same filter from wave 5.
+//! sender applies the same filter from wave 5. Every list, not only muids,
+//! holds at most [`MAX_MUIDS`] ids, checked before the repeats are dropped
+//! (W2-NTF-38).
 
-use platform::sql::marks;
+use std::collections::HashSet;
+
+use platform::sql::{IDS, query_as_in};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
-/// At most this many muids in one audience.
+/// At most this many ids in one audience (Django's cap on muids).
 pub const MAX_MUIDS: usize = 5000;
 const TYPES: [&str; 5] = ["all", "roles", "igs", "colleges", "muids"];
 
@@ -41,6 +45,12 @@ impl Audience {
 /// assert_eq!(validate(&json!({"type": "x"})).unwrap_err(),
 ///            "audience.type must be one of ['all', 'colleges', 'igs', 'muids', 'roles']");
 /// assert_eq!(validate(&json!({"type": "igs", "ids": [""]})).unwrap_err(), "audience.ids must be a non-empty list of strings");
+/// let many = json!({"type": "igs", "ids": vec!["g"; 5001]});
+/// assert_eq!(validate(&many).unwrap_err(), "at most 5000 ids");
+/// let many = json!({"type": "muids", "ids": vec!["m"; 5001]});
+/// assert_eq!(validate(&many).unwrap_err(), "at most 5000 muids");
+/// let full = json!({"type": "muids", "ids": vec!["m"; 5000]});
+/// assert_eq!(validate(&full).unwrap().ids, ["m"]);
 /// ```
 ///
 /// # Errors
@@ -56,19 +66,17 @@ pub fn validate(audience: &Value) -> Result<Audience, String> {
     }
     let bad = || "audience.ids must be a non-empty list of strings".to_owned();
     let Some(Value::Array(list)) = a.get("ids") else { return Err(bad()) };
-    let mut ids: Vec<String> = Vec::with_capacity(list.len());
-    for v in list {
-        let id = v.as_str().filter(|s| !s.is_empty()).ok_or_else(bad)?;
-        if !ids.iter().any(|x| x == id) {
-            ids.push(id.to_owned());
-        }
-    }
-    if list.is_empty() {
+    let texts: Vec<&str> =
+        list.iter().map(|v| v.as_str().filter(|s| !s.is_empty()).ok_or_else(bad)).collect::<Result<_, _>>()?;
+    if texts.is_empty() {
         return Err(bad());
     }
-    if kind == "muids" && list.len() > MAX_MUIDS {
-        return Err(format!("at most {MAX_MUIDS} muids"));
+    if texts.len() > MAX_MUIDS {
+        let what = if kind == "muids" { "muids" } else { "ids" };
+        return Err(format!("at most {MAX_MUIDS} {what}"));
     }
+    let mut seen = HashSet::with_capacity(texts.len());
+    let ids = texts.into_iter().filter(|id| seen.insert(*id)).map(str::to_owned).collect();
     Ok(Audience { kind: kind.into(), ids })
 }
 
@@ -78,28 +86,26 @@ pub fn validate(audience: &Value) -> Result<Audience, String> {
 /// # Errors
 /// The query fails.
 pub async fn count(conn: &mut MySqlConnection, audience: &Audience) -> sqlx::Result<i64> {
-    let ids = marks(audience.ids.len().max(1));
     let filter = match audience.kind.as_str() {
+        // A revoked link grants nothing, as everywhere else (W2-NTF-36).
         "roles" => format!(
             "AND d.user_id IN (SELECT l.user_id FROM user_role_link l JOIN role r ON r.id = l.role_id \
-             WHERE r.title IN ({ids}) AND l.verified = 1 AND l.is_active = 1)"
+             WHERE r.title IN ({IDS}) AND {held})",
+            held = platform::held_link!("l")
         ),
         "igs" => format!(
-            "AND d.user_id IN (SELECT g.user_id FROM user_ig_link g WHERE g.ig_id IN ({ids}) AND g.is_active = 1)"
+            "AND d.user_id IN (SELECT g.user_id FROM user_ig_link g WHERE g.ig_id IN ({IDS}) AND g.is_active = 1)"
         ),
         "colleges" => format!(
-            "AND d.user_id IN (SELECT o.user_id FROM user_organization_link o WHERE o.org_id IN ({ids}) AND o.verified = 1)"
+            "AND d.user_id IN (SELECT o.user_id FROM user_organization_link o WHERE o.org_id IN ({IDS}) AND o.verified = 1)"
         ),
-        "muids" => format!("AND u.muid IN ({ids})"),
+        "muids" => format!("AND u.muid IN ({IDS})"),
         _ => String::new(),
     };
     let sql = format!(
         "SELECT COUNT(DISTINCT d.user_id) FROM user_push_device d JOIN `user` u ON u.id = d.user_id \
          WHERE d.is_active = 1 AND u.suspended_at IS NULL AND u.suspended_by IS NULL {filter}"
     );
-    let mut q = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
-    for id in &audience.ids {
-        q = q.bind(id);
-    }
-    q.fetch_one(conn).await
+    let (n,): (i64,) = query_as_in(&sql, &[], &audience.ids).fetch_one(conn).await?;
+    Ok(n)
 }

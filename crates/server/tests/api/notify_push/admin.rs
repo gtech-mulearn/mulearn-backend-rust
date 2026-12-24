@@ -215,3 +215,55 @@ async fn the_picker_pages_and_matches_muids_by_prefix() {
         assert!(res.ok()["options"].as_array().unwrap().iter().all(|o| o["id"] != json!(muid)), "W2-NTF-13");
     }
 }
+
+/// Eight first saves of one section at once each keep their key: the save
+/// makes the section's row before it locks it (W2-NTF-37). A save that
+/// changes nothing leaves no row behind.
+#[tokio::test]
+async fn first_saves_of_a_section_at_once_lose_nothing() {
+    const KEYS: [(&str, i64); 8] = [
+        ("daily_cap", 3),
+        ("engagement_daily_cap", 2),
+        ("max_per_minute", 120),
+        ("default_quiet_start", 21),
+        ("default_quiet_end", 7),
+        ("nudge_window_start", 9),
+        ("nudge_window_end", 19),
+        ("fatigue_lookback_days", 10),
+    ];
+    let _push = PUSH.lock().await;
+    let Some(team) = Team::start(8).await else { return };
+    let pool = &team.t.pool;
+    let path = "push/admin/config/";
+    for round in 0..3 {
+        sqlx::query("DELETE FROM push_config").execute(pool).await.unwrap();
+        let team = &team;
+        let saves = KEYS.map(|(k, v)| {
+            let body = json!({"global": {k: v}});
+            async move { team.admin("PATCH", path, &body).await }
+        });
+        for res in futures_util::future::join_all(saves).await {
+            res.ok();
+        }
+        let stored: String = sqlx::query_scalar("SELECT CAST(value AS CHAR) FROM push_config WHERE `key` = 'global'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let stored: Value = serde_json::from_str(&stored).unwrap();
+        let want: serde_json::Map<String, Value> = KEYS.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect();
+        assert_eq!(stored, Value::Object(want), "round {round}");
+    }
+    sqlx::query("DELETE FROM push_config").execute(pool).await.unwrap();
+    team.admin("PATCH", path, &json!({"global": {}, "types": {}})).await.ok();
+    assert!(config_rows(pool).await.is_empty(), "an empty save keeps no row");
+    sqlx::query(
+        "INSERT INTO push_config (`key`, value, updated_by, updated_at) VALUES ('types', '{}', ?, UTC_TIMESTAMP())",
+    )
+    .bind(&team.admin.id)
+    .execute(pool)
+    .await
+    .unwrap();
+    team.admin("PATCH", path, &json!({"types": {}})).await.ok();
+    assert_eq!(config_rows(pool).await.len(), 1, "an empty section saved earlier stays");
+    sqlx::query("DELETE FROM push_config").execute(pool).await.unwrap();
+}

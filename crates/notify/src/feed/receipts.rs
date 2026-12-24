@@ -17,6 +17,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDateTime;
 use platform::auth::AuthUser;
+use platform::db::{NO_USER, lock_user};
 use platform::envelope::{ApiError, ApiResult, ok_message};
 use platform::form::Body;
 use platform::sql::{Arg, IDS, query_in};
@@ -146,13 +147,18 @@ async fn one(st: &NotifyState, user: &AuthUser, raw_id: &str, mark: Mark) -> Api
     Ok(())
 }
 
-/// Own rows and receipts in one transaction; returns how many changed.
+/// Own rows and receipts in one transaction, behind the user's row (ADR
+/// 0017): two bulk marks at once queue instead of racing for the same new
+/// receipts (W2-NTF-35). Returns how many changed.
 async fn many(st: &NotifyState, user_id: &str, mark: Mark, ids: Option<&BTreeSet<NotifId>>) -> ApiResult<u64> {
     let now = now_micros();
     let own_ids: Option<Vec<&str>> =
         ids.map(|ids| ids.iter().flat_map(|id| [id.hex.as_str(), id.hyphenated.as_str()]).collect());
     let hex: Option<Vec<String>> = ids.map(|ids| ids.iter().map(|id| id.hex.clone()).collect());
     let mut tx = st.core.pool.begin().await?;
+    if !lock_user(&mut tx, user_id).await?.is_active() {
+        return Err(ApiError::bad(NO_USER));
+    }
     let own = mark_own(&mut tx, user_id, mark, now, own_ids.as_deref()).await?;
     let shared = mark_all(&mut tx, user_id, mark, now, hex.as_deref()).await?;
     tx.commit().await?;

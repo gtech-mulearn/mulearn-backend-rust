@@ -48,7 +48,7 @@ It saves every field and answers "Notification settings saved." with them.
 `GET push/admin/config/` answers `{configured, global, rules, types}`. These are the code defaults merged with the `push_config` rows. `types` lists the 43 notification types that can push, with each one's switch. `PATCH` takes any of `global`, `rules` and `types`:
 
 - Every value is checked before anything is written, with Django's messages.
-- Each section that changes is saved under a row lock and logged as `PUSH_CONFIG_UPDATE`, with the sections before and after.
+- Each section that changes is saved under a row lock (made first when the section has none, W2-NTF-37) and logged as `PUSH_CONFIG_UPDATE`, with the sections before and after.
 - A rule change that sets `variants` drops the rule's old single-copy fields, as in Django.
 - After the commit, Rust deletes Django's cached copy (`:1:push:config:v1`), so the Python engine reads the new settings at once.
 
@@ -89,6 +89,11 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 | W2-NTF-10 | A value of the wrong JSON type gave 500: a token, key or version that is not text, a timezone that is not text, a `days` that is not a number | 400 with the field's message ("A device token is required.", "dedupe_key is required.", "app_version must be text.", "timezone must be an IANA name like Asia/Kolkata.", "days must be a whole number.") |
 | W2-NTF-11 | Python truthiness was taken as data: `true` saved as hour 1 or cap 1, and the text `"false"` as `respect_quiet_hours` true | Hours and caps must be numbers, switches JSON booleans: "quiet_start must be an hour from 0 to 23.", "respect_quiet_hours must be true or false." |
 | W2-NTF-12 | Settings were read, merged and written without a lock, so two admins saving the same section lost one change. Any `types` key was stored | Each section is saved under a row lock. A `types` key that cannot push is 400 "{type} is not a notification type that can push." |
+| W2-NTF-37 | (Rust, before release) A first save of a section had no row to lock, so two at once each started from the defaults and the later dropped the other's keys | Each section gets its row before it is locked; a section that had none and stays empty keeps none |
+| W2-NTF-33 | (Rust, before release) Two registrations at once could both pass the device cap of W2-NTF-22, and an account suspended meanwhile still registered | A registration holds the account's row first; an account suspended or erased meanwhile gets 400 "User not found" |
+| W2-NTF-34 | Two preference saves at once lost one change | A save holds the account's row first and reads the other's change |
+| W2-NTF-36 | A campaign's role audience counted links that were revoked but still marked verified and active | A revoked link counts for nothing, as in the permission checks |
+| W2-NTF-38 | Only a muid list had a cap (Rust also deduplicated in quadratic time before release) | Every list holds at most 5000 ids ("at most 5000 ids"; muids keep "at most 5000 muids"); repeats are dropped in one pass |
 | W2-NTF-16 | Each stats visit scanned up to 90 days of deliveries | One answer per `days` is kept for a minute |
 | W2-NTF-17 | The people search matched any part of every user's muid and name | A muid matches from its start (the unique index), a name from 3 characters |
 

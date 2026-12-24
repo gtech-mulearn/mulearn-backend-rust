@@ -156,3 +156,40 @@ async fn campaigns_are_checked_counted_listed_and_cancelled() {
     assert!(team.last_log(id, "PUSH_CAMPAIGN_CANCEL").await.is_some());
     clear(&team).await;
 }
+
+/// A role audience counts holders of the role, not users whose link was
+/// revoked though still marked verified and active (W2-NTF-36).
+#[tokio::test]
+async fn a_role_audience_leaves_out_revoked_links() {
+    const TITLE: &str = "RS campaign role";
+    let _push = PUSH.lock().await;
+    let Some(team) = Team::start(14).await else { return };
+    let pool = &team.t.pool;
+    clear(&team).await;
+    add_device(&team, &team.holder.id, &fcm("campaign-role"), true).await;
+    crate::common::grant(pool, &team.holder, TITLE, true, true).await;
+    let holder = team.holder.id.as_str();
+    let revoke = |at: &'static str| {
+        let sql = format!(
+            "UPDATE user_role_link l JOIN role r ON r.id = l.role_id SET l.revoked_at = {at}
+             WHERE l.user_id = ? AND r.title = ?"
+        );
+        async move { sqlx::query(sqlx::AssertSqlSafe(sql)).bind(holder).bind(TITLE).execute(pool).await.unwrap() }
+    };
+    let counted = || async {
+        let body = json!({"title": "Role", "body": "b", "audience": {"type": "roles", "ids": [TITLE]}});
+        let res = team.holder("POST", "push/admin/campaigns/", &body).await;
+        res.ok()["target_count"].clone()
+    };
+    revoke("UTC_TIMESTAMP()").await;
+    assert_eq!(counted().await, json!(0), "a revoked link");
+    revoke("NULL").await;
+    assert_eq!(counted().await, json!(1), "a held link");
+    sqlx::query("DELETE l FROM user_role_link l JOIN role r ON r.id = l.role_id WHERE l.user_id = ? AND r.title = ?")
+        .bind(&team.holder.id)
+        .bind(TITLE)
+        .execute(pool)
+        .await
+        .unwrap();
+    clear(&team).await;
+}

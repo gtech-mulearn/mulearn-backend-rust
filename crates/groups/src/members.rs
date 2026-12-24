@@ -19,7 +19,7 @@ use sqlx::{MySql, Transaction};
 use crate::GroupsState;
 
 /// The caller's account is suspended or gone.
-pub const NO_USER: &str = "User not found";
+pub use platform::db::NO_USER;
 
 /// What a join did.
 #[derive(Debug, PartialEq, Eq)]

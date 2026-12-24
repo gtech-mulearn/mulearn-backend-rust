@@ -196,14 +196,7 @@ impl Feed {
 
 /// Removes what earlier runs of a test wrote.
 pub async fn clean(pool: &MySqlPool, user_id: &str, category: &str) {
-    let steps = [
-        "DELETE r FROM broadcast_notification_read r JOIN broadcast_notification b ON b.id = r.broadcast_id
-         WHERE b.category = ?",
-        "DELETE FROM broadcast_notification WHERE category = ?",
-    ];
-    for sql in steps {
-        sqlx::query(sql).bind(category).execute(pool).await.unwrap();
-    }
+    crate::common::drop_broadcasts(pool, "b.category = ?", &[category]).await;
     let steps = [
         "DELETE FROM broadcast_notification_read WHERE user_id = ?",
         "DELETE FROM notification WHERE user_id = ?",

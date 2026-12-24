@@ -142,10 +142,11 @@ pub async fn sync_leads(
 ) -> sqlx::Result<Vec<String>> {
     let role_id = lead_role(conn, ig, actor).await?;
     let wanted: Vec<String> = users(conn, muids).await?.into_iter().map(|(id, _)| id).collect();
-    let held: Vec<(String, String, bool)> = sqlx::query_as(
-        "SELECT id, user_id, (verified = 1 AND is_active = 1 AND revoked_at IS NULL) FROM user_role_link
-         WHERE role_id = ? FOR UPDATE",
-    )
+    let held: Vec<(String, String, bool)> = sqlx::query_as(concat!(
+        "SELECT id, user_id, (",
+        platform::held_link!(),
+        ") FROM user_role_link WHERE role_id = ? FOR UPDATE"
+    ))
     .bind(&role_id)
     .fetch_all(&mut *conn)
     .await?;

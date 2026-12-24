@@ -158,7 +158,10 @@ async fn interest_groups_are_active_counted_once_and_capped() {
     let mut both = [active[0].clone(), active[1].clone()];
     both.sort();
     assert_eq!(rows(&t.pool, &id).await["groups"], format!("{}/LEARNER,{}/LEARNER", both[0], both[1]), "each once");
-    assert_eq!(core.django_cache.get_int("test", IG_LIST_VERSION).await, Some(8), "Django's IG lists rebuilt");
+    // Group tests running alongside bump the same shared counter, so it
+    // may have gone past 8; it only ever rises.
+    let version = core.django_cache.get_int("test", IG_LIST_VERSION).await;
+    assert!(version.is_some_and(|v| v >= 8), "Django's IG lists rebuilt: {version:?}");
     forget(&t.pool, &email).await;
     drop_igs(&t.pool, &mark).await;
 }

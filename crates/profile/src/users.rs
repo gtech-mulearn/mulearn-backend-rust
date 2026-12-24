@@ -11,7 +11,7 @@ use sqlx::MySqlPool;
 pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
 
 /// The caller's account is suspended or gone (the token check is cached).
-pub const NO_USER: &str = "User not found";
+pub use platform::db::NO_USER;
 
 /// Failure for an unknown or suspended muid.
 pub fn invalid_muid() -> ApiError {
