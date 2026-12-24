@@ -1,6 +1,6 @@
-# Wave 2: learner core (plan)
+# Wave 2: learner core
 
-- Status: discovery and blueprint done on 2026-12-20; the owner answered the six questions the same day (see [Decisions](#decisions)). Building has started: alter 1.99, the platform pieces (audit rows, Celery hand-off, capability grants) the notification feed and the team announcement tools ([notify](../modules/notify/README.md)) are done. The owner widened the announcement link rule the same day: any `https://` host (W2-NTF-24).
+- Status: **built and verified on 2026-12-24** (mulearn-rs `main`). Discovery and blueprint were done on 2026-12-20 and the owner answered the six questions the same day (see [Decisions](#decisions)). Every route of the scope is served by Rust except those listed under "Stays on Django". Results are under [Verification](#verification).
 - Legacy: `mulearnbackend` `dev` at **beb30fd0**. Waves 0 and 1 were built against 61d7c949; the 21 commits between them are covered under [Drift](#drift-since-waves-0-and-1).
 - Scope: 185 operations: `register/`, `dashboard/user/`, `dashboard/task/`, `dashboard/ig/` (including the new `dashboard/ig/tasks/`), `dashboard/achievement/`, `notification/`, `push/`, and the five profile operations left from wave 0 (account delete as a soft delete, [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md); terms ×2; preferences ×2).
 
@@ -66,6 +66,22 @@ Each step ends as in wave 1: tests, clippy, parity rules, benchmark, docs, commi
 - 21 commits, almost all inside wave 2: IG-lead task creation with Cluster-Lead verification, task review hardening, mentor IG links.
 - The one change to ported behaviour: deleted tasks (`task_list.is_deleted`) are no longer listed in levels. The public levels list already skipped them (W1-B36). Profile levels now drop every deleted task, as Django does (commit f758002).
 - Parity with Django at beb30fd0 (2026-12-20): 2,585 requests, 1,989 MATCH, 596 INTENDED, 0 REGRESSION.
+
+## Verification
+
+Run on 2026-12-24, at commit 52545d2 and later.
+
+- **Tests:** 785 in the workspace (unit, property, doc and integration on `mu_test`), all passing; clippy with warnings denied, rustfmt, no source file over 400 lines. Hand mutants over the wave: 494 of 495 killed; the one left was equivalent (signup's undo is one cascading delete).
+- **Design review:** after every route was built, a review of the whole wave found races, unbounded inputs and per-row round trips. Six fix batches followed (writes refuse accounts suspended or erased while they wait for the user's lock; notify, tasks, groups, achievements and users fixes such as W2-IGA-65..68 and W2-USR-38). One definition of an active account replaced 47 copies (`platform::db::ACTIVE`).
+- **Parity:** Django and Rust ran side by side on two copies of the parity database (waves 0 and 2, seeds 1 to 5, reads then writes): 4,507 requests, 3,160 identical, 1,342 different only where a numbered bug was fixed (each difference checked by its own rule). The 5 regressions found were fixed in 337022e: an interest-group card named a suspended lead, and two rules missed ties and state carried over from earlier fixed writes. The PGO binary then ran the seed 5 reads again: 332 requests, 0 regressions.
+- **Benchmarks:** the wave 2 GET workload on mu_bench (23 routes, 16 connections, [performance](../performance/README.md#wave-2-results)). Django takes 81.4 s and Rust 34.8 s on the release build; the geometric mean speed-up over the 23 routes is ×6.6. Idle memory is 1.3 GB for Django's workers and 85 MB for Rust. The PGO build ([`scripts/pgo_build.sh`](../../scripts/pgo_build.sh), trained on the wave 0, 1 and 2 mixes) is 6.6 % faster than the release build on the same routes (9.6 % on the cheap ones), at 65 MB idle and 135 MB peak; the total is unchanged at 35.0 s because the heavy routes wait on MySQL.
+- **Found while verifying:**
+  - MySQL answered "not suspended" through the `suspended_by` index, which holds a NULL for nearly every account, and so looked up every active user one by one. The active term is now written as one `COALESCE`, the same rows as a scan: the active count of 50,000 users dropped from 102 ms to 15 ms and the admin user list went from Django's speed to ×11.
+  - The admin user search counted through a wallet join it never reads; it now joins only what its filters read, as Django's `count()` does.
+  - The parity harness sent seed text (a name with an accent) without percent-encoding it; it now encodes what is not ASCII.
+- **Slower than Django:** the organisation verification queue (×0.59). Rust leaves suspended accounts out of it (Django lists them), and the count then looks up the user of each of the 4,328 pending links: about 14 ms of MySQL a request. A narrow covering index gained nothing, so the schema is unchanged.
+- **Slow on both:** the admin IG list (about 0.9 s on Rust, 1.3 s on Django), the admin user search and the user directory search (`LIKE '%…%'` over 50,000 accounts). They need a schema change (counts kept per IG, a full-text index) to go further, which is left for the owner to decide.
+- **Before cutover:** db-scripts alters 2.00 and 2.01 (rust-migration branch) must run; the worker must have the [worker templates](../../worker_templates/README.md); `PROTECTED_API_KEY` must be in Rust's environment; the dashboard's email-verification branch must ship before Rust's signup.
 
 ## Decisions
 
