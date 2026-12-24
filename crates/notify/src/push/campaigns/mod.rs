@@ -214,17 +214,14 @@ pub async fn create(
         title: Some(&d.title),
     };
     record(&mut tx, spec, ENTITY, &id).await?;
-    let name: Option<Option<String>> = sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?")
-        .bind(user.id())
-        .fetch_optional(&mut *tx)
-        .await?;
+    let name = platform::db::full_name(&mut *tx, user.id()).await?;
     tx.commit().await?;
     let campaign = json!({
         "id": id, "title": d.title, "body": d.body, "route": d.route, "audience": d.audience.to_json(),
         "status": status, "scheduled_at": d.scheduled.map(|(t, o)| drf_aware(t, o)),
         "respect_quiet_hours": d.respect_quiet_hours, "target_count": target, "sent_count": 0,
         "skipped_count": 0, "failed_count": 0, "created_at": drf_datetime(now), "sent_at": null,
-        "created_by": name.flatten(),
+        "created_by": name,
     });
     Ok(ok_with(&Message::general("Campaign saved."), &campaign))
 }

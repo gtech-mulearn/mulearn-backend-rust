@@ -70,11 +70,6 @@ impl TaskRoles {
     }
 }
 
-/// Django's `get_unauthorized_response`: 403 with the view's own text.
-pub fn refuse(text: &str) -> ApiError {
-    ApiError::Forbidden(text.to_owned())
-}
-
 /// The active interest groups the caller leads: `(id, code)`, matched
 /// exactly on the code.
 pub async fn led_igs(pool: &MySqlPool, roles: &TaskRoles) -> sqlx::Result<Vec<String>> {

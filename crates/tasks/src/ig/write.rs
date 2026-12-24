@@ -37,11 +37,6 @@ use crate::snapshot::{self, Log, Source};
 
 const NOT_LEAD: &str = "You are not authorized as an IG Lead for this Interest Group.";
 
-/// The caller's name.
-async fn name_of(conn: &mut MySqlConnection, id: &str) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar("SELECT full_name FROM user WHERE id = ?").bind(id).fetch_optional(conn).await
-}
-
 /// The body, refusing locked fields and an interest group the caller does
 /// not lead (`refusal` is the 403).
 async fn payload(
@@ -125,7 +120,7 @@ pub async fn create(
         skills::replace(&mut tx, &id, &ids, user.id()).await?;
     }
     let task = reload(&mut tx, &id).await?;
-    let name = name_of(&mut tx, user.id()).await?.unwrap_or_default();
+    let name = platform::db::full_name(&mut *tx, user.id()).await?.unwrap_or_default();
     let mut outbox = Outbox::new();
     let log = (Action::TaskCreate, None, "Task submitted for verification");
     submitted(&mut tx, &mut outbox, (&task, user.id(), &name), log, false).await?;
@@ -178,7 +173,7 @@ async fn update(st: TasksState, user: AuthUser, id: String, body: Body, partial:
         skills::replace(&mut tx, &task.id, ids, user.id()).await?;
     }
     let saved = reload(&mut tx, &task.id).await?;
-    let name = name_of(&mut tx, user.id()).await?.unwrap_or_default();
+    let name = platform::db::full_name(&mut *tx, user.id()).await?.unwrap_or_default();
     let (action, remarks) = if resubmitted {
         (Action::TaskResubmit, "Task resubmitted for verification")
     } else {
@@ -237,7 +232,7 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
         remarks: "Task soft-deleted by IG Lead",
     };
     snapshot::record(&mut tx, log).await?;
-    let name = name_of(&mut tx, user.id()).await?;
+    let name = platform::db::full_name(&mut *tx, user.id()).await?;
     tx.commit().await?;
     Ok(envelope::ok_with(
         &Message::general("Task deleted successfully."),

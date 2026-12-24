@@ -44,22 +44,25 @@ pub const IG_LEAD_INACTIVE: &str = "Pending or unapproved IG Lead tasks cannot b
 /// The same refusal for any other unapproved task (W2-TSK-5).
 pub const UNAPPROVED_INACTIVE: &str = "Pending or unapproved tasks cannot be activated outside verification.";
 
-/// Django's `_is_event_accessible`: a live event the caller may see.
-async fn event_visible(st: &TasksState, user: &AuthUser, id: &str) -> sqlx::Result<bool> {
-    let viewer = Viewer::user(&st.core.pool, user.id()).await?;
+/// Django's `_is_event_accessible`: a live event the caller may see, read
+/// on the write's own connection (a second one from the pool, taken while
+/// the transaction held the first, could wait on a pool every request held
+/// that way).
+async fn event_visible(conn: &mut MySqlConnection, user: &AuthUser, id: &str) -> sqlx::Result<bool> {
+    let viewer = Viewer::user(&mut *conn, user.id()).await?;
     let mut w = Where::default();
     w.and("e.id = ?", [Arg::Str(id.to_owned())]);
     w.and("e.deleted_at IS NULL AND e.status IN ('published', 'ongoing')", []);
     condition(&viewer, &mut w);
     let sql = format!("SELECT EXISTS (SELECT 1 FROM events e WHERE {})", w.sql());
-    platform::bind_args!(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)), w.args()).fetch_one(&st.core.pool).await
+    platform::bind_args!(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)), w.args()).fetch_one(conn).await
 }
 
 /// Refuses an `event_id` the caller cannot link.
-async fn check_event(st: &TasksState, user: &AuthUser, changes: &Changes) -> ApiResult<()> {
+async fn check_event(conn: &mut MySqlConnection, user: &AuthUser, changes: &Changes) -> ApiResult<()> {
     if let Some(Some(id)) = changes.event_id()
         && !id.is_empty()
-        && !event_visible(st, user, id).await?
+        && !event_visible(conn, user, id).await?
     {
         return Err(fields::error("event_id", EVENT_REFUSED));
     }
@@ -86,9 +89,12 @@ pub async fn create(
     st.core.permissions.require(&user, Permission::TaskManage).await?;
     let body = Body::parse(&headers, &bytes)?;
     let skill_ids = skills::staff_ids(&body).unwrap_or_default();
+    if let Some(message) = skills::too_many(&skill_ids) {
+        return Err(fields::error("skill_ids", &message));
+    }
     let mut tx = st.core.pool.begin().await?;
     let changes = validated(&mut tx, &body, None).await?;
-    check_event(&st, &user, &changes).await?;
+    check_event(&mut tx, &user, &changes).await?;
     let mut columns = Changes::defaults();
     columns.apply(changes);
     let id = uuid::Uuid::new_v4().to_string();
@@ -123,10 +129,13 @@ pub async fn edit(
     st.core.permissions.require(&user, Permission::TaskManage).await?;
     let body = Body::parse(&headers, &bytes)?;
     let skill_ids = skills::staff_ids(&body);
+    if let Some(message) = skill_ids.as_deref().and_then(skills::too_many) {
+        return Err(fields::error("skill_ids", &message));
+    }
     let mut tx = st.core.pool.begin().await?;
     let task = load(&mut tx, &id, Scope::Live, true).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;
     let changes = validated(&mut tx, &body, Some(&task)).await?;
-    check_event(&st, &user, &changes).await?;
+    check_event(&mut tx, &user, &changes).await?;
     if changes.get("active") == Some(&Val::Bool(true)) && task.approval_status != "approved" {
         let text = if task.is_ig_lead_task(&mut tx).await? { IG_LEAD_INACTIVE } else { UNAPPROVED_INACTIVE };
         return Err(ApiError::bad(text));
@@ -178,10 +187,7 @@ pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path
     snapshot::record(&mut tx, log).await?;
     let mut outbox = Outbox::new();
     if notice::recipient(&saved, user.id()).is_some() {
-        let name: Option<String> = sqlx::query_scalar("SELECT full_name FROM user WHERE id = ?")
-            .bind(user.id())
-            .fetch_optional(&mut *tx)
-            .await?;
+        let name = platform::db::full_name(&mut *tx, user.id()).await?;
         let description = format!("Your task \"{}\" was deleted by {}.", saved.title, name.unwrap_or_default());
         let url = ig_lead.then_some("/dashboard/ig/tasks/");
         let note = Notice { title: "Task Deleted", description: &description, url };

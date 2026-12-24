@@ -152,6 +152,10 @@ async fn skill_ids(
             return Ok(None);
         }
     };
+    if let Some(message) = skills::too_many(&ids) {
+        errors.add("skill_ids", message);
+        return Ok(None);
+    }
     match skills::active_or_unknown(conn, &ids).await? {
         Ok(active) => Ok(Some(active)),
         Err(unknown) => {

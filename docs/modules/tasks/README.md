@@ -57,10 +57,11 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | W2-TSK-23 | A revoked role link never makes a reviewer. Django's Admin check read the token's roles and ignored `revoked_at`. |
 | W2-TSK-26 | `discord_link` must be `http` or `https`. |
 | W2-TSK-29 | A requester's company is read as one row, the first by id: the `company` table has no unique key on its user, and Django's join listed a task once per company row in the review queue and the public list. |
+| W2-TSK-30 | A task form takes at most 100 skill ids (DRF's "Ensure this field has no more than 100 elements."); repeats are dropped in one pass. Django took any number, and a long list overran MySQL's limit on bound values (500). |
 | Q10 | The task-type list and the five reference lists are open to any logged-in user. Django allowed staff, Company, Mentor and IG or cluster leads. The rule table never grants access on a data role, and these lists are public reference data. |
 
 ## Tests
 
 - Unit tests: `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) `review/act.rs` (the checks' order, the written columns, the texts), `fields.rs`, `ig/*` (body normalising, locked fields, the views' filters, dates) and `public.rs` (the sections' filters).
-- API tests: `crates/server/tests/api/tasks_admin/`.
+- API tests: `crates/server/tests/api/tasks_admin/`. `one_connection.rs` runs the app on a pool of one connection: the staff form's event check reads on the write's own connection, and the history page lets its connection go before the page is read.
 - Parity: `tools/paritylib/wave2/tasks.py` (fixtures and about 70 requests over every route) and `rules_tasks.py` (the rules for Q10, W2-TSK-2, -10, -19, -20 and write times).

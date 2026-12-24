@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 
 use axum::extract::{RawQuery, State};
 use axum::response::Response;
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiResult, ok};
 use platform::pagination::{query_all, query_last};
@@ -105,13 +105,11 @@ pub fn range_bound(text: &str, end_of_day: bool) -> Option<NaiveDateTime> {
     if text.is_empty() {
         return None;
     }
-    let day = |d: NaiveDate| {
-        if end_of_day { d.and_hms_micro_opt(23, 59, 59, 999_999) } else { Some(d.and_time(NaiveTime::MIN)) }
-    };
+    let day = |d: NaiveDate| dateparse::day_bound(d, end_of_day);
     match dateparse::parse_datetime(text) {
-        Some(t) if end_of_day && dateparse::is_iso_date(text) => day(t.date()),
+        Some(t) if end_of_day && dateparse::is_iso_date(text) => Some(day(t.date())),
         Some(t) => Some(t),
-        None => dateparse::parse_date(text).and_then(day),
+        None => dateparse::parse_date(text).map(day),
     }
 }
 

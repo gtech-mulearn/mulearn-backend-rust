@@ -24,7 +24,7 @@ use platform::time::drf_datetime;
 use serde::Serialize;
 
 use crate::TasksState;
-use crate::row::{IG_LEAD_LOG, IG_LEAD_TASK};
+use crate::row::{COMPANY_TASK, IG_LEAD_LOG, IG_LEAD_TASK};
 use crate::skills::{self, Linked};
 
 const FROM: &str = "FROM task_list t
@@ -106,7 +106,7 @@ fn source(w: &mut Where, task_source: Option<&str>) {
     let not_ig_lead = format!("NOT {IG_LEAD_LOG}");
     match task_source {
         Some("company") => {
-            w.and("t.requested_by IS NOT NULL AND EXISTS (SELECT 1 FROM company co WHERE co.company_user_id = t.requested_by)", []);
+            w.and(COMPANY_TASK, []);
             w.and(&not_ig_lead, []);
         }
         Some(scope @ ("ig_mentor" | "campus_mentor")) => {

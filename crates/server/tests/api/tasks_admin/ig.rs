@@ -89,6 +89,16 @@ async fn create_rules(s: &Staff, lead: &str, ty: &str) {
         json!({"hashtag": format!("{MARK}x"), "title": "x", "karma": 5, "type": ty, "ig": IOT, "skill_ids": ["nope"]});
     let res = s.t.json("POST", &list, Some(lead), &body).await;
     assert_eq!(res.json["message"]["skill_ids"], json!(["Invalid or inactive skill IDs: nope"]));
+    let skills = |ids: Value| json!({"hashtag": format!("{MARK}x"), "title": "x", "karma": 5, "type": ty, "ig": IOT, "skill_ids": ids});
+    let res = s.t.json("POST", &list, Some(lead), &skills(json!(["nope", " nope ", "nope2", "nope"]))).await;
+    assert_eq!(res.json["message"]["skill_ids"], json!(["Invalid or inactive skill IDs: nope, nope2"]), "each once");
+    let many: Vec<String> = (0..101).map(|i| format!("s{i}")).collect();
+    let res = s.t.json("POST", &list, Some(lead), &skills(json!(many))).await;
+    assert_eq!(
+        res.json["message"]["skill_ids"],
+        json!(["Ensure this field has no more than 100 elements."]),
+        "W2-TSK-30"
+    );
 }
 
 /// A lead reaches only tasks of a group they lead that came from an IG lead.

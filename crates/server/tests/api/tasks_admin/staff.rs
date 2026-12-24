@@ -77,6 +77,24 @@ async fn form_rules(s: &Staff, ty: &str) {
     );
 }
 
+/// A staff create or edit takes at most 100 skill ids (W2-TSK-30).
+async fn skill_cap(s: &Staff, ty: &str, mark: &str) {
+    let (admin, list) = (Some(s.admin_token.as_str()), format!("{T}/"));
+    let many: Vec<String> = (0..101).map(|i| format!("s{i}")).collect();
+    let body = json!({"hashtag": format!("{mark}cap"), "title": "x", "type": ty, "skill_ids": many});
+    let res = s.t.json("POST", &list, admin, &body).await;
+    assert_eq!(res.json["message"]["skill_ids"], json!(["Ensure this field has no more than 100 elements."]));
+    let none: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM task_list WHERE hashtag = ?")
+        .bind(format!("{mark}cap"))
+        .fetch_one(&s.t.pool)
+        .await
+        .unwrap();
+    assert_eq!(none, 0, "nothing saved");
+    let id = super::insert_task(&s.t.pool, &format!("{mark}cap2"), &s.admin.id, &s.admin.id, "approved").await;
+    let res = s.t.json("PUT", &format!("{T}/{id}/"), admin, &json!({"skill_ids": many})).await;
+    assert_eq!(res.json["message"]["skill_ids"], json!(["Ensure this field has no more than 100 elements."]));
+}
+
 /// A form body: a missing boolean is false, repeated `skill_ids` count (W2-TSK-15).
 async fn form_create(s: &Staff, ty: &str, skill: &str, mark: &str) {
     let (pool, admin, list) = (&s.t.pool, Some(s.admin_token.as_str()), format!("{T}/"));
@@ -109,6 +127,7 @@ async fn staff_create_read_edit_and_delete_tasks() {
     let list = format!("{T}/");
 
     form_rules(&s, &ty).await;
+    skill_cap(&s, &ty, MARK).await;
     let hashtag = format!("{MARK}a");
     let body = json!({"hashtag": format!("  {hashtag} "), "title": "W2 staff", "type": ty, "karma": 5,
         "created_by": s.plain.id, "skill_ids": [skill, "nope"]});

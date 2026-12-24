@@ -27,6 +27,7 @@ use serde_json::json;
 use sqlx::MySqlPool;
 
 use crate::TasksState;
+use crate::row::{COMPANY_TASK, first_company};
 
 const FROM: &str = "FROM task_list t
     LEFT JOIN channel c ON c.id = t.channel_id
@@ -36,13 +37,13 @@ const FROM: &str = "FROM task_list t
     LEFT JOIN organization o ON o.id = t.org_id
     LEFT JOIN events ev ON ev.id = t.event_id";
 
-const SELECT: &str = "SELECT t.id, t.hashtag, t.title, t.description, t.karma, c.name AS channel,
+const SELECT: &str = concat!(
+    "SELECT t.id, t.hashtag, t.title, t.description, t.karma, c.name AS channel,
     c.discord_id, ty.title AS type_title, t.variable_karma <> 0 AS variable_karma, l.name AS level, g.name AS ig,
-    t.event, t.event_id,
-    (SELECT co.name FROM company co WHERE co.company_user_id = t.requested_by ORDER BY co.id LIMIT 1) AS company_name";
-
-/// The requester has a company.
-const COMPANY_TASK: &str = "EXISTS (SELECT 1 FROM company co WHERE co.company_user_id = t.requested_by)";
+    t.event, t.event_id, ",
+    first_company!("name"),
+    " AS company_name"
+);
 
 /// The requester holds an active Intern or Intern Lead link.
 const INTERN_TASK: &str = "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id

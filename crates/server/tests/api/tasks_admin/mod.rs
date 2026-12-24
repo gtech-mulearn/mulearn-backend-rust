@@ -7,6 +7,7 @@
 //! a failed run of it left.
 
 mod ig;
+mod one_connection;
 mod public;
 mod review;
 mod staff;
@@ -45,8 +46,13 @@ pub struct Staff {
 impl Staff {
     /// The app, the Admin and the `offset`-th unstaffed user.
     pub async fn start(offset: u32) -> Option<Self> {
+        Self::start_with(offset, &[]).await
+    }
+
+    /// [`Self::start`] with these settings overridden.
+    pub async fn start_with(offset: u32, overrides: &[(&str, &str)]) -> Option<Self> {
         let serial = TASKS.lock().await;
-        let t = TestApp::start().await?;
+        let t = crate::common::Pending::new(overrides).await?.start().await;
         let admin = admin(&t.pool).await;
         let plain = pick(&t.pool, UNSTAFFED, offset).await;
         Some(Self { _serial: serial, admin_token: token(&admin), plain_token: token(&plain), admin, plain, t })

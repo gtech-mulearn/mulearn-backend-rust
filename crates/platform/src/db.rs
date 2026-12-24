@@ -61,6 +61,18 @@ pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
     Ok(pool)
 }
 
+/// The user's full name; `None` when there is no such user. Notes and
+/// answers that name the caller read it here.
+///
+/// # Errors
+/// The query fails.
+pub async fn full_name<'c, E>(exec: E, user_id: &str) -> sqlx::Result<Option<String>>
+where
+    E: sqlx::Executor<'c, Database = sqlx::MySql>,
+{
+    sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?").bind(user_id).fetch_optional(exec).await
+}
+
 /// The refusal of a write whose account is suspended or erased by the time
 /// it holds the user's row ([`Locked::Gone`]).
 pub const NO_USER: &str = "User not found";

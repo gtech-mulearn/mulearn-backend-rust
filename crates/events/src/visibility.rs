@@ -48,7 +48,10 @@ impl Viewer {
     }
 
     /// The logged-in viewer with this user id.
-    pub async fn user(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Self> {
+    pub async fn user<'c, E>(exec: E, user_id: &str) -> sqlx::Result<Self>
+    where
+        E: sqlx::Executor<'c, Database = sqlx::MySql>,
+    {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT 'org', org_id FROM user_organization_link WHERE user_id = ? AND verified = 1
              UNION ALL
@@ -56,7 +59,7 @@ impl Viewer {
         )
         .bind(user_id)
         .bind(user_id)
-        .fetch_all(pool)
+        .fetch_all(exec)
         .await?;
         let (mut orgs, mut igs) = (Vec::new(), Vec::new());
         for (kind, id) in rows {

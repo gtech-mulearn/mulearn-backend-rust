@@ -32,11 +32,6 @@ use super::titles;
 use crate::access::IgRoles;
 use crate::{GroupsState, card, roles};
 
-/// The caller's full name, for notifications.
-pub(crate) async fn full_name(st: &GroupsState, user: &str) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?").bind(user).fetch_optional(&st.core.pool).await
-}
-
 /// `POST ig/`.
 pub async fn create(
     State(st): State<GroupsState>,
@@ -57,7 +52,7 @@ pub async fn create(
     };
     let (name, code) = (draft.name.clone().unwrap_or_default(), draft.code.clone().unwrap_or_default());
     let id = uuid::Uuid::new_v4().to_string();
-    let caller = full_name(&st, user.id()).await?;
+    let caller = platform::db::full_name(&st.core.pool, user.id()).await?;
     let actor = Actor { id: user.id(), name: caller.as_deref() };
     let ig = Target { id: &id, name: &name, code: &code };
     let mut tx = pool.begin().await?;

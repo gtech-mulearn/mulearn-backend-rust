@@ -3,14 +3,31 @@
 //! The staff form takes `skill_ids` as a JSON list, a JSON string holding a
 //! list, or in a form body a repeated key or one JSON string (W2-TSK-15:
 //! Django dropped the form's list). Unknown and inactive ids are dropped, as
-//! in Django; the IG-lead form refuses them instead.
+//! in Django; the IG-lead form refuses them instead. Either form takes at
+//! most [`MAX_SKILLS`] ids (W2-TSK-30).
+
+use std::collections::HashSet;
 
 use platform::form::Body;
-use platform::sql::{IDS, fetch_in, marks, rows};
+use platform::sql::{IDS, fetch_in, rows};
 use platform::time::now_micros;
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::MySqlConnection;
+
+/// Most skill ids one task form takes.
+pub const MAX_SKILLS: usize = 100;
+
+/// DRF's refusal of a list over [`MAX_SKILLS`], or `None`.
+///
+/// ```
+/// let ids = vec![String::from("s"); 101];
+/// assert_eq!(tasks::skills::too_many(&ids).as_deref(), Some("Ensure this field has no more than 100 elements."));
+/// assert_eq!(tasks::skills::too_many(&ids[..100]), None);
+/// ```
+pub fn too_many(ids: &[String]) -> Option<String> {
+    (ids.len() > MAX_SKILLS).then(|| format!("Ensure this field has no more than {MAX_SKILLS} elements."))
+}
 
 /// A skill linked to a task, as the task lists show it.
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -108,22 +125,17 @@ pub async fn active_or_unknown(
     conn: &mut MySqlConnection,
     ids: &[String],
 ) -> sqlx::Result<Result<Vec<String>, Vec<String>>> {
-    let mut wanted: Vec<String> = Vec::new();
-    for id in ids.iter().map(|s| platform::py::strip(s)).filter(|s| !s.is_empty()) {
-        if !wanted.iter().any(|w| w == id) {
-            wanted.push(id.to_owned());
-        }
-    }
-    if wanted.is_empty() {
-        return Ok(Ok(wanted));
-    }
-    let sql = format!("SELECT id FROM skill WHERE is_active = 1 AND id IN ({})", marks(wanted.len()));
-    let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql));
-    for id in &wanted {
-        q = q.bind(id);
-    }
-    let active = q.fetch_all(conn).await?;
-    let unknown: Vec<String> = wanted.iter().filter(|w| !active.iter().any(|a| a == *w)).cloned().collect();
+    let mut seen = HashSet::new();
+    let wanted: Vec<String> = ids
+        .iter()
+        .map(|s| platform::py::strip(s))
+        .filter(|s| !s.is_empty() && seen.insert(*s))
+        .map(str::to_owned)
+        .collect();
+    let sql = format!("SELECT id FROM skill WHERE is_active = 1 AND id IN ({IDS})");
+    let active: HashSet<String> =
+        fetch_in::<(String,), _>(conn, &sql, &[], &wanted).await?.into_iter().map(|(id,)| id).collect();
+    let unknown: Vec<String> = wanted.iter().filter(|w| !active.contains(*w)).cloned().collect();
     Ok(if unknown.is_empty() { Ok(wanted) } else { Err(unknown) })
 }
 

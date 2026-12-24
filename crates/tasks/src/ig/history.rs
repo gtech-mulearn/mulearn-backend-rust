@@ -8,7 +8,7 @@
 
 use axum::extract::{Path, RawQuery, State};
 use axum::response::Response;
-use chrono::{NaiveDateTime, NaiveTime};
+use chrono::NaiveDateTime;
 use platform::auth::AuthUser;
 use platform::dateparse::{parse_date, parse_datetime};
 use platform::envelope::{ApiError, ApiResult};
@@ -82,8 +82,7 @@ impl<'a> From<&'a Row> for Item<'a> {
 fn bound(text: &str, end: bool) -> Option<NaiveDateTime> {
     let cleaned = platform::py::strip(text);
     if let Some(d) = parse_date(cleaned) {
-        let t = if end { NaiveTime::from_hms_micro_opt(23, 59, 59, 999_999)? } else { NaiveTime::MIN };
-        return Some(d.and_time(t));
+        return Some(platform::dateparse::day_bound(d, end));
     }
     parse_datetime(cleaned)
 }
@@ -116,17 +115,22 @@ pub async fn list(
     Path(id): Path<String>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    let mut conn = st.core.pool.acquire().await?;
-    let task =
-        load(&mut conn, &id, Scope::Any, false).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;
+    // The roles first and the connection let go before the page is read:
+    // one request holds one connection at a time.
     let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
-    let may = roles.admin() || {
-        let ig_lead = task.is_ig_lead_task(&mut conn).await?;
-        ig_lead && (roles.reviews_cluster(task.ig_category.as_deref()) || roles.leads(task.ig_code.as_deref()))
+    let task = {
+        let mut conn = st.core.pool.acquire().await?;
+        let task =
+            load(&mut conn, &id, Scope::Any, false).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;
+        let may = roles.admin() || {
+            let ig_lead = task.is_ig_lead_task(&mut conn).await?;
+            ig_lead && (roles.reviews_cluster(task.ig_category.as_deref()) || roles.leads(task.ig_code.as_deref()))
+        };
+        if !may {
+            return Err(ApiError::Forbidden("You do not have permission to view history for this task.".into()));
+        }
+        task
     };
-    if !may {
-        return Err(ApiError::Forbidden("You do not have permission to view history for this task.".into()));
-    }
     let w = filters(&task.id, raw.as_deref())?;
     let select = format!("{SELECT} {FROM}");
     let list = List {

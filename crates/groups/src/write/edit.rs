@@ -150,7 +150,7 @@ async fn edit(
         Some(muids) => Some(mentors::approved_mentors(pool, Some(pk), muids).await.map_err(|b| b.into_error(false))?),
         None => None,
     };
-    let caller = super::create::full_name(st, user.id()).await?;
+    let caller = platform::db::full_name(&st.core.pool, user.id()).await?;
     let actor = Actor { id: user.id(), name: caller.as_deref() };
     let mut tx = pool.begin().await?;
     let locked: Option<Current> =

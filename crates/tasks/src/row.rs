@@ -30,6 +30,22 @@ pub const IG_LEAD_TASK: &str = concat!(
     ")"
 );
 
+/// A column of the requester's first company (by id), as a subquery on
+/// `task_list t`: `first_company!("name")`.
+macro_rules! first_company {
+    ($col:literal) => {
+        concat!(
+            "(SELECT fc.",
+            $col,
+            " FROM company fc WHERE fc.company_user_id = t.requested_by ORDER BY fc.id LIMIT 1)"
+        )
+    };
+}
+pub(crate) use first_company;
+
+/// The requester of `task_list t` has a company.
+pub const COMPANY_TASK: &str = "EXISTS (SELECT 1 FROM company fc WHERE fc.company_user_id = t.requested_by)";
+
 /// The columns [`TaskRow`] reads, on `task_list t LEFT JOIN interest_group g`.
 const COLUMNS: &str = "t.id, t.hashtag, t.discord_link, t.title, t.description, t.karma, t.channel_id, t.type_id,
     t.org_id, t.level_id, t.ig_id, t.active <> 0 AS active, t.variable_karma <> 0 AS variable_karma, t.usage_count,

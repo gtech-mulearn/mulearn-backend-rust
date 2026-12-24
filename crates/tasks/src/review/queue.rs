@@ -28,18 +28,21 @@ use serde_json::json;
 use super::NO_REVIEW;
 use crate::TasksState;
 use crate::access::TaskRoles;
-use crate::row::{IG_LEAD_LOG, IG_LEAD_TASK};
+use crate::row::{IG_LEAD_LOG, IG_LEAD_TASK, first_company};
 use crate::rules::{APPROVAL_STATUSES, bad_status};
 
-const FROM: &str = "FROM task_list t
+const FROM: &str = concat!(
+    "FROM task_list t
     LEFT JOIN interest_group g ON g.id = t.ig_id
     JOIN task_type ty ON ty.id = t.type_id
     LEFT JOIN user ru ON ru.id = t.requested_by
-    LEFT JOIN company co ON co.id =
-        (SELECT c.id FROM company c WHERE c.company_user_id = t.requested_by ORDER BY c.id LIMIT 1)
+    LEFT JOIN company co ON co.id = ",
+    first_company!("id"),
+    "
     LEFT JOIN user rv ON rv.id = t.reviewed_by_admin_id
     LEFT JOIN user cu ON cu.id = t.created_by
-    LEFT JOIN user uu ON uu.id = t.updated_by";
+    LEFT JOIN user uu ON uu.id = t.updated_by"
+);
 
 const SELECT: &str = "SELECT t.id, t.title, t.hashtag, t.description, t.karma, t.approval_status, t.rejection_reason,
     t.ig_id, g.name AS ig_name, g.code AS ig_code, g.category AS ig_category, ty.id AS type_id, ty.title AS type_title,

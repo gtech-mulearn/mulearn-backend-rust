@@ -51,6 +51,26 @@ pub fn parse_date(text: &str) -> Option<NaiveDate> {
     crate::time::parse_date(text.strip_suffix('\n').unwrap_or(text))
 }
 
+/// The first instant of `day`, or with `end` its last (to the microsecond):
+/// a date filter's bound.
+///
+/// ```
+/// use chrono::NaiveDate;
+/// use platform::dateparse::day_bound;
+/// let d = NaiveDate::from_ymd_opt(2026, 8, 14).unwrap();
+/// assert_eq!(day_bound(d, false).to_string(), "2026-08-14 00:00:00");
+/// assert_eq!(day_bound(d, true).to_string(), "2026-08-14 23:59:59.999999");
+/// ```
+pub fn day_bound(day: NaiveDate, end: bool) -> NaiveDateTime {
+    if end { day.and_time(LAST_INSTANT) } else { day.and_time(NaiveTime::MIN) }
+}
+
+/// 23:59:59.999999.
+const LAST_INSTANT: NaiveTime = match NaiveTime::from_hms_micro_opt(23, 59, 59, 999_999) {
+    Some(t) => t,
+    None => NaiveTime::MIN,
+};
+
 /// True for the bare `YYYY-MM-DD` form, which Python 3.10's
 /// `datetime.fromisoformat` reads as midnight: a filter that means "up to
 /// that day" must widen it to the end of the day itself.
