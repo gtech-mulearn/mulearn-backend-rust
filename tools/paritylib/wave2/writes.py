@@ -20,6 +20,7 @@ from .push import ADMIN, PUSH_CHECKS, push_requests, push_rows, setup_push
 from .achievements import ACH_CHECKS, ach_rows, achievement_fixtures, achievement_requests, setup_achievements
 from .groups import GROUP_CHECKS, group_fixtures, group_requests, group_rows, setup_groups
 from .tasks import TASK_CHECKS, setup_tasks, task_fixtures, task_requests, task_rows
+from .accounts import WRITE_CHECKS as ACCOUNT_CHECKS, account_writes, writer_rows
 from .users import USER_CHECKS, setup_users, user_rows, user_writes
 from .team import CHECKS as TEAM_CHECKS
 from .team import setup_team, team_requests
@@ -200,6 +201,7 @@ def write_requests(fx: dict, seed: int) -> list[dict]:
     reqs += group_requests(w["groups"], s)
     reqs += achievement_requests(w["achievements"], s)
     reqs += user_writes(fx["users"], s)
+    reqs += account_writes(fx["accounts"], s)
     return reqs
 
 
@@ -223,6 +225,8 @@ def rows_for(db: str, check: str, req: dict) -> list[list[str]]:
         return ach_rows(db, check, req["meta"])
     if check in USER_CHECKS:
         return user_rows(db, check, req["meta"])
+    if check in ACCOUNT_CHECKS:
+        return writer_rows(db, check, req["meta"])
     return sql(db, CHECKS[check], req["meta"]["user"])
 
 

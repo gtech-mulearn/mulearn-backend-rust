@@ -156,6 +156,10 @@ pub enum ApiError {
         /// Seconds until the next request passes.
         wait: u64,
     },
+    /// `503` with `statusCode: 503` and a route's own text: a service the
+    /// route depends on (Discord, the mail queue) could not take the work.
+    #[error("unavailable: {0}")]
+    Unavailable(String),
     /// `500` with a random `error_id` that is also logged.
     #[error("internal error: {0}")]
     Internal(#[source] anyhow::Error),
@@ -246,6 +250,9 @@ impl IntoResponse for ApiError {
             }
             Self::Throttled(wait) => too_many(throttled_text(wait), wait),
             Self::Limited { text, wait } => too_many(text, wait),
+            Self::Unavailable(text) => {
+                failure(StatusCode::SERVICE_UNAVAILABLE, 503, &Message::general(text), &json!({}))
+            }
             Self::Internal(err) => {
                 let error_id = uuid::Uuid::new_v4().simple().to_string();
                 tracing::error!(error_id = %error_id, error = ?err, "unhandled error");
@@ -313,6 +320,16 @@ mod tests {
         assert_eq!(v["message"]["general"], json!([INTERNAL_MESSAGE]));
         assert_eq!(v["response"]["error_id"].as_str().unwrap().len(), 32);
         assert!(!v.to_string().contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn unavailable_is_a_503_with_its_text() {
+        let (status, v) = body(ApiError::Unavailable("Try later.".into()).into_response()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            v,
+            json!({"hasError": true, "statusCode": 503, "message": {"general": ["Try later."]}, "response": {}})
+        );
     }
 
     #[tokio::test]

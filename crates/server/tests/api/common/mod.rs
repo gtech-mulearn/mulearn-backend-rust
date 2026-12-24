@@ -23,7 +23,7 @@ use serde_json::Value;
 use sqlx::MySqlPool;
 use tokio::task::JoinHandle;
 use tower::ServiceExt as _;
-pub use upstream::Upstream;
+pub use upstream::{DISCORD_CLIENT, Upstream};
 
 /// What a request returned.
 #[derive(Debug)]
@@ -121,6 +121,10 @@ impl Pending {
         set(&mut vars, "REDIS_PORT", "6390");
         set(&mut vars, "MULEARN_RS_DJANGO_CACHE_REDIS", "redis://127.0.0.1:6390/1");
         set(&mut vars, "MULEARN_RS_CELERY_BROKER", BROKER);
+        // Never the real Discord app: a test one, exchanged at the fake.
+        set(&mut vars, "DISCORD_CLIENT_ID", DISCORD_CLIENT);
+        set(&mut vars, "DISCORD_CLIENT_SECRET", "test-discord-secret");
+        set(&mut vars, "MULEARN_RS_DISCORD_API", &format!("{}/discord", upstream.url));
         for (k, v) in overrides {
             set(&mut vars, k, v);
         }

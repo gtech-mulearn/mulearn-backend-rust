@@ -1,13 +1,16 @@
 # Accounts (`crates/accounts`)
 
-The accounts module owns the routes under `register/`: the signup form's reference lists and its place search. Signup, email verification, the onboarding writes and the account's own deletion follow in this wave.
+The accounts module owns the routes under `register/`: the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). Signup, email verification and the account's own deletion follow in this wave.
 
 | Part | Routes (`register/…`) | Access | Status |
 |---|---|---|---|
 | Reference lists | `role/list/`, `colleges/`, `department/list/`, `company/list/`, `country/list/`, `community/list/`, `area-of-interest/list/` (GET); `state/list/`, `district/list/`, `schools/list/`, `college/list/` (POST) | anyone | served |
 | Place search | `location/` (GET) | anyone | served |
+| Onboarding choices | `select-domains/`, `select-endgoals/` (POST) | login | served |
+| Organisation request | `organization/create/` (POST) | login | served |
+| Discord link | `connect-discord/start/` (GET, new), `connect-discord/` (GET) | login | served; cutover waits for the dashboard (below) |
 
-These routes are public: a token is not needed, and a bad or expired one is ignored.
+The lists and the place search are public: a token is not needed, and a bad or expired one is ignored. The other routes answer 403 with `statusCode` 1000 without a valid login, as Django's.
 
 ## Behaviour
 
@@ -16,9 +19,18 @@ These routes are public: a token is not needed, and a bad or expired one is igno
 - **`college/list/`** lists colleges of `district` (when it is set) whose title contains `search` (case and accents folded), by title, with every department. A search, or a browse without a district, shows at most 20 colleges; a district browse at most 500.
 - **`location/`** splits `q` at commas. A district matches when its name, its state's or its country's contains any term. The answer is a bare list of at most seven `{id, location: "district, state, country"}`, by district name. Empty terms are dropped and the first five count; with no term left the answer is 400 "Query parameter 'q' is required". A client gets 60 searches a minute.
 
+- **`select-domains/` and `select-endgoals/`** replace the caller's whole list with the body's `domains` / `endgoals`, which must be a non-empty JSON array ("Domains is required." / "Endgoals is required.", as Django). Each item is read as DRF reads a `CharField` (text or a number, trimmed); blank items and repeats (case and accents folded) are dropped; an item may have 100 characters and a list ten items. The old rows go and the new ones come in one transaction, with time-ordered ids, so `dashboard/user/info/` lists them in the order chosen.
+- **`organization/create/`** stores a request in `unverified_organization` (`created_by` the caller) for an admin to verify. Fields are Django's serializer's: `title` (100 characters) and `org_type` (College, Company, Community or School, else "Invalid organization type") required; `graduation_year` (an integer that fits the column) and `department` (an id) optional and nullable. Refusals are DRF's field map inside `message.general`, fields in the serializer's order. A user may send ten requests an hour.
+- **`connect-discord/start/`** answers `{url}`: Discord's authorize page for this app (`identify guilds.join`), with a `state` signed for the caller and valid ten minutes, and `{FR_DOMAIN_NAME}/dashboard/connect-discord` as the way back.
+- **`connect-discord/?code=…&state=…`** needs the code ("Invalid or no token given") and the caller's own unexpired state. It exchanges the code at Discord as Django did ("Discord is temporarily unavailable. Please try again." when Discord does not answer, "Failed to get access token" for a refusal) and queues Django's `mu_celery.task.onboard_user(access_token, user_id)`, which joins the user to the guild and saves their Discord id; "You will be added to the discord server soon". A user may try ten codes an hour. When the Discord app is not configured, or the queue cannot take the task, the answer is 503 with the unavailable text.
+
+## Cutover: the Discord link
+
+The dashboard opens a fixed `NEXT_PUBLIC_DISCORD_AUTH_URL` and sends back only `code`. Before `connect-discord/` moves to Rust, the dashboard must take the URL from `connect-discord/start/` and pass `state` with `code`. Rust reads `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` and `FR_DOMAIN_NAME` from the same `.env` as Django; `MULEARN_RS_DISCORD_API` points the exchange elsewhere (tests and parity use a local fake).
+
 ## Data
 
-Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes nothing.
+Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the Discord id is written by the Celery task.
 
 ## Caching and freshness
 
@@ -32,7 +44,12 @@ The seven GET lists are kept in memory for 60 seconds ([ADR 0016](../../adr/0016
 | W2-REG-14 | The place search drops empty terms (Django's `"a,,b"` matched every district), counts the first five, orders by district name and allows 60 searches a minute per client. |
 | W2-REG-15 | A `search` that is not text answers 400 "Not a valid string.", not 500. |
 | W2-REG-16 | A POST body that is not an object answers DRF's 400, not 500. |
+| W2-REG-10 | Domains and end goals are checked, deduplicated and capped, and replaced in one transaction. Django checked nothing; an item over 100 characters failed after the delete had committed, which left the user with no list. |
+| W2-REG-26 | The Discord link needs a signed `state` bound to the caller. Django took any code, so a logged-in user could be sent a link that tied someone else's Discord account to theirs. |
+| W2-REG-27 | In part: the queued task's `argsrepr` hides the Discord token from Celery's logs. The token is still a task argument until the task does the exchange itself. |
+| W2-REG-34 | A graduation year outside the column's range is a field error (Django: 500), and a user may send ten organisation requests an hour (Django: no limit). |
+| W2-REG-35 | A user may try ten Discord codes an hour (each is a call to Discord), and a queue that cannot take the task answers 503 (Django: 500). |
 
 ## Tests
 
-`crates/server/tests/api/accounts/lists.rs`; unit and doc tests in `crates/accounts/src/`.
+`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.

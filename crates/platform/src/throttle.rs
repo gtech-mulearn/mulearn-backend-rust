@@ -31,6 +31,17 @@ impl Rate {
         Self { limit, period: Duration::from_secs(60) }
     }
 
+    /// `limit` per hour (DRF's `"10/hour"`).
+    ///
+    /// ```
+    /// use platform::throttle::Rate;
+    /// assert_eq!(Rate::per_hour(10).period, std::time::Duration::from_secs(3600));
+    /// assert_eq!(Rate::per_hour(10).limit, 10);
+    /// ```
+    pub const fn per_hour(limit: u32) -> Self {
+        Self { limit, period: Duration::from_secs(3600) }
+    }
+
     /// The same period with `factor` times the requests (at least the rate itself), for
     /// `Settings::throttle_factor`.
     ///

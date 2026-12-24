@@ -79,7 +79,7 @@ tower-http = { version = "0.6", features = ["trace", "request-id", "propagate-he
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
 unicode-normalization = "0.1.26"
-uuid = { version = "1.29", features = ["v4"] }
+uuid = { version = "1.29", features = ["v4", "v7"] }
 zip = { version = "9.10", default-features = false }
 
 [workspace.lints.rust]

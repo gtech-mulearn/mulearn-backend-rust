@@ -37,7 +37,7 @@ use platform::{bind_args, memo, py};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlPool;
 
-use crate::AccountsState;
+use crate::{AccountsState, body};
 
 /// Organisations as `(id, title)` rows.
 const ORGS: &str = "SELECT id, title FROM organization";
@@ -135,15 +135,6 @@ pub fn fixed(kind: Fixed) -> MethodRouter<AccountsState> {
         let pool = st.core.pool.clone();
         memo::envelope(&st.lists.0, kind, kind.spec().0, load(pool, kind)).await
     })
-}
-
-/// The parsed POST body; DRF's 400 for one that is not an object.
-fn body(headers: &HeaderMap, bytes: &[u8]) -> ApiResult<Body> {
-    let body = Body::parse(headers, bytes)?;
-    match body.shape_errors() {
-        Some(e) => Err(e.into_general_error()),
-        None => Ok(body),
-    }
 }
 
 /// Django's `filter(column=value)`: `= ?` with the value as Python's

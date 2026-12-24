@@ -41,6 +41,7 @@ bytes.workspace = true
 chrono.workspace = true
 dotenvy.workspace = true
 flate2.workspace = true
+form_urlencoded.workspace = true
 hmac.workspace = true
 redis.workspace = true
 http-body-util.workspace = true

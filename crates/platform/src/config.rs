@@ -96,6 +96,21 @@ pub struct Settings {
     /// Django's `SYSTEM_ADMIN_ID`: the system account, which is never
     /// deleted. Unset, no account is protected by id.
     pub system_admin_id: Option<String>,
+    /// The Discord OAuth app that connect-discord signs in with, when both
+    /// `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` are set.
+    pub discord_app: Option<DiscordApp>,
+    /// Discord's API root (`MULEARN_RS_DISCORD_API`), where the OAuth code
+    /// is exchanged.
+    pub discord_api: String,
+}
+
+/// A Discord OAuth app.
+#[derive(Debug, Clone)]
+pub struct DiscordApp {
+    /// `DISCORD_CLIENT_ID`.
+    pub client_id: String,
+    /// `DISCORD_CLIENT_SECRET`.
+    pub client_secret: Secret,
 }
 
 /// Reads settings from any name -> value source.
@@ -193,6 +208,11 @@ impl Settings {
                 && (v.0)("FIREBASE_CREDENTIALS").is_some_and(|c| !c.trim().is_empty()),
             qseverse_base_url: v.non_empty("QSEVERSE_BASE_URL"),
             system_admin_id: v.non_empty("SYSTEM_ADMIN_ID"),
+            discord_app: v
+                .non_empty("DISCORD_CLIENT_ID")
+                .zip(v.non_empty("DISCORD_CLIENT_SECRET"))
+                .map(|(client_id, secret)| DiscordApp { client_id, client_secret: Secret(secret) }),
+            discord_api: v.var_or("MULEARN_RS_DISCORD_API", "https://discord.com/api"),
         })
     }
 }
@@ -243,6 +263,25 @@ mod tests {
         assert_eq!(settings(&[("QSEVERSE_BASE_URL", "")]).unwrap().qseverse_base_url, None);
         let issuer = settings(&[("QSEVERSE_BASE_URL", "https://vc.example")]).unwrap().qseverse_base_url;
         assert_eq!(issuer.as_deref(), Some("https://vc.example"));
+    }
+
+    #[test]
+    fn the_discord_app_needs_both_halves() {
+        let s = settings(&[]).unwrap();
+        assert!(s.discord_app.is_none());
+        assert_eq!(s.discord_api, "https://discord.com/api");
+        assert!(settings(&[("DISCORD_CLIENT_ID", "1")]).unwrap().discord_app.is_none());
+        assert!(settings(&[("DISCORD_CLIENT_ID", "1"), ("DISCORD_CLIENT_SECRET", "")]).unwrap().discord_app.is_none());
+        let s = settings(&[
+            ("DISCORD_CLIENT_ID", "1"),
+            ("DISCORD_CLIENT_SECRET", "s3"),
+            ("MULEARN_RS_DISCORD_API", "http://f"),
+        ])
+        .unwrap();
+        let app = s.discord_app.unwrap();
+        assert_eq!((app.client_id.as_str(), app.client_secret.expose()), ("1", "s3"));
+        assert!(!format!("{app:?}").contains("s3"), "the secret is redacted");
+        assert_eq!(s.discord_api, "http://f");
     }
 
     #[test]

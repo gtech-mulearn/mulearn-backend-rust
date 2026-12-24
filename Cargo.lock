@@ -8,11 +8,15 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
+ "chrono",
+ "form_urlencoded",
  "moka",
  "platform",
  "serde_json",
  "sqlx",
  "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2482,6 +2486,7 @@ dependencies = [
  "dotenvy",
  "events",
  "flate2",
+ "form_urlencoded",
  "groups",
  "hmac 0.12.1",
  "http-body-util",

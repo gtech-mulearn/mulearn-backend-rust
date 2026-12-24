@@ -10,11 +10,15 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 bytes.workspace = true
+chrono.workspace = true
+form_urlencoded.workspace = true
 moka.workspace = true
 platform.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true
