@@ -31,6 +31,7 @@ pub fn api(core: &Core) -> Router {
         .merge(users::router(users::UsersState::new(core.clone())))
         .merge(accounts::router(accounts::AccountsState::new(core.clone())))
         .merge(email_verification::router(email_verification::EmailState::new(core.clone())))
+        .merge(campus::router(campus::CampusState::new(core.clone())))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

@@ -16,6 +16,7 @@ members = [
     "crates/users",
     "crates/accounts",
     "crates/email_verification",
+    "crates/campus",
     "crates/server",
 ]
 
@@ -42,6 +43,7 @@ achievements = { path = "crates/achievements" }
 email_verification = { path = "crates/email_verification" }
 users = { path = "crates/users" }
 accounts = { path = "crates/accounts" }
+campus = { path = "crates/campus" }
 
 anyhow = "1.0.105"
 arc-swap = "1"
