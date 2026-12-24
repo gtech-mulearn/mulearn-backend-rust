@@ -186,6 +186,61 @@ impl TestApp {
         tokio::spawn(send(self.app.clone(), json_request(method, path, token, body)))
     }
 
+    /// Sends `req` while the test holds `user_id`'s row locked and checks
+    /// that it waits for that lock (ADR 0017: a user's writes start by
+    /// locking their row). With `suspend` the account is suspended in that
+    /// same transaction before the lock goes, so the request finds it gone
+    /// once it has the row (the suspension is lifted after). Its answer.
+    pub async fn behind_user_lock(&self, user_id: &str, suspend: bool, req: Request<Body>) -> Res {
+        let what = format!("{} {}", req.method(), req.uri());
+        let mut held = self.pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM `user` WHERE id = ? FOR UPDATE").bind(user_id).execute(&mut *held).await.unwrap();
+        let res = tokio::spawn(send(self.app.clone(), req));
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let waited = !res.is_finished();
+        if suspend {
+            sqlx::query("UPDATE `user` SET suspended_at = UTC_TIMESTAMP(), suspended_by = id WHERE id = ?")
+                .bind(user_id)
+                .execute(&mut *held)
+                .await
+                .unwrap();
+            held.commit().await.unwrap();
+        } else {
+            held.rollback().await.unwrap();
+        }
+        let res = res.await.unwrap();
+        if suspend {
+            suspended(&self.pool, user_id, false).await;
+        }
+        assert!(waited, "{what} went on without the user's row: {}", res.json);
+        res
+    }
+
+    /// [`Self::behind_user_lock`] for a JSON request.
+    pub async fn waits_for_user(
+        &self,
+        user_id: &str,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: &Value,
+    ) -> Res {
+        self.behind_user_lock(user_id, false, json_request(method, path, token, body)).await
+    }
+
+    /// [`Self::behind_user_lock`] for a JSON request that finds the account
+    /// suspended once it has the row.
+    pub async fn gone_once_locked(
+        &self,
+        user_id: &str,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: &Value,
+    ) -> Res {
+        self.behind_user_lock(user_id, true, json_request(method, path, token, body)).await
+    }
+
     /// A form-encoded request.
     pub async fn form(&self, method: &str, path: &str, token: Option<&str>, body: &str) -> Res {
         let req = request(method, path, token)
@@ -225,7 +280,7 @@ pub fn request(method: &str, path: &str, token: Option<&str>) -> axum::http::req
     b
 }
 
-fn json_request(method: &str, path: &str, token: Option<&str>, body: &Value) -> Request<Body> {
+pub fn json_request(method: &str, path: &str, token: Option<&str>, body: &Value) -> Request<Body> {
     request(method, path, token)
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body.to_string()))
@@ -261,6 +316,17 @@ where
             return (extra, got);
         }
     }
+}
+
+/// Suspends `user_id` (or lifts it) behind its signed-in token's back: the
+/// token check is cached, so only the handler's own check sees it.
+pub async fn suspended(pool: &MySqlPool, user_id: &str, on: bool) {
+    let sql = if on {
+        "UPDATE `user` SET suspended_at = UTC_TIMESTAMP(), suspended_by = id WHERE id = ?"
+    } else {
+        "UPDATE `user` SET suspended_at = NULL, suspended_by = NULL WHERE id = ?"
+    };
+    sqlx::query(sql).bind(user_id).execute(pool).await.unwrap();
 }
 
 /// Sends every `(token, JSON body)` request at once, each on its own task,

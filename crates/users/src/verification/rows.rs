@@ -219,7 +219,10 @@ impl Profile {
 pub struct Extras {
     orgs: HashMap<String, Vec<Value>>,
     igs: HashMap<String, Vec<Value>>,
-    profiles: HashMap<String, Profile>,
+    /// Mentor and company profiles apart: one user may have both requests
+    /// pending, each row showing its own (W2-USR-37).
+    mentors: HashMap<String, Profile>,
+    companies: HashMap<String, Profile>,
 }
 
 /// An organisation link row: `(user_id, org id, title, type, department, year, verified)`.
@@ -256,7 +259,7 @@ impl Extras {
             &users,
         )
         .await?;
-        let mut profiles = mentor_profiles(pool, &mentors).await?;
+        let mentor_rows = mentor_profiles(pool, &mentors).await?;
         let found: Vec<CompanyProfile> = fetch_in(
             pool,
             "SELECT company_user_id, id, name, slug, description, industry_sector, company_size, website_link,
@@ -267,9 +270,7 @@ impl Extras {
             &companies,
         )
         .await?;
-        for c in found {
-            profiles.insert(c.company_user_id.clone(), Profile::from_fields(&c.fields()));
-        }
+        let companies = found.iter().map(|c| (c.company_user_id.clone(), Profile::from_fields(&c.fields()))).collect();
         let orgs = orgs.into_iter().map(|(u, id, title, kind, dept, year, verified)| {
             let org = json!({"org_id": id, "org_title": title, "org_type": kind, "department": dept,
                              "graduation_year": year, "verified": verified});
@@ -278,7 +279,8 @@ impl Extras {
         Ok(Self {
             orgs: by_user(orgs.collect()),
             igs: by_user(igs.into_iter().map(|(u, name)| (u, json!(name))).collect()),
-            profiles,
+            mentors: mentor_rows,
+            companies,
         })
     }
 
@@ -286,10 +288,10 @@ impl Extras {
     pub fn profile(&self, row: &Row) -> Option<Profile> {
         match kind(&row.role_title) {
             Kind::Mentor => {
-                Some(self.profiles.get(&row.user_id).cloned().unwrap_or_else(|| Profile::of(json!({"type": "mentor"}))))
+                Some(self.mentors.get(&row.user_id).cloned().unwrap_or_else(|| Profile::of(json!({"type": "mentor"}))))
             }
             Kind::Company => Some(
-                self.profiles.get(&row.user_id).cloned().unwrap_or_else(|| Profile::of(json!({"type": "company"}))),
+                self.companies.get(&row.user_id).cloned().unwrap_or_else(|| Profile::of(json!({"type": "company"}))),
             ),
             Kind::Enabler => Some(Profile::of(json!({
                 "type": "enabler",

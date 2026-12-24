@@ -65,7 +65,7 @@ pub async fn update(
     let body = Body::parse(&headers, &bytes)?;
     let set = changes(&body);
     let mut tx = st.core.pool.begin().await?;
-    if !platform::db::lock_user(&mut tx, user.id()).await? {
+    if !platform::db::lock_user(&mut tx, user.id()).await?.is_active() {
         return Err(ApiError::bad(NO_USER));
     }
     if !set.is_empty() {

@@ -79,6 +79,35 @@ pub async fn adding_accounts() -> RwLockReadGuard<'static, ()> {
     ACCOUNTS.read().await
 }
 
+/// A fresh active account, made after [`run_start`] so no [`pick`] meets
+/// it: for a test that suspends or erases an account, which would shift
+/// another test's pick. Hold [`adding_accounts`] while it exists, and take
+/// it away with [`drop_account`].
+pub async fn throwaway(pool: &MySqlPool, tag: &str) -> Fixture {
+    run_start();
+    let id = uuid::Uuid::new_v4().to_string();
+    let muid = format!("rs-tmp-{tag}-{}@mulearn", &id[..8]);
+    sqlx::query(
+        "INSERT INTO `user` (id, full_name, muid, email, admin, exist_in_guild, created_at, interested_in_work,
+                             interested_in_gig_work)
+         VALUES (?, 'Throwaway', ?, ?, 0, 0, UTC_TIMESTAMP(), 0, 0)",
+    )
+    .bind(&id)
+    .bind(&muid)
+    .bind(format!("rs-tmp-{tag}-{}@example.com", &id[..8]))
+    .execute(pool)
+    .await
+    .unwrap();
+    Fixture { id, muid }
+}
+
+/// Removes a [`throwaway`] account, its audit rows first.
+pub async fn drop_account(pool: &MySqlPool, user: &Fixture) {
+    let sql = "DELETE FROM system_action_log WHERE actor_user_id = ? OR subject_user_id = ?";
+    sqlx::query(sql).bind(&user.id).bind(&user.id).execute(pool).await.unwrap();
+    sqlx::query("DELETE FROM `user` WHERE id = ?").bind(&user.id).execute(pool).await.unwrap();
+}
+
 /// Held by a test that counts every account (a list of all users, a
 /// broadcast to everyone): no test adds one meanwhile.
 pub async fn every_account() -> RwLockWriteGuard<'static, ()> {

@@ -5,6 +5,8 @@
 //! ignored. The file must be a PNG, JPEG, GIF or WebP image of at most 5 MB
 //! and replaces the old one by a rename (W2-USR-18): Django deleted the old
 //! file first, had no size cap and let Pillow accept any format it reads.
+//! The file is stored under the account's row lock, so an erasure running
+//! at the same time never finds it put back after it hid it (W2-USR-36).
 //!
 //! PATCH only asks the Discord bot to sync the avatar, as Django does.
 
@@ -13,7 +15,7 @@ use axum::extract::{Multipart, State};
 use axum::response::Response;
 use platform::auth::AuthUser;
 use platform::media::{Picture, PictureTexts, picture_upload};
-use platform::{ApiError, ApiResult, envelope};
+use platform::{ApiResult, envelope};
 use serde_json::json;
 
 use crate::UsersState;
@@ -38,16 +40,8 @@ pub async fn upload(
     user: AuthUser,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    let found: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM `user` WHERE id = ? AND suspended_at IS NULL AND suspended_by IS NULL")
-            .bind(user.id())
-            .fetch_optional(&st.core.pool)
-            .await?;
-    if found.is_none() {
-        return Err(ApiError::bad(NO_USER));
-    }
     let bytes = picture_upload(form, "profile", &TEXTS).await?;
-    st.core.media.store(Picture::Profile, user.id(), &bytes, NO_USER).await?;
+    st.core.media.store_active(&st.core.pool, Picture::Profile, user.id(), &bytes, NO_USER).await?;
     Ok(envelope::ok(&json!({"user_id": user.id(), "profile_pic": st.core.media.url(Picture::Profile, user.id())})))
 }
 

@@ -28,6 +28,7 @@ mod concurrency;
 mod email_verification;
 mod events_public;
 mod extractors;
+mod gone;
 mod groups;
 mod identity;
 mod leaderboard;

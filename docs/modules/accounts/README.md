@@ -47,6 +47,7 @@ The seven GET lists are kept in memory for 60 seconds ([ADR 0016](../../adr/0016
 | W2-REG-15 | A `search` that is not text answers 400 "Not a valid string.", not 500. |
 | W2-REG-16 | A POST body that is not an object answers DRF's 400, not 500. |
 | W2-REG-10 | Domains and end goals are checked, deduplicated and capped, and replaced in one transaction. Django checked nothing; an item over 100 characters failed after the delete had committed, which left the user with no list. |
+| W2-REG-44 | The replacement holds the user's row first, as every write of a user does ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)), and refuses an account erased meanwhile ("User not found"). |
 | W2-REG-26 | The Discord link needs a signed `state` bound to the caller. Django took any code, so a logged-in user could be sent a link that tied someone else's Discord account to theirs. |
 | W2-REG-27 | In part: the queued task's `argsrepr` hides the Discord token from Celery's logs. The token is still a task argument until the task does the exchange itself. |
 | W2-REG-34 | A graduation year outside the column's range is a field error (Django: 500), and a user may send ten organisation requests an hour (Django: no limit). |

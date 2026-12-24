@@ -4,7 +4,9 @@ use axum::body::Body;
 use serde_json::{Value, json};
 
 use super::{U, bare, lock, strip};
-use crate::common::{PNG, Pending, TestApp, grant, multipart, request, token};
+use crate::common::{
+    PNG, Pending, TestApp, adding_accounts, drop_account, grant, multipart, request, throwaway, token,
+};
 
 const KIND: &str = "W2U Test Kind";
 
@@ -147,4 +149,15 @@ async fn the_profile_picture_is_an_image_of_the_caller() {
 
     let synced = t.call(request("PATCH", &path, Some(&tok)).body(Body::empty()).unwrap()).await;
     assert_eq!(synced.general(), Some("Successfully updated"));
+
+    // An erasure that wins the row is never undone by an upload (W2-USR-36).
+    let _adding = adding_accounts().await;
+    let gone = throwaway(&t.pool, "picture").await;
+    let (ct, body) = multipart("profile", Some("a.png"), "image/png", PNG);
+    let req = request("POST", &path, Some(&token(&gone))).header("content-type", ct).body(Body::from(body)).unwrap();
+    let res = t.behind_user_lock(&gone.id, true, req).await;
+    let stored = t.media.join(format!("user/profile/{}.png", gone.id)).exists();
+    drop_account(&t.pool, &gone).await;
+    res.assert_bad(users::info::NO_USER);
+    assert!(!stored, "no picture after the erasure");
 }

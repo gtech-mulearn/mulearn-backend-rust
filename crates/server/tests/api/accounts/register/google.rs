@@ -76,14 +76,17 @@ async fn a_password_less_account_gets_its_type_and_proof_on_a_retry() {
         .execute(&t.pool)
         .await
         .unwrap();
-    google(&t, &email, None, false, json!({"preferred_mentor_tier": "CAMPUS_MENTOR"})).await.ok();
-    assert_eq!(rows(&t.pool, &id).await["settings"], "learner/-/0", "never a type nobody may pick");
-    google(&t, &email, None, false, json!({"preferred_mentor_tier": "COMPANY_MENTOR"})).await.ok();
+    let unclaimed = google(&t, &email, None, false, json!({"preferred_mentor_tier": "COMPANY_MENTOR"})).await;
+    refused(&unclaimed, Code::EmailVerificationRequired);
     let r = rows(&t.pool, &id).await;
-    assert_eq!((&r["via"], &r["settings"]), (&json!(null), &json!("learner/COMPANY_MENTOR/0")), "no claim, no proof");
-    google(&t, &email, None, true, json!({"preferred_mentor_tier": "IG_MENTOR"})).await.ok();
+    assert_eq!((&r["via"], &r["settings"]), (&json!(null), &json!("learner/-/0")), "no claim: no tokens, no change");
+    google(&t, &email, None, true, json!({"preferred_mentor_tier": "CAMPUS_MENTOR"})).await.ok();
+    assert_eq!(rows(&t.pool, &id).await["settings"], "learner/-/0", "never a type nobody may pick");
+    google(&t, &email, None, true, json!({"preferred_mentor_tier": "COMPANY_MENTOR"})).await.ok();
     let r = rows(&t.pool, &id).await;
     assert_eq!((&r["via"], &r["settings"]), (&json!("google"), &json!("learner/COMPANY_MENTOR/0")));
+    google(&t, &email, None, true, json!({"preferred_mentor_tier": "IG_MENTOR"})).await.ok();
+    assert_eq!(rows(&t.pool, &id).await["settings"], "learner/COMPANY_MENTOR/0", "only a missing type is filled");
 
     let learner = fresh_email("orphan-learner");
     google(&t, &learner, Some(&name("orphan")), true, json!({})).await.ok();
@@ -113,6 +116,10 @@ async fn an_account_google_does_not_own_is_never_handed_over() {
     };
     set("UPDATE `user` SET suspended_at = UTC_TIMESTAMP() WHERE id = ?").await;
     google(&t, &held, None, true, json!({})).await.assert_bad(SUSPENDED);
+    let suspended_by = "UPDATE `user` SET suspended_at = NULL, suspended_by = (SELECT id FROM (SELECT id FROM `user` LIMIT 1) x) WHERE id = ?";
+    set(suspended_by).await;
+    google(&t, &held, None, true, json!({})).await.assert_bad(SUSPENDED);
+    set("UPDATE `user` SET suspended_by = NULL WHERE id = ?").await;
     set("UPDATE `user` SET suspended_at = NULL, deleted_at = UTC_TIMESTAMP() WHERE id = ?").await;
     google(&t, &held, None, true, json!({})).await.assert_bad(HAS_PASSWORD);
 

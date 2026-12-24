@@ -69,7 +69,7 @@ pub async fn confirm(
     let body = Body::parse_object(&headers, &bytes)?;
     let new_email = st.codes().verify(Purpose::Change, &me.id, &codes::typed(body.get("code"))).await?;
     let mut tx = st.core.pool.begin().await?;
-    if !platform::db::lock_user(&mut tx, &me.id).await? {
+    if !platform::db::lock_user(&mut tx, &me.id).await?.is_active() {
         return Err(Code::UserNotFound.into());
     }
     let old = proof::old(&mut tx, &me.id).await?.ok_or(Code::UserNotFound)?;

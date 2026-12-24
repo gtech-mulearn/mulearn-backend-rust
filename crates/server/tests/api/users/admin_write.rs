@@ -296,6 +296,14 @@ async fn an_edit_is_checked_before_anything_is_written() {
         .await
         .unwrap();
     t.json("PATCH", &own, Some(&tok), &json!({"roles": unchanged})).await.ok();
+    let email: String =
+        sqlx::query_scalar("SELECT email FROM `user` WHERE id = ?").bind(&admin.id).fetch_one(&t.pool).await.unwrap();
+    let res = t.json("PATCH", &own, Some(&tok), &json!({"email": format!("moved-{}@example.com", admin.id)})).await;
+    assert_eq!((res.status, res.general()), (StatusCode::FORBIDDEN, Some(users::admin::edit::OWN_EMAIL)));
+    t.json("PATCH", &own, Some(&tok), &json!({"email": email})).await.ok();
+    let kept: String =
+        sqlx::query_scalar("SELECT email FROM `user` WHERE id = ?").bind(&admin.id).fetch_one(&t.pool).await.unwrap();
+    assert_eq!(kept, email, "an Admin's own address stays");
     let res = t.json("PATCH", &path, Some(&token(&other)), &json!({})).await;
     assert_eq!(res.status, StatusCode::FORBIDDEN);
 }

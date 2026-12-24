@@ -294,7 +294,7 @@ pub async fn link(
 ) -> ApiResult<Response> {
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
-    if !platform::db::lock_user(&mut tx, user.id()).await? {
+    if !platform::db::lock_user(&mut tx, user.id()).await?.is_active() {
         return Err(ApiError::bad(NO_USER));
     }
     let req = check(&mut tx, &body).await?.map_err(Errors::into_response_error)?;

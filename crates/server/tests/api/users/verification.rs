@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use super::{U, bare, lock, strip};
-use crate::common::{Fixture, TestApp, admin, token};
+use crate::common::{Fixture, TestApp, adding_accounts, admin, drop_account, throwaway, token};
 
 /// Gives `user` a link to role `title`; the link's id. `days_ago` dates it.
 async fn request(pool: &MySqlPool, user: &Fixture, title: &str, verified: bool, days_ago: i64) -> String {
@@ -156,6 +156,35 @@ async fn the_queue_shows_pending_requests_newest_first_with_profiles() {
 }
 
 #[tokio::test]
+async fn each_request_of_one_user_shows_its_own_profile() {
+    let Some(t) = TestApp::start().await else { return };
+    let _lock = lock().await;
+    let both = bare(&t.pool, 25).await;
+    let tok = token(&admin(&t.pool).await);
+    let mentoring = request(&t.pool, &both, "Mentor", false, 0).await;
+    let pitching = request(&t.pool, &both, "Company", false, 0).await;
+    let company = uuid::Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO company (id, company_user_id, name, description, slug, tax_id) VALUES (?, ?, ?, '', ?, 'T-1')",
+    )
+    .bind(&company)
+    .bind(&both.id)
+    .bind(format!("rs-co-{company}"))
+    .bind(format!("rs-co-{company}"))
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let res = t.get(&format!("{U}/verification/?perPage=1000"), Some(&tok)).await;
+    sqlx::query("DELETE FROM company WHERE id = ?").bind(&company).execute(&t.pool).await.unwrap();
+    forget(&t.pool, &[&mentoring, &pitching]).await;
+    strip(&t.pool, &both).await;
+    // W2-USR-37: the Mentor row never shows the company's profile.
+    assert_eq!(row(res.ok(), &mentoring).unwrap()["role_profile"], json!({"type": "mentor"}));
+    let pitched = &row(res.ok(), &pitching).unwrap()["role_profile"];
+    assert_eq!((&pitched["type"], &pitched["name"]), (&json!("company"), &json!(format!("rs-co-{company}"))));
+}
+
+#[tokio::test]
 async fn a_request_is_verified_once_and_other_flows_are_refused() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
@@ -187,6 +216,23 @@ async fn a_request_is_verified_once_and_other_flows_are_refused() {
     t.json("PATCH", &path("no-such-link"), Some(&tok), &json!({"verified": true}))
         .await
         .assert_bad("Role link not found.");
+    // The account goes while the write waits for its row: nothing is set or removed (W2-USR-35).
+    let _adding = adding_accounts().await;
+    let gone = throwaway(&t.pool, "verify").await;
+    let theirs = request(&t.pool, &gone, "Enabler", false, 0).await;
+    let body = json!({"verified": true});
+    let set = t.gone_once_locked(&gone.id, "PATCH", &path(&theirs), Some(&tok), &body).await;
+    let removed = t.gone_once_locked(&gone.id, "DELETE", &path(&theirs), Some(&tok), &json!({})).await;
+    let left: Vec<bool> = sqlx::query_scalar("SELECT verified FROM user_role_link WHERE id = ?")
+        .bind(&theirs)
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    strip(&t.pool, &gone).await;
+    drop_account(&t.pool, &gone).await;
+    set.assert_bad("Role link not found.");
+    removed.assert_bad("Role link not found.");
+    assert_eq!(left, [false], "the link stays as it was");
 
     let res = t.json("PATCH", &path(&link), Some(&tok), &json!({"verified": true, "id": "taken-over"})).await;
     let shown = &res.ok()["user_role_link"];

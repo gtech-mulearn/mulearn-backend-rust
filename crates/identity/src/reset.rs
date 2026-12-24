@@ -228,7 +228,10 @@ pub async fn confirm(
     let hash = password::make_async(new).await.map_err(ApiError::internal)?;
 
     let mut tx = core.pool.begin().await?;
-    sqlx::query("SELECT id FROM `user` WHERE id = ? FOR UPDATE").bind(&user_id).execute(&mut *tx).await?;
+    // A link of an account erased since it was mailed sets nothing (W2-USR-35).
+    if !platform::db::lock_user(&mut tx, &user_id).await?.is_active() {
+        return Err(ApiError::bad(INVALID));
+    }
     let locked: Option<NaiveDateTime> =
         sqlx::query_scalar("SELECT expiry FROM forgot_password WHERE id = ? AND user_id = ? FOR UPDATE")
             .bind(&token)

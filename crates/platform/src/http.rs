@@ -38,7 +38,7 @@ pub fn with_layers<S: Clone + Send + Sync + 'static>(router: Router<S>, timeout:
             tracing::info_span!(
                 "http",
                 method = %req.method(),
-                path = %req.uri().path(),
+                route = %logged_route(req),
                 request_id = %id,
                 user_id = tracing::field::Empty,
             )
@@ -53,6 +53,12 @@ pub fn with_layers<S: Clone + Send + Sync + 'static>(router: Router<S>, timeout:
             .layer(CatchPanicLayer::custom(|_| panic_response()))
             .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, timeout)),
     )
+}
+
+/// The route template the request matched, never the path itself
+/// (W2-USR-33). `unmatched` for a path no route serves.
+fn logged_route(req: &Request) -> &str {
+    req.extensions().get::<MatchedPath>().map_or("unmatched", MatchedPath::as_str)
 }
 
 fn panic_response() -> Response {
@@ -112,4 +118,51 @@ pub async fn method_not_allowed(method: Method) -> ApiError {
 #[allow(clippy::unused_async)] // axum handlers are async
 pub async fn not_found() -> ApiError {
     ApiError::NotFound
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use axum::body::Body;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    /// The log lines written while a test runs.
+    #[derive(Clone, Default)]
+    struct Lines(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Lines {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_access_log_names_the_route_never_the_path() {
+        let lines = Lines::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .with_max_level(Level::INFO)
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let routes = Router::new().route("/reset/{token}/", get(|| async { "ok" })).fallback(not_found);
+        let app = with_layers(routes, Duration::from_secs(5));
+        for path in ["/reset/secret-token/", "/elsewhere/secret-token/"] {
+            app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+        }
+        let text = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
+        assert!(text.contains("route=/reset/{token}/"), "{text}");
+        assert!(text.contains("route=unmatched"), "{text}");
+        assert!(!text.contains("secret-token"), "{text}");
+    }
 }

@@ -18,6 +18,9 @@ use sqlx::{MySql, Transaction};
 
 use crate::GroupsState;
 
+/// The caller's account is suspended or gone.
+pub const NO_USER: &str = "User not found";
+
 /// What a join did.
 #[derive(Debug, PartialEq, Eq)]
 enum Joined {
@@ -27,6 +30,8 @@ enum Joined {
     Already,
     /// At the limit for the caller's level.
     Full(u8),
+    /// The caller's account is suspended or gone (the token check is cached).
+    Gone,
 }
 
 /// The caller's learner link to `ig`: `(id, is_active)`.
@@ -44,7 +49,9 @@ async fn link(tx: &mut Transaction<'_, MySql>, user: &str, ig: &str) -> sqlx::Re
 /// Links `user` to `ig` as a learner, within the limit of their level, and
 /// starts the group at level 1 when they have no level in it.
 async fn join_in(tx: &mut Transaction<'_, MySql>, user: &str, ig: &str, max: u8) -> sqlx::Result<Joined> {
-    platform::db::lock_user(tx, user).await?;
+    if !platform::db::lock_user(tx, user).await?.is_active() {
+        return Ok(Joined::Gone);
+    }
     let existing = link(tx, user, ig).await?;
     if matches!(existing, Some((_, true))) {
         return Ok(Joined::Already);
@@ -117,6 +124,7 @@ pub async fn join(State(st): State<GroupsState>, user: AuthUser, Path(pk): Path<
     match joined {
         Joined::Already => Ok(envelope::ok_message("Already joined this Interest Group")),
         Joined::Full(max) => Err(ApiError::bad(format!("Cannot join more than {max} interest groups"))),
+        Joined::Gone => Err(ApiError::bad(NO_USER)),
         Joined::Now => {
             st.core.django_cache.bump_ig_list().await;
             Ok(envelope::ok_message("Joined Interest Group successfully"))

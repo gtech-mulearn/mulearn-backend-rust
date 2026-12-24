@@ -7,7 +7,9 @@
 //! audit row in the same transaction (W2-USR-20). The campus is the newest
 //! *verified* College membership: a pending move never widens a Campus
 //! Lead's reach ([ADR 0028](../../../docs/adr/0028-college-change-waits-for-campus-approval.md)).
-//! Links of suspended or deleted accounts are not listed (ADR 0012).
+//! Links of suspended or deleted accounts are neither listed nor set
+//! (ADR 0012, W2-USR-35). A write locks the user's row before the link, as
+//! every other write of a user's links does (ADR 0017).
 
 use axum::extract::{Path, RawQuery, State};
 use axum::http::HeaderMap;
@@ -199,11 +201,21 @@ pub async fn set(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     let admin = admin(&st, &user).await?;
-    let mut tx = st.core.pool.begin().await?;
-    let found: Option<Row> = sqlx::query_as(concat!(columns!(), " ", from!(), " WHERE l.id = ? FOR UPDATE OF l"))
+    let owner: Option<String> = sqlx::query_scalar("SELECT user_id FROM user_organization_link WHERE id = ?")
         .bind(&link_id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&st.core.pool)
         .await?;
+    let Some(owner) = owner else { return Err(ApiError::bad(NOT_FOUND)) };
+    let mut tx = st.core.pool.begin().await?;
+    if !platform::db::lock_user(&mut tx, &owner).await?.is_active() {
+        return Err(ApiError::bad(NOT_FOUND));
+    }
+    let found: Option<Row> =
+        sqlx::query_as(concat!(columns!(), " ", from!(), " WHERE l.id = ? AND l.user_id = ? FOR UPDATE OF l"))
+            .bind(&link_id)
+            .bind(&owner)
+            .fetch_optional(&mut *tx)
+            .await?;
     let Some(mut row) = found else { return Err(ApiError::bad(NOT_FOUND)) };
     let scope = scope(admin, &user, &mut tx).await?;
     if let Scope::College(org) = &scope

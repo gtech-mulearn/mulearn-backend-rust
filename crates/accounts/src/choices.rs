@@ -9,6 +9,8 @@
 //! transaction, with time-ordered ids so a list by id keeps the order
 //! chosen. Django checked no item, so an item over 100 characters
 //! failed after its delete had committed and left the user with none.
+//! The user's row is locked first (ADR 0017): two saves at once replace
+//! the list one after the other instead of both adding to it (W2-REG-44).
 
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -27,6 +29,9 @@ pub const MAX_ITEMS: usize = 10;
 
 /// Characters per item (`VARCHAR(100)`).
 pub const MAX_LENGTH: usize = 100;
+
+/// The caller's account is suspended or gone.
+pub const NO_USER: &str = "User not found";
 
 /// One list a user picks: its body key, table, column and messages.
 #[derive(Debug, Clone, Copy)]
@@ -123,6 +128,9 @@ pub async fn select(
     let body = Body::parse_object(&headers, &bytes)?;
     let items = choice.items(body.get(choice.key)).map_err(ApiError::bad)?;
     let mut tx = st.core.pool.begin().await?;
+    if !platform::db::lock_user(&mut tx, user.id()).await?.is_active() {
+        return Err(ApiError::bad(NO_USER));
+    }
     sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {} WHERE user_id = ?", choice.table)))
         .bind(user.id())
         .execute(&mut *tx)

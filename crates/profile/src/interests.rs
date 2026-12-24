@@ -108,9 +108,13 @@ async fn ig_roles(tx: &mut Transaction<'_, MySql>, igs: &BTreeSet<String>) -> sq
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
-async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Result<()> {
+/// Replaces the learner groups under the user's row lock; `false` when the
+/// account is gone.
+async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Result<bool> {
     let mut tx = pool.begin().await?;
-    platform::db::lock_user(&mut tx, user_id).await?;
+    if !platform::db::lock_user(&mut tx, user_id).await?.is_active() {
+        return Ok(false);
+    }
     let old = ig_ids(&mut tx, user_id).await?;
     sqlx::query("DELETE FROM user_ig_link WHERE user_id = ? AND assignment_type = 'LEARNER'")
         .bind(user_id)
@@ -174,7 +178,8 @@ async fn replace(pool: &MySqlPool, user_id: &str, ids: &[String]) -> sqlx::Resul
         .execute(&mut *tx)
         .await?;
     }
-    tx.commit().await
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// `PATCH ig-edit/`: replaces the caller's learner interest groups.
@@ -191,7 +196,9 @@ pub async fn edit(
     let ids = parse_ids(&body)?;
     let pool = &st.core.pool;
     check_ids(pool, user.id(), &ids).await?;
-    replace(pool, user.id(), &ids).await?;
+    if !replace(pool, user.id(), &ids).await? {
+        return Err(ApiError::bad(crate::users::NO_USER));
+    }
     // The member labels are role links: Django's role cache must see them
     // now, as its UserRoleLink signals would make it.
     st.core.permissions.invalidate(user.id()).await;

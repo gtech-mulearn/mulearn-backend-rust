@@ -20,7 +20,7 @@ use sha2::Sha256;
 use crate::errors::{Code, Refusal};
 
 /// Digits in a code.
-pub const LENGTH: usize = 6;
+pub const LENGTH: u32 = 6;
 
 /// Seconds a code lives.
 pub const TTL: u64 = 600;
@@ -160,12 +160,15 @@ fn hour_key(email: &str, hour: u64) -> String {
 /// A fresh code: [`LENGTH`] digits from the thread's CSPRNG.
 ///
 /// ```
-/// let code = email_verification::codes::fresh();
-/// assert_eq!(code.len(), 6);
+/// use email_verification::codes::{LENGTH, fresh};
+/// let code = fresh();
+/// assert_eq!(code.len(), LENGTH as usize);
 /// assert!(code.bytes().all(|b| b.is_ascii_digit()));
+/// assert!((0..200).any(|_| !fresh().starts_with('0')), "every digit is drawn");
 /// ```
 pub fn fresh() -> String {
-    format!("{:06}", rand::rng().random_range(0..1_000_000u32))
+    let width = LENGTH as usize;
+    format!("{:0width$}", rand::rng().random_range(0..10u32.pow(LENGTH)))
 }
 
 /// The digits of a code as typed: people paste `123 456` or `123-456`. A

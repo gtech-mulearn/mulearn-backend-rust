@@ -10,6 +10,9 @@ use sqlx::MySqlPool;
 /// `WHERE` fragment for users Django's default manager returns.
 pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
 
+/// The caller's account is suspended or gone (the token check is cached).
+pub const NO_USER: &str = "User not found";
+
 /// Failure for an unknown or suspended muid.
 pub fn invalid_muid() -> ApiError {
     ApiError::bad("Invalid muid")

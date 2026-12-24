@@ -110,9 +110,12 @@ async fn validate(pool: &MySqlPool, user_id: &str, body: &Body) -> Result<Change
     if errors.is_empty() { Ok(c) } else { Err(errors.into_response_error()) }
 }
 
-async fn apply(pool: &MySqlPool, user_id: &str, c: Changes) -> sqlx::Result<()> {
+/// Writes `c` under the user's row lock; `false` when the account is gone.
+async fn apply(pool: &MySqlPool, user_id: &str, c: Changes) -> sqlx::Result<bool> {
     let mut tx = pool.begin().await?;
-    platform::db::lock_user(&mut tx, user_id).await?;
+    if !platform::db::lock_user(&mut tx, user_id).await?.is_active() {
+        return Ok(false);
+    }
     if let Some(ids) = &c.communities {
         sqlx::query(
             "DELETE l FROM user_organization_link l JOIN organization o ON o.id = l.org_id
@@ -154,7 +157,8 @@ async fn apply(pool: &MySqlPool, user_id: &str, c: Changes) -> sqlx::Result<()> 
         update.set("district_id", v);
     }
     update.run(&mut tx, user_id).await?;
-    tx.commit().await
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// `PATCH ""`: partial update; answers with the edited profile.
@@ -182,8 +186,10 @@ pub async fn edit_patch(
         return Err(e);
     }
     let changes = validate(pool, user.id(), &body).await?;
-    if let Err(e) = apply(pool, user.id(), changes).await {
-        return Err(user_fields::clash_response(&e).unwrap_or_else(|| ApiError::from(e)));
+    match apply(pool, user.id(), changes).await {
+        Ok(true) => {}
+        Ok(false) => return Err(ApiError::bad("User Not Exists")),
+        Err(e) => return Err(user_fields::clash_response(&e).unwrap_or_else(|| ApiError::from(e))),
     }
     st.core.webhooks.general_update("user-name", "update", &[user.id()]);
     let view = super::edit_view(pool, user.id()).await?.ok_or_else(|| ApiError::bad("User Not Exists"))?;

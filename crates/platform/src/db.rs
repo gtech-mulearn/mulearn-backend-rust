@@ -61,18 +61,42 @@ pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
     Ok(pool)
 }
 
-/// Locks the user's row until `tx` ends. `false` when there is no such user
-/// or the user is suspended (Django's `User.objects` hides them).
+/// What [`lock_user`] found. It must be read: a write for a suspended or
+/// erased account is refused, or kept on purpose with the reason beside it.
+#[must_use = "a suspended or erased account must be refused"]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Locked {
+    /// The user exists and is active.
+    Active,
+    /// No such user, or one suspended or erased (its row is locked all the same).
+    Gone,
+}
+
+impl Locked {
+    /// Whether the user is active.
+    ///
+    /// ```
+    /// use platform::db::Locked;
+    /// assert!(Locked::Active.is_active() && !Locked::Gone.is_active());
+    /// ```
+    #[must_use]
+    pub const fn is_active(self) -> bool {
+        matches!(self, Self::Active)
+    }
+}
+
+/// Locks the user's row until `tx` ends; [`Locked::Gone`] when there is no
+/// such user or the user is suspended (Django's `User.objects` hides them).
 ///
 /// Every write by a user takes this lock first, so two writes by one user
 /// queue instead of deadlocking on the link tables they both rewrite (a
 /// double-clicked save gave MySQL error 1213 and a 500 under load).
-pub async fn lock_user(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, user_id: &str) -> sqlx::Result<bool> {
+pub async fn lock_user(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, user_id: &str) -> sqlx::Result<Locked> {
     let active: Option<bool> = sqlx::query_scalar(
         "SELECT (suspended_at IS NULL AND suspended_by IS NULL) FROM `user` WHERE id = ? FOR UPDATE",
     )
     .bind(user_id)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(active == Some(true))
+    Ok(if active == Some(true) { Locked::Active } else { Locked::Gone })
 }

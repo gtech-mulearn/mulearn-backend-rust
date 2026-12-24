@@ -166,6 +166,9 @@ async fn suspended_accounts_leave_the_queue() {
         .await
         .unwrap();
     let hidden = !listed().await;
+    let path = format!("{U}/unverified-org-links/{pending}/");
+    let set = t.json("PATCH", &path, Some(&admin_tok), &json!({"verified": true})).await;
+    let kept = !verified(&t.pool, &pending).await;
     sqlx::query("UPDATE `user` SET suspended_at = NULL, suspended_by = NULL WHERE id = ?")
         .bind(&gone.id)
         .execute(&t.pool)
@@ -173,4 +176,31 @@ async fn suspended_accounts_leave_the_queue() {
         .unwrap();
     strip(&t.pool, &gone).await;
     assert!(hidden, "ADR 0012: a deleted account is not in the queue");
+    set.assert_bad(users::org_verify::NOT_FOUND);
+    assert!(kept, "nor is its link verified");
+}
+
+#[tokio::test]
+async fn a_verification_locks_the_user_before_the_link() {
+    let Some(t) = TestApp::start().await else { return };
+    let _lock = lock().await;
+    let member = bare(&t.pool, 24).await;
+    let pending = link(&t.pool, &member, &college(&t.pool, 0).await, false).await;
+    let admin_tok = token(&admin(&t.pool).await);
+    let mut held = t.pool.begin().await.unwrap();
+    assert!(platform::db::lock_user(&mut held, &member.id).await.unwrap().is_active());
+    let path = format!("{U}/unverified-org-links/{pending}/");
+    let patch = t.spawn_json("PATCH", &path, Some(&admin_tok), &json!({"verified": true}));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let free = sqlx::query("SELECT id FROM user_organization_link WHERE id = ? FOR UPDATE NOWAIT")
+        .bind(&pending)
+        .fetch_optional(&mut *held)
+        .await;
+    held.rollback().await.unwrap();
+    let res = patch.await.unwrap();
+    let done = verified(&t.pool, &pending).await;
+    strip(&t.pool, &member).await;
+    assert!(free.is_ok(), "the link stays free while the user's row is held: {free:?}");
+    res.ok();
+    assert!(done);
 }

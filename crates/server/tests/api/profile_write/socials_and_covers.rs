@@ -79,7 +79,8 @@ async fn cover_pictures_are_validated_and_replaced() {
     let url = format!("http://media.test/muback-media/user/cover/{}.png", user.id);
     assert_eq!(t.call(upload(ct.clone(), body.clone())).await.ok()["cover_pic"], url);
     assert_eq!(std::fs::read(t.media.join(format!("user/cover/{}.png", user.id))).unwrap(), PNG);
-    assert_eq!(t.call(upload(ct, body)).await.ok()["cover_pic"], url, "a second upload replaces the file");
+    let second = t.behind_user_lock(&user.id, false, upload(ct, body)).await;
+    assert_eq!(second.ok()["cover_pic"], url, "a second upload replaces the file, under the user's row lock");
     assert_eq!(t.get(&path, Some(&tok)).await.ok()["cover_pic"], url);
 
     let removed = t.call(request("DELETE", &path, Some(&tok)).body(Body::empty()).unwrap()).await;

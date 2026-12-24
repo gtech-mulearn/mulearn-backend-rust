@@ -7,8 +7,10 @@
 //! as bytes. Django matched under the column's collation, which folds
 //! accents too, so a Google identity could get the tokens of another
 //! password-less account whose address only looked alike (W2-REG-24).
+//! The holder's tokens are handed over on the terms of W2-REG-43.
 
 use email_verification::address;
+use email_verification::errors::Code;
 use email_verification::proof::{self, Via};
 use identity::authserver::{self, GoogleProfile};
 use platform::envelope::{ApiError, ApiResult};
@@ -50,7 +52,7 @@ struct Holder {
 async fn holder(pool: &MySqlPool, email: &str) -> sqlx::Result<Option<Holder>> {
     let found: Option<Holder> = sqlx::query_as(
         "SELECT id, email, COALESCE(password, '') <> '' AS has_password,
-                suspended_at IS NOT NULL AS suspended, deleted_at IS NOT NULL AS deleted
+                (suspended_at IS NOT NULL OR suspended_by IS NOT NULL) AS suspended, deleted_at IS NOT NULL AS deleted
            FROM `user` WHERE email = ? LIMIT 1",
     )
     .bind(email)
@@ -85,7 +87,8 @@ async fn fill_tier(pool: &MySqlPool, user_id: &str, tier: Option<&Value>) -> sql
 /// the single-use token is spent (Django crashed on it after, W2-REG-41).
 ///
 /// # Errors
-/// The shape error, the authserver's refusal, or the holder's refusal.
+/// The shape error, the authserver's refusal, or the holder's refusal
+/// (`email_verification_required` when Google has not verified the address).
 pub async fn sign_up(
     st: &AccountsState,
     rid: &RequestId,
@@ -117,11 +120,12 @@ pub async fn sign_up(
     if h.suspended {
         return Err(ApiError::bad(SUSPENDED));
     }
+    if !profile.email_verified {
+        return Err(Code::EmailVerificationRequired.into());
+    }
     fill_tier(&st.core.pool, &h.id, tier.as_ref()).await?;
     let tokens = authserver::token_for_user(&st.core, rid, &h.id).await.map_err(ApiError::bad)?;
-    if profile.email_verified {
-        let mut conn = st.core.pool.acquire().await?;
-        proof::mark_if_current(&mut conn, &h.id, &email, Via::Google).await?;
-    }
+    let mut conn = st.core.pool.acquire().await?;
+    proof::mark_if_current(&mut conn, &h.id, &email, Via::Google).await?;
     Ok(Outcome::Existing(Answer { tokens, data: detail(&st.core.pool, &h.id).await? }))
 }

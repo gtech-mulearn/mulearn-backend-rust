@@ -379,8 +379,8 @@ async fn the_user_lock_skips_suspended_and_missing_users() {
     .unwrap();
     let active = pick(pool, "u.suspended_at IS NULL AND u.suspended_by IS NULL", 46).await;
     let mut tx = pool.begin().await.unwrap();
-    assert!(!platform::db::lock_user(&mut tx, &suspended).await.unwrap());
-    assert!(!platform::db::lock_user(&mut tx, "no-such-user").await.unwrap());
-    assert!(platform::db::lock_user(&mut tx, &active.id).await.unwrap());
+    assert!(!platform::db::lock_user(&mut tx, &suspended).await.unwrap().is_active());
+    assert!(!platform::db::lock_user(&mut tx, "no-such-user").await.unwrap().is_active());
+    assert!(platform::db::lock_user(&mut tx, &active.id).await.unwrap().is_active());
     tx.rollback().await.unwrap();
 }

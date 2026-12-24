@@ -31,7 +31,9 @@ pub async fn claim(
     Path(achievement): Path<String>,
 ) -> ApiResult<Response> {
     let mut tx = st.core.pool.begin().await?;
-    lock_user(&mut tx, user.id()).await?;
+    if !lock_user(&mut tx, user.id()).await?.is_active() {
+        return Err(ApiError::bad(crate::board::NO_USER));
+    }
     if holds(&mut tx, user.id(), &achievement).await? {
         return Err(refused("Achievement already claimed", Value::Null));
     }

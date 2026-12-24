@@ -264,7 +264,7 @@ pub async fn change(
     let roles = st.core.permissions.roles(user.id()).await?;
 
     let mut tx = pool.begin().await?;
-    if !platform::db::lock_user(&mut tx, user.id()).await? {
+    if !platform::db::lock_user(&mut tx, user.id()).await?.is_active() {
         return Err(ApiError::bad("User not found"));
     }
     let outcome = apply(&mut tx, user.id(), &change, roles.campus_role().is_some()).await?;

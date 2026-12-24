@@ -4,6 +4,8 @@
 //! are written as a diff ([`super::links`]) and the changed columns are
 //! updated. Beyond Django:
 //! - no one changes their own roles here (C1, W2-USR-22): another Admin has to;
+//! - no one changes their own email here either: the change with a code
+//!   ([`email_verification::change`]) is the owner's only way (W2-USR-34);
 //! - a change of email, mobile, Discord id or roles writes a `USER_UPDATE`
 //!   audit row with the old and new values (W2-USR-24);
 //! - a new email is unproven, and the reset links and login OTPs mailed to
@@ -38,6 +40,8 @@ use crate::verification::write::OWN;
 
 /// The success message.
 pub const EDITED: &str = "User Edited Successfully";
+/// An Admin's own email, which only the change with a code moves.
+pub const OWN_EMAIL: &str = "Change your own email from your profile, with a code sent to the new address.";
 
 /// The `UPDATE` of the columns `e` sends.
 fn columns(e: &Edit) -> UserUpdate {
@@ -108,7 +112,7 @@ fn moved(before: Option<&str>, verified_at: Option<NaiveDateTime>, sent: Option<
 /// Writes `e` to `user_id` in one transaction.
 async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResult<Written> {
     let mut tx = st.core.pool.begin().await?;
-    if !platform::db::lock_user(&mut tx, user_id).await? {
+    if !platform::db::lock_user(&mut tx, user_id).await?.is_active() {
         return Err(ApiError::bad(NOT_AVAILABLE));
     }
     let now = now_micros();
@@ -126,6 +130,9 @@ async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResu
             .fetch_one(&mut *tx)
             .await?;
     let old_email = moved(before.0.as_deref(), before.3, e.email.as_ref());
+    if old_email.is_some() && actor == user_id {
+        return Err(ApiError::Forbidden(OWN_EMAIL.to_owned()));
+    }
     if let Some(p) = roles_change {
         links::write_roles(&mut tx, (user_id, actor), p, now).await?;
     }

@@ -118,7 +118,7 @@ pub async fn send(
     let f = form(&body).map_err(Errors::into_general_error)?;
     let roles = st.core.permissions.roles(user.id()).await?;
     let mut tx = st.core.pool.begin().await?;
-    if !lock_user(&mut tx, user.id()).await? {
+    if !lock_user(&mut tx, user.id()).await?.is_active() {
         return Err(ApiError::bad("User not found"));
     }
     let now = now_micros();

@@ -23,7 +23,7 @@ use platform::time::py_isoformat_utc;
 use serde_json::{Value, json};
 
 use crate::AchievementsState;
-use crate::board::user_of;
+use crate::board::{NO_USER, user_of};
 use crate::issue::{self, Granted, Issue, Revoked, holds, named};
 use platform::db::lock_user;
 
@@ -68,7 +68,9 @@ pub async fn manual_issue(
     let Some((name, has_vc)) = named(&mut tx, &achievement).await? else {
         return Err(ApiError::bad(NO_ACHIEVEMENT));
     };
-    lock_user(&mut tx, &receiver).await?;
+    if !lock_user(&mut tx, &receiver).await?.is_active() {
+        return Err(ApiError::bad(NO_USER));
+    }
     let text = if has_vc {
         match issue::grant(&mut tx, &receiver, &achievement, user.id(), "admin_manual").await? {
             Granted::Granted => format!("Eligibility granted for '{name}'"),
@@ -105,7 +107,9 @@ pub async fn revoke(
     let mut tx = st.core.pool.begin().await?;
     let holder = user_of(&mut tx, &muid).await?;
     not_self(&user, &holder)?;
-    lock_user(&mut tx, &holder).await?;
+    if !lock_user(&mut tx, &holder).await?.is_active() {
+        return Err(ApiError::bad(NO_USER));
+    }
     let text = match issue::revoke(&mut tx, &holder, &achievement, user.id(), &reason).await? {
         Revoked::Holding => "Achievement revoked successfully",
         Revoked::Grant => "Eligibility grant revoked successfully",

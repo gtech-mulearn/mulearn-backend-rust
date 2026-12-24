@@ -139,7 +139,7 @@ pub async fn delete(
     let body = Body::parse_object(&headers, &bytes)?;
     let held = prove(&st, &me, claim(&me, &body)?).await?;
     let mut tx = st.core.pool.begin().await?;
-    if !platform::db::lock_user(&mut tx, &me.id).await? {
+    if !platform::db::lock_user(&mut tx, &me.id).await?.is_active() {
         return Err(Code::UserNotFound.into());
     }
     if !still_holds(&mut tx, &me.id, &held).await? {

@@ -49,9 +49,8 @@ pub async fn upload(
     user: AuthUser,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    user_exists(&st, user.id()).await?;
     let bytes = picture_upload(form, "cover", &TEXTS).await?;
-    st.core.media.store(Picture::Cover, user.id(), &bytes, "User not found").await?;
+    st.core.media.store_active(&st.core.pool, Picture::Cover, user.id(), &bytes, crate::users::NO_USER).await?;
     Ok(envelope::ok(&json!({"cover_pic": st.core.media.url(Picture::Cover, user.id())})))
 }
 

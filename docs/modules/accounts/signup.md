@@ -38,7 +38,7 @@ Field errors come back together in DRF's shape inside `message`, fields in the s
 2. **Prove the address.**
    - With `tempToken`: the authserver's `google/verify-temp-token/` gives Google's address and name. The address replaces any `email` in the form; Google's name is used only when the form has none. The address counts as proven only when Google's `email_verified` claim is true; without it the answer is `email_verification_required`.
    - Otherwise the normalised `email` must match a signup token that is still valid, else `email_verification_required` (400) before any field is checked.
-3. **Google retry.** When the Google address already has an account, no new one is made. A password-less account that is neither suspended nor deleted gets fresh tokens (the orphan of an earlier attempt). A mentor type sent on this retry is stored only when it is valid, the account has a Mentor role and none is stored yet. A password-holding or deleted account answers "An account with this email already exists. Please sign in normally.", and a suspended one "This account has been suspended."
+3. **Google retry.** When the Google address already has an account, no new one is made. A password-less account that is neither suspended nor deleted gets fresh tokens (the orphan of an earlier attempt), on the terms of W2-REG-43. A mentor type sent on this retry is stored only when it is valid, the account has a Mentor role and none is stored yet. A password-holding or deleted account answers "An account with this email already exists. Please sign in normally.", and a suspended one "This account has been suspended."
 4. **Check the form**, then **write the account** in one transaction: `user` (its address marked proven, `email_verified_via` `signup` or `google`), `wallet`, `socials`, `user_settings`, `user_lvl_link` (level 1, grit 100), `user_role_link` (verified for Student and Mulearner), `user_ig_link` and `user_referral_link`.
 5. **Get tokens** from the authserver: `user-authentication/` with the muid and password, or `token-verification/{id}/` with the protection key for a Google account. When the authserver refuses, the account is deleted again and the answer is 400 with its message.
 6. **Queue the welcome mail** (`mu_celery.task.send_email`, template `user_registration.html`, its arguments hidden from Celery's logs) and answer the tokens plus `data: {id, muid, email, role, full_name}`. `role` is the title of the user's Mentor or Enabler role, else null.
@@ -65,6 +65,7 @@ Reads `AUTH_DOMAIN` and `PROTECTED_API_KEY` (the key of the authserver's interna
 | W2-REG-9 | Interest groups must be active and within the limit, and are checked in one query. |
 | W2-REG-24 | The Google retry compares the normalised addresses byte for byte, not under the collation. |
 | W2-REG-25 | The address is proven before the account exists (Q1, Q6). |
+| W2-REG-43 | Sensitive: see the confidential list. |
 | W2-REG-28 | 10 signups an hour per client address. |
 | W2-REG-39 | A referral with both a muid and an invite code uses the invite (Django: 500). |
 | W2-REG-40 | A repeated interest group is dropped (Django: a unique-key 500). |

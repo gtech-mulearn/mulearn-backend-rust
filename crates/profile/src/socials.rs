@@ -12,7 +12,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::form::{Body, CharSpec, Errors, char_field};
-use platform::{ApiResult, envelope};
+use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Map, Value};
 use sqlx::{MySql, MySqlPool, Transaction};
 
@@ -184,7 +184,9 @@ pub async fn edit(
     let changes = validate(&body).map_err(Errors::into_response_error)?;
     let uid = user.id();
     let mut tx = st.core.pool.begin().await?;
-    platform::db::lock_user(&mut tx, uid).await?;
+    if !platform::db::lock_user(&mut tx, uid).await?.is_active() {
+        return Err(ApiError::bad(crate::users::NO_USER));
+    }
     let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, {COLUMNS} FROM socials WHERE user_id = ? ORDER BY id LIMIT 1 FOR UPDATE"
     )))

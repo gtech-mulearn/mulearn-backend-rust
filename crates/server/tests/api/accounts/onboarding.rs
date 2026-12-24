@@ -1,14 +1,14 @@
 //! The onboarding writes: chosen domains and end goals, and requests for an
 //! organisation the lists do not have.
 
-use accounts::choices::{DOMAINS, ENDGOALS, MAX_ITEMS};
+use accounts::choices::{DOMAINS, ENDGOALS, MAX_ITEMS, NO_USER};
 use accounts::org_request::{BAD_TYPE, RATE, SUBMITTED};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use super::R;
-use crate::common::{Fixture, Res, TestApp, token};
+use crate::common::{Fixture, Res, TestApp, adding_accounts, drop_account, throwaway, token};
 use crate::users::{bare, lock};
 
 /// A login-only route's answer without a token.
@@ -94,6 +94,17 @@ async fn a_choice_replaces_the_whole_list_in_the_order_chosen() {
     post("endgoals", json!({"endgoals": []})).await.assert_bad(ENDGOALS.required);
     assert_eq!(names(&t.pool, "user_domains", "domain_name", &user.id).await, ["Data"], "a refusal keeps the list");
     assert_eq!(names(&t.pool, "user_endgoals", "endgoal_name", &user.id).await, ["Job"]);
+
+    let path = format!("{R}/select-domains/");
+    let res = t.waits_for_user(&user.id, "POST", &path, Some(&tok), &json!({"domains": ["Ops"]})).await;
+    assert_eq!(res.general(), Some(DOMAINS.done));
+    let _adding = adding_accounts().await;
+    let gone = throwaway(&t.pool, "choices").await;
+    let late = json!({"domains": ["Late"]});
+    t.gone_once_locked(&gone.id, "POST", &path, Some(&token(&gone)), &late).await.assert_bad(NO_USER);
+    let kept = names(&t.pool, "user_domains", "domain_name", &gone.id).await;
+    drop_account(&t.pool, &gone).await;
+    assert!(kept.is_empty(), "an account gone meanwhile gets no list");
 
     restore(&t.pool, "user_domains", "domain_name", &user, &domains).await;
     restore(&t.pool, "user_endgoals", "endgoal_name", &user, &goals).await;

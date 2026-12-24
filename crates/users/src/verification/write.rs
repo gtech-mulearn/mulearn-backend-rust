@@ -7,7 +7,9 @@
 //! user row; afterwards the user's role cache is cleared and the Discord bot
 //! told. The "Role request" mail goes only when a link becomes verified, and is
 //! queued after the commit (W2-USR-8). Removing a link tells Discord too
-//! (W2-USR-9) and moves an intern's team membership as Django does.
+//! (W2-USR-9) and moves an intern's team membership as Django does. The
+//! links of a suspended or erased account are out of the queue and are
+//! neither set nor removed here (ADR 0012, W2-USR-35).
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -120,7 +122,9 @@ pub async fn patch(
 /// (the link may have changed or gone since it was read).
 async fn set(st: &UsersState, user: &AuthUser, row: &Row, verified: bool) -> ApiResult<bool> {
     let mut tx = st.core.pool.begin().await?;
-    platform::db::lock_user(&mut tx, &row.user_id).await?;
+    if !platform::db::lock_user(&mut tx, &row.user_id).await?.is_active() {
+        return Err(ApiError::bad(NOT_FOUND));
+    }
     let done = sqlx::query("UPDATE user_role_link SET verified = ? WHERE id = ? AND verified <> ?")
         .bind(verified)
         .bind(&row.id)
@@ -166,7 +170,9 @@ fn mail(st: &UsersState, shown: &Value) {
 pub async fn delete(State(st): State<UsersState>, user: AuthUser, Path(link_id): Path<String>) -> ApiResult<Response> {
     let row = target(&st, &user, &link_id).await?;
     let mut tx = st.core.pool.begin().await?;
-    platform::db::lock_user(&mut tx, &row.user_id).await?;
+    if !platform::db::lock_user(&mut tx, &row.user_id).await?.is_active() {
+        return Err(ApiError::bad(NOT_FOUND));
+    }
     let gone = sqlx::query("DELETE FROM user_role_link WHERE id = ?").bind(&row.id).execute(&mut *tx).await?;
     if gone.rows_affected() == 0 {
         return Err(ApiError::bad(NOT_FOUND));

@@ -5,7 +5,7 @@ use serde_json::json;
 use sqlx::MySqlPool;
 
 use super::{U, bare, lock};
-use crate::common::{Pending, TestApp, wait_for_task};
+use crate::common::{Pending, TestApp, adding_accounts, drop_account, throwaway, wait_for_task};
 use crate::email_verification::{proof, restore, save};
 
 async fn tokens(pool: &MySqlPool, user: &str) -> Vec<String> {
@@ -111,6 +111,18 @@ async fn a_link_resets_once_and_takes_every_other_link_with_it() {
         assert_eq!(res.response(), &json!({"password": [error]}));
     }
     t.json("POST", &reset("no-such-token"), None, &json!({})).await.assert_bad("Invalid Token");
+    // An account erased while the link waited for its row sets no password (W2-USR-35).
+    let _adding = adding_accounts().await;
+    let gone = throwaway(&t.pool, "reset").await;
+    let link = add_token(&t.pool, &gone.id, 600).await;
+    let late = json!({"password": "too late now"});
+    let res = t.gone_once_locked(&gone.id, "POST", &reset(&link), None, &late).await;
+    let set: Option<String> =
+        sqlx::query_scalar("SELECT password FROM `user` WHERE id = ?").bind(&gone.id).fetch_one(&t.pool).await.unwrap();
+    sqlx::query("DELETE FROM forgot_password WHERE user_id = ?").bind(&gone.id).execute(&t.pool).await.unwrap();
+    drop_account(&t.pool, &gone).await;
+    res.assert_bad("Invalid Token");
+    assert_eq!(set, None, "no password set");
 
     sqlx::query("UPDATE `user` SET email_verified_at = NULL, email_verified_via = NULL WHERE id = ?")
         .bind(&user.id)

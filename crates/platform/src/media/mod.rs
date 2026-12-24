@@ -236,6 +236,30 @@ impl MediaStore {
         }
     }
 
+    /// [`Self::store`] for the account `id` under its row lock, refused as
+    /// `unknown` when the account is suspended or erased. An erasure either
+    /// waits for the picture and then hides it, or is seen here first: a
+    /// picture never comes back after an erasure hid it (W2-USR-36).
+    ///
+    /// # Errors
+    /// As [`Self::store`], and a database error.
+    pub async fn store_active(
+        &self,
+        pool: &sqlx::MySqlPool,
+        kind: Picture,
+        id: &str,
+        bytes: &[u8],
+        unknown: &str,
+    ) -> Result<(), crate::ApiError> {
+        let mut tx = pool.begin().await?;
+        if !crate::db::lock_user(&mut tx, id).await?.is_active() {
+            return Err(crate::ApiError::bad(unknown));
+        }
+        self.store(kind, id, bytes, unknown).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Removes the picture of `id`; `Ok(false)` when there was none (an id
     /// that is not a plain id has none).
     ///

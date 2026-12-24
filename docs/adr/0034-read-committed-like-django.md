@@ -13,7 +13,7 @@ Under REPEATABLE READ, a locking read on a non-unique index locks the gap before
 ## Decision
 
 - Every connection in the Rust pool sets `transaction_isolation = 'READ-COMMITTED'` when it opens, next to `max_execution_time` (`platform::db::ISOLATION`).
-- Writes keep their row locks. A user's writes still lock the user row first (`platform::db::lock_user`), so one user's requests queue.
+- Writes keep their row locks. A user's writes still lock the user row first (`platform::db::lock_user`), so one user's requests queue. `lock_user` answers `Locked::Active` or `Locked::Gone`, a `#[must_use]` value: every caller refuses an account suspended or erased by the time it holds the row.
 - An integration test checks the level a pooled connection runs at.
 
 ## Consequences
