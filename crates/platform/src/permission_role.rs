@@ -28,6 +28,10 @@ pub const LEAD_ENABLER: &str = "Lead Enabler";
 pub const ENABLER: &str = "Enabler";
 /// The staff of one campus (`campus_staff_required`).
 pub const CAMPUS_STAFF: &[&str] = &[CAMPUS_LEAD, LEAD_ENABLER, ENABLER];
+/// `RoleType.ZONAL_CAMPUS_LEAD`.
+pub const ZONAL_CAMPUS_LEAD: &str = "Zonal Campus Lead";
+/// `RoleType.DISTRICT_CAMPUS_LEAD`.
+pub const DISTRICT_CAMPUS_LEAD: &str = "District Campus Lead";
 /// `RoleType.COMPANY`.
 pub const COMPANY: &str = "Company";
 /// `RoleType.STUDENT`: given with a college membership.

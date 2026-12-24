@@ -44,9 +44,10 @@ pub mod role;
 
 /// Roles that are data, not access: the boards, profile ranks and interest
 /// group member labels read them. No rule may grant a permission through one
-/// (ADR 0021, point 4). Interest group member labels are titled after the
+/// (ADR 0021, point 4; `Enabler` left the list in wave 3, when it began to
+/// grant the enabler workspace and campus reads, as Django's checks do). Interest group member labels are titled after the
 /// group's name and are never used by a rule either.
-pub const DATA_ROLES: &[&str] = &["Student", "Mentor", "Enabler"];
+pub const DATA_ROLES: &[&str] = &["Student", "Mentor"];
 
 /// Every permission a handler can ask for. Add one per guarded action, with
 /// its [`Rule`] at the same position in [`RULES`].
@@ -87,6 +88,21 @@ pub enum Permission {
     /// Organisation-link verification: the pending list and verifying.
     /// Campus Leads act on their own college only (the handler narrows it).
     OrgLinkVerify,
+    /// Read the zonal dashboard of one's own zone.
+    ZonalDashboard,
+    /// Read the district dashboard of one's own district.
+    DistrictDashboard,
+    /// Read one's own campus's staff pages (students, execom, chapters, events, analytics).
+    /// Approved campus mentors read them too (the handler adds them).
+    CampusRead,
+    /// Manage one's own campus: transfers, execom, chapters, social links, mentors.
+    CampusManage,
+    /// The enabler workspace: one's verified campuses, their summary and notes.
+    EnablerWorkspace,
+    /// Role administration: role CRUD, the role list and export, users per role, bulk removal.
+    RoleManage,
+    /// Organisation administration: organisations, affiliations, departments, organisation requests.
+    OrgManage,
 }
 
 impl Permission {
@@ -107,6 +123,13 @@ impl Permission {
         Self::UserManage,
         Self::RoleVerify,
         Self::OrgLinkVerify,
+        Self::ZonalDashboard,
+        Self::DistrictDashboard,
+        Self::CampusRead,
+        Self::CampusManage,
+        Self::EnablerWorkspace,
+        Self::RoleManage,
+        Self::OrgManage,
     ];
 
     /// The rule that grants it.

@@ -272,12 +272,19 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `user.manage` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/` |
 | `role.verify` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/` |
 | `org_link.verify` | Admins (everywhere), Campus Lead (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college |
+| `zonal.dashboard` | Zonal Campus Lead (everywhere) | api/dashboard/zonal/zonal_views.py `@role_required([ZONAL_CAMPUS_LEAD])`; the zone is the caller's verified college's |
+| `district.dashboard` | District Campus Lead (everywhere) | api/dashboard/district/district_views.py `@role_required([DISTRICT_CAMPUS_LEAD])`; the district is the caller's verified college's |
+| `campus.read` | Campus Lead (everywhere), Lead Enabler (everywhere), Enabler (everywhere) | api/dashboard/campus `campus_staff_required` (Campus Lead, Lead Enabler, Enabler, approved Campus Mentor); own verified college |
+| `campus.manage` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/campus `@role_required([CAMPUS_LEAD, LEAD_ENABLER])`; own verified college; the lead transfers are the Campus Lead's |
+| `enabler.workspace` | Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])` |
+| `role.manage` | Admins (everywhere) | api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])` |
+| `organisation.manage` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
 A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
 
-Data roles (`Student`, `Mentor`, `Enabler`, and interest-group member labels) grant no permission; a test checks the table never uses them.
+Data roles (`Student`, `Mentor`, and interest-group member labels) grant no permission; a test checks the table never uses them. `Enabler` grants `campus.read` and `enabler.workspace` since wave 3, as Django's checks do ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md), amended 2026-12-25).
 
 ## 2. Django: access kind per module
 

@@ -56,6 +56,26 @@ pub enum Action {
     RoleLinkDelete,
     /// An organisation link verified or un-verified.
     OrgLinkVerify,
+    /// A role created.
+    RoleCreate,
+    /// A role renamed or its description changed.
+    RoleUpdate,
+    /// A role deleted.
+    RoleDelete,
+    /// A campus role (executive committee, mentor) granted.
+    CampusRoleGrant,
+    /// A campus role removed.
+    CampusRoleRemove,
+    /// The Campus Lead, Lead Enabler or a campus IG role handed to another member.
+    CampusLeadTransfer,
+    /// An organisation, affiliation or department created (`entity_name` says which).
+    OrgCreate,
+    /// An organisation, affiliation or department edited.
+    OrgUpdate,
+    /// An organisation, affiliation or department deleted.
+    OrgDelete,
+    /// An organisation request approved or rejected.
+    OrgVerify,
 }
 
 impl Action {
@@ -81,6 +101,16 @@ impl Action {
             Self::RoleLinkVerify => "ROLE_LINK_VERIFY",
             Self::RoleLinkDelete => "ROLE_LINK_DELETE",
             Self::OrgLinkVerify => "ORG_LINK_VERIFY",
+            Self::RoleCreate => "ROLE_CREATE",
+            Self::RoleUpdate => "ROLE_UPDATE",
+            Self::RoleDelete => "ROLE_DELETE",
+            Self::CampusRoleGrant => "CAMPUS_ROLE_GRANT",
+            Self::CampusRoleRemove => "CAMPUS_ROLE_REMOVE",
+            Self::CampusLeadTransfer => "CAMPUS_LEAD_TRANSFER",
+            Self::OrgCreate => "ORG_CREATE",
+            Self::OrgUpdate => "ORG_UPDATE",
+            Self::OrgDelete => "ORG_DELETE",
+            Self::OrgVerify => "ORG_VERIFY",
         }
     }
 }
@@ -169,6 +199,16 @@ mod tests {
             (Action::RoleLinkVerify, "ROLE_LINK_VERIFY"),
             (Action::RoleLinkDelete, "ROLE_LINK_DELETE"),
             (Action::OrgLinkVerify, "ORG_LINK_VERIFY"),
+            (Action::RoleCreate, "ROLE_CREATE"),
+            (Action::RoleUpdate, "ROLE_UPDATE"),
+            (Action::RoleDelete, "ROLE_DELETE"),
+            (Action::CampusRoleGrant, "CAMPUS_ROLE_GRANT"),
+            (Action::CampusRoleRemove, "CAMPUS_ROLE_REMOVE"),
+            (Action::CampusLeadTransfer, "CAMPUS_LEAD_TRANSFER"),
+            (Action::OrgCreate, "ORG_CREATE"),
+            (Action::OrgUpdate, "ORG_UPDATE"),
+            (Action::OrgDelete, "ORG_DELETE"),
+            (Action::OrgVerify, "ORG_VERIFY"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);
