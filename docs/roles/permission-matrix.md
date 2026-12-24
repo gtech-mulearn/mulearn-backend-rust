@@ -251,6 +251,23 @@ A row with several methods or paths is one operation for each method on each pat
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
+### Roles and affiliations (wave 3, 21)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/roles/`, `csv/` | `role.manage` | No |
+| POST | `dashboard/roles/` | `role.manage` | No |
+| PATCH, DELETE | `dashboard/roles/{roles_id}/` | `role.manage` | No; system roles keep their titles and are never deleted |
+| GET | `dashboard/roles/user-role/{role_id}/`, `bulk-assign/{role_id}/` | `role.manage` | No |
+| PATCH | `dashboard/roles/bulk-assign/{role_id}/` | `role.manage` | No; never the caller's own links, nor `Admins`, `Mentor` or `Company` |
+| GET, POST | `dashboard/affiliation/` | `organisation.manage` | No |
+| PUT, DELETE | `dashboard/affiliation/{affiliation_id}/` | `organisation.manage` | No |
+| GET, POST | `dashboard/organisation/institutes/org/affiliation/show/`, `create/` | `organisation.manage` | No |
+| PUT, DELETE | `dashboard/organisation/institutes/org/affiliation/edit/{id}/`, `delete/{id}/` | `organisation.manage` | No |
+| GET | `dashboard/organisation/affiliation/list/` | `organisation.manage` | No |
+
+The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django.
+
 ### Permissions
 
 Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database that are not revoked (Django ignored `revoked_at`, W2-TSK-23), matched exactly (case and accents count).

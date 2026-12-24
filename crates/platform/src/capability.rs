@@ -191,6 +191,15 @@ impl Capabilities {
         Ok(grants)
     }
 
+    /// Makes every cached grant stale, here and in Django (its
+    /// `invalidate_dynamic_access`): after a change to the grants or to the
+    /// role titles they name. Best effort, after the commit.
+    pub async fn invalidate(&self) {
+        self.cache.invalidate_all();
+        self.every.invalidate_all();
+        self.django_cache.bump(VERSION_NAME).await;
+    }
+
     /// Django's current version, created when missing. `0` when Redis is not
     /// configured or does not answer in time: the 60-second cache alone then
     /// bounds staleness.

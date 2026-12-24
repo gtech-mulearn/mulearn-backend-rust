@@ -1,0 +1,21 @@
+[package]
+name = "roles"
+description = "μLearn role management: the role list and CSV, role create, edit and delete, a role's holders and bulk removal."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+platform.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+users.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

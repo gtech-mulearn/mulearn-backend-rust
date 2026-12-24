@@ -17,6 +17,8 @@ members = [
     "crates/accounts",
     "crates/email_verification",
     "crates/campus",
+    "crates/roles",
+    "crates/orgs",
     "crates/server",
 ]
 
@@ -44,6 +46,8 @@ email_verification = { path = "crates/email_verification" }
 users = { path = "crates/users" }
 accounts = { path = "crates/accounts" }
 campus = { path = "crates/campus" }
+roles = { path = "crates/roles" }
+orgs = { path = "crates/orgs" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

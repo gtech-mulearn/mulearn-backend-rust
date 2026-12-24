@@ -34,6 +34,28 @@ pub fn content(category: &str, action: &str, values: &[&str]) -> String {
     text
 }
 
+/// Django's `BULK_ROLE_CHUNK`: user ids per `bulk-role` message (one
+/// message for every user passed Discord's 2,000 characters past ~53).
+pub const BULK_ROLE_CHUNK: usize = 40;
+
+/// The id lists of Django's `bulk_role_updates`: at most
+/// [`BULK_ROLE_CHUNK`] comma-joined ids each, empty ids left out.
+///
+/// ```
+/// use platform::webhook::bulk_role_chunks;
+/// let ids: Vec<String> = (0..85).map(|i| format!("u{i}")).collect();
+/// let chunks = bulk_role_chunks(&ids);
+/// assert_eq!(chunks.len(), 3);
+/// assert!(chunks[0].starts_with("u0,u1,") && chunks[0].ends_with(",u39"));
+/// assert_eq!(chunks[2], "u80,u81,u82,u83,u84");
+/// assert_eq!(bulk_role_chunks(&["a", "", "b"]), ["a,b"]);
+/// assert!(bulk_role_chunks::<&str>(&[]).is_empty());
+/// ```
+pub fn bulk_role_chunks<S: AsRef<str>>(ids: &[S]) -> Vec<String> {
+    let ids: Vec<&str> = ids.iter().map(AsRef::as_ref).filter(|id| !id.is_empty()).collect();
+    ids.chunks(BULK_ROLE_CHUNK).map(|chunk| chunk.join(",")).collect()
+}
+
 /// Handle used by request handlers to queue Discord sync messages.
 #[derive(Clone, Debug)]
 pub struct Webhooks {
@@ -63,6 +85,14 @@ impl Webhooks {
         if tx.try_send((content(category, action, values), Span::current())).is_err() {
             metrics::counter!("mulearn_webhook_dropped_total").increment(1);
             tracing::error!(category, action, "discord sync queue full; message dropped");
+        }
+    }
+
+    /// Django's `bulk_role_updates`: `bulk-role<|=|>action<|=|>title<|=|>ids`
+    /// for each chunk of [`bulk_role_chunks`]; nothing for no ids.
+    pub fn bulk_role<S: AsRef<str>>(&self, action: &str, title: &str, user_ids: &[S]) {
+        for chunk in bulk_role_chunks(user_ids) {
+            self.general_update("bulk-role", action, &[title, &chunk]);
         }
     }
 }
@@ -183,6 +213,18 @@ mod tests {
         let tx = dead.tx.as_ref().unwrap();
         assert!(!tx.is_closed(), "the delivery task survived the send error");
         assert_eq!(tx.capacity(), QUEUE, "and took the message off the queue");
+    }
+
+    #[tokio::test]
+    async fn bulk_role_sends_one_message_per_chunk() {
+        let (url, hits) = bot(StatusCode::OK).await;
+        let hooks = Webhooks::start(Some(url), reqwest::Client::new());
+        let ids: Vec<String> = (0..41).map(|i| i.to_string()).collect();
+        hooks.bulk_role("delete", "Intern", &ids);
+        wait_for(&hits, 2).await;
+        hooks.bulk_role::<&str>("delete", "Intern", &[]);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(hits.load(SeqCst), 2);
     }
 
     #[tokio::test]

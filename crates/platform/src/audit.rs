@@ -9,8 +9,11 @@
 //! from alter 2.00; without them MySQL (strict mode) refuses the row and the
 //! whole write fails.
 
+use chrono::NaiveDateTime;
 use serde_json::Value;
-use sqlx::MySqlConnection;
+use sqlx::mysql::MySqlArguments;
+use sqlx::query::Query;
+use sqlx::{MySql, MySqlConnection};
 
 /// `system_action_log.remarks` is `VARCHAR(500)`; Django slices to 500 characters.
 pub const REMARKS_MAX: usize = 500;
@@ -139,29 +142,62 @@ pub struct Entry<'a> {
     pub remarks: Option<String>,
 }
 
+/// The insert of [`record`] and [`record_many`], before its `VALUES` rows.
+const INSERT: &str = "INSERT INTO system_action_log (id, action_type, actor_user_id, subject_user_id, ig_id, \
+                      entity_name, entity_id, old_data, new_data, remarks, created_at) VALUES ";
+
+/// One `VALUES` row of [`INSERT`].
+const ROW: &str = "(?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?, ?)";
+
+/// Rows per statement of [`record_many`]: 11 values a row, far below
+/// MySQL's 65,535 placeholders.
+pub const MANY_ROWS: usize = 500;
+
+/// Binds one [`ROW`]: `entry` as row `id`, written at `at`.
+fn bind<'q>(
+    q: Query<'q, MySql, MySqlArguments>,
+    id: String,
+    entry: &Entry<'_>,
+    at: NaiveDateTime,
+) -> Query<'q, MySql, MySqlArguments> {
+    q.bind(id)
+        .bind(entry.action.as_str())
+        .bind(entry.actor_id.to_owned())
+        .bind(entry.subject_id.map(str::to_owned))
+        .bind(entry.ig_id.map(str::to_owned))
+        .bind(entry.entity_name.to_owned())
+        .bind(entry.entity_id.to_owned())
+        .bind(entry.old_data.as_ref().map(Value::to_string))
+        .bind(entry.new_data.as_ref().map(Value::to_string))
+        .bind(entry.remarks.as_deref().map(|r| clip_remarks(r).to_owned()))
+        .bind(at)
+}
+
 /// Writes `entry` and returns the new row's id (a hyphenated UUID, as
 /// Django's `default=uuid.uuid4` stores it).
 pub async fn record(conn: &mut MySqlConnection, entry: Entry<'_>) -> sqlx::Result<String> {
     let id = uuid::Uuid::new_v4().to_string();
-    sqlx::query(
-        "INSERT INTO system_action_log (id, action_type, actor_user_id, subject_user_id, ig_id, \
-         entity_name, entity_id, old_data, new_data, remarks, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?, ?)",
-    )
-    .bind(&id)
-    .bind(entry.action.as_str())
-    .bind(entry.actor_id)
-    .bind(entry.subject_id)
-    .bind(entry.ig_id)
-    .bind(entry.entity_name)
-    .bind(entry.entity_id)
-    .bind(entry.old_data.map(|v| v.to_string()))
-    .bind(entry.new_data.map(|v| v.to_string()))
-    .bind(entry.remarks.as_deref().map(clip_remarks))
-    .bind(crate::time::now_micros())
-    .execute(conn)
-    .await?;
+    let sql = format!("{INSERT}{ROW}");
+    bind(sqlx::query(sqlx::AssertSqlSafe(sql)), id.clone(), &entry, crate::time::now_micros()).execute(conn).await?;
     Ok(id)
+}
+
+/// Writes every entry, one multi-row insert per [`MANY_ROWS`], so a change
+/// to many rows audits each of them without a query per row. Nothing for
+/// no entries.
+///
+/// # Errors
+/// A failed insert.
+pub async fn record_many(conn: &mut MySqlConnection, entries: Vec<Entry<'_>>) -> sqlx::Result<()> {
+    let at = crate::time::now_micros();
+    for chunk in entries.chunks(MANY_ROWS) {
+        let sql = format!("{INSERT}{}", crate::sql::repeat_row(ROW, chunk.len()));
+        let q = chunk.iter().fold(sqlx::query(sqlx::AssertSqlSafe(sql)), |q, entry| {
+            bind(q, uuid::Uuid::new_v4().to_string(), entry, at)
+        });
+        q.execute(&mut *conn).await?;
+    }
+    Ok(())
 }
 
 /// Python `remarks[:500]`: at most [`REMARKS_MAX`] characters, never a byte cut.

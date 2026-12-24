@@ -1773,6 +1773,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "orgs"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "platform",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2278,6 +2291,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "roles"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "platform",
+ "serde_json",
+ "sqlx",
+ "users",
+ "uuid",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2540,9 +2567,11 @@ dependencies = [
  "leaderboard",
  "metrics-exporter-prometheus",
  "notify",
+ "orgs",
  "platform",
  "profile",
  "redis",
+ "roles",
  "serde_json",
  "sha2 0.10.9",
  "site",
