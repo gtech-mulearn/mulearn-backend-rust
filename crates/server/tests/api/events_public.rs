@@ -220,6 +220,16 @@ async fn list_items_have_djangos_shape() {
 #[tokio::test]
 async fn detail_shows_accepted_collaborators_and_live_tasks() {
     let Some(t) = TestApp::start().await else { return };
+    // The seed dates its events from the day it ran (`--today`): once that
+    // day is three days gone, the featured event is moved ahead again.
+    sqlx::query(
+        "UPDATE events SET start_datetime = UTC_TIMESTAMP() + INTERVAL 3 DAY,
+                           end_datetime = UTC_TIMESTAMP() + INTERVAL 3 DAY + INTERVAL 3 HOUR
+          WHERE slug = 'w1-upcoming-featured' AND end_datetime < UTC_TIMESTAMP()",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
     let id: String = sqlx::query_scalar("SELECT id FROM events WHERE slug = 'w1-upcoming-featured'")
         .fetch_one(&t.pool)
         .await
