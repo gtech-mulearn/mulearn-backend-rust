@@ -5,7 +5,7 @@ use serde_json::json;
 use sqlx::MySqlPool;
 
 use super::{U, bare, lock};
-use crate::common::{Pending, TestApp};
+use crate::common::{Pending, TestApp, wait_for_task};
 
 async fn tokens(pool: &MySqlPool, user: &str) -> Vec<String> {
     sqlx::query_scalar("SELECT id FROM forgot_password WHERE user_id = ? ORDER BY created_at, id")
@@ -57,6 +57,13 @@ async fn forgot_password_answers_alike_and_caps_each_account() {
         assert_eq!(made, 3, "three mails an hour");
     } else {
         assert_eq!(made, 4, "no cache: the cap fails open");
+    }
+    // Each link is mailed through Celery, as Django's `send_email.delay`.
+    let email: String =
+        sqlx::query_scalar("SELECT email FROM user WHERE id = ?").bind(&user.id).fetch_one(&t.pool).await.unwrap();
+    for token in tokens(&t.pool, &user.id).await {
+        let args = json!([{"email": email, "token": token}, "Password Reset Requested", ["forgot_password.html"]]);
+        wait_for_task("mu_celery.task.send_email", &args).await;
     }
     sqlx::query("DELETE FROM forgot_password WHERE user_id = ?").bind(&user.id).execute(&t.pool).await.unwrap();
     core.django_cache.delete(&[&format!("pwreset:main:{}", user.id)]).await;

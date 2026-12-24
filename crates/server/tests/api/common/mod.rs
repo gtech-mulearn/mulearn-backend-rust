@@ -1,8 +1,9 @@
 //! Test harness: the real router on a local throwaway database, a fake
 //! authserver and Discord webhook (`upstream`), signed tokens and fixture
-//! lookups (`fixtures`).
+//! lookups (`fixtures`) and the Celery queue the app writes to (`queue`).
 
 mod fixtures;
+mod queue;
 mod roles;
 mod upstream;
 
@@ -16,6 +17,7 @@ pub use fixtures::*;
 use http_body_util::BodyExt as _;
 use platform::Core;
 use platform::config::Settings;
+pub use queue::{BROKER, wait_for_task};
 pub use roles::{PLAIN, grant, reset};
 use serde_json::Value;
 use sqlx::MySqlPool;
@@ -113,7 +115,12 @@ impl Pending {
         set(&mut vars, "MULEARN_RS_GTA_RANK_URL", &format!("{}/rank", upstream.url));
         set(&mut vars, "MULEARN_RS_MEDIA_ROOT", media.to_str().unwrap());
         set(&mut vars, "MULEARN_RS_DB_MAX_CONNECTIONS", "6");
+        // Every Redis the app reaches is the bench one: the env file's own
+        // REDIS_HOST/PORT may name another program's Redis.
+        set(&mut vars, "REDIS_HOST", "127.0.0.1");
+        set(&mut vars, "REDIS_PORT", "6390");
         set(&mut vars, "MULEARN_RS_DJANGO_CACHE_REDIS", "redis://127.0.0.1:6390/1");
+        set(&mut vars, "MULEARN_RS_CELERY_BROKER", BROKER);
         for (k, v) in overrides {
             set(&mut vars, k, v);
         }
