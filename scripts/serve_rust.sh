@@ -36,6 +36,7 @@ export REDIS_PORT="${BENCH_REDIS_PORT:-6390}"
 export MULEARN_RS_BIND="127.0.0.1:$port"
 export MULEARN_RS_MEDIA_ROOT="$root/mulearnbackend/media"
 export MEDIA_PUBLIC_BASE_URL="${MEDIA_PUBLIC_BASE_URL:-http://media.invalid}"  # as tools/run_django.sh
+export SYSTEM_ADMIN_ID=00000000-0000-4000-8000-000000000001  # as tools/run_django.sh
 export MULEARN_RS_LOG_FORMAT="${MULEARN_RS_LOG_FORMAT:-json}"
 export RUST_LOG="${RUST_LOG:-warn}"
 

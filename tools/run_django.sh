@@ -24,6 +24,9 @@ export DEBUG=False
 export ALLOWED_HOSTS='*'
 export SYSTEM_ADMIN_ID=00000000-0000-4000-8000-000000000001
 export FROM_MAIL=bench@example.test
+# Mail never leaves the process: role verification sends synchronously (dash_user_views.py:356), and
+# .env names a real SMTP server.
+export EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
 export MEDIA_GRANT_KEY_ID=bench MEDIA_GRANT_PRIVATE_KEY=bench MEDIA_PUBLIC_BASE_URL=http://media.invalid
 export MEDIA_SERVICE_SECRET=bench MEDIA_WORKER_URL=http://media-worker.invalid
 export R2_PUBLIC_BASE_URL=http://r2.invalid
