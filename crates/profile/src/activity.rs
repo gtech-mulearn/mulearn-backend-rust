@@ -59,10 +59,10 @@ pub async fn public_log(State(st): State<ProfileState>, Path(muid): Path<String>
 /// Only approved logs count (Django counted a submission before review).
 pub async fn badges(State(st): State<ProfileState>, Path(muid): Path<String>) -> ApiResult<Response> {
     let pool = &st.core.pool;
-    let user: Option<(String, String)> = sqlx::query_as(
-        "SELECT u.id, u.full_name FROM `user` u
-         WHERE u.muid = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL",
-    )
+    let user: Option<(String, String)> = sqlx::query_as(concat!(
+        "SELECT u.id, u.full_name FROM `user` u WHERE u.muid = ? AND ",
+        platform::active_user!()
+    ))
     .bind(&muid)
     .fetch_optional(pool)
     .await?;

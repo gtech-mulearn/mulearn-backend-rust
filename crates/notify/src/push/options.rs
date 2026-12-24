@@ -17,6 +17,7 @@ use axum::extract::{RawQuery, State};
 use axum::response::Response;
 use platform::auth::AuthUser;
 use platform::bind_args;
+use platform::db::ACTIVE;
 use platform::envelope::{ApiError, ApiResult, ok};
 use platform::pagination::query_last;
 use platform::py;
@@ -32,8 +33,6 @@ use crate::team::require;
 const PER_PAGE: (i64, i64) = (25, 50);
 /// Full names are searched from this many characters.
 const NAME_SEARCH_MIN: usize = 3;
-/// The people every campaign can reach (W2-NTF-13).
-const ACTIVE_USER: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
 
 /// The query string, read as Django did.
 #[derive(Debug, PartialEq, Eq)]
@@ -176,7 +175,8 @@ pub async fn audience_options(
 
 /// People by muid order: after the cursor when one is given, else by page.
 async fn people(pool: &MySqlPool, ask: &Ask, w: &mut Where) -> sqlx::Result<(Vec<Row>, bool)> {
-    w.and(format!("u.muid IS NOT NULL AND u.muid <> '' AND {ACTIVE_USER}"), []);
+    // The people every campaign can reach (W2-NTF-13).
+    w.and(format!("u.muid IS NOT NULL AND u.muid <> '' AND {ACTIVE}"), []);
     if !ask.search.is_empty() {
         let mut term = String::from("(u.muid LIKE ?");
         let mut args = vec![Arg::Str(like_prefix(&ask.search))];

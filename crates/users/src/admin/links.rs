@@ -8,9 +8,14 @@
 //! Department and graduation year go on College and School links only
 //! (W2-USR-7); Django gave them to every new link when the first
 //! organisation by type was a College.
+//!
+//! The diff is two set lookups, and each kind of link is inserted in one
+//! statement (W2-USR-38).
+
+use std::collections::HashSet;
 
 use chrono::NaiveDateTime;
-use platform::sql::{Arg, IDS, query_in};
+use platform::sql::{Arg, IDS, execute, query_in, repeat_row};
 use sqlx::MySqlConnection;
 
 use super::form::Named;
@@ -28,8 +33,10 @@ use crate::{alumni, intern};
 /// assert_eq!(added, [&"c".to_owned()]);
 /// ```
 pub fn diff<'a, L>(links: &'a [L], key: impl Fn(&L) -> &str, wanted: &'a [String]) -> (Vec<&'a L>, Vec<&'a String>) {
-    let gone = links.iter().filter(|l| !wanted.iter().any(|w| w == key(l))).collect();
-    let added = wanted.iter().filter(|w| !links.iter().any(|l| key(l) == w.as_str())).collect();
+    let want: HashSet<&str> = wanted.iter().map(String::as_str).collect();
+    let have: HashSet<&str> = links.iter().map(&key).collect();
+    let gone = links.iter().filter(|l| !want.contains(key(l))).collect();
+    let added = wanted.iter().filter(|w| !have.contains(w.as_str())).collect();
     (gone, added)
 }
 
@@ -52,6 +59,16 @@ async fn delete(conn: &mut MySqlConnection, table: &str, ids: &[&str]) -> sqlx::
 
 fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
+}
+
+/// Inserts one `row` per item of `rows` (its values, in the row's order)
+/// in one statement; nothing for none.
+async fn insert(conn: &mut MySqlConnection, head: &str, row: &str, rows: Vec<Vec<Arg>>) -> sqlx::Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let sql = format!("{head} VALUES {}", repeat_row(row, rows.len()));
+    execute(conn, sql, rows.into_iter().flatten().collect()).await.map(|_| ())
 }
 
 /// One role link of the user: `(link id, role id, title)`.
@@ -131,19 +148,24 @@ pub async fn write_roles(
 ) -> sqlx::Result<()> {
     let ids: Vec<&str> = plan.gone.iter().map(|l| l.0.as_str()).collect();
     delete(conn, "user_role_link", &ids).await?;
-    for role in &plan.added {
-        sqlx::query(
-            "INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at, is_active, is_primary)
-             VALUES (?, ?, ?, 1, ?, ?, 1, 0)",
-        )
-        .bind(new_id())
-        .bind(user)
-        .bind(&role.id)
-        .bind(actor)
-        .bind(now)
-        .execute(&mut *conn)
-        .await?;
-    }
+    let rows = (plan.added.iter())
+        .map(|role| {
+            vec![
+                Arg::Str(new_id()),
+                Arg::Str(user.into()),
+                Arg::Str(role.id.clone()),
+                Arg::Str(actor.into()),
+                Arg::Time(now),
+            ]
+        })
+        .collect();
+    insert(
+        conn,
+        "INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at, is_active, is_primary)",
+        "(?, ?, ?, 1, ?, ?, 1, 0)",
+        rows,
+    )
+    .await?;
     let removed: Vec<&str> = plan.gone.iter().map(|l| l.2.as_str()).collect();
     intern::on_roles_lost(conn, user, actor, &removed).await
 }
@@ -183,24 +205,29 @@ pub async fn write_orgs(
     delete(conn, "user_organization_link", &gone).await?;
     let department = campus.department.cloned().flatten();
     let year = campus.year.cloned().flatten();
-    for org in added.into_iter().filter_map(|id| wanted.iter().find(|o| o.id == *id)) {
-        let on = is_campus(&org.kind);
-        sqlx::query(
-            "INSERT INTO user_organization_link (id, user_id, org_id, department_id, graduation_year, verified,
-                                                 is_alumni, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
-        )
-        .bind(new_id())
-        .bind(user)
-        .bind(&org.id)
-        .bind(department.as_ref().filter(|_| on))
-        .bind(year.as_ref().filter(|_| on))
-        .bind(on && alumni::is_alumni(year.as_deref()))
-        .bind(actor)
-        .bind(now)
-        .execute(&mut *conn)
-        .await?;
-    }
+    let rows = (added.into_iter().filter_map(|id| wanted.iter().find(|o| o.id == *id)))
+        .map(|org| {
+            let on = is_campus(&org.kind);
+            vec![
+                Arg::Str(new_id()),
+                Arg::Str(user.into()),
+                Arg::Str(org.id.clone()),
+                Arg::MaybeStr(department.clone().filter(|_| on)),
+                Arg::MaybeStr(year.clone().filter(|_| on)),
+                Arg::Bool(on && alumni::is_alumni(year.as_deref())),
+                Arg::Str(actor.into()),
+                Arg::Time(now),
+            ]
+        })
+        .collect();
+    insert(
+        conn,
+        "INSERT INTO user_organization_link (id, user_id, org_id, department_id, graduation_year, verified,
+                                             is_alumni, created_by, created_at)",
+        "(?, ?, ?, ?, ?, 1, ?, ?, ?)",
+        rows,
+    )
+    .await?;
     let kept: Vec<&str> =
         before.iter().filter(|l| !gone.contains(&l.0.as_str()) && is_campus(&l.2)).map(|l| l.0.as_str()).collect();
     if kept.is_empty() {
@@ -239,15 +266,18 @@ pub async fn write_igs(
     let changed = !gone.is_empty() || !added.is_empty();
     let gone: Vec<&str> = gone.into_iter().map(|l| l.0.as_str()).collect();
     delete(conn, "user_ig_link", &gone).await?;
-    for ig in added {
-        sqlx::query("INSERT INTO user_ig_link (id, user_id, ig_id, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
-            .bind(new_id())
-            .bind(user)
-            .bind(ig)
-            .bind(actor)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-    }
+    let rows = (added.into_iter())
+        .map(|ig| {
+            vec![
+                Arg::Str(new_id()),
+                Arg::Str(user.into()),
+                Arg::Str(ig.clone()),
+                Arg::Str(actor.into()),
+                Arg::Time(now),
+            ]
+        })
+        .collect();
+    let head = "INSERT INTO user_ig_link (id, user_id, ig_id, created_by, created_at)";
+    insert(conn, head, "(?, ?, ?, ?, ?)", rows).await?;
     Ok(changed)
 }

@@ -5,6 +5,7 @@
 //! on the user id (Django's order changed between requests), and suspended
 //! mentors are left out.
 
+use platform::db::ACTIVE;
 use platform::media::{MediaStore, Picture};
 use serde::Serialize;
 use sqlx::MySqlPool;
@@ -143,7 +144,7 @@ pub async fn board(
          FROM user_mentor um
          JOIN `user` u ON u.id = um.user_id
          LEFT JOIN wallet w ON w.user_id = um.user_id
-         WHERE um.is_active = 1 AND u.suspended_at IS NULL AND u.suspended_by IS NULL
+         WHERE um.is_active = 1 AND {ACTIVE}
            AND um.user_id IN (SELECT a.user_id FROM mentor_scope_grant g
                               JOIN mentor_application a ON a.id = g.application_id
                               WHERE g.scope_type = ? AND g.scope_id = ? AND g.is_active = 1

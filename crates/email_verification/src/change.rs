@@ -14,10 +14,9 @@ use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::Body;
-use platform::password;
 use serde_json::json;
 
-use crate::account::me;
+use crate::account::{me, typed_password};
 use crate::codes::{self, Purpose};
 use crate::errors::Code;
 use crate::proof::{self, Via};
@@ -42,10 +41,8 @@ pub async fn request(
         return Err(Code::EmailUnchanged.into());
     }
     if me.has_password() {
-        let given = body.get("current_password").and_then(|v| v.as_str()).filter(|p| !p.is_empty());
-        let Some(given) = given else { return Err(Code::PasswordRequired.into()) };
-        let hash = me.password.clone().unwrap_or_default();
-        if !password::check_async(given.to_owned(), hash).await {
+        let Some(given) = typed_password(&body, "current_password") else { return Err(Code::PasswordRequired.into()) };
+        if !me.password_is(given).await {
             return Err(Code::InvalidPassword.into());
         }
     }

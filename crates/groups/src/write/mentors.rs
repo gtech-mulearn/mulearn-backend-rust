@@ -77,7 +77,8 @@ pub async fn approved_mentors(
     }
     let found: Vec<Candidate> = fetch_in(
         &mut *conn,
-        "SELECT u.id AS user_id, u.muid,
+        concat!(
+            "SELECT u.id AS user_id, u.muid,
                 (SELECT m.id FROM user_mentor m WHERE m.user_id = u.id ORDER BY m.created_at, m.id LIMIT 1) AS profile,
                 (SELECT a.id FROM mentor_application a WHERE a.user_id = u.id AND a.status = 'APPROVED'
                   ORDER BY a.created_at DESC, a.id DESC LIMIT 1) AS application,
@@ -85,7 +86,9 @@ pub async fn approved_mentors(
                   ORDER BY m.created_at, m.id LIMIT 1) AS profile_active,
                 EXISTS (SELECT 1 FROM user_ig_link l WHERE l.user_id = u.id AND l.ig_id = ?
                          AND l.assignment_type = 'MENTOR' AND l.is_active = 1) AS kept
-         FROM `user` u WHERE u.muid IN ({ids}) AND u.suspended_at IS NULL AND u.suspended_by IS NULL",
+         FROM `user` u WHERE u.muid IN ({ids}) AND ",
+            platform::active_user!()
+        ),
         &[Arg::Str(ig.unwrap_or_default().to_owned())],
         muids,
     )

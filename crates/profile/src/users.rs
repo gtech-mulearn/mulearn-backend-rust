@@ -7,9 +7,6 @@
 use platform::{ApiError, ApiResult};
 use sqlx::MySqlPool;
 
-/// `WHERE` fragment for users Django's default manager returns.
-pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
-
 /// The caller's account is suspended or gone (the token check is cached).
 pub use platform::db::NO_USER;
 
@@ -23,12 +20,13 @@ pub fn invalid_muid() -> ApiError {
 /// Fails with Django's messages: `Invalid muid` for an unknown muid,
 /// `Private Profile` when the owner has not made the profile public.
 pub async fn public_user_id(pool: &MySqlPool, muid: &str) -> ApiResult<String> {
-    let row: Option<(String, Option<bool>)> = sqlx::query_as(
+    let row: Option<(String, Option<bool>)> = sqlx::query_as(concat!(
         "SELECT u.id, s.is_public FROM `user` u
-         LEFT JOIN user_settings s ON s.user_id = u.id
-         WHERE u.muid = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL
-         ORDER BY s.id LIMIT 1",
-    )
+             LEFT JOIN user_settings s ON s.user_id = u.id
+             WHERE u.muid = ? AND ",
+        platform::active_user!(),
+        " ORDER BY s.id LIMIT 1"
+    ))
     .bind(muid)
     .fetch_optional(pool)
     .await?;

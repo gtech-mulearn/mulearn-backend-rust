@@ -36,11 +36,14 @@ pub struct CollegeRow {
 
 /// Users eligible for the student boards: active, in the Discord guild, with
 /// a Student role link and a College membership (Django `eligible_students`).
-const ELIGIBLE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL AND u.exist_in_guild = 1
+const ELIGIBLE: &str = concat!(
+    platform::active_user!(),
+    " AND u.exist_in_guild = 1
     AND EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
                 WHERE rl.user_id = u.id AND r.title = 'Student')
     AND EXISTS (SELECT 1 FROM user_organization_link l JOIN organization o ON o.id = l.org_id
-                WHERE l.user_id = u.id AND o.org_type = 'College')";
+                WHERE l.user_id = u.id AND o.org_type = 'College')"
+);
 
 /// All-time student board: wallet karma, ties by most recent wallet update,
 /// then oldest wallet, then user id (Django `student_board`).
@@ -159,10 +162,9 @@ pub async fn staff_links(pool: &MySqlPool) -> sqlx::Result<Vec<StaffLink>> {
 
 /// Users that are not suspended (the percentile denominator).
 pub async fn active_users(pool: &MySqlPool) -> sqlx::Result<i64> {
-    let (n,): (i64,) = sqlx::query_as(
-        "SELECT CAST(COUNT(*) AS SIGNED) FROM `user` WHERE suspended_at IS NULL AND suspended_by IS NULL",
-    )
-    .fetch_one(pool)
-    .await?;
+    let (n,): (i64,) =
+        sqlx::query_as(concat!("SELECT CAST(COUNT(*) AS SIGNED) FROM `user` u WHERE ", platform::active_user!()))
+            .fetch_one(pool)
+            .await?;
     Ok(n)
 }

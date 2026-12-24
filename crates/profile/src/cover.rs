@@ -28,12 +28,7 @@ pub const TEXTS: PictureTexts = PictureTexts {
 pub const BODY_LIMIT: usize = 8 * 1024 * 1024;
 
 async fn user_exists(st: &ProfileState, user_id: &str) -> ApiResult<()> {
-    let row: Option<(i32,)> =
-        sqlx::query_as("SELECT 1 FROM `user` u WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL")
-            .bind(user_id)
-            .fetch_optional(&st.core.pool)
-            .await?;
-    row.map(|_| ()).ok_or_else(|| ApiError::bad("User not found"))
+    if platform::db::is_active(&st.core.pool, user_id).await? { Ok(()) } else { Err(ApiError::bad("User not found")) }
 }
 
 /// `GET cover-pic/`: `{"cover_pic": url | null}`.

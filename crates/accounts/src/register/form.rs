@@ -15,12 +15,13 @@
 //! - the KKEM `integration` object is gone (W2-REG-8): it is now an
 //!   unknown key.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
 use platform::form::{
     Body, CharSpec, Errors, REQUIRED, boolean_field, char_field, date_field, no_such_pk, pk_text, primary_key_field,
 };
+use platform::sql::fetch_in;
 use platform::{ig_limits, password, py, user_fields};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlPool;
@@ -275,8 +276,9 @@ async fn groups_field(pool: &MySqlPool, v: &Value) -> sqlx::Result<Result<Vec<St
         other => return Ok(Err(format!("Expected a list of items but got type \"{}\".", py::type_name(other)))),
     };
     let mut wanted: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for item in items.iter().map(py::to_str) {
-        if !wanted.iter().any(|w| w.to_lowercase() == item.to_lowercase()) {
+        if seen.insert(item.to_lowercase()) {
             wanted.push(item);
         }
     }
@@ -287,14 +289,9 @@ async fn groups_field(pool: &MySqlPool, v: &Value) -> sqlx::Result<Result<Vec<St
     if wanted.is_empty() {
         return Ok(Ok(wanted));
     }
-    let marks = vec!["?"; wanted.len()].join(", ");
-    let sql = format!("SELECT id FROM interest_group WHERE status = 'active' AND id IN ({marks})");
-    let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql));
-    for w in &wanted {
-        q = q.bind(w);
-    }
-    let found: HashMap<String, String> =
-        q.fetch_all(pool).await?.into_iter().map(|id| (id.to_lowercase(), id)).collect();
+    let sql = "SELECT id FROM interest_group WHERE status = 'active' AND id IN ({ids})";
+    let rows: Vec<(String,)> = fetch_in(pool, sql, &[], &wanted).await?;
+    let found: HashMap<String, String> = rows.into_iter().map(|(id,)| (id.to_lowercase(), id)).collect();
     Ok(wanted.iter().map(|w| found.get(&w.to_lowercase()).cloned().ok_or_else(|| no_such_pk(w))).collect())
 }
 
@@ -341,10 +338,11 @@ async fn referral(pool: &MySqlPool, m: &Map<String, Value>) -> sqlx::Result<Resu
 
 /// The account with `muid` that is neither suspended nor deleted.
 async fn active_by_muid(pool: &MySqlPool, muid: &str) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar(
-        "SELECT id FROM `user` WHERE muid = ? AND suspended_at IS NULL AND suspended_by IS NULL
-           AND deleted_at IS NULL ORDER BY id LIMIT 1",
-    )
+    sqlx::query_scalar(concat!(
+        "SELECT u.id FROM `user` u WHERE u.muid = ? AND ",
+        platform::active_user!(),
+        " AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1"
+    ))
     .bind(muid)
     .fetch_optional(pool)
     .await

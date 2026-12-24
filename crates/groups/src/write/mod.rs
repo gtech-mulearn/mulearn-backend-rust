@@ -39,7 +39,7 @@ pub(crate) async fn active_by_muid<'c, E>(exec: E, muids: &[impl AsRef<str>]) ->
 where
     E: sqlx::Executor<'c, Database = MySql>,
 {
-    let sql = "SELECT id, muid FROM `user` WHERE muid IN ({ids}) AND suspended_at IS NULL AND suspended_by IS NULL";
+    let sql = concat!("SELECT u.id, u.muid FROM `user` u WHERE u.muid IN ({ids}) AND ", platform::active_user!());
     fetch_in(exec, sql, &[], muids).await
 }
 

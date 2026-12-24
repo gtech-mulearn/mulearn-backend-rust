@@ -21,6 +21,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use calamine::{Data, Reader, Xlsx};
 use platform::auth::AuthUser;
+use platform::db::ACTIVE;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::media::uploaded_file;
 use platform::permission::Permission;
@@ -31,7 +32,6 @@ use serde_json::{Value, json};
 
 use crate::AchievementsState;
 use crate::admin::NOT_SELF;
-use crate::board::ACTIVE;
 use crate::issue::{Grant, Issue, insert_grants, issue_many, renew_grants};
 
 /// The most rows one file may issue.

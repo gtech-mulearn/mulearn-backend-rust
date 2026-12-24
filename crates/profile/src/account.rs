@@ -38,7 +38,7 @@ struct EditRow {
 
 /// The edit form's data, or `None` for an unknown user.
 async fn edit_view(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Option<Value>> {
-    let row = sqlx::query_as::<_, EditRow>(
+    let row = sqlx::query_as::<_, EditRow>(concat!(
         "SELECT u.full_name, u.email, u.mobile, u.gender, u.dob,
                 d.id AS district_id, d.name AS district_name, s.id AS state_id, s.name AS state_name,
                 c.id AS country_id, c.name AS country_name
@@ -47,8 +47,9 @@ async fn edit_view(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Option<Value
          LEFT JOIN zone z ON z.id = d.zone_id
          LEFT JOIN state s ON s.id = z.state_id
          LEFT JOIN country c ON c.id = s.country_id
-         WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL",
-    )
+         WHERE u.id = ? AND ",
+        platform::active_user!()
+    ))
     .bind(user_id)
     .fetch_optional(pool);
     let communities = sqlx::query_scalar::<_, String>(
@@ -134,12 +135,11 @@ pub async fn change_password(
         return Err(errors.into_response_error());
     };
     let pool = &st.core.pool;
-    let stored: Option<(Option<String>,)> = sqlx::query_as(
-        "SELECT password FROM `user` u WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL",
-    )
-    .bind(user.id())
-    .fetch_optional(pool)
-    .await?;
+    let stored: Option<(Option<String>,)> =
+        sqlx::query_as(concat!("SELECT u.password FROM `user` u WHERE u.id = ? AND ", platform::active_user!()))
+            .bind(user.id())
+            .fetch_optional(pool)
+            .await?;
     let Some((stored,)) = stored else { return Err(ApiError::bad("No user data available")) };
     let ok = match stored {
         Some(hash) => current_password_matches(current, hash).await,

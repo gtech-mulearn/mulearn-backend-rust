@@ -11,6 +11,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::form::Body;
+use platform::user_fields::UserUpdate;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Value, json};
 
@@ -25,10 +26,10 @@ pub const UPDATED: &str = "Preferences updated successfully";
 
 /// `GET preferences/`.
 pub async fn read(State(st): State<UsersState>, user: AuthUser) -> ApiResult<Response> {
-    let row: Option<(Option<bool>, Option<bool>)> = sqlx::query_as(
-        "SELECT interested_in_work, interested_in_gig_work FROM `user`
-          WHERE id = ? AND suspended_at IS NULL AND suspended_by IS NULL",
-    )
+    let row: Option<(Option<bool>, Option<bool>)> = sqlx::query_as(concat!(
+        "SELECT u.interested_in_work, u.interested_in_gig_work FROM `user` u WHERE u.id = ? AND ",
+        platform::active_user!()
+    ))
     .bind(user.id())
     .fetch_optional(&st.core.pool)
     .await?;
@@ -63,20 +64,15 @@ pub async fn update(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     let body = Body::parse(&headers, &bytes)?;
-    let set = changes(&body);
+    let mut update = UserUpdate::default();
+    for (flag, on) in changes(&body) {
+        update.set_bool(flag, on);
+    }
     let mut tx = st.core.pool.begin().await?;
     if !platform::db::lock_user(&mut tx, user.id()).await?.is_active() {
         return Err(ApiError::bad(NO_USER));
     }
-    if !set.is_empty() {
-        let columns: Vec<String> = set.iter().map(|(flag, _)| format!("{flag} = ?")).collect();
-        let sql = format!("UPDATE `user` SET {} WHERE id = ?", columns.join(", "));
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-        for (_, on) in &set {
-            q = q.bind(*on);
-        }
-        q.bind(user.id()).execute(&mut *tx).await?;
-    }
+    update.run(&mut tx, user.id()).await?;
     tx.commit().await?;
     Ok(envelope::ok_message(UPDATED))
 }

@@ -58,11 +58,13 @@ pub async fn user(State(st): State<SiteState>, ClientIp(ip): ClientIp, RawQuery(
         return Err(ApiError::bad("muid parameter is required"));
     };
     let pool = &st.core.pool;
-    let card: Option<Card> = sqlx::query_as(
+    let card: Option<Card> = sqlx::query_as(concat!(
         "SELECT u.id, u.full_name, u.muid, w.karma, s.is_public FROM `user` u
-         LEFT JOIN wallet w ON w.user_id = u.id LEFT JOIN user_settings s ON s.user_id = u.id
-         WHERE u.muid = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL ORDER BY u.id LIMIT 1",
-    )
+             LEFT JOIN wallet w ON w.user_id = u.id LEFT JOIN user_settings s ON s.user_id = u.id
+             WHERE u.muid = ? AND ",
+        platform::active_user!(),
+        " ORDER BY u.id LIMIT 1"
+    ))
     .bind(&muid)
     .fetch_optional(pool)
     .await?;

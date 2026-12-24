@@ -14,7 +14,9 @@ use platform::permission::Permission;
 use serde_json::{Map, Value, json};
 use sqlx::{FromRow, MySqlPool};
 
-use super::{ACTIVE, NOT_AVAILABLE};
+use platform::db::ACTIVE;
+
+use super::NOT_AVAILABLE;
 use crate::UsersState;
 
 /// The user columns both answers show.

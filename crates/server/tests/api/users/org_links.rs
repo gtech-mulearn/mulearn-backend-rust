@@ -86,11 +86,15 @@ async fn a_college_replaces_the_last_and_brings_the_student_role() {
     assert_eq!(shown["is_alumni"], true, "a past year is an alumnus's");
     assert_eq!(roles(&t.pool, &user.id).await, [("Student".to_owned(), true)]);
 
-    // An older college membership is removed, the newest moves.
+    // Older college memberships are removed, the newest moves.
     sqlx::query(
         "INSERT INTO user_organization_link (id, user_id, org_id, verified, created_by, created_at)
-         VALUES (UUID(), ?, ?, 0, ?, UTC_TIMESTAMP() - INTERVAL 1 DAY)",
+         VALUES (UUID(), ?, ?, 0, ?, UTC_TIMESTAMP() - INTERVAL 1 DAY),
+                (UUID(), ?, ?, 0, ?, UTC_TIMESTAMP() - INTERVAL 2 DAY)",
     )
+    .bind(&user.id)
+    .bind(&b)
+    .bind(&user.id)
     .bind(&user.id)
     .bind(&b)
     .bind(&user.id)

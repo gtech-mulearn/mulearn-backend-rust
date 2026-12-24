@@ -200,6 +200,11 @@ async fn a_verification_locks_the_user_before_the_link() {
     let res = patch.await.unwrap();
     let done = verified(&t.pool, &pending).await;
     strip(&t.pool, &member).await;
+    sqlx::query("DELETE FROM system_action_log WHERE action_type = 'ORG_LINK_VERIFY' AND entity_id = ?")
+        .bind(&pending)
+        .execute(&t.pool)
+        .await
+        .unwrap();
     assert!(free.is_ok(), "the link stays free while the user's row is held: {free:?}");
     res.ok();
     assert!(done);

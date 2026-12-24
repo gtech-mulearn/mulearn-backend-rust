@@ -130,10 +130,11 @@ pub async fn forgot(
     let body = Body::parse(&headers, &bytes)?;
     let Some(id) = identifier(body.get("emailOrMuid")) else { return Err(ApiError::bad(REQUIRED_ID)) };
     let core = &st.core;
-    let user: Option<(String, String)> = sqlx::query_as(
-        "SELECT id, email FROM `user` WHERE (muid = ? OR email = ?) AND suspended_at IS NULL AND suspended_by IS NULL
-          ORDER BY id LIMIT 1",
-    )
+    let user: Option<(String, String)> = sqlx::query_as(concat!(
+        "SELECT u.id, u.email FROM `user` u WHERE (u.muid = ? OR u.email = ?) AND ",
+        platform::active_user!(),
+        " ORDER BY u.id LIMIT 1"
+    ))
     .bind(&id)
     .bind(&id)
     .fetch_optional(&core.pool)

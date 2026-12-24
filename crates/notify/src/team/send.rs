@@ -123,10 +123,9 @@ pub async fn send(
     }
     let now = now_micros();
     check_limits(&mut tx, user.id(), &f, now).await?;
-    let active: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM `user` WHERE suspended_at IS NULL AND suspended_by IS NULL")
-            .fetch_one(&mut *tx)
-            .await?;
+    let active: i64 = sqlx::query_scalar(concat!("SELECT COUNT(*) FROM `user` u WHERE ", platform::active_user!()))
+        .fetch_one(&mut *tx)
+        .await?;
     let context = json!({"title": f.title, "body": f.description});
     let written = Broadcast {
         url: f.redirect_url.as_deref(),

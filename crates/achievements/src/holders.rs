@@ -30,8 +30,10 @@ pub const NOT_ISSUER: &str = "VC URL must be a credential link from the issuer";
 pub const VC_URL_MAX: usize = 100;
 /// Users whose holdings anyone may see (`u` is `user`): active, with a
 /// public profile (their first settings row).
-pub const PUBLIC: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
-    AND (SELECT s.is_public FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1)";
+pub const PUBLIC: &str = concat!(
+    platform::active_user!(),
+    " AND (SELECT s.is_public FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1)"
+);
 
 /// The host of an `https://` link: lower case, without a port, `None` for
 /// other schemes and for links naming a user (`https://issuer@evil`).

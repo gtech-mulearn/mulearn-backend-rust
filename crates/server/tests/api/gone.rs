@@ -100,3 +100,27 @@ async fn notification_writes_refuse_an_account_gone_meanwhile() {
         assert_eq!(left, 0, "{path}: no receipts");
     }
 }
+
+#[tokio::test]
+async fn an_account_is_active_until_either_suspension_column_is_set() {
+    let Some(t) = TestApp::start().await else { return };
+    let _adding = adding_accounts().await;
+    let user = throwaway(&t.pool, "active").await;
+    let state = |set: &'static str| {
+        let (pool, id) = (t.pool.clone(), user.id.clone());
+        async move {
+            let sql = format!("UPDATE `user` SET suspended_at = NULL, suspended_by = NULL{set} WHERE id = ?");
+            sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&id).execute(&pool).await.unwrap();
+            let mut tx = pool.begin().await.unwrap();
+            let locked = platform::db::lock_user(&mut tx, &id).await.unwrap();
+            tx.rollback().await.unwrap();
+            (platform::db::is_active(&pool, &id).await.unwrap(), locked.is_active())
+        }
+    };
+    assert_eq!(state("").await, (true, true));
+    assert_eq!(state(", suspended_at = UTC_TIMESTAMP()").await, (false, false));
+    assert_eq!(state(", suspended_by = id").await, (false, false));
+    assert_eq!(state("").await, (true, true));
+    assert!(!platform::db::is_active(&t.pool, "no-such-user").await.unwrap());
+    drop_account(&t.pool, &user).await;
+}

@@ -5,13 +5,15 @@
 //! - `id` and `admin` in a body are ignored: the actor comes from the token.
 //! - `roles`, `organizations`, `interest_groups`, `department` and
 //!   `district` must name rows that exist; duplicates count once.
+//! - `roles` and `organizations` name at most [`MAX_LINKS`] rows each
+//!   (W2-USR-38); `interest_groups` has the user's group limit.
 //! - email, mobile and Discord id must be free across every account
 //!   ([`platform::user_fields`]); `graduation_year` has at most 10
 //!   characters (the column's size).
 //! - `department` may be null: the dashboard sends null for a user
 //!   without one, which Django refused.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use platform::form::{Body, CharSpec, Errors, date_field, primary_key_field};
@@ -22,6 +24,9 @@ use serde_json::Value;
 use sqlx::MySqlPool;
 
 use crate::intern::{INTERN, INTERN_LEAD};
+
+/// The most roles, or organisations, one edit may name.
+pub const MAX_LINKS: usize = 100;
 
 /// Adding Intern or Intern Lead here.
 pub const NO_INTERN: &str = "Intern and Intern Lead can't be added here. Use roles/user-role/ with a team and dates.";
@@ -81,6 +86,7 @@ pub struct Edit {
 /// DRF's `PrimaryKeyRelatedField` message for the first bad item.
 pub fn ids_in(items: &[Value]) -> Result<Vec<String>, String> {
     let mut ids: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for item in items {
         let id = match item {
             Value::String(s) => s.clone(),
@@ -88,7 +94,7 @@ pub fn ids_in(items: &[Value]) -> Result<Vec<String>, String> {
             Value::Null => return Err(platform::form::NULL.to_owned()),
             other => return Err(format!("Incorrect type. Expected pk value, received {}.", py::type_name(other))),
         };
-        if !ids.contains(&id) {
+        if seen.insert(id.clone()) {
             ids.push(id);
         }
     }
@@ -115,11 +121,12 @@ async fn named(
     let found: HashMap<String, (String, String)> =
         rows.into_iter().map(|(id, kind)| (id.to_lowercase(), (id, kind))).collect();
     let mut out: Vec<Named> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for id in ids {
         let Some((stored, kind)) = found.get(&id.to_lowercase()) else {
             return Ok(Err(format!("Invalid pk \"{id}\" - object does not exist.")));
         };
-        if !out.iter().any(|n| n.id == *stored) {
+        if seen.insert(stored) {
             out.push(Named { id: stored.clone(), kind: kind.clone() });
         }
     }
@@ -135,7 +142,17 @@ fn list_ids(body: &Body, key: &str, errors: &mut Errors) -> Option<Vec<String>> 
     checked.map_err(|m| errors.add(key, m)).ok()
 }
 
-/// A list of row ids that must exist, with their `column`.
+/// DRF's message for a list longer than `max`.
+///
+/// ```
+/// assert_eq!(users::admin::form::too_long(2), "Ensure this field has no more than 2 elements.");
+/// ```
+pub fn too_long(max: usize) -> String {
+    format!("Ensure this field has no more than {max} elements.")
+}
+
+/// A list of at most [`MAX_LINKS`] row ids that must exist, with their
+/// `column`; the cap is checked before any lookup.
 async fn rows_of(
     pool: &MySqlPool,
     body: &Body,
@@ -143,6 +160,10 @@ async fn rows_of(
     errors: &mut Errors,
 ) -> sqlx::Result<Option<Vec<Named>>> {
     let Some(ids) = list_ids(body, key, errors) else { return Ok(None) };
+    if ids.len() > MAX_LINKS {
+        errors.add(key, too_long(MAX_LINKS));
+        return Ok(None);
+    }
     Ok(named(pool, table, column, &ids).await?.map_err(|m| errors.add(key, m)).ok())
 }
 

@@ -67,7 +67,7 @@ async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
     )
     .fetch_all(&pool);
     let (members, org_type_counts, enablers_mentors_count, ig_count, learning_circle_count) = tokio::try_join!(
-        count(&pool, "SELECT COUNT(*) FROM `user` WHERE suspended_at IS NULL AND suspended_by IS NULL"),
+        count(&pool, concat!("SELECT COUNT(*) FROM `user` u WHERE ", platform::active_user!())),
         orgs,
         roles,
         count(&pool, "SELECT COUNT(*) FROM interest_group"),

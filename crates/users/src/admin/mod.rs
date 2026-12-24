@@ -17,6 +17,7 @@ use axum::response::Response;
 use chrono::NaiveDateTime;
 use platform::auth::AuthUser;
 use platform::csv_export::{self, Keyset, Page, Pages};
+use platform::db::ACTIVE;
 use platform::envelope::{ApiError, ApiResult};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, query_all, query_last};
@@ -35,8 +36,6 @@ pub const BAD_KARMA: &str = "Invalid minKarma. It must be an integer.";
 /// The columns of a list row and of the file, in order.
 pub const HEADER: [&str; 9] =
     ["id", "full_name", "muid", "discord_id", "email", "mobile", "created_at", "karma", "level"];
-/// Accounts Django's default manager returns.
-pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
 
 /// The user with their wallet and level (both one per user).
 macro_rules! from {

@@ -156,7 +156,7 @@ async fn scope(admin: bool, user: &AuthUser, conn: &mut MySqlConnection) -> ApiR
 /// The pending links of `scope`, searched as Django searches them.
 pub fn filter(scope: &Scope, search: Option<&str>) -> Where {
     let mut w = Where::default();
-    w.and("l.verified = 0 AND u.suspended_at IS NULL AND u.suspended_by IS NULL", []);
+    w.and("l.verified = 0", []).and(platform::db::ACTIVE, []);
     if let Scope::College(org) = scope {
         w.and("l.org_id = ?", [Arg::Str(org.clone())]);
     }

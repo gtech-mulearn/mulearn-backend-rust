@@ -112,6 +112,13 @@ async fn preferences_take_only_booleans() {
     assert_eq!(after["interested_in_gig_work"], before["interested_in_gig_work"], "a string is ignored");
     t.json("PATCH", &path, Some(&tok), &json!({})).await.ok();
     assert_eq!(t.get(&path, Some(&tok)).await.ok(), &after, "an empty body changes nothing");
+    t.json("PATCH", &path, Some(&tok), &set(false, json!(true))).await.ok();
+    let both = t.get(&path, Some(&tok)).await.ok().clone();
+    assert_eq!(
+        (&both["interested_in_work"], &both["interested_in_gig_work"]),
+        (&json!(false), &json!(true)),
+        "both flags"
+    );
 
     let (work, gig) = (before["interested_in_work"].as_bool(), before["interested_in_gig_work"].as_bool());
     sqlx::query("UPDATE `user` SET interested_in_work = ?, interested_in_gig_work = ? WHERE id = ?")

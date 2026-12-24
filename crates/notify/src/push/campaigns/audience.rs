@@ -10,6 +10,7 @@
 
 use std::collections::HashSet;
 
+use platform::db::ACTIVE;
 use platform::sql::{IDS, query_as_in};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -104,7 +105,7 @@ pub async fn count(conn: &mut MySqlConnection, audience: &Audience) -> sqlx::Res
     };
     let sql = format!(
         "SELECT COUNT(DISTINCT d.user_id) FROM user_push_device d JOIN `user` u ON u.id = d.user_id \
-         WHERE d.is_active = 1 AND u.suspended_at IS NULL AND u.suspended_by IS NULL {filter}"
+         WHERE d.is_active = 1 AND {ACTIVE} {filter}"
     );
     let (n,): (i64,) = query_as_in(&sql, &[], &audience.ids).fetch_one(conn).await?;
     Ok(n)

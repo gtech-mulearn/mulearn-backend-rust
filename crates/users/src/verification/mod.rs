@@ -71,7 +71,7 @@ pub const QUEUE: List = List {
 /// (matched by the database collation, as Django matched it).
 pub fn filter(raw: Option<&str>, search: bool) -> Where {
     let mut w = Where::default();
-    w.and("l.verified = 0 AND u.suspended_at IS NULL AND u.suspended_by IS NULL", []);
+    w.and("l.verified = 0", []).and(platform::db::ACTIVE, []);
     if let Some(role) = query_last(raw, "role").filter(|r| !r.is_empty()) {
         w.and("r.title = ?", [Arg::Str(role)]);
     }

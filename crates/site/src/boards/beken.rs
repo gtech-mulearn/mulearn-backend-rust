@@ -18,13 +18,13 @@ use super::{current_igs, names_by_user};
 use crate::SiteState;
 
 async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
-    let users: Vec<(String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT u.id, u.full_name, w.karma FROM `user` u LEFT JOIN wallet w ON w.user_id = u.id
-         WHERE u.suspended_at IS NULL AND u.suspended_by IS NULL
-           AND NOT EXISTS (SELECT 1 FROM user_role_link l JOIN role r ON r.id = l.role_id
+    let users: Vec<(String, String, Option<i64>)> = sqlx::query_as(concat!(
+        "SELECT u.id, u.full_name, w.karma FROM `user` u LEFT JOIN wallet w ON w.user_id = u.id WHERE ",
+        platform::active_user!(),
+        " AND NOT EXISTS (SELECT 1 FROM user_role_link l JOIN role r ON r.id = l.role_id
                            WHERE l.user_id = u.id AND r.title IN ('Enabler', 'Mentor'))
-         ORDER BY w.karma DESC, u.id LIMIT 100",
-    )
+         ORDER BY w.karma DESC, u.id LIMIT 100"
+    ))
     .fetch_all(&pool)
     .await?;
     let ids: Vec<String> = users.iter().map(|u| u.0.clone()).collect();

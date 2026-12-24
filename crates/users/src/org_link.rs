@@ -20,10 +20,11 @@ use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::form::{Body, CharSpec, Errors, REQUIRED, boolean_field, char_field, primary_key_field};
 use platform::permission::role;
+use platform::sql::{IDS, query_in};
 use platform::time::now_micros;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Value, json};
-use sqlx::{MySqlConnection, MySqlPool};
+use sqlx::MySqlConnection;
 
 use crate::UsersState;
 use crate::alumni::is_alumni;
@@ -72,18 +73,9 @@ async fn shown(conn: &mut MySqlConnection, link_id: &str) -> sqlx::Result<Shown>
     sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(link_id).fetch_one(conn).await
 }
 
-async fn active(pool: &MySqlPool, user_id: &str) -> sqlx::Result<bool> {
-    let n: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM `user` WHERE id = ? AND suspended_at IS NULL AND suspended_by IS NULL")
-            .bind(user_id)
-            .fetch_optional(pool)
-            .await?;
-    Ok(n.is_some())
-}
-
 /// `GET organization/`: the newest college membership, as a list of at most one.
 pub async fn college(State(st): State<UsersState>, user: AuthUser) -> ApiResult<Response> {
-    if !active(&st.core.pool, user.id()).await? {
+    if !platform::db::is_active(&st.core.pool, user.id()).await? {
         return Err(ApiError::bad(NO_USER));
     }
     let sql =
@@ -188,8 +180,9 @@ pub async fn write(
             .bind(newest)
             .execute(&mut *conn)
             .await?;
-            for id in older {
-                sqlx::query("DELETE FROM user_organization_link WHERE id = ?").bind(id).execute(&mut *conn).await?;
+            if !older.is_empty() {
+                let sql = format!("DELETE FROM user_organization_link WHERE id IN ({IDS})");
+                query_in(&sql, &[], older).execute(&mut *conn).await?;
             }
             newest.clone()
         } else {

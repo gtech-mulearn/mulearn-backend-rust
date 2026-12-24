@@ -23,9 +23,15 @@ The statement deadline means one slow SELECT cannot hold a connection forever. S
 
 Transactions run at READ COMMITTED, the level Django sets on its own connections ([ADR 0034](../../adr/0034-read-committed-like-django.md)). Each statement sees what was committed before it started, and locking reads lock the rows they find, not the gaps between them. Under the server default (REPEATABLE READ), two users changing college at once deadlocked on a gap of the `user_organization_link.user_id` index.
 
+## Active accounts and user locks
+
+`db::ACTIVE` is the one definition of an active account, the users Django's default manager returns: `u.suspended_at IS NULL AND u.suspended_by IS NULL`, with `u` the `user` table. Queries built with `format!` write `{ACTIVE}`; SQL that is a literal or a `const` writes `concat!("… AND ", platform::active_user!())`, the same text. `db::is_active(executor, id)` answers for one account.
+
+`db::lock_user(tx, id)` locks the user's row and says whether the account is still active (`Locked`, which must be read); a write refuses a gone account with `db::NO_USER` (ADR 0017). `db::lock_users(tx, ids)` locks many users' rows in id order, so two writes naming the same people queue instead of deadlocking.
+
 ## Bind values (`sql.rs`)
 
-Routes that build a `WHERE` from optional filters collect the values as `sql::Arg` (text, datetime, date, integer, boolean) next to the SQL text, then bind them in order with `bind_args!`. Values are always bound, never written into the SQL. The events lists and the career lab use it.
+Routes that build a `WHERE` from optional filters collect the values as `sql::Arg` (text, datetime, date, integer, boolean, nullable text) next to the SQL text, then bind them in order with `bind_args!`. Values are always bound, never written into the SQL. The events lists and the career lab use it. `sql::execute(conn, sql, args)` runs such a statement; `sql::rows(n, cols)` and `sql::repeat_row(row, n)` write the `VALUES` list of a multi-row insert, and `fetch_in`, `query_in` and `query_as_in` expand an `{ids}` list (`sql::IDS`). `user_fields::UserUpdate` writes only the `user` columns an edit sets, text or flags, in one `UPDATE`.
 
 ## Shared state
 

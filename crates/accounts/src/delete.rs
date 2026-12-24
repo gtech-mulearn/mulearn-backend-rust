@@ -14,7 +14,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
-use email_verification::account::{Me, me};
+use email_verification::account::{Me, me, typed_password};
 use email_verification::codes::{self, Codes, Purpose};
 use email_verification::errors::Code;
 use email_verification::{address, limit, send_code};
@@ -22,10 +22,8 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiResult};
 use platform::form::Body;
-use platform::password;
 use platform::throttle::{Limiter, Rate};
 use platform::time::now_micros;
-use serde_json::Value;
 use sqlx::MySqlConnection;
 use users::erase;
 
@@ -64,8 +62,7 @@ enum Claim {
 /// it, one without must give a code.
 fn claim(me: &Me, body: &Body) -> Result<Claim, Code> {
     if me.has_password() {
-        let given = body.get("password").and_then(Value::as_str).filter(|p| !p.is_empty());
-        return given.map(|p| Claim::Password(p.to_owned())).ok_or(Code::DeleteNeedsPassword);
+        return typed_password(body, "password").map(Claim::Password).ok_or(Code::DeleteNeedsPassword);
     }
     let code = codes::typed(body.get("code"));
     if code.is_empty() { Err(Code::DeleteNeedsCode) } else { Ok(Claim::Code(code)) }
@@ -76,11 +73,10 @@ fn claim(me: &Me, body: &Body) -> Result<Claim, Code> {
 async fn prove(st: &AccountsState, me: &Me, claim: Claim) -> ApiResult<Held> {
     match claim {
         Claim::Password(given) => {
-            let hash = me.password.clone().unwrap_or_default();
-            if !password::check_async(given, hash.clone()).await {
+            if !me.password_is(given).await {
                 return Err(Code::InvalidPassword.into());
             }
-            Ok(Held::Hash(hash))
+            Ok(Held::Hash(me.password.clone().unwrap_or_default()))
         }
         Claim::Code(code) => {
             let codes = Codes::new(&st.core.django_cache, &st.core.settings.secret_key);
@@ -169,7 +165,7 @@ pub async fn delete(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn me(password: Option<&str>) -> Me {
         Me {

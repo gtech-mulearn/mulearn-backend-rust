@@ -89,15 +89,15 @@ async fn an_edit_writes_only_what_changed() {
         .fetch_one(&t.pool)
         .await
         .unwrap();
-    let held: Vec<String> = sqlx::query_scalar("SELECT ig_id FROM user_ig_link WHERE user_id = ?")
-        .bind(&user.id)
-        .fetch_all(&t.pool)
-        .await
-        .unwrap();
-    // Room for one more group under the user's cap: drop the last held one if needed.
+    let held = ig_ids(&t.pool, &user.id).await;
+    // Room for two more groups under the user's cap: drop held ones if needed.
     let max = usize::from(platform::ig_limits::for_user(&t.pool, &user.id).await.unwrap());
-    let mut wanted_igs: Vec<String> = held.iter().take(max - 1).cloned().collect();
-    wanted_igs.push(igs[0].clone());
+    assert!(max >= 2 && igs.len() == 2, "two free groups under a cap of at least two");
+    let mut wanted_igs: Vec<String> = held.iter().take(max - 2).cloned().collect();
+    wanted_igs.extend(igs.iter().cloned());
+    // Repeats count once, even past the cap.
+    let mut sent_igs = wanted_igs.clone();
+    sent_igs.extend(std::iter::repeat_n(igs[0].clone(), max));
     let new_email = format!("edited-{}@example.test", &user.id[..8]);
     let saved = save(&t.pool, &user.id).await;
     let waiting = proven_with_mail(&t.pool, &user.id).await;
@@ -105,10 +105,10 @@ async fn an_edit_writes_only_what_changed() {
     let body = json!({
         "id": "ignored", "admin": other.id,
         "email": new_email,
-        "roles": [role(&t.pool, "Enabler").await, role(&t.pool, "Campus Lead").await],
-        "organizations": [college, community, college],
+        "roles": [role(&t.pool, "Enabler").await, role(&t.pool, "Campus Lead").await, role(&t.pool, "Mentor").await],
+        "organizations": [college, community, college, college.to_uppercase()],
         "department": dept, "graduation_year": 2027,
-        "interest_groups": wanted_igs,
+        "interest_groups": sent_igs,
     });
     let res = t.json("PATCH", &path, Some(&tok), &body).await;
     assert_eq!(res.general(), Some("User Edited Successfully"), "{}", res.json);
@@ -122,7 +122,11 @@ async fn an_edit_writes_only_what_changed() {
 
     let now = roles_of(&t.pool, &user.id).await;
     let titles: Vec<(&str, bool)> = now.iter().map(|r| (r.0.as_str(), r.1)).collect();
-    assert_eq!(titles, [("Campus Lead", true), ("Enabler", false)], "the pending request stays pending");
+    assert_eq!(
+        titles,
+        [("Campus Lead", true), ("Enabler", false), ("Mentor", true)],
+        "the pending request stays pending"
+    );
     assert_eq!(now[1].2, pending.2, "a kept link keeps its row");
     let orgs: Vec<(String, Option<String>, Option<String>, bool)> = sqlx::query_as(
         "SELECT o.org_type, l.department_id, l.graduation_year, l.verified FROM user_organization_link l
@@ -137,6 +141,8 @@ async fn an_edit_writes_only_what_changed() {
         [("College".into(), Some(dept.clone()), Some("2027".into()), true), ("Community".into(), None, None, true)],
         "department and year on the College only"
     );
+    wanted_igs.sort();
+    assert_eq!(ig_ids(&t.pool, &user.id).await, wanted_igs, "every new group is linked once");
     let logged: (String, String, String) = sqlx::query_as(
         "SELECT actor_user_id, CAST(old_data AS CHAR), CAST(new_data AS CHAR) FROM system_action_log
           WHERE action_type = 'USER_UPDATE' AND entity_id = ?",
@@ -147,7 +153,7 @@ async fn an_edit_writes_only_what_changed() {
     .unwrap();
     assert_eq!(logged.0, admin.id);
     assert_eq!(logged.1, format!(r#"{{"email": "{email}", "roles": ["Enabler", "Lead Enabler"]}}"#));
-    assert_eq!(logged.2, format!(r#"{{"email": "{new_email}", "roles": ["Campus Lead", "Enabler"]}}"#));
+    assert_eq!(logged.2, format!(r#"{{"email": "{new_email}", "roles": ["Campus Lead", "Enabler", "Mentor"]}}"#));
 
     the_move_took_the_proof(&t.pool, &user.id, (&email, &new_email), &waiting).await;
 
@@ -168,6 +174,17 @@ async fn an_edit_writes_only_what_changed() {
     restore(&t.pool, &user.id, &saved).await;
     sqlx::query("DELETE FROM system_action_log WHERE entity_id = ?").bind(&user.id).execute(&t.pool).await.unwrap();
     strip(&t.pool, &user).await;
+}
+
+/// The groups `user` is linked to, sorted.
+async fn ig_ids(pool: &MySqlPool, user: &str) -> Vec<String> {
+    let mut ids: Vec<String> = sqlx::query_scalar("SELECT ig_id FROM user_ig_link WHERE user_id = ?")
+        .bind(user)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    ids.sort();
+    ids
 }
 
 /// `(College id, Community id, department id)`: the first of each.
@@ -252,7 +269,9 @@ async fn an_edit_is_checked_before_anything_is_written() {
         sqlx::query_scalar("SELECT id FROM interest_group ORDER BY id LIMIT 7").fetch_all(&t.pool).await.unwrap();
     let max = platform::ig_limits::for_user(&t.pool, &user.id).await.unwrap();
     let too_many = &igs[..=usize::from(max)];
+    let orgs: Vec<String> = (0..=users::admin::form::MAX_LINKS).map(|i| format!("no-such-org-{i}")).collect();
     let body = json!({
+        "organizations": orgs,
         "email": other_email.to_uppercase(),
         "roles": ["no-such-role"],
         "interest_groups": too_many,
@@ -266,12 +285,17 @@ async fn an_edit_is_checked_before_anything_is_written() {
         &json!({
             "email": ["user with this email already exists."],
             "gender": ["\"male\" is not a valid choice."],
+            "organizations": [users::admin::form::too_long(100)],
             "roles": ["Invalid pk \"no-such-role\" - object does not exist."],
             "interest_groups": [format!("Cannot select more than {max} interest groups")],
             "department": ["Invalid pk \"no-such-department\" - object does not exist."],
             "graduation_year": ["Ensure this field has no more than 10 characters."],
         })
     );
+    let res =
+        t.json("PATCH", &path, Some(&tok), &json!({"organizations": orgs[..users::admin::form::MAX_LINKS]})).await;
+    let first = "Invalid pk \"no-such-org-0\" - object does not exist.";
+    assert_eq!(general_errors(&res), &json!({"organizations": [first]}), "the cap itself is allowed");
     let res = t.json("PATCH", &path, Some(&tok), &json!({"roles": [role(&t.pool, "Intern").await]})).await;
     assert_eq!(general_errors(&res), &json!({"roles": [users::admin::form::NO_INTERN]}));
     let res = t.json("PATCH", &path, Some(&tok), &json!({"roles": "Student"})).await;

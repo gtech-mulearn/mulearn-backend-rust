@@ -51,14 +51,17 @@ pub struct Account {
     pub preferred_mentor_tier: Option<String>,
 }
 
-const ACCOUNT: &str = "SELECT u.muid, u.full_name, u.email, u.mobile, u.gender, u.dob, u.exist_in_guild, u.created_at,
+const ACCOUNT: &str = concat!(
+    "SELECT u.muid, u.full_name, u.email, u.mobile, u.gender, u.dob, u.exist_in_guild, u.created_at,
         u.interested_in_work, u.interested_in_gig_work,
         (SELECT o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id
           WHERE l.user_id = u.id AND l.verified = 1 AND o.org_type = 'Company'
           ORDER BY l.created_at, l.id LIMIT 1) AS company,
         (SELECT s.preferred_mentor_tier FROM user_settings s WHERE s.user_id = u.id ORDER BY s.id LIMIT 1)
           AS preferred_mentor_tier
-   FROM `user` u WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL";
+   FROM `user` u WHERE u.id = ? AND ",
+    platform::active_user!()
+);
 
 /// The caller's account row, `None` when gone or suspended.
 ///

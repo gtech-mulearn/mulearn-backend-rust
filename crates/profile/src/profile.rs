@@ -38,7 +38,8 @@ struct UserCore {
     is_public: Option<bool>,
 }
 
-const CORE: &str = "SELECT u.id, u.full_name, u.gender, u.muid, u.created_at,
+const CORE: &str = concat!(
+    "SELECT u.id, u.full_name, u.gender, u.muid, u.created_at,
        CAST(w.karma AS SIGNED) AS karma, w.updated_at AS wallet_updated, w.created_at AS wallet_created,
        lv.name AS level_name, lv.level_order, ll.grit, s.is_public
 FROM `user` u
@@ -46,7 +47,10 @@ LEFT JOIN wallet w ON w.user_id = u.id
 LEFT JOIN user_lvl_link ll ON ll.user_id = u.id
 LEFT JOIN level lv ON lv.id = ll.level_id
 LEFT JOIN user_settings s ON s.user_id = u.id
-WHERE u.suspended_at IS NULL AND u.suspended_by IS NULL AND ";
+WHERE ",
+    platform::active_user!(),
+    " AND "
+);
 
 #[derive(Debug, sqlx::FromRow)]
 struct OrgLink {

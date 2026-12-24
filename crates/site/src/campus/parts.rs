@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDateTime;
+use platform::db::ACTIVE;
 use serde_json::{Map, Value, json};
 use sqlx::MySqlPool;
 
@@ -175,7 +176,7 @@ pub async fn karma_by_cluster(pool: &MySqlPool, org: &str) -> sqlx::Result<Value
              FROM user_ig_link l JOIN interest_group ig ON ig.id = l.ig_id
              WHERE l.is_active = 1 AND l.assignment_type = 'LEARNER' AND l.user_id IN ({MEMBERS})
          ) pc ON pc.user_id = u.id AND pc.rn = 1
-         WHERE u.id IN ({MEMBERS}) AND u.suspended_at IS NULL AND u.suspended_by IS NULL
+         WHERE u.id IN ({MEMBERS}) AND {ACTIVE}
          GROUP BY pc.category"
     );
     let rows: Vec<(Option<String>, i64, i64)> =

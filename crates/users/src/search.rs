@@ -45,7 +45,7 @@ pub const SEARCHED: &[&str] = &["u.full_name", "u.muid"];
 /// The filter of a query string: active users, then each filter sent.
 pub fn filter(raw: Option<&str>) -> Where {
     let mut w = Where::default();
-    w.and("u.suspended_at IS NULL AND u.suspended_by IS NULL", []);
+    w.and(platform::db::ACTIVE, []);
     let sent = |key| query_last(raw, key).filter(|v| !v.is_empty());
     if let Some(role) = sent("role") {
         w.and(

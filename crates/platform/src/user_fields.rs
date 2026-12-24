@@ -11,6 +11,7 @@ use serde_json::Value;
 use sqlx::{MySqlConnection, MySqlPool};
 
 use crate::form::{CharSpec, Errors, char_field, email_ok};
+use crate::sql::Arg;
 use crate::{ApiError, py};
 
 /// Accepted `gender` values.
@@ -211,12 +212,21 @@ pub fn clash_response(err: &sqlx::Error) -> Option<ApiError> {
 #[derive(Debug, Default)]
 pub struct UserUpdate {
     sets: Vec<&'static str>,
-    values: Vec<Option<String>>,
+    values: Vec<Arg>,
 }
 
 impl UserUpdate {
     /// Sets `column` (a name from code) to `value` (`None` is `NULL`).
     pub fn set(&mut self, column: &'static str, value: Option<String>) -> &mut Self {
+        self.set_arg(column, Arg::MaybeStr(value))
+    }
+
+    /// Sets the flag `column` (a name from code) to `on`.
+    pub fn set_bool(&mut self, column: &'static str, on: bool) -> &mut Self {
+        self.set_arg(column, Arg::Bool(on))
+    }
+
+    fn set_arg(&mut self, column: &'static str, value: Arg) -> &mut Self {
         self.sets.push(column);
         self.values.push(value);
         self
@@ -226,8 +236,8 @@ impl UserUpdate {
     ///
     /// ```
     /// let mut u = platform::user_fields::UserUpdate::default();
-    /// u.set("email", Some("a@b".into())).set("mobile", None);
-    /// assert_eq!(u.sql(), "email = ?, mobile = ?");
+    /// u.set("email", Some("a@b".into())).set("mobile", None).set_bool("interested_in_work", true);
+    /// assert_eq!(u.sql(), "email = ?, mobile = ?, interested_in_work = ?");
     /// ```
     pub fn sql(&self) -> String {
         self.sets.iter().map(|c| format!("{c} = ?")).collect::<Vec<_>>().join(", ")
@@ -242,10 +252,8 @@ impl UserUpdate {
             return Ok(());
         }
         let sql = format!("UPDATE `user` SET {} WHERE id = ?", self.sql());
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-        for v in self.values {
-            q = q.bind(v);
-        }
-        q.bind(user_id).execute(conn).await.map(|_| ())
+        let mut args = self.values;
+        args.push(Arg::Str(user_id.to_owned()));
+        crate::sql::execute(conn, sql, args).await.map(|_| ())
     }
 }

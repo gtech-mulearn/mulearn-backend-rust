@@ -22,10 +22,12 @@ use sqlx::MySqlConnection;
 /// # Errors
 /// A failed query.
 pub async fn erase(conn: &mut MySqlConnection, user_id: &str, now: NaiveDateTime) -> sqlx::Result<bool> {
-    let done = sqlx::query(
-        "UPDATE `user` SET suspended_at = ?, suspended_by = id, deleted_at = ?, deleted_by = id, discord_id = NULL
-          WHERE id = ? AND suspended_at IS NULL AND suspended_by IS NULL",
-    )
+    let done = sqlx::query(concat!(
+        "UPDATE `user` u SET u.suspended_at = ?, u.suspended_by = u.id, u.deleted_at = ?, u.deleted_by = u.id,
+                    u.discord_id = NULL
+              WHERE u.id = ? AND ",
+        platform::active_user!()
+    ))
     .bind(now)
     .bind(now)
     .bind(user_id)

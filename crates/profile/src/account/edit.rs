@@ -170,12 +170,11 @@ pub async fn edit_patch(
 ) -> ApiResult<Response> {
     let body = Body::parse(&headers, &body)?;
     let pool = &st.core.pool;
-    let current: Option<String> = sqlx::query_scalar(
-        "SELECT u.email FROM `user` u WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL",
-    )
-    .bind(user.id())
-    .fetch_optional(pool)
-    .await?;
+    let current: Option<String> =
+        sqlx::query_scalar(concat!("SELECT u.email FROM `user` u WHERE u.id = ? AND ", platform::active_user!()))
+            .bind(user.id())
+            .fetch_optional(pool)
+            .await?;
     let Some(current) = current else {
         return Err(ApiError::bad("User Not Exists"));
     };

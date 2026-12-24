@@ -73,6 +73,36 @@ where
     sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?").bind(user_id).fetch_optional(exec).await
 }
 
+/// The text of [`ACTIVE`], for SQL that is a literal or a `const`
+/// (`concat!("… AND ", platform::active_user!())`).
+#[macro_export]
+macro_rules! active_user {
+    () => {
+        "u.suspended_at IS NULL AND u.suspended_by IS NULL"
+    };
+}
+
+/// Accounts Django's default manager returns: neither suspended nor erased
+/// (`u` is `user`). The one definition every query for active accounts
+/// uses, as `{ACTIVE}` or [`active_user!`].
+pub const ACTIVE: &str = crate::active_user!();
+
+/// Whether `user_id` names an active account ([`ACTIVE`]).
+///
+/// # Errors
+/// The query fails.
+pub async fn is_active<'c, E>(exec: E, user_id: &str) -> sqlx::Result<bool>
+where
+    E: sqlx::Executor<'c, Database = sqlx::MySql>,
+{
+    let found: Option<i32> =
+        sqlx::query_scalar(concat!("SELECT 1 FROM `user` u WHERE u.id = ? AND ", crate::active_user!()))
+            .bind(user_id)
+            .fetch_optional(exec)
+            .await?;
+    Ok(found.is_some())
+}
+
 /// The refusal of a write whose account is suspended or erased by the time
 /// it holds the user's row ([`Locked::Gone`]).
 pub const NO_USER: &str = "User not found";
@@ -108,12 +138,11 @@ impl Locked {
 /// queue instead of deadlocking on the link tables they both rewrite (a
 /// double-clicked save gave MySQL error 1213 and a 500 under load).
 pub async fn lock_user(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, user_id: &str) -> sqlx::Result<Locked> {
-    let active: Option<bool> = sqlx::query_scalar(
-        "SELECT (suspended_at IS NULL AND suspended_by IS NULL) FROM `user` WHERE id = ? FOR UPDATE",
-    )
-    .bind(user_id)
-    .fetch_optional(&mut **tx)
-    .await?;
+    let active: Option<bool> =
+        sqlx::query_scalar(concat!("SELECT (", crate::active_user!(), ") FROM `user` u WHERE u.id = ? FOR UPDATE"))
+            .bind(user_id)
+            .fetch_optional(&mut **tx)
+            .await?;
     Ok(if active == Some(true) { Locked::Active } else { Locked::Gone })
 }
 

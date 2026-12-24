@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use platform::auth::AuthUser;
+use platform::db::ACTIVE;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::permission::Permission;
 use serde_json::{Value, json};
@@ -22,9 +23,6 @@ use crate::facts::{Needs, active_rules, load, rule_of};
 
 /// Refusal of an unknown μID.
 pub const NO_USER: &str = "User not found";
-
-/// Users Django's default manager returns (`u` is `user`).
-pub const ACTIVE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL";
 
 /// The achievements `user` holds.
 ///
@@ -112,11 +110,12 @@ pub async fn progress(State(st): State<AchievementsState>, user: AuthUser) -> Ap
 /// # Errors
 /// 400 [`NO_USER`], or a failed query.
 pub async fn user_of(conn: &mut MySqlConnection, muid: &str) -> ApiResult<String> {
-    let id: Option<String> =
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT id FROM `user` u WHERE muid = ? AND {ACTIVE} LIMIT 1")))
-            .bind(muid)
-            .fetch_optional(conn)
-            .await?;
+    let id: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT u.id FROM `user` u WHERE u.muid = ? AND {ACTIVE} LIMIT 1"
+    )))
+    .bind(muid)
+    .fetch_optional(conn)
+    .await?;
     id.ok_or_else(|| ApiError::bad(NO_USER))
 }
 

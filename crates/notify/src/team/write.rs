@@ -25,7 +25,7 @@ pub(super) async fn active_name(
     conn: &mut sqlx::MySqlConnection,
     user_id: &str,
 ) -> sqlx::Result<Option<Option<String>>> {
-    sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ? AND suspended_at IS NULL AND suspended_by IS NULL")
+    sqlx::query_scalar(concat!("SELECT u.full_name FROM `user` u WHERE u.id = ? AND ", platform::active_user!()))
         .bind(user_id)
         .fetch_optional(conn)
         .await
