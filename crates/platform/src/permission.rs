@@ -78,6 +78,15 @@ pub enum Permission {
     /// Achievement administration: the catalog, rules, issuing, revoking
     /// and the logs.
     AchievementManage,
+    /// Admin user management: the user list, its export, and reading,
+    /// editing and deleting any user.
+    UserManage,
+    /// Role-link verification: the pending list, its export, verifying and
+    /// removing role links.
+    RoleVerify,
+    /// Organisation-link verification: the pending list and verifying.
+    /// Campus Leads act on their own college only (the handler narrows it).
+    OrgLinkVerify,
 }
 
 impl Permission {
@@ -95,6 +104,9 @@ impl Permission {
         Self::IgManage,
         Self::IgDelete,
         Self::AchievementManage,
+        Self::UserManage,
+        Self::RoleVerify,
+        Self::OrgLinkVerify,
     ];
 
     /// The rule that grants it.
@@ -205,6 +217,11 @@ impl Permissions {
         let roles = Cache::builder().max_capacity(100_000).time_to_live(Duration::from_secs(60)).build();
         let capabilities = Capabilities::new(pool.clone(), django_cache.clone());
         Self { pool, django_cache, roles, capabilities }
+    }
+
+    /// The capability grants behind the rules.
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
     }
 
     /// The caller's verified, active, unrevoked role titles.

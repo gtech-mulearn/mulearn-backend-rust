@@ -228,6 +228,27 @@ The activate row is two operations, the edit row two (PUT on one path, PATCH on 
 
 `achievement.manage` is verified Admins and holders of the `Achievement Management` capability. Rows naming two paths or two methods are two operations each. `bulk-claim/` (Api-Key) stays on Django.
 
+### Users (wave 2, 24)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/user/info/` | login | No; the caller's own account, capabilities from verified links only (W2-USR-16) |
+| GET, PATCH | `dashboard/user/preferences/` | login | No; the caller's own flags |
+| GET, POST | `dashboard/user/organization/`, `organization/list/` | login | No; the caller's own memberships, verified at once (Q2) |
+| POST, PATCH | `dashboard/user/profile/update/` | login | No; the caller's own picture |
+| GET | `dashboard/user/search/` | public | No (Q4) |
+| GET | `dashboard/user/`, `csv/` | `user.manage` | No; every download is audited |
+| GET | `dashboard/user/{user_id}/` | `user.manage` | No |
+| PATCH | `dashboard/user/{user_id}/` | `user.manage` | No; never the caller's own roles (C1) |
+| DELETE | `dashboard/user/{user_id}/` | `user.manage` | No; never the caller's own account or the system account (Q3) |
+| GET | `dashboard/user/verification/`, `verification/csv/` | `role.verify` | No; every download is audited |
+| PATCH, DELETE | `dashboard/user/verification/{link_id}/` | `role.verify` | No; never the caller's own links, nor Mentor, Company, Intern or Intern Lead links (W2-USR-10) |
+| GET | `dashboard/user/unverified-org-links/` | `org_link.verify` | Admins see every pending link, a Campus Lead those of their own verified college |
+| PATCH | `dashboard/user/unverified-org-links/{link_id}/` | `org_link.verify` | A Campus Lead verifies pending links of their own college only; taking a verification away is for Admins (W2-USR-20) |
+| POST | `dashboard/user/forgot-password/`, `reset-password/verify-token/{token}/`, `reset-password/{token}/` | public | No |
+
+A row with several methods or paths is one operation for each method on each path (the organisation row is four). The five method and path pairs Django routed that always failed answer 405 (W2-USR-1).
+
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
 ### Permissions
@@ -248,6 +269,9 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `ig.manage` | Admins (everywhere), IG Lead (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate |
 | `ig.delete` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only) |
 | `achievement.manage` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `user.manage` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/` |
+| `role.verify` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/` |
+| `org_link.verify` | Admins (everywhere), Campus Lead (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

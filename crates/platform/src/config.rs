@@ -93,6 +93,9 @@ pub struct Settings {
     /// The credential issuer (`QSEVERSE_BASE_URL`): `issue-vc` keeps only
     /// links on its host. Unset, no link is kept.
     pub qseverse_base_url: Option<String>,
+    /// Django's `SYSTEM_ADMIN_ID`: the system account, which is never
+    /// deleted. Unset, no account is protected by id.
+    pub system_admin_id: Option<String>,
 }
 
 /// Reads settings from any name -> value source.
@@ -189,6 +192,7 @@ impl Settings {
             push_configured: v.decouple_bool("PUSH_ENABLED", true)?
                 && (v.0)("FIREBASE_CREDENTIALS").is_some_and(|c| !c.trim().is_empty()),
             qseverse_base_url: v.non_empty("QSEVERSE_BASE_URL"),
+            system_admin_id: v.non_empty("SYSTEM_ADMIN_ID"),
         })
     }
 }
@@ -222,6 +226,8 @@ mod tests {
         assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "1000")]).unwrap().throttle_factor, 1000);
         assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "0")]).unwrap().throttle_factor, 1, "never below 1");
         assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none() && s.celery_broker_redis.is_none());
+        assert!(s.system_admin_id.is_none() && settings(&[("SYSTEM_ADMIN_ID", "")]).unwrap().system_admin_id.is_none());
+        assert_eq!(settings(&[("SYSTEM_ADMIN_ID", "sys-1")]).unwrap().system_admin_id.as_deref(), Some("sys-1"));
         let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "6379"), ("DISCORD_WEBHOOK_LINK", "")]).unwrap();
         assert_eq!(s.django_cache_redis.as_deref(), Some("redis://r:6379/1"));
         assert_eq!(s.celery_broker_redis.as_deref(), Some("redis://r:6379/2"));

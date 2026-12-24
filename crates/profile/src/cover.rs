@@ -9,7 +9,7 @@ use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Multipart, State};
 use axum::response::Response;
 use platform::auth::AuthUser;
-use platform::media::{MAX_PICTURE, Picture, Upload, is_image, uploaded_file};
+use platform::media::{MAX_PICTURE, Picture, PictureTexts, picture_upload};
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::json;
 
@@ -17,6 +17,13 @@ use crate::ProfileState;
 
 /// Largest cover accepted (5 MB, as Django).
 pub const MAX_COVER: usize = MAX_PICTURE;
+/// The route's refusals (Django's texts; the size cap is ours).
+pub const TEXTS: PictureTexts = PictureTexts {
+    missing: "No cover image provided",
+    not_image: "Expected an image file",
+    too_big: "Cover image must be under 5 MB",
+};
+
 /// Request body limit for the route: room for the 400 answer up to 8 MiB.
 pub const BODY_LIMIT: usize = 8 * 1024 * 1024;
 
@@ -43,20 +50,8 @@ pub async fn upload(
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
     user_exists(&st, user.id()).await?;
-    let Some(Upload { content_type, bytes }) = uploaded_file(form, "cover").await else {
-        return Err(ApiError::bad("No cover image provided"));
-    };
-    if !content_type.starts_with("image/") || !is_image(&bytes) {
-        return Err(ApiError::bad("Expected an image file"));
-    }
-    if bytes.len() > MAX_COVER {
-        return Err(ApiError::bad("Cover image must be under 5 MB"));
-    }
-    match st.core.media.replace(Picture::Cover, user.id(), &bytes).await {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => return Err(ApiError::bad("User not found")),
-        Err(e) => return Err(ApiError::internal(e)),
-    }
+    let bytes = picture_upload(form, "cover", &TEXTS).await?;
+    st.core.media.store(Picture::Cover, user.id(), &bytes, "User not found").await?;
     Ok(envelope::ok(&json!({"cover_pic": st.core.media.url(Picture::Cover, user.id())})))
 }
 

@@ -110,7 +110,7 @@ pub async fn join(State(st): State<GroupsState>, user: AuthUser, Path(pk): Path<
         .fetch_optional(pool)
         .await?;
     let Some(ig) = active else { return Err(ApiError::bad("Interest Group not found or inactive")) };
-    let max = profile::users::max_interest_groups(profile::users::level_order(pool, user.id()).await?);
+    let max = platform::ig_limits::for_user(pool, user.id()).await?;
     let mut tx = pool.begin().await?;
     let joined = join_in(&mut tx, user.id(), &ig, max).await?;
     tx.commit().await?;

@@ -11,7 +11,7 @@
 //! under Django's version key `dynamic_access:version`: an Admin's change
 //! bumps it and both systems stop using the old grants at once.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -88,6 +88,30 @@ pub struct Capabilities {
     pool: MySqlPool,
     django_cache: DjangoCache,
     cache: Cache<String, (i64, Arc<Grants>)>,
+    every: Cache<(), (i64, Arc<Every>)>,
+}
+
+/// Every capability type a `dynamic_role` or `dynamic_user` row names, with
+/// its grants (Django's `get_all_dynamic_access`).
+pub type Every = BTreeMap<String, Grants>;
+
+/// The types of `every` the user holds, in order (Django's
+/// `UserSerializer.get_dynamic_type`, which sorts them).
+///
+/// ```
+/// use platform::capability::{Every, Grants, held_in};
+/// use platform::permission::RoleSet;
+/// let every: Every = [
+///     ("Events".to_owned(), Grants::new(["Fellow"], Vec::<&str>::new())),
+///     ("Achievement Management".to_owned(), Grants::new(Vec::<&str>::new(), ["u1"])),
+///     ("Push Notifications".to_owned(), Grants::new(["Admins"], ["u2"])),
+/// ].into_iter().collect();
+/// let roles = RoleSet::from_titles(["Fellow"]);
+/// assert_eq!(held_in(&every, "u1", &roles), ["Achievement Management", "Events"]);
+/// assert!(held_in(&every, "u3", &RoleSet::default()).is_empty());
+/// ```
+pub fn held_in(every: &Every, user_id: &str, roles: &RoleSet) -> Vec<String> {
+    every.iter().filter(|(_, grants)| grants.holds(user_id, roles)).map(|(kind, _)| kind.clone()).collect()
 }
 
 impl std::fmt::Debug for Capabilities {
@@ -100,7 +124,50 @@ impl Capabilities {
     /// A loader with a 60-second cache.
     pub fn new(pool: MySqlPool, django_cache: DjangoCache) -> Self {
         let cache = Cache::builder().max_capacity(1_000).time_to_live(Duration::from_secs(60)).build();
-        Self { pool, django_cache, cache }
+        let every = Cache::builder().max_capacity(1).time_to_live(Duration::from_secs(60)).build();
+        Self { pool, django_cache, cache, every }
+    }
+
+    /// Every type and its grants, from two queries, cached as [`Self::grants`].
+    pub async fn every(&self) -> Result<Arc<Every>, ApiError> {
+        let version = self.version().await;
+        if let Some((cached, every)) = self.every.get(&()).await
+            && cached == version
+        {
+            return Ok(every);
+        }
+        let roles: Vec<(Option<String>, String)> =
+            sqlx::query_as("SELECT d.type, r.title FROM dynamic_role d JOIN role r ON r.id = d.role")
+                .fetch_all(&self.pool)
+                .await?;
+        let users: Vec<(Option<String>, String)> =
+            sqlx::query_as("SELECT type, user_id FROM dynamic_user").fetch_all(&self.pool).await?;
+        // Django skips the `None` type when it lists them.
+        let mut titles: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (kind, title) in roles.into_iter().filter_map(|(k, t)| Some((k?, t))) {
+            titles.entry(kind).or_default().push(title);
+        }
+        for (kind, user) in users.into_iter().filter_map(|(k, u)| Some((k?, u))) {
+            ids.entry(kind).or_default().push(user);
+        }
+        let kinds: BTreeSet<String> = titles.keys().chain(ids.keys()).cloned().collect();
+        let every: Every = kinds
+            .into_iter()
+            .map(|kind| {
+                let grants =
+                    Grants::new(titles.remove(&kind).unwrap_or_default(), ids.remove(&kind).unwrap_or_default());
+                (kind, grants)
+            })
+            .collect();
+        let every = Arc::new(every);
+        self.every.insert((), (version, every.clone())).await;
+        Ok(every)
+    }
+
+    /// The types the user holds, in order ([`held_in`] over [`Self::every`]).
+    pub async fn held(&self, user_id: &str, roles: &RoleSet) -> Result<Vec<String>, ApiError> {
+        Ok(held_in(&*self.every().await?, user_id, roles))
     }
 
     /// Who holds capability `kind`.

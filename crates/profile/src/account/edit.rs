@@ -5,10 +5,8 @@
 //! - `communities` must name Community organizations. Django linked any
 //!   organization id, verified, so a user could make themselves a verified
 //!   member of any college or company.
-//! - email and mobile uniqueness also counts suspended accounts (the unique
-//!   index does), so a clash is a 400, not a 500 from the index.
-//! - an empty mobile is stored as `NULL`: two empty strings break the
-//!   unique index.
+//! - email and mobile uniqueness also counts suspended accounts, and an
+//!   empty mobile is stored as `NULL` ([`platform::user_fields`]).
 
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -16,17 +14,14 @@ use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDate;
 use platform::auth::AuthUser;
-use platform::form::{Body, CharSpec, Errors, char_field, date_field, email_ok, primary_key_field};
-use platform::py;
+use platform::form::{Body, Errors, date_field, primary_key_field};
 use platform::sql::query_as_in;
+use platform::user_fields;
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::Value;
 use sqlx::MySqlPool;
 
 use crate::ProfileState;
-
-/// Accepted `gender` values.
-pub const GENDERS: [&str; 4] = ["Male", "Female", "Other", "Prefer not to say"];
 
 /// Validated changes; `None` = field not sent, `Some(None)` = set to null.
 #[derive(Debug, Default, PartialEq)]
@@ -39,76 +34,6 @@ pub struct Changes {
     gender: Option<Option<String>>,
     dob: Option<Option<NaiveDate>>,
     district: Option<Option<String>>,
-}
-
-async fn taken(pool: &MySqlPool, column: &str, value: &str, user_id: &str) -> sqlx::Result<bool> {
-    let sql = format!("SELECT 1 FROM `user` WHERE {column} = ? AND id <> ? LIMIT 1");
-    let hit: Option<(i32,)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(value).bind(user_id).fetch_optional(pool).await?;
-    Ok(hit.is_some())
-}
-
-/// The gender value, or DRF's choice error.
-fn gender(v: &Value) -> Result<Option<String>, String> {
-    match v {
-        Value::Null => Ok(None),
-        Value::String(s) if s.is_empty() => Ok(Some(String::new())),
-        _ => {
-            let shown = py::to_str(v);
-            if GENDERS.contains(&shown.as_str()) && v.is_string() {
-                Ok(Some(shown))
-            } else {
-                Err(format!("\"{shown}\" is not a valid choice."))
-            }
-        }
-    }
-}
-
-async fn email(pool: &MySqlPool, user_id: &str, v: &Value, errors: &mut Errors) -> sqlx::Result<Option<String>> {
-    let spec = CharSpec { max_length: None, allow_null: false, allow_blank: false, trim: true };
-    let value = match char_field(v, &spec) {
-        Ok(Some(value)) => value,
-        Ok(None) => return Ok(None),
-        Err(m) => {
-            errors.add("email", m);
-            return Ok(None);
-        }
-    };
-    let before = errors.0.len();
-    if taken(pool, "email", &value, user_id).await? {
-        errors.add("email", "user with this email already exists.");
-    }
-    if value.chars().count() > 200 {
-        errors.add("email", "Ensure this field has no more than 200 characters.");
-    }
-    if !email_ok(&value) {
-        errors.add("email", "Enter a valid email address.");
-    }
-    Ok((errors.0.len() == before).then_some(value))
-}
-
-async fn mobile(
-    pool: &MySqlPool,
-    user_id: &str,
-    v: &Value,
-    errors: &mut Errors,
-) -> sqlx::Result<Option<Option<String>>> {
-    let value = match char_field(v, &CharSpec { max_length: None, ..CharSpec::optional(0) }) {
-        Ok(value) => value.filter(|s| !s.is_empty()),
-        Err(m) => {
-            errors.add("mobile", m);
-            return Ok(None);
-        }
-    };
-    let Some(value) = value else { return Ok(Some(None)) };
-    let before = errors.0.len();
-    if taken(pool, "mobile", &value, user_id).await? {
-        errors.add("mobile", "user with this mobile already exists.");
-    }
-    if value.chars().count() > 15 {
-        errors.add("mobile", "Ensure this field has no more than 15 characters.");
-    }
-    Ok((errors.0.len() == before).then_some(Some(value)))
 }
 
 async fn communities(pool: &MySqlPool, body: &Body, errors: &mut Errors) -> sqlx::Result<Option<Vec<String>>> {
@@ -146,20 +71,20 @@ async fn validate(pool: &MySqlPool, user_id: &str, body: &Body) -> Result<Change
     let mut errors = Errors::default();
     let mut c = Changes::default();
     if let Some(v) = body.get("full_name") {
-        match char_field(v, &CharSpec::text(150)) {
+        match user_fields::full_name(v) {
             Ok(name) => c.full_name = name,
             Err(m) => errors.add("full_name", m),
         }
     }
     if let Some(v) = body.get("email") {
-        c.email = email(pool, user_id, v, &mut errors).await?;
+        c.email = user_fields::email(pool, user_id, v, &mut errors).await?;
     }
     if let Some(v) = body.get("mobile") {
-        c.mobile = mobile(pool, user_id, v, &mut errors).await?;
+        c.mobile = user_fields::mobile(pool, user_id, v, &mut errors).await?;
     }
     c.communities = communities(pool, body, &mut errors).await?;
     if let Some(v) = body.get("gender") {
-        match gender(v) {
+        match user_fields::gender(v) {
             Ok(g) => c.gender = Some(g),
             Err(m) => errors.add("gender", m),
         }
@@ -177,18 +102,6 @@ async fn validate(pool: &MySqlPool, user_id: &str, body: &Body) -> Result<Change
         }
     }
     if errors.is_empty() { Ok(c) } else { Err(errors.into_response_error()) }
-}
-
-/// A unique-index clash that slipped past validation (a concurrent edit).
-fn clash(err: &sqlx::Error) -> Option<ApiError> {
-    let msg = err.as_database_error()?.message();
-    if !msg.contains("Duplicate entry") {
-        return None;
-    }
-    let field = ["email", "mobile"].into_iter().find(|f| msg.contains(f))?;
-    let mut e = Errors::default();
-    e.add(field, format!("user with this {field} already exists."));
-    Some(e.into_response_error())
 }
 
 async fn apply(pool: &MySqlPool, user_id: &str, c: Changes) -> sqlx::Result<()> {
@@ -215,38 +128,26 @@ async fn apply(pool: &MySqlPool, user_id: &str, c: Changes) -> sqlx::Result<()> 
             .await?;
         }
     }
-    let mut sets: Vec<&str> = Vec::new();
-    let mut vals: Vec<Option<String>> = Vec::new();
-    let mut put = |col: &'static str, v: Option<String>| {
-        sets.push(col);
-        vals.push(v);
-    };
+    let mut update = user_fields::UserUpdate::default();
     if let Some(v) = c.full_name {
-        put("full_name = ?", Some(v));
+        update.set("full_name", Some(v));
     }
     if let Some(v) = c.email {
-        put("email = ?", Some(v));
+        update.set("email", Some(v));
     }
     if let Some(v) = c.mobile {
-        put("mobile = ?", v);
+        update.set("mobile", v);
     }
     if let Some(v) = c.gender {
-        put("gender = ?", v);
+        update.set("gender", v);
     }
     if let Some(v) = c.dob {
-        put("dob = ?", v.map(|d| d.format("%Y-%m-%d").to_string()));
+        update.set("dob", v.map(|d| d.format("%Y-%m-%d").to_string()));
     }
     if let Some(v) = c.district {
-        put("district_id = ?", v);
+        update.set("district_id", v);
     }
-    if !sets.is_empty() {
-        let sql = format!("UPDATE `user` SET {} WHERE id = ?", sets.join(", "));
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-        for v in vals {
-            q = q.bind(v);
-        }
-        q.bind(user_id).execute(&mut *tx).await?;
-    }
+    update.run(&mut tx, user_id).await?;
     tx.commit().await
 }
 
@@ -272,24 +173,9 @@ pub async fn edit_patch(
     }
     let changes = validate(pool, user.id(), &body).await?;
     if let Err(e) = apply(pool, user.id(), changes).await {
-        return Err(clash(&e).unwrap_or_else(|| ApiError::from(e)));
+        return Err(user_fields::clash_response(&e).unwrap_or_else(|| ApiError::from(e)));
     }
     st.core.webhooks.general_update("user-name", "update", &[user.id()]);
     let view = super::edit_view(pool, user.id()).await?.ok_or_else(|| ApiError::bad("User Not Exists"))?;
     Ok(envelope::ok(&view))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn gender_choices() {
-        assert_eq!(gender(&json!("Male")), Ok(Some("Male".into())));
-        assert_eq!(gender(&json!("")), Ok(Some(String::new())));
-        assert_eq!(gender(&json!(null)), Ok(None));
-        assert_eq!(gender(&json!("male")), Err("\"male\" is not a valid choice.".into()));
-        assert_eq!(gender(&json!(true)), Err("\"True\" is not a valid choice.".into()));
-    }
 }

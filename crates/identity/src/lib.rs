@@ -1,6 +1,7 @@
 //! Login proxies (`/api/v1/auth/...`), all public: the caller has no
 //! access token yet. Each forwards one field set to the authserver and
-//! wraps its answer in the μLearn envelope.
+//! wraps its answer in the μLearn envelope. The password-reset routes of
+//! `dashboard/user/` are in [`reset`].
 //!
 //! | Route | Authserver path | Body read |
 //! |---|---|---|
@@ -14,6 +15,8 @@
 //! The connect timeout is 5 s and the whole call 30 s. Each call carries the
 //! request's `x-request-id`, so the authserver's logs can be matched to ours.
 #![forbid(unsafe_code)]
+
+pub mod reset;
 
 use axum::Router;
 use axum::extract::State;
@@ -190,7 +193,8 @@ pub fn router(core: Core) -> Router {
         .route("/api/v1/auth/google-mobile/", post(google_mobile))
         .route("/api/v1/auth/apple-mobile/", post(apple_mobile))
         .route("/api/v1/auth/refresh-token/", post(refresh_token))
-        .with_state(core)
+        .with_state(core.clone())
+        .merge(reset::router(core))
 }
 
 #[cfg(test)]

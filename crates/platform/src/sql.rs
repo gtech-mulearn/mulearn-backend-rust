@@ -25,6 +25,8 @@ pub enum Arg {
     Int(i64),
     /// A boolean (`tinyint(1)`).
     Bool(bool),
+    /// Text or `NULL`.
+    MaybeStr(Option<String>),
 }
 
 /// A `WHERE` clause built from fixed SQL terms joined with `AND`, holding
@@ -156,6 +158,7 @@ macro_rules! bind_args {
                 $crate::sql::Arg::Date(v) => q.bind(v),
                 $crate::sql::Arg::Int(v) => q.bind(v),
                 $crate::sql::Arg::Bool(v) => q.bind(v),
+                $crate::sql::Arg::MaybeStr(v) => q.bind(v),
             };
         }
         q

@@ -4,8 +4,10 @@
 //!
 //! A row is written inside the caller's transaction, so the change and its
 //! audit row commit or roll back together, as in Django. The `TASK_*` values
-//! exist in the column's ENUM only from db-scripts alter 1.99; without them
-//! MySQL (strict mode) refuses the row and the whole write fails.
+//! exist in the column's ENUM only from db-scripts alter 1.99, and the user
+//! administration values (`USER_*`, `ROLE_LINK_*`, `ORG_LINK_VERIFY`) only
+//! from alter 2.00; without them MySQL (strict mode) refuses the row and the
+//! whole write fails.
 
 use serde_json::Value;
 use sqlx::MySqlConnection;
@@ -42,6 +44,18 @@ pub enum Action {
     PushCampaignCancel,
     /// The push settings changed.
     PushConfigUpdate,
+    /// An Admin edited a user.
+    UserUpdate,
+    /// An Admin deleted (soft-deleted) a user.
+    UserDelete,
+    /// An Admin exported users or role requests.
+    UserExport,
+    /// A role link verified or un-verified.
+    RoleLinkVerify,
+    /// A role link removed.
+    RoleLinkDelete,
+    /// An organisation link verified or un-verified.
+    OrgLinkVerify,
 }
 
 impl Action {
@@ -61,6 +75,12 @@ impl Action {
             Self::PushCampaignCreate => "PUSH_CAMPAIGN_CREATE",
             Self::PushCampaignCancel => "PUSH_CAMPAIGN_CANCEL",
             Self::PushConfigUpdate => "PUSH_CONFIG_UPDATE",
+            Self::UserUpdate => "USER_UPDATE",
+            Self::UserDelete => "USER_DELETE",
+            Self::UserExport => "USER_EXPORT",
+            Self::RoleLinkVerify => "ROLE_LINK_VERIFY",
+            Self::RoleLinkDelete => "ROLE_LINK_DELETE",
+            Self::OrgLinkVerify => "ORG_LINK_VERIFY",
         }
     }
 }
@@ -143,6 +163,12 @@ mod tests {
             (Action::TaskResubmit, "TASK_RESUBMIT"),
             (Action::NotifBroadcastDelAll, "NOTIF_BROADCAST_DEL_ALL"),
             (Action::PushConfigUpdate, "PUSH_CONFIG_UPDATE"),
+            (Action::UserUpdate, "USER_UPDATE"),
+            (Action::UserDelete, "USER_DELETE"),
+            (Action::UserExport, "USER_EXPORT"),
+            (Action::RoleLinkVerify, "ROLE_LINK_VERIFY"),
+            (Action::RoleLinkDelete, "ROLE_LINK_DELETE"),
+            (Action::OrgLinkVerify, "ORG_LINK_VERIFY"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

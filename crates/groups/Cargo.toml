@@ -15,7 +15,6 @@ chrono.workspace = true
 moka.workspace = true
 notify.workspace = true
 platform.workspace = true
-profile.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

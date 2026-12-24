@@ -1,8 +1,8 @@
 # Identity: login proxies (`crates/identity`)
 
-The identity module forwards the four login calls to the authserver and wraps the answer in the μLearn envelope. It holds no passwords, issues no tokens and reads no database tables. Token **checking** is a platform service: see [auth-and-tokens.md](../platform/auth-and-tokens.md).
+The identity module forwards the four login calls to the authserver and wraps the answer in the μLearn envelope. The login calls hold no passwords, issue no tokens and read no database tables. Since wave 2 the module also serves the password reset under `dashboard/user/` (`forgot-password/`, `reset-password/verify-token/{token}/`, `reset-password/{token}/`), which reads `forgot_password` and writes the `user` password; it is described with the other user routes in [users/](../users/README.md#behaviour). Token **checking** is a platform service: see [auth-and-tokens.md](../platform/auth-and-tokens.md).
 
-All four routes are **public**, because the caller has no access token yet.
+All four login routes are **public**, because the caller has no access token yet. So are the three reset routes.
 
 ## Routes
 

@@ -30,6 +30,8 @@ pub const ENABLER: &str = "Enabler";
 pub const CAMPUS_STAFF: &[&str] = &[CAMPUS_LEAD, LEAD_ENABLER, ENABLER];
 /// `RoleType.COMPANY`.
 pub const COMPANY: &str = "Company";
+/// `RoleType.STUDENT`: given with a college membership.
+pub const STUDENT: &str = "Student";
 /// The fixed role titles (`RoleType`). None of them is ever an
 /// interest-group member label.
 pub const FIXED: [&str; 24] = [

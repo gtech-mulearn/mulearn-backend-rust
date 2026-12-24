@@ -25,6 +25,26 @@ fn pbkdf2_sha1_b64(password: &str, salt: &str, iterations: u32) -> String {
     STANDARD.encode(out)
 }
 
+/// Shortest new password accepted, in characters (the clients' rule).
+pub const MIN_PASSWORD_CHARS: usize = 8;
+
+/// Why a new password is refused, in DRF's words, or `None` when it is fine.
+///
+/// ```
+/// use platform::password::new_password_problem;
+/// assert_eq!(new_password_problem("short"), Some("Ensure this field has at least 8 characters.".to_owned()));
+/// assert_eq!(new_password_problem("         "), Some("This field may not be blank.".to_owned()));
+/// assert_eq!(new_password_problem(" pass word "), None);
+/// ```
+#[must_use]
+pub fn new_password_problem(new: &str) -> Option<String> {
+    if new.trim().is_empty() {
+        return Some(crate::form::BLANK.to_owned());
+    }
+    (new.chars().count() < MIN_PASSWORD_CHARS)
+        .then(|| format!("Ensure this field has at least {MIN_PASSWORD_CHARS} characters."))
+}
+
 /// Django `check_password(password, encoded)` for PBKDF2 hashes.
 ///
 /// Unusable (`!...`), empty and unknown formats never match.

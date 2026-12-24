@@ -16,6 +16,10 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod upload;
+
+pub use upload::{PictureTexts, Upload, check_picture, picture_upload, uploaded_file};
+
 /// Which picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picture {
@@ -78,33 +82,6 @@ pub fn is_image(bytes: &[u8]) -> bool {
         || bytes.starts_with(b"GIF87a")
         || bytes.starts_with(b"GIF89a")
         || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
-}
-
-/// A file sent in a multipart body.
-#[derive(Debug)]
-pub struct Upload {
-    /// The type the client named (`""` when none).
-    pub content_type: String,
-    /// The file's bytes.
-    pub bytes: bytes::Bytes,
-}
-
-/// The file sent in the multipart field `name`, the last one when repeated
-/// (DRF `request.FILES.get(name)`): a part with a file name. `None` when
-/// the body is not multipart, cannot be read or has no such file.
-pub async fn uploaded_file(
-    form: Result<axum::extract::Multipart, axum::extract::multipart::MultipartRejection>,
-    name: &str,
-) -> Option<Upload> {
-    let mut form = form.ok()?;
-    let mut file = None;
-    while let Some(field) = form.next_field().await.ok()? {
-        if field.name() == Some(name) && field.file_name().is_some() {
-            let content_type = field.content_type().unwrap_or("").to_owned();
-            file = Some(Upload { content_type, bytes: field.bytes().await.ok()? });
-        }
-    }
-    file
 }
 
 /// Resolves picture URLs against the media directory.
@@ -246,6 +223,19 @@ impl MediaStore {
         written
     }
 
+    /// [`Self::replace`] for a route: an id that is not a plain id is the
+    /// 400 `unknown` (no such user), any other failure a 500.
+    ///
+    /// # Errors
+    /// As above.
+    pub async fn store(&self, kind: Picture, id: &str, bytes: &[u8], unknown: &str) -> Result<(), crate::ApiError> {
+        match self.replace(kind, id, bytes).await {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => Err(crate::ApiError::bad(unknown)),
+            Err(e) => Err(crate::ApiError::internal(e)),
+        }
+    }
+
     /// Removes the picture of `id`; `Ok(false)` when there was none (an id
     /// that is not a plain id has none).
     ///
@@ -254,6 +244,28 @@ impl MediaStore {
     pub async fn remove(&self, kind: Picture, id: &str) -> std::io::Result<bool> {
         let Some(path) = self.path(kind, id) else { return Ok(false) };
         match tokio::fs::remove_file(&path).await {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Hides the picture of `id` (ADR 0012): it moves to
+    /// `hidden/<kind>/<id>.<random>.png`, out of the URL every reader
+    /// builds and under a name no one can guess, so support can still bring
+    /// it back during the grace period. `Ok(false)` when there was none.
+    ///
+    /// # Errors
+    /// Any I/O error other than the picture not existing.
+    pub async fn hide(&self, kind: Picture, id: &str) -> std::io::Result<bool> {
+        let Some(path) = self.path(kind, id) else { return Ok(false) };
+        let dir = self.root.join("hidden").join(kind.dir());
+        let hidden = dir.join(format!("{id}.{}.png", uuid::Uuid::new_v4().simple()));
+        if !tokio::fs::try_exists(&path).await? {
+            return Ok(false);
+        }
+        tokio::fs::create_dir_all(&dir).await?;
+        match tokio::fs::rename(&path, &hidden).await {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(e) => Err(e),
@@ -283,91 +295,4 @@ impl MediaStore {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn only_existing_safe_files_get_urls() {
-        let dir = std::env::temp_dir().join(format!("mulearn-media-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("user/profile")).unwrap();
-        std::fs::write(dir.join("user/profile/u1.png"), b"x").unwrap();
-        let m = MediaStore::new(&dir, "http://b");
-        let got = m.urls(Picture::Profile, vec!["u1".into(), "u2".into(), "../u1".into()]).await;
-        assert_eq!(got, vec![Some("http://b/muback-media/user/profile/u1.png".into()), None, None]);
-        assert_eq!(m.url_if_exists(Picture::Cover, "u1").await, None);
-        assert_eq!(m.profile_and_cover("u1").await, (Some("http://b/muback-media/user/profile/u1.png".into()), None));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    async fn sent(body: &'static str) -> Option<Upload> {
-        use axum::extract::FromRequest;
-        let req = axum::http::Request::builder()
-            .header("content-type", "multipart/form-data; boundary=B")
-            .body(axum::body::Body::from(body.replace('\n', "\r\n")))
-            .unwrap();
-        uploaded_file(axum::extract::Multipart::from_request(req, &()).await, "image").await
-    }
-
-    #[tokio::test]
-    async fn the_last_named_file_is_the_upload() {
-        use axum::extract::FromRequest;
-        let two = "--B\nContent-Disposition: form-data; name=\"image\"; filename=\"a.png\"\nContent-Type: image/png\n\nfirst\n\
-                   --B\nContent-Disposition: form-data; name=\"image\"; filename=\"b.gif\"\nContent-Type: image/gif\n\nsecond\n--B--\n";
-        let got = sent(two).await.unwrap();
-        assert_eq!((got.content_type.as_str(), &got.bytes[..]), ("image/gif", &b"second"[..]));
-        let text = "--B\nContent-Disposition: form-data; name=\"image\"\n\nnot a file\n--B--\n";
-        assert!(sent(text).await.is_none(), "a plain field is not a file");
-        let other = "--B\nContent-Disposition: form-data; name=\"cover\"; filename=\"a.png\"\n\nx\n--B--\n";
-        assert!(sent(other).await.is_none());
-        assert!(sent("garbage").await.is_none());
-        let rejected = axum::http::Request::builder().body(axum::body::Body::empty()).unwrap();
-        assert!(uploaded_file(axum::extract::Multipart::from_request(rejected, &()).await, "image").await.is_none());
-    }
-
-    #[tokio::test]
-    async fn pictures_are_replaced_whole_and_removed_once() {
-        let dir = std::env::temp_dir().join(format!("mulearn-media-put-{}", std::process::id()));
-        let m = MediaStore::new(&dir, "http://b");
-        m.replace(Picture::ImpactProject, "p1", b"one").await.unwrap();
-        m.replace(Picture::ImpactProject, "p1", b"two").await.unwrap();
-        let folder = dir.join("impact_project/image");
-        assert_eq!(std::fs::read(folder.join("p1.png")).unwrap(), b"two");
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "no temporary file is left");
-        let refused = m.replace(Picture::ImpactProject, "../p1", b"x").await.unwrap_err();
-        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
-        assert!(m.remove(Picture::ImpactProject, "p1").await.unwrap());
-        assert!(!m.remove(Picture::ImpactProject, "p1").await.unwrap());
-        assert!(!m.remove(Picture::ImpactProject, "../p1").await.unwrap());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_failed_write_keeps_the_old_picture() {
-        let dir = std::env::temp_dir().join(format!("mulearn-media-fail-{}", std::process::id()));
-        let m = MediaStore::new(&dir, "http://b");
-        m.replace(Picture::Cover, "u1", b"old").await.unwrap();
-        // A folder where the picture should be: the rename fails.
-        std::fs::create_dir_all(dir.join("user/cover/u2.png/x")).unwrap();
-        assert!(m.replace(Picture::Cover, "u2", b"new").await.is_err());
-        let names: Vec<_> =
-            std::fs::read_dir(dir.join("user/cover")).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(names.len(), 2, "only u1.png and the u2.png folder: {names:?}");
-        assert_eq!(std::fs::read(dir.join("user/cover/u1.png")).unwrap(), b"old");
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn listing_keeps_only_png_files_with_safe_ids() {
-        let dir = std::env::temp_dir().join(format!("mulearn-media-list-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("user/profile")).unwrap();
-        for name in ["a1.png", "b-2.png", "c3.jpg", "bad id.png", ".png"] {
-            std::fs::write(dir.join("user/profile").join(name), b"x").unwrap();
-        }
-        let m = MediaStore::new(&dir, "http://b");
-        let mut got: Vec<_> = m.list_ids(Picture::Profile).unwrap().into_iter().collect();
-        got.sort();
-        assert_eq!(got, vec![Box::from("a1"), Box::from("b-2")]);
-        assert!(m.list_ids(Picture::Cover).unwrap().is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-}
+mod tests;

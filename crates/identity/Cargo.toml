@@ -10,10 +10,13 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 bytes.workspace = true
+chrono.workspace = true
 platform.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

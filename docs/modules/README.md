@@ -5,7 +5,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | Module | Routes | Who can call | Docs |
 |---|---|---|---|
 | `platform` | `/healthz`, `/readyz`, `/metrics` only | operations | [platform/](platform/README.md) |
-| `identity` | `auth/user-authentication/`, `google-mobile/`, `apple-mobile/`, `refresh-token/` | anyone (public) | [identity/](identity/README.md) |
+| `identity` | `auth/user-authentication/`, `google-mobile/`, `apple-mobile/`, `refresh-token/`; `dashboard/user/forgot-password/`, `reset-password/verify-token/{token}/`, `reset-password/{token}/` (wave 2) | anyone (public) | [identity/](identity/README.md) |
 | `leaderboard` | `leaderboard/*`, 9 operations | anyone (public) | [leaderboard/](leaderboard/README.md) |
 | `profile` | `dashboard/profile/*`, 21 operations | own data: logged-in owner; public profiles: anyone | [profile/](profile/README.md) |
 | `catalog` | `dashboard/location/*/list/`, `public/list/{country,state,district,college}/`, `dashboard/college/`, `{id}/`, `change-college/`, `dashboard/location/{level}/` and `{id}/`, `dashboard/community-partner/` and `{id}/` (wave 1) | lists and partner reads: anyone (public); `change-college`: logged-in owner; location admin: Admins; partner writes: `community_partner.write` | [catalog/](catalog/README.md) |
@@ -16,6 +16,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `tasks` | `dashboard/task/list-task-type/`, `task-type/{id}/`, `channel/`, `ig/`, `organization/`, `level/`, `task-types/`, `events/`, `task/`, `active/`, `inactive/`, `{id}/` (wave 2, in progress) | reference lists: login; task types and `events/`: Admins; staff tasks: Admins, Fellow, Associate | [tasks/](tasks/README.md) |
 | `groups` | `dashboard/ig/`, `get/{pk}/`, `list/`, `{pk}/join/`, `{pk}/leave/`, `request/`, `request/{pk}/`, `{pk}/activate/`, `{pk}/deactivate/`, `{pk}/`, `impact-projects/public/`, `{pk}/impact-projects/…` (wave 2) | lists: login or anyone; requests: Admins and Company; status and create: Admins, IG Lead; edits: a group's managers; delete: Admins | [groups/](groups/README.md) |
 | `achievements` | `dashboard/achievement/list/`, `eligible/`, `progress/`, `claim/{id}/`, `issue-vc/`, `list/user/{muid}/`, `create/`, `update/{id}/`, `delete/{id}/`, `simulate/…`, `debug/…`, `rules/…`, `manual-issue/`, `revoke/`, `audit/{muid}/`, `issued-log/`, `bulk-issue/…` (wave 2) | learner routes: login; public list: anyone; the rest: Admins and the Achievement Management capability | [achievements/](achievements/README.md) |
+| `users` | `dashboard/user/`, `csv/`, `{user_id}/`, `info/`, `preferences/`, `organization/`, `organization/list/`, `profile/update/`, `search/`, `verification/`, `verification/csv/`, `verification/{link_id}/`, `unverified-org-links/`, `unverified-org-links/{link_id}/` (wave 2, 21 operations; the password-reset trio is in `identity`) | own data: login; directory: anyone; admin tools and verification: Admins, Campus Leads for their college's organisation links | [users/](users/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

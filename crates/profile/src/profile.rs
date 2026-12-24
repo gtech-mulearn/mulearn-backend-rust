@@ -235,7 +235,7 @@ async fn render(st: &ProfileState, u: UserCore) -> ApiResult<Response> {
         profile_pic,
         cover_pic,
         interest_groups: igs,
-        max_interest_groups: users::max_interest_groups(u.level_order),
+        max_interest_groups: platform::ig_limits::max_interest_groups(u.level_order),
         is_public: u.is_public,
         percentile: karma::percentile(&snap, u.karma.unwrap_or(0)),
     };

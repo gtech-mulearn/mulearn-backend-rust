@@ -9,7 +9,7 @@
 //!   [`auth::MaybeUser`] and [`auth::MaybeUserStrict`] extractors.
 //! * [`permission`]: named permissions granted by verified roles (ADR 0021), and [`capability`]: Django's dynamic management grants.
 //! * [`client_ip`] and [`throttle`]: the caller's address behind trusted proxies, and per-client limits.
-//! * [`form`]: request bodies and DRF's field rules; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
+//! * [`form`]: request bodies and DRF's field rules; [`user_fields`]: the checks of a user's editable columns; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
 //!   Django password hashes, Discord sync queue, datetime text; [`dateparse`]: Django's ISO date filters.
@@ -24,12 +24,14 @@ pub mod capability;
 pub mod celery;
 pub mod client_ip;
 pub mod config;
+pub mod csv_export;
 pub mod dateparse;
 pub mod db;
 pub mod django_cache;
 pub mod envelope;
 pub mod form;
 pub mod http;
+pub mod ig_limits;
 pub mod ig_media;
 pub mod in_use;
 pub mod json_text;
@@ -49,6 +51,7 @@ pub mod telemetry;
 pub mod throttle;
 pub mod time;
 pub mod token;
+pub mod user_fields;
 pub mod webhook;
 
 pub use envelope::{ApiError, ApiResult};

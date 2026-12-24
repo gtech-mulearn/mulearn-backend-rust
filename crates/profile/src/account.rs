@@ -102,7 +102,7 @@ pub async fn edit_get(State(st): State<ProfileState>, user: AuthUser) -> ApiResu
 /// password is stored exactly as typed. The current password is checked as
 /// typed first, then trimmed: Django's form trimmed both fields, so accounts
 /// whose hash was made from a trimmed value can still change their password.
-/// The new password needs at least [`MIN_PASSWORD_CHARS`] characters and must
+/// The new password needs at least [`password::MIN_PASSWORD_CHARS`] characters and must
 /// not be only whitespace; the dashboard and the app already require 8.
 pub async fn change_password(
     State(st): State<ProfileState>,
@@ -127,7 +127,7 @@ pub async fn change_password(
     };
     let current = field("current_password");
     let new = field("password");
-    if let Some(problem) = new.as_deref().and_then(new_password_problem) {
+    if let Some(problem) = new.as_deref().and_then(password::new_password_problem) {
         errors.add("password", problem);
     }
     let (Some(current), Some(new), true) = (current, new, errors.is_empty()) else {
@@ -151,26 +151,6 @@ pub async fn change_password(
     let hash = password::make_async(new).await.map_err(ApiError::internal)?;
     sqlx::query("UPDATE `user` SET password = ? WHERE id = ?").bind(hash).bind(user.id()).execute(pool).await?;
     Ok(envelope::ok_message("New Password Saved Successfully"))
-}
-
-/// Shortest new password accepted, in characters (the clients' rule).
-pub const MIN_PASSWORD_CHARS: usize = 8;
-
-/// Why a new password is refused, in DRF's words, or `None` when it is fine.
-///
-/// ```
-/// use profile::account::new_password_problem;
-/// assert_eq!(new_password_problem("short"), Some("Ensure this field has at least 8 characters.".to_owned()));
-/// assert_eq!(new_password_problem("         "), Some("This field may not be blank.".to_owned()));
-/// assert_eq!(new_password_problem(" pass word "), None);
-/// ```
-#[must_use]
-pub fn new_password_problem(new: &str) -> Option<String> {
-    if new.trim().is_empty() {
-        return Some(platform::form::BLANK.to_owned());
-    }
-    (new.chars().count() < MIN_PASSWORD_CHARS)
-        .then(|| format!("Ensure this field has at least {MIN_PASSWORD_CHARS} characters."))
 }
 
 /// The current password as typed, or else trimmed (hashes Django made from a

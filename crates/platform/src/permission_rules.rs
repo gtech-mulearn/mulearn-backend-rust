@@ -101,4 +101,28 @@ pub const RULES: &[Rule] = &[
         capability: Some(capability::kind::ACHIEVEMENT_MANAGEMENT),
         django: "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`",
     },
+    Rule {
+        permission: Permission::UserManage,
+        name: "user.manage",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/`",
+    },
+    Rule {
+        permission: Permission::RoleVerify,
+        name: "role.verify",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/`",
+    },
+    Rule {
+        permission: Permission::OrgLinkVerify,
+        name: "org_link.verify",
+        everywhere: &[role::ADMINS, role::CAMPUS_LEAD],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college",
+    },
 ];

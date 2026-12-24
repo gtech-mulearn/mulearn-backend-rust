@@ -965,7 +965,6 @@ dependencies = [
  "moka",
  "notify",
  "platform",
- "profile",
  "proptest",
  "serde",
  "serde_json",
@@ -1288,11 +1287,14 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
+ "chrono",
  "platform",
  "reqwest",
  "serde_json",
+ "sqlx",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -1797,7 +1799,9 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dotenvy",
+ "flate2",
  "form_urlencoded",
+ "futures-util",
  "hmac 0.12.1",
  "http",
  "http-body-util",
@@ -2463,6 +2467,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "events",
+ "flate2",
  "groups",
  "hmac 0.12.1",
  "http-body-util",
@@ -2481,6 +2486,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "users",
  "uuid",
  "zip",
 ]
@@ -3255,6 +3261,21 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+]
+
+[[package]]
+name = "users"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "platform",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

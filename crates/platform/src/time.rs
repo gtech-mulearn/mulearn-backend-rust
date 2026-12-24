@@ -32,6 +32,18 @@ pub fn now_micros() -> NaiveDateTime {
     now.with_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now)
 }
 
+/// The date in India (UTC+05:30, no daylight saving) at the UTC time `now`:
+/// Django's `DateTimeUtils.get_ist_today`.
+///
+/// ```
+/// let at = |h, m| chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap().and_hms_opt(h, m, 0).unwrap();
+/// assert_eq!(platform::time::ist_date(at(18, 29)).to_string(), "2026-12-20");
+/// assert_eq!(platform::time::ist_date(at(18, 30)).to_string(), "2026-12-21");
+/// ```
+pub fn ist_date(now: NaiveDateTime) -> chrono::NaiveDate {
+    (now + chrono::Duration::minutes(330)).date()
+}
+
 /// `t` without its fraction: Django's `DateTimeUtils.format_time`, which its
 /// `get_current_utc_time` applies. A column written from that value holds
 /// the second Django truncated to, where MySQL would round a fraction.

@@ -21,7 +21,6 @@ use serde_json::{Value, json};
 use sqlx::{MySql, MySqlPool, Transaction};
 
 use crate::ProfileState;
-use crate::users;
 
 /// `GET ig-edit/`: `[{id, name}]` of the caller's active learner groups.
 pub async fn list(State(st): State<ProfileState>, user: AuthUser) -> ApiResult<Response> {
@@ -59,7 +58,7 @@ fn parse_ids(body: &Body) -> Result<Vec<String>, ApiError> {
 }
 
 async fn check_ids(pool: &MySqlPool, user_id: &str, ids: &[String]) -> ApiResult<()> {
-    let max = users::max_interest_groups(users::level_order(pool, user_id).await?);
+    let max = platform::ig_limits::for_user(pool, user_id).await?;
     if ids.len() > usize::from(max) {
         return Err(field_error(format!("Cannot select more than {max} interest groups")));
     }
