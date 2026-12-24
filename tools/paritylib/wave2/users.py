@@ -161,7 +161,7 @@ def user_writes(fx: dict, seed: int) -> list[dict]:
     edited, pending, resetter = fx["edited"][0], fx["pending"][0], fx["resetter"]
 
     def add(name, method, path, who="admin", body=None, check=("u_columns", "u_roles", "u_orgs", "u_igs", "u_audit",
-                                                                "u_tokens"), **kw):
+                                                                "u_tokens", "u_proof"), **kw):
         sent = {} if body is None else {"body": body}
         reqs.append({"name": f"u:{name}", "method": method, "path": U + path, "token": tok.get(who),
                      "meta": {"seed": s, "users": fx}, "check": check, **sent, **kw})
@@ -243,6 +243,8 @@ USER_CHECKS = {
                     'ROLE_LINK_VERIFY', 'ROLE_LINK_DELETE', 'ORG_LINK_VERIFY') ORDER BY 1, 2, 3, 4""",
     "u_tokens": """SELECT user_id, IF(id IN ({tokens}), id, 'new'), IF(expiry > UTC_TIMESTAMP(), 'live', 'expired')
                    FROM forgot_password WHERE user_id IN ({ids}) ORDER BY 1, 2, 3""",
+    "u_proof": """SELECT id, IFNULL(email_verified_via, '-'), IF(email_verified_at IS NULL, '-', 'set')
+                  FROM user WHERE id IN ({ids}) ORDER BY id""",
 }
 
 

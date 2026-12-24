@@ -12,7 +12,7 @@ from ..core import canon, general, norm, sql
 from ..wave1.oracle import response
 from .rules import NO_CHANGE, rows
 
-CHECKS = ("u_columns", "u_roles", "u_orgs", "u_igs", "u_audit", "u_tokens")
+CHECKS = ("u_columns", "u_roles", "u_orgs", "u_igs", "u_audit", "u_tokens", "u_proof")
 STEP = re.compile(r"\.(\w+)|\[(\d+)\]")
 NO_GET = 'Method "GET" not allowed.'
 OWN = "You can't change your own roles. Ask another admin."
@@ -296,8 +296,9 @@ def r_short_password(req, dj, rs, diffs, ctx):
 
 def r_reset_tokens(req, dj, rs, diffs, ctx):
     """W2-USR-25: a reset ends every reset link of the user. Rust's copy sets the password here, where
-    Django's set it in `reset-short` (W2-USR-14)."""
-    if case(req) != "reset" or not paths(diffs) <= {"<rows:u_tokens>", "<rows:u_columns>"}:
+    Django's set it in `reset-short` (W2-USR-14), and records an unproven address as proven by the link
+    (W2-REG-37)."""
+    if case(req) != "reset" or not paths(diffs) <= {"<rows:u_tokens>", "<rows:u_columns>", "<rows:u_proof>"}:
         return None
     a, b = rows(diffs, "u_tokens")
     users = {r[0] for r in b["removed"]}
@@ -309,7 +310,13 @@ def r_reset_tokens(req, dj, rs, diffs, ctx):
             len(cb["added"]) == len(cb["removed"]) == 1 and cb["added"][0][:-1] == cb["removed"][0][:-1]
             and cb["removed"][0][-1] == "-" and cb["added"][0][-1] != "-"):
         return None
-    return f"{len(b['removed'])} reset links ended; Django ended {len(a['removed'])}"
+    pa, pb = rows(diffs, "u_proof")
+    user = next(iter(users))
+    if pa != NO_CHANGE or pb != NO_CHANGE and not (
+            pb["removed"] == [[user, "-", "-"]] and pb["added"] == [[user, "password_reset", "set"]]):
+        return None
+    proved = "; the address marked proven by the link" if pb != NO_CHANGE else ""
+    return f"{len(b['removed'])} reset links ended; Django ended {len(a['removed'])}{proved}"
 
 
 def r_soft_delete(req, dj, rs, diffs, ctx):
@@ -320,7 +327,7 @@ def r_soft_delete(req, dj, rs, diffs, ctx):
     user = last_id(req)
     if a["added"] or [r[0] for r in a["removed"]] != [user] or [r[0] for r in b["added"]] != [user]:
         return None
-    links_kept = all(rows(diffs, c)[1] == NO_CHANGE for c in ("u_roles", "u_orgs", "u_igs", "u_tokens"))
+    links_kept = all(rows(diffs, c)[1] == NO_CHANGE for c in ("u_roles", "u_orgs", "u_igs", "u_tokens", "u_proof"))
     if b["added"][0][10:12] != ["set", "set"] or not links_kept:
         return None
     return "suspended, its links kept" if audited(diffs, "USER_DELETE", user) else None

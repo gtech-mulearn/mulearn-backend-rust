@@ -136,6 +136,31 @@ def r_new_start(req, dj, rs, diffs, ctx):
     return None
 
 
+EMAIL_ROUTES = {  # case: (Rust's status, then the answer's keys, its error_code, or None for the login refusal)
+    "w-ev-status": (200, ["email", "verified", "verified_at", "via", "has_password"]),
+    "w-ev-status-anon": (403, None),
+    "w-ev-send-invalid": (400, "invalid_email"),
+    "w-ev-verify-none": (400, "code_expired"),
+    "w-ev-confirm-none": (400, "code_expired"),
+}
+
+
+def r_new_email(req, dj, rs, diffs, ctx):
+    """W2-REG-37: the email verification routes are new (Django: 404)."""
+    want = EMAIL_ROUTES.get(case(req))
+    j = rs["json"]
+    if want is None or dj["status"] != 404 or rs["status"] != want[0] or not isinstance(j, dict) or not kept(diffs):
+        return None
+    status, shape = want
+    if isinstance(shape, list):
+        ok = list((j.get("response") or {}).keys()) == shape
+    elif shape is None:
+        ok = j.get("statusCode") == 1000
+    else:
+        ok = (j.get("message") or {}).get("error_code") == shape and j.get("statusCode") == status
+    return "a new email verification route" if ok else None
+
+
 def r_big_year(req, dj, rs, diffs, ctx):
     """W2-REG-34: a year beyond the INT column is a field error (Django: MySQL refused it, 500)."""
     if case(req) == "w-org-big-year" and dj["status"] == 500 and rs["status"] == 400 and general(rs) == BIG_YEAR \
@@ -146,4 +171,4 @@ def r_big_year(req, dj, rs, diffs, ctx):
 
 RULES = [("W2-REG-13", r_order), ("W2-REG-14", r_places), ("W2-REG-15", r_not_text), ("W2-REG-16", r_not_object),
          ("W2-REG-10", r_clean_items), ("W2-REG-10", r_refused_items), ("W2-REG-26", r_new_start),
-         ("W2-REG-34", r_big_year)]
+         ("W2-REG-34", r_big_year), ("W2-REG-37", r_new_email)]

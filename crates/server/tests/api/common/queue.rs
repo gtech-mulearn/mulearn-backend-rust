@@ -43,3 +43,22 @@ fn args_of(raw: &str, task: &str) -> Option<Value> {
     let body: Value = serde_json::from_slice(&body).ok()?;
     Some(body[0].clone())
 }
+
+/// The Redis database of Django's cache in every test app.
+pub const CACHE: &str = "redis://127.0.0.1:6390/1";
+
+/// Waits up to 5 s for the newest `send_email` to `email` rendered with the
+/// mail template `template` (the last part of its path), and answers its
+/// context.
+pub async fn wait_for_mail(template: &str, email: &str) -> Value {
+    for _ in 0..100 {
+        let found = queued("mu_celery.task.send_email").await.into_iter().find(|args| {
+            args[0]["email"] == email && args[2].as_array().and_then(|a| a.last()).is_some_and(|t| t == template)
+        });
+        if let Some(args) = found {
+            return args[0].clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no {template} mail to {email} queued");
+}

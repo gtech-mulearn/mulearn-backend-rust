@@ -17,16 +17,26 @@ async fn account_edit_validates_then_saves() {
         .await
         .unwrap();
 
-    let bad = t
-        .json("PATCH", &format!("{P}/"), Some(&tok), &json!({"gender": "Robot", "email": "nope", "dob": "31-12-2001"}))
-        .await;
+    let bad = t.json("PATCH", &format!("{P}/"), Some(&tok), &json!({"gender": "Robot", "dob": "31-12-2001"})).await;
     assert_eq!(bad.status, 400, "{}", bad.json);
     assert!(mentions(&bad, r#"\"Robot\" is not a valid choice."#), "{}", bad.json);
-    assert!(mentions(&bad, "Enter a valid email address."));
     assert!(bad.response()["dob"].is_array());
 
-    let taken = t.json("PATCH", &format!("{P}/"), Some(&tok), &json!({"email": other_email})).await;
-    assert!(mentions(&taken, "user with this email already exists."), "{}", taken.json);
+    // Another inbox, valid or not, taken or not, goes through the verified
+    // change flow; the refusal comes before any field is looked at.
+    for email in [json!("nope"), json!(other_email), json!(5)] {
+        let moved = t.json("PATCH", &format!("{P}/"), Some(&tok), &json!({"email": email, "gender": "Robot"})).await;
+        assert_eq!(moved.status, 400, "{}", moved.json);
+        assert_eq!(moved.json["message"]["error_code"], "email_change_requires_verification", "{}", moved.json);
+        assert_eq!(moved.general(), Some("To change your email, use Account settings → Change email."));
+    }
+    let own: String =
+        sqlx::query_scalar("SELECT email FROM `user` WHERE id = ?").bind(&user.id).fetch_one(&t.pool).await.unwrap();
+    let same =
+        t.json("PATCH", &format!("{P}/"), Some(&tok), &json!({"email": format!("  {}  ", own.to_uppercase())})).await;
+    assert_eq!(same.ok()["email"], own.to_uppercase(), "the same inbox in other letters is saved as sent, trimmed");
+    let restore = t.json("PATCH", &format!("{P}/"), Some(&tok), &json!({"email": own})).await;
+    assert_eq!(restore.ok()["email"], own);
 
     let college: String =
         sqlx::query_scalar("SELECT id FROM organization WHERE org_type = 'College' ORDER BY id LIMIT 1")
@@ -189,9 +199,6 @@ async fn account_edit_rejects_each_bad_field_like_drf() {
         "full_name",
         "no more than 150",
     );
-    field(&t.json("PATCH", &path, Some(&tok), &json!({"email": ["a@b.c"]})).await, "email", "Not a valid string.");
-    let long = format!("{}@mulearn.test", "a".repeat(200));
-    field(&t.json("PATCH", &path, Some(&tok), &json!({"email": long})).await, "email", "no more than 200 characters");
     field(
         &t.json("PATCH", &path, Some(&tok), &json!({"mobile": "1234567890123456"})).await,
         "mobile",

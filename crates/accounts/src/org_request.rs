@@ -19,7 +19,7 @@ use platform::form::{Body, CharSpec, Errors, integer_field, primary_key_field};
 use platform::throttle::{Limiter, Rate};
 use serde_json::Value;
 
-use crate::{AccountsState, body};
+use crate::AccountsState;
 
 /// The organisation types a request may name (`OrganizationType`).
 pub const TYPES: [&str; 4] = ["College", "Company", "Community", "School"];
@@ -71,7 +71,7 @@ pub async fn create(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     st.org_requests.check(user.id())?;
-    let body = body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let mut errors = Errors::default();
     let title = keep(&mut errors, "title", body.char("title", &CharSpec::text(100), true));
     let kind = keep(&mut errors, "org_type", org_type(&body));

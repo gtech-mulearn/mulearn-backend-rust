@@ -37,7 +37,7 @@ use platform::{bind_args, memo, py};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlPool;
 
-use crate::{AccountsState, body};
+use crate::AccountsState;
 
 /// Organisations as `(id, title)` rows.
 const ORGS: &str = "SELECT id, title FROM organization";
@@ -163,7 +163,7 @@ async fn labelled_where(
 
 /// `POST state/list/`: the states of `country`.
 pub async fn states(State(st): State<AccountsState>, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
-    let body = body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let mut w = Where::default();
     by_id(&mut w, "country_id", body.get("country"));
     let rows = labelled_where(&st.core.pool, ("SELECT id, name FROM state", "name"), &w, "name, id").await?;
@@ -172,7 +172,7 @@ pub async fn states(State(st): State<AccountsState>, headers: HeaderMap, bytes: 
 
 /// `POST district/list/`: the districts of the zones of `state`.
 pub async fn districts(State(st): State<AccountsState>, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
-    let body = body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let mut w = Where::default();
     by_id(&mut w, "z.state_id", body.get("state"));
     let select = "SELECT d.id, d.name FROM district d JOIN zone z ON z.id = d.zone_id";
@@ -182,7 +182,7 @@ pub async fn districts(State(st): State<AccountsState>, headers: HeaderMap, byte
 
 /// `POST schools/list/`: the schools of `district`.
 pub async fn schools(State(st): State<AccountsState>, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
-    let body = body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let mut w = Where::default();
     w.and("org_type = 'School'", []);
     by_id(&mut w, "district_id", body.get("district"));
@@ -208,7 +208,7 @@ fn search(body: &Body) -> Result<Option<String>, ApiError> {
 /// a district, shows [`SEARCH_CAP`] colleges, a district browse
 /// [`DISTRICT_CAP`].
 pub async fn colleges(State(st): State<AccountsState>, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
-    let body = body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let text = search(&body)?;
     let mut w = Where::default();
     w.and("org_type = 'College'", []);

@@ -17,7 +17,7 @@ pub use fixtures::*;
 use http_body_util::BodyExt as _;
 use platform::Core;
 use platform::config::Settings;
-pub use queue::{BROKER, wait_for_task};
+pub use queue::{BROKER, CACHE, wait_for_mail, wait_for_task};
 pub use roles::{PLAIN, grant, reset};
 use serde_json::Value;
 use sqlx::MySqlPool;

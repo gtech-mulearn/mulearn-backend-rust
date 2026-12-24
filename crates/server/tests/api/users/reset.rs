@@ -6,6 +6,7 @@ use sqlx::MySqlPool;
 
 use super::{U, bare, lock};
 use crate::common::{Pending, TestApp, wait_for_task};
+use crate::email_verification::{proof, restore, save};
 
 async fn tokens(pool: &MySqlPool, user: &str) -> Vec<String> {
     sqlx::query_scalar("SELECT id FROM forgot_password WHERE user_id = ? ORDER BY created_at, id")
@@ -84,8 +85,7 @@ async fn a_link_resets_once_and_takes_every_other_link_with_it() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
     let user = bare(&t.pool, 6).await;
-    let saved: Option<String> =
-        sqlx::query_scalar("SELECT password FROM `user` WHERE id = ?").bind(&user.id).fetch_one(&t.pool).await.unwrap();
+    let saved = save(&t.pool, &user.id).await;
     let verify = |token: &str| format!("{U}/reset-password/verify-token/{token}/");
     let reset = |token: &str| format!("{U}/reset-password/{token}/");
 
@@ -112,18 +112,30 @@ async fn a_link_resets_once_and_takes_every_other_link_with_it() {
     }
     t.json("POST", &reset("no-such-token"), None, &json!({})).await.assert_bad("Invalid Token");
 
+    sqlx::query("UPDATE `user` SET email_verified_at = NULL, email_verified_via = NULL WHERE id = ?")
+        .bind(&user.id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
     let res = t.json("POST", &reset(&second), None, &json!({"password": " new pass "})).await;
     assert_eq!(res.general(), Some("New Password Saved Successfully"));
+    let after = proof(&t.pool, &user.id).await;
+    assert_eq!((after.1, after.2.as_deref()), (true, Some("password_reset")), "the link reached the current inbox");
     let hash: String =
         sqlx::query_scalar("SELECT password FROM `user` WHERE id = ?").bind(&user.id).fetch_one(&t.pool).await.unwrap();
     assert!(platform::password::check(" new pass ", &hash), "stored as typed");
     assert_eq!(tokens(&t.pool, &user.id).await, Vec::<String>::new(), "every link of the user is spent");
     t.json("POST", &reset(&first), None, &json!({"password": "another one"})).await.assert_bad("Invalid Token");
 
-    sqlx::query("UPDATE `user` SET password = ? WHERE id = ?")
-        .bind(saved)
+    // A proven address keeps the proof it has.
+    sqlx::query("UPDATE `user` SET email_verified_via = 'account' WHERE id = ?")
         .bind(&user.id)
         .execute(&t.pool)
         .await
         .unwrap();
+    let third = add_token(&t.pool, &user.id, 600).await;
+    t.json("POST", &reset(&third), None, &json!({"password": "another one"})).await.ok();
+    assert_eq!(proof(&t.pool, &user.id).await.2.as_deref(), Some("account"));
+
+    restore(&t.pool, &user.id, &saved).await;
 }

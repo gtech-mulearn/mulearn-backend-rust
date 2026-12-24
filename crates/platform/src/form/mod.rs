@@ -158,6 +158,29 @@ impl Body {
         })
     }
 
+    /// [`parse`](Self::parse) for a view that reads its body as an object:
+    /// any other JSON is DRF's 400 (Django's views answered 500 on it).
+    ///
+    /// ```
+    /// use axum::http::{HeaderMap, HeaderValue, header};
+    /// use platform::form::Body;
+    /// let mut h = HeaderMap::new();
+    /// h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    /// assert_eq!(Body::parse_object(&h, br#"{"a": 1}"#).unwrap().get("a"), Some(&serde_json::json!(1)));
+    /// assert!(Body::parse_object(&h, b"[1]").is_err());
+    /// assert!(Body::parse_object(&h, b"null").is_err());
+    /// ```
+    ///
+    /// # Errors
+    /// The parse error, or the shape error as the general message.
+    pub fn parse_object(headers: &HeaderMap, bytes: &[u8]) -> Result<Self, ApiError> {
+        let body = Self::parse(headers, bytes)?;
+        match body.shape_errors() {
+            Some(e) => Err(e.into_general_error()),
+            None => Ok(body),
+        }
+    }
+
     /// The project's strict serializers (`mulearnbackend/__init__.py`):
     /// every body key outside `allowed`, each with "Unknown field.", or
     /// `None`. Django lists them from a set, in no set order; these keep the

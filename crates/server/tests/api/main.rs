@@ -25,6 +25,7 @@ mod catalog_locations;
 mod catalog_partners;
 mod common;
 mod concurrency;
+mod email_verification;
 mod events_public;
 mod extractors;
 mod groups;

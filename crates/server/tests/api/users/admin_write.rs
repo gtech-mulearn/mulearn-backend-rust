@@ -6,6 +6,7 @@ use sqlx::MySqlPool;
 
 use super::{U, bare, lock, strip};
 use crate::common::{Pending, TestApp, admin, token};
+use crate::email_verification::{proof, proven_with_mail, restore, save, the_move_took_the_proof};
 
 async fn role(pool: &MySqlPool, title: &str) -> String {
     sqlx::query_scalar("SELECT id FROM role WHERE title = ?").bind(title).fetch_one(pool).await.unwrap()
@@ -98,6 +99,8 @@ async fn an_edit_writes_only_what_changed() {
     let mut wanted_igs: Vec<String> = held.iter().take(max - 1).cloned().collect();
     wanted_igs.push(igs[0].clone());
     let new_email = format!("edited-{}@example.test", &user.id[..8]);
+    let saved = save(&t.pool, &user.id).await;
+    let waiting = proven_with_mail(&t.pool, &user.id).await;
 
     let body = json!({
         "id": "ignored", "admin": other.id,
@@ -146,7 +149,14 @@ async fn an_edit_writes_only_what_changed() {
     assert_eq!(logged.1, format!(r#"{{"email": "{email}", "roles": ["Enabler", "Lead Enabler"]}}"#));
     assert_eq!(logged.2, format!(r#"{{"email": "{new_email}", "roles": ["Campus Lead", "Enabler"]}}"#));
 
+    the_move_took_the_proof(&t.pool, &user.id, (&email, &new_email), &waiting).await;
+
     a_second_edit_keeps_the_college(&t, &tok, &path, &user.id, [&college, &community, &dept], &held).await;
+
+    proven_with_mail(&t.pool, &user.id).await;
+    t.json("PATCH", &path, Some(&tok), &json!({"email": new_email.to_uppercase()})).await.ok();
+    let same = proof(&t.pool, &user.id).await;
+    assert_eq!((same.1, same.2.as_deref()), (true, Some("account")), "the same inbox in other letters keeps its proof");
 
     sqlx::query("UPDATE `user` SET email = ?, mobile = ? WHERE id = ?")
         .bind(&email)
@@ -155,6 +165,7 @@ async fn an_edit_writes_only_what_changed() {
         .execute(&t.pool)
         .await
         .unwrap();
+    restore(&t.pool, &user.id, &saved).await;
     sqlx::query("DELETE FROM system_action_log WHERE entity_id = ?").bind(&user.id).execute(&t.pool).await.unwrap();
     strip(&t.pool, &user).await;
 }

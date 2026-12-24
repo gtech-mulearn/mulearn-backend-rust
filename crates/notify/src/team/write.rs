@@ -9,7 +9,7 @@ use bytes::Bytes;
 use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, Message, ok_with};
-use platform::form::Errors;
+use platform::form::{Body, Errors};
 use platform::time::now_micros;
 use serde_json::{Map, Value};
 
@@ -18,7 +18,6 @@ use super::fields::content;
 use super::rows::{BroadcastRow, Names};
 use super::{lock_team_row, require};
 use crate::NotifyState;
-use crate::body::parse as parse_body;
 use crate::write::{Broadcast, Target, broadcast};
 
 /// The active user's name; `None` for no such user or a suspended one.
@@ -41,7 +40,7 @@ pub async fn create(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     require(&st.core, &user).await?;
-    let body = parse_body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let c = content(&body, false).map_err(Errors::into_general_error)?;
     let roles = st.core.permissions.roles(user.id()).await?;
     let mut tx = st.core.pool.begin().await?;
@@ -101,7 +100,7 @@ pub async fn update(
     let roles = st.core.permissions.roles(user.id()).await?;
     let mut tx = st.core.pool.begin().await?;
     let mut row = lock_team_row(&mut tx, &id).await?;
-    let body = parse_body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let c = content(&body, true).map_err(Errors::into_general_error)?;
     let before = row.snapshot();
     let given = apply(&mut row, c);

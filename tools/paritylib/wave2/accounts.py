@@ -147,6 +147,17 @@ def account_writes(fx: dict, seed: int) -> list[dict]:
     add("discord-anon", "GET", "connect-discord/?code=x", who=None)
     add("discord-no-code", "GET", "connect-discord/")
     add("discord-start", "GET", "connect-discord/start/")
+    # Email verification (new in Rust; none of these mails a code).
+    for name, method, path, who, body in (
+            ("ev-status", "GET", "/api/v1/email-verification/status/", "writer", None),
+            ("ev-status-anon", "GET", "/api/v1/email-verification/status/", None, None),
+            ("ev-send-invalid", "POST", f"{A}/email-code/", None, {"email": "not-an-email"}),
+            ("ev-verify-none", "POST", f"{A}/email-code/verify/", None,
+             {"email": f"parity-nobody-{seed}@example.test", "code": "123456"}),
+            ("ev-confirm-none", "POST", "/api/v1/email-verification/verify/confirm/", "writer", {"code": "123456"})):
+        sent = {} if body is None else {"body": body}
+        reqs.append({"name": f"a:w-{name}", "method": method, "path": path, "token": tok.get(who),
+                     "meta": {"seed": seed, "writers": w}, "check": tuple(WRITE_CHECKS), **sent})
     # Last, on `refused`: each leaves an intended difference.
     add("domains-dedupe", "POST", "select-domains/", who="refused", body={"domains": [" Web ", "web", "AI", "", 5]})
     add("domains-long", "POST", "select-domains/", who="refused", body={"domains": ["x" * 101]})

@@ -16,6 +16,7 @@ use bytes::Bytes;
 use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok};
+use platform::form::Body;
 use platform::permission::Permission;
 use platform::{py, time};
 use serde_json::{Map, Value};
@@ -65,7 +66,7 @@ pub async fn patch_config(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::PushConfigWrite).await?;
-    let body = crate::body::parse(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let sections = plan(|k| body.get(k)).map_err(ApiError::bad)?;
     let roles = st.core.permissions.roles(user.id()).await?;
     let keys: Vec<&str> = sections.iter().map(|s| s.key.as_str()).collect();

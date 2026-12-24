@@ -42,7 +42,6 @@
 #![forbid(unsafe_code)]
 
 pub mod audience;
-pub mod body;
 pub mod feed;
 pub mod ids;
 pub mod links;

@@ -7,12 +7,18 @@
 //!   member of any college or company.
 //! - email and mobile uniqueness also counts suspended accounts, and an
 //!   empty mobile is stored as `NULL` ([`platform::user_fields`]).
+//! - an `email` naming another inbox is refused with
+//!   `email_change_requires_verification`: only the verified change flow
+//!   ([`email_verification::change`]) moves an account to a new address, so
+//!   an unproven one never inherits the old one's proof (W2-REG-36).
 
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDate;
+use email_verification::errors::Code;
+use email_verification::proof;
 use platform::auth::AuthUser;
 use platform::form::{Body, Errors, date_field, primary_key_field};
 use platform::sql::query_as_in;
@@ -160,13 +166,17 @@ pub async fn edit_patch(
 ) -> ApiResult<Response> {
     let body = Body::parse(&headers, &body)?;
     let pool = &st.core.pool;
-    let exists: Option<(i32,)> =
-        sqlx::query_as("SELECT 1 FROM `user` u WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL")
-            .bind(user.id())
-            .fetch_optional(pool)
-            .await?;
-    if exists.is_none() {
+    let current: Option<String> = sqlx::query_scalar(
+        "SELECT u.email FROM `user` u WHERE u.id = ? AND u.suspended_at IS NULL AND u.suspended_by IS NULL",
+    )
+    .bind(user.id())
+    .fetch_optional(pool)
+    .await?;
+    let Some(current) = current else {
         return Err(ApiError::bad("User Not Exists"));
+    };
+    if proof::asks_change(&current, body.get("email")) {
+        return Err(Code::EmailChangeRequiresVerification.into());
     }
     if let Some(e) = body.shape_error() {
         return Err(e);

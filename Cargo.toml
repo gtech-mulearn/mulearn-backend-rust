@@ -15,6 +15,7 @@ members = [
     "crates/achievements",
     "crates/users",
     "crates/accounts",
+    "crates/email_verification",
     "crates/server",
 ]
 
@@ -38,6 +39,7 @@ notify = { path = "crates/notify" }
 tasks = { path = "crates/tasks" }
 groups = { path = "crates/groups" }
 achievements = { path = "crates/achievements" }
+email_verification = { path = "crates/email_verification" }
 users = { path = "crates/users" }
 accounts = { path = "crates/accounts" }
 

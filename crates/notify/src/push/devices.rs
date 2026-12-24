@@ -119,7 +119,7 @@ pub async fn register(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let body = crate::body::parse(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let reg = registration(&body).map_err(ApiError::bad)?;
     st.device_registrations.check(user.id())?;
     let now = now_micros();
@@ -245,7 +245,7 @@ pub async fn unregister(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let body = crate::body::parse(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let token = field(&body, raw.as_deref(), "token").ok_or_else(|| ApiError::bad(TOKEN_REQUIRED))?;
     sqlx::query("UPDATE user_push_device SET is_active = 0 WHERE token = ? AND user_id = ?")
         .bind(&token)
@@ -265,7 +265,7 @@ pub async fn opened(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let body = crate::body::parse(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let key = field(&body, None, "dedupe_key").ok_or_else(|| ApiError::bad("dedupe_key is required."))?;
     sqlx::query(
         "UPDATE push_delivery_log SET opened_at = ? WHERE user_id = ? AND dedupe_key = ? AND opened_at IS NULL",

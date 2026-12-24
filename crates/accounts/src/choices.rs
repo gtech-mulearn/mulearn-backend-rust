@@ -16,11 +16,11 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
-use platform::form::{CharSpec, char_field};
+use platform::form::{Body, CharSpec, char_field};
 use platform::search::fold;
 use serde_json::Value;
 
-use crate::{AccountsState, body};
+use crate::AccountsState;
 
 /// Items kept per list.
 pub const MAX_ITEMS: usize = 10;
@@ -120,7 +120,7 @@ pub async fn select(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let body = body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let items = choice.items(body.get(choice.key)).map_err(ApiError::bad)?;
     let mut tx = st.core.pool.begin().await?;
     sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {} WHERE user_id = ?", choice.table)))

@@ -274,7 +274,19 @@ def r_b25(req, dj, rs, diffs, ctx):
     return None
 
 
+def r_w2_reg_36(req, dj, rs, diffs, ctx):
+    """W2-REG-36: an `email` naming another inbox is refused before any field is checked; only the verified
+    change flow moves an account."""
+    if req["name"] != "edit:invalid" or dj["status"] != 400 or rs["status"] != 400 or not isinstance(rs["json"], dict):
+        return None
+    if (rs["json"].get("message") or {}).get("error_code") != "email_change_requires_verification":
+        return None
+    if [d for d in diffs if d["path"].startswith("<rows")]:
+        return None
+    return "an email change refused (verified change flow only); Django listed each field's error"
+
+
 RULES = [("B1", r_b1), ("B2", r_b2), ("B3", r_b3), ("B4", r_b4), ("B5", r_b5), ("B6", r_b6), ("B7", r_b7),
          ("B12", r_b12), ("B14", r_b14), ("B16", r_b16), ("B20", r_b20), ("B21", r_b21), ("B22", r_b22), ("B25", r_b25),
-         ("D1", r_d1), ("D2", r_d2)]
+         ("D1", r_d1), ("D2", r_d2), ("W2-REG-36", r_w2_reg_36)]
 

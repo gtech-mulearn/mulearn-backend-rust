@@ -34,7 +34,6 @@ use super::audit::{ENTITY, Spec, record};
 use super::fields::{DESCRIPTION, TITLE, link};
 use super::require;
 use crate::NotifyState;
-use crate::body::parse as parse_body;
 use crate::ids::NotifId;
 use crate::write::{Broadcast, Target, broadcast};
 
@@ -115,7 +114,7 @@ pub async fn send(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     require(&st.core, &user).await?;
-    let body = parse_body(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let f = form(&body).map_err(Errors::into_general_error)?;
     let roles = st.core.permissions.roles(user.id()).await?;
     let mut tx = st.core.pool.begin().await?;

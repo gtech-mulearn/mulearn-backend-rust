@@ -168,7 +168,7 @@ pub async fn create(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     require(&st.core, &user).await?;
-    let body = crate::body::parse(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let now = now_micros();
     let d = draft(&body, now).map_err(ApiError::bad)?;
     let roles = st.core.permissions.roles(user.id()).await?;

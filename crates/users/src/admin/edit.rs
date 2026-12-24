@@ -5,16 +5,21 @@
 //! updated. Beyond Django:
 //! - no one changes their own roles here (C1, W2-USR-22): another Admin has to;
 //! - a change of email, mobile, Discord id or roles writes a `USER_UPDATE`
-//!   audit row with the old and new values (W2-USR-24).
+//!   audit row with the old and new values (W2-USR-24);
+//! - a new email is unproven, and the reset links and login OTPs mailed to
+//!   the old one are revoked ([`proof::on_change`]).
 //!
 //! After the commit the user's cached roles are dropped, the interest-group
-//! lists are refreshed when memberships changed, and the Discord bot is
-//! told (`user` / `update`, as Django).
+//! lists are refreshed when memberships changed, the Discord bot is told
+//! (`user` / `update`, as Django), and after an email change the waiting
+//! codes go and a proven old inbox is told ([`proof::after_change`]).
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
+use chrono::NaiveDateTime;
+use email_verification::proof::{self, Old};
 use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
@@ -86,9 +91,22 @@ pub fn identity_changes(e: &Edit, before: &[Option<String>; 3]) -> (Map<String, 
     (old, new)
 }
 
-/// Writes `e` to `user_id` in one transaction; whether interest-group
-/// memberships changed.
-async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResult<bool> {
+/// What a committed edit changed that needs work after the commit.
+struct Written {
+    /// Interest-group memberships changed.
+    igs: bool,
+    /// The email moved: the old address and the new one.
+    moved: Option<(Old, String)>,
+}
+
+/// The old address when `sent` moves `before` to another inbox.
+fn moved(before: Option<&str>, verified_at: Option<NaiveDateTime>, sent: Option<&String>) -> Option<Old> {
+    let (was, new) = (before.unwrap_or_default(), sent?);
+    proof::is_change(was, new).then(|| Old { email: was.to_owned(), verified: verified_at.is_some() })
+}
+
+/// Writes `e` to `user_id` in one transaction.
+async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResult<Written> {
     let mut tx = st.core.pool.begin().await?;
     if !platform::db::lock_user(&mut tx, user_id).await? {
         return Err(ApiError::bad(NOT_AVAILABLE));
@@ -102,11 +120,12 @@ async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResu
     if roles_change.is_some() && actor == user_id {
         return Err(ApiError::Forbidden(OWN.to_owned()));
     }
-    let before: (Option<String>, Option<String>, Option<String>) =
-        sqlx::query_as("SELECT email, mobile, discord_id FROM `user` WHERE id = ?")
+    let before: (Option<String>, Option<String>, Option<String>, Option<NaiveDateTime>) =
+        sqlx::query_as("SELECT email, mobile, discord_id, email_verified_at FROM `user` WHERE id = ?")
             .bind(user_id)
             .fetch_one(&mut *tx)
             .await?;
+    let old_email = moved(before.0.as_deref(), before.3, e.email.as_ref());
     if let Some(p) = roles_change {
         links::write_roles(&mut tx, (user_id, actor), p, now).await?;
     }
@@ -121,6 +140,9 @@ async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResu
     if let Err(err) = columns(e).run(&mut tx, user_id).await {
         return Err(user_fields::clash(&err).map_or_else(|| ApiError::from(err), Errors::into_general_error));
     }
+    if old_email.is_some() {
+        proof::on_change(&mut tx, user_id, None).await?;
+    }
     let (mut old, mut new) = identity_changes(e, &[before.0, before.1, before.2]);
     if let Some(p) = roles_change {
         let (was, now) = p.titles();
@@ -131,7 +153,7 @@ async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResu
         audited(&mut tx, actor, user_id, (old, new)).await?;
     }
     tx.commit().await?;
-    Ok(igs)
+    Ok(Written { igs, moved: old_email.zip(e.email.clone()) })
 }
 
 async fn audited(
@@ -167,17 +189,35 @@ pub async fn patch(
     if detail::person(pool, &user_id).await?.is_none() {
         return Err(ApiError::bad(NOT_AVAILABLE));
     }
-    let body = Body::parse(&headers, &bytes)?;
-    if let Some(e) = body.shape_errors() {
-        return Err(e.into_general_error());
-    }
+    let body = Body::parse_object(&headers, &bytes)?;
     let edit = form::check(pool, &user_id, &body).await?.map_err(Errors::into_general_error)?;
-    let igs = write(&st, user.id(), &user_id, &edit).await?;
+    let written = write(&st, user.id(), &user_id, &edit).await?;
     st.core.permissions.invalidate(&user_id).await;
-    if igs {
+    if written.igs {
         st.core.django_cache.bump_ig_list().await;
+    }
+    if let Some((old, new)) = &written.moved {
+        proof::after_change(&st.core, &user_id, old, new).await;
     }
     st.core.webhooks.general_update("user", "update", &[&user_id]);
     let p = detail::person(pool, &user_id).await?.ok_or_else(|| ApiError::bad(NOT_AVAILABLE))?;
     Ok(envelope::ok_with(&Message::general(EDITED), &detail::edited(pool, &p).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::moved;
+
+    #[test]
+    fn only_another_inbox_moves_the_email_and_its_proof_is_carried() {
+        let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).map(|d| d.naive_utc());
+        assert!(moved(Some("a@x.org"), at, None).is_none(), "email not sent");
+        assert!(moved(Some("a@x.org"), at, Some(&" A@X.org ".to_owned())).is_none(), "same inbox");
+        let old = moved(Some("a@x.org"), at, Some(&"b@x.org".to_owned())).unwrap();
+        assert_eq!((old.email.as_str(), old.verified), ("a@x.org", true));
+        let unproven = moved(Some("a@x.org"), None, Some(&"b@x.org".to_owned())).unwrap();
+        assert!(!unproven.verified);
+        let empty = moved(None, None, Some(&"b@x.org".to_owned())).unwrap();
+        assert_eq!(empty.email, "", "no address before is still a move");
+    }
 }

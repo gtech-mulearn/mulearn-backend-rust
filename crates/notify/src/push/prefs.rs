@@ -8,6 +8,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, Message, ok, ok_with};
+use platform::form::Body;
 use platform::time::{is_zone, now_micros};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
@@ -106,7 +107,7 @@ pub async fn patch_prefs(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let body = crate::body::parse(&headers, &bytes)?;
+    let body = Body::parse_object(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let mut prefs = current(&mut tx, user.id()).await?;
     apply(&mut prefs, |k| body.get(k)).map_err(ApiError::bad)?;

@@ -15,6 +15,12 @@
 //! deletes every reset token of the user (W2-USR-25, W2-USR-12): Django left
 //! older tokens valid, let two confirms both pass and saved the whole user
 //! row it had read.
+//!
+//! The link went to the current inbox, and every email change revokes the
+//! links mailed before it, so a confirm also proves the address: an
+//! unproven one is marked `password_reset`. The user row is locked before
+//! the link, in the order an email change takes them, so the two never
+//! deadlock.
 
 use axum::Router;
 use axum::extract::{Path, State};
@@ -23,6 +29,7 @@ use axum::response::Response;
 use axum::routing::post;
 use bytes::Bytes;
 use chrono::{Duration, NaiveDateTime};
+use email_verification::proof::{self, Via};
 use platform::celery::Task;
 use platform::client_ip::ClientIp;
 use platform::form::{Body, CharSpec, Errors, REQUIRED, char_field};
@@ -221,6 +228,7 @@ pub async fn confirm(
     let hash = password::make_async(new).await.map_err(ApiError::internal)?;
 
     let mut tx = core.pool.begin().await?;
+    sqlx::query("SELECT id FROM `user` WHERE id = ? FOR UPDATE").bind(&user_id).execute(&mut *tx).await?;
     let locked: Option<NaiveDateTime> =
         sqlx::query_scalar("SELECT expiry FROM forgot_password WHERE id = ? AND user_id = ? FOR UPDATE")
             .bind(&token)
@@ -235,6 +243,7 @@ pub async fn confirm(
     }
     sqlx::query("UPDATE `user` SET password = ? WHERE id = ?").bind(hash).bind(&user_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM forgot_password WHERE user_id = ?").bind(&user_id).execute(&mut *tx).await?;
+    proof::mark_current(&mut tx, &user_id, Via::PasswordReset).await?;
     tx.commit().await?;
     Ok(envelope::ok_message(SAVED))
 }

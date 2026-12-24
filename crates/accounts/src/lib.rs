@@ -18,12 +18,9 @@ pub mod location;
 pub mod org_request;
 
 use axum::Router;
-use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use lists::Fixed;
 use platform::Core;
-use platform::envelope::ApiResult;
-use platform::form::Body;
 use platform::throttle::Limiter;
 
 /// The routes' prefix.
@@ -82,14 +79,4 @@ pub fn router(state: AccountsState) -> Router {
         .route(&format!("{p}/connect-discord/start/"), get(discord::start))
         .route(&format!("{p}/connect-discord/"), get(discord::connect))
         .with_state(state)
-}
-
-/// The request body, or DRF's 400 when it is not an object (W2-REG-16:
-/// Django answered 500).
-fn body(headers: &HeaderMap, bytes: &[u8]) -> ApiResult<Body> {
-    let body = Body::parse(headers, bytes)?;
-    match body.shape_errors() {
-        Some(e) => Err(e.into_general_error()),
-        None => Ok(body),
-    }
 }

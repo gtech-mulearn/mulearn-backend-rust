@@ -7,7 +7,7 @@ The caller's own account settings: the edit form (read and partial update), the 
 | Method | Path | Who may call | Handler |
 |---|---|---|---|
 | GET | `dashboard/profile/` | owner | `account::edit_get` (`account.rs:94`) |
-| PATCH | `dashboard/profile/` | owner | `account::edit_patch` (`account/edit.rs:290`) |
+| PATCH | `dashboard/profile/` | owner | `account::edit_patch` (`account/edit.rs:161`) |
 | POST | `dashboard/profile/change-password/` | owner | `account::change_password` (`account.rs:104`) |
 | PUT | `dashboard/profile/share-user-profile/` | owner | `account::share` (`account.rs:151`) |
 
@@ -39,25 +39,26 @@ The three queries run concurrently.
 A partial update. Only the fields sent are validated and written. Unknown fields are ignored.
 
 1. Check the caller's row exists and is not suspended. Otherwise 400 `User Not Exists`.
-2. Reject a non-object JSON body (above).
-3. Validate every sent field, in this order. Every error is collected, and all of them are returned together as 400 with `response: {"<field>": ["<message>", …]}`.
+2. If `email` is sent, not null, and another inbox than the current address once both are trimmed and lowercased (anything but text counts as another), answer 400 `email_change_requires_verification` ([email_verification/](../email_verification/README.md#behaviour)): only the verified change flow moves an account to a new address.
+3. Reject a non-object JSON body (above).
+4. Validate every sent field, in this order. Every error is collected, and all of them are returned together as 400 with `response: {"<field>": ["<message>", …]}`.
 
 | Field | Rule | Messages |
 |---|---|---|
 | `full_name` | Text, trimmed, not null, not blank, at most 150 characters | `This field may not be null.`, `This field may not be blank.`, `Not a valid string.`, `Ensure this field has no more than 150 characters.`, `Null characters are not allowed.` |
-| `email` | Text, trimmed, not null, not blank. Then three checks, each adding its own message: no other account has it (suspended accounts included), at most 200 characters, a valid address | the text messages above, then `user with this email already exists.`, `Ensure this field has no more than 200 characters.`, `Enter a valid email address.` |
+| `email` | Only the current address, in other letters or with spaces (step 2). Text, trimmed, not null, not blank. Then three checks, each adding its own message: no other account has it (suspended accounts included), at most 200 characters, a valid address | the text messages above, then `user with this email already exists.`, `Ensure this field has no more than 200 characters.`, `Enter a valid email address.` |
 | `mobile` | Text, trimmed. `null` or blank clears it (stored as `NULL`). Otherwise: no other account has it (suspended accounts included), at most 15 characters | `Not a valid string.`, `user with this mobile already exists.`, `Ensure this field has no more than 15 characters.` |
 | `communities` | A JSON array, or a repeated form key. Every item must be a string id of an existing organization with `org_type = 'Community'`. Duplicates are dropped. An empty list removes every Community link. | `This field may not be null.`, `Expected a list of items but got type "<type>".`, `One or more communities are invalid` |
 | `gender` | `null`, `""`, or exactly one of `Male`, `Female`, `Other`, `Prefer not to say` | `"<value>" is not a valid choice.` (the value as Python prints it, e.g. `"True"`) |
 | `dob` | `null`, or a date `YYYY-MM-DD` (month and day may have one digit) | `Date has wrong format. Use one of these formats instead: YYYY-MM-DD.` |
 | `district_id` | `null` or `""` clears it (DRF's related fields read `""` as null). Any other value but a boolean must be an existing `district.id`; a list or dict is looked up as Python prints it, as Django does (`platform::form::primary_key_field`) | `Invalid pk "<value>" - object does not exist.`, `Incorrect type. Expected pk value, received bool.` |
 
-4. Apply the changes in one transaction (`apply`, `account/edit.rs:230`):
+5. Apply the changes in one transaction (`apply`, `account/edit.rs:113`):
    1. Lock the caller's `user` row (`users::lock`).
    2. If `communities` was sent: delete the caller's links to Community organisations, then insert one link per id with `verified = 1`, `is_alumni = 0`, `created_by` = the caller.
    3. One `UPDATE user` with the sent columns.
-5. If the unique index on `email` or `mobile` still refuses the update (a concurrent edit by someone else), answer 400 `response: {"<field>": ["user with this <field> already exists."]}`.
-6. Queue the webhook message (below).
+6. If the unique index on `email` or `mobile` still refuses the update (a concurrent edit by someone else), answer 400 `response: {"<field>": ["user with this <field> already exists."]}`.
+7. Queue the webhook message (below).
 7. Answer with the edit form, exactly as `GET` would.
 
 ### POST `dashboard/profile/change-password/`
@@ -118,6 +119,7 @@ A change to `is_public` applies at once to every public-profile route.
 - Not numbered: the `PATCH` transaction starts by locking the user row, so simultaneous saves by one user queue instead of deadlocking ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)).
 - Not numbered: a unique-index clash from a concurrent edit is a 400 with the field message, not a 500.
 - Not numbered: the webhook is sent in the background. Django sent it on the request thread (P5).
+- **W2-REG-36**: fixed. A security fix; the details are in the confidential blueprint. An email change is refused here (step 2) and made through `email-verification/change/`.
 - **B25**: fixed. Passwords are not trimmed, and a new one needs at least 8 characters that are not all whitespace ([ADR 0014](../../adr/0014-passwords-are-not-trimmed.md)). Django trimmed both and had no minimum.
 
 Validation order and every message match `UserProfileEditSerializer` (`profile_serializer.py:536-621`), `ResetPasswordSerialzier` (`:806-808`) and `ShareUserProfileUpdateSerializer` (`:519-533`).
@@ -126,7 +128,7 @@ Validation order and every message match `UserProfileEditSerializer` (`profile_s
 
 | Test | File | Pins |
 |---|---|---|
-| `account_edit_validates_then_saves` | `profile_write/account.rs` | collected field errors, email clash, `communities` validation, unknown district, trimmed name, empty mobile as `NULL`, duplicate communities dropped, the `user-name` webhook, clearing fields |
+| `account_edit_validates_then_saves` | `profile_write/account.rs` | collected field errors, another inbox refused before any field, the same inbox in other letters saved, `communities` validation, unknown district, trimmed name, empty mobile as `NULL`, duplicate communities dropped, the `user-name` webhook, clearing fields |
 | `account_edit_rejects_each_bad_field_like_drf` | `profile_write/account.rs` | every DRF message for every field, mobile clash, `gender: ""`, form bodies, `communities=` in a form |
 | `change_password_checks_the_current_one` | `profile_write/account.rs` | required fields, wrong current password, the length and blank rules, the new password stored as typed, a padded current password matching a trimmed hash |
 | `sharing_toggles_the_public_profile` | `profile_write/account.rs` | both messages, the public route following the switch, the error in `message`, empty form and empty JSON bodies, `No data available` |

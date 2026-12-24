@@ -12,6 +12,11 @@ use redis::aio::ConnectionManager;
 /// How long one call waits for Redis.
 pub const TIMEOUT: Duration = Duration::from_millis(100);
 
+/// The budget of [`DjangoCache::run_script`]: its callers fail closed, so a
+/// slow answer costs a refused request, not a page that renders without
+/// the cache; it gets more time than a best-effort call.
+pub const SCRIPT_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// Increments a version key only when Django has created it, as Django's
 /// `cache.incr` callers do (a missing version is rebuilt on its next read).
 const BUMP_EXISTING: &str =
@@ -125,6 +130,27 @@ impl DjangoCache {
         self.query(op, &Self::script(script, name, args), Level::Debug).await
     }
 
+    /// Runs the Lua `script` on `keys` as they are (keys Rust owns, not
+    /// Django's `:1:` names) with `args`, for state that must not be lost
+    /// silently, such as verification codes. Unlike [`eval`](Self::eval), an
+    /// absent, failing or slow cache is an error the caller answers.
+    ///
+    /// # Errors
+    /// [`Unavailable`] when the cache is absent, fails or is slow.
+    pub async fn run_script<T: redis::FromRedisValue>(
+        &self,
+        op: &'static str,
+        script: &str,
+        keys: &[String],
+        args: &[String],
+    ) -> Result<T, Unavailable> {
+        let cmd = redis::cmd("EVAL").arg(script).arg(keys.len()).arg(keys).arg(args).to_owned();
+        self.try_query(op, &cmd, SCRIPT_TIMEOUT).await.map_err(|failed| {
+            tracing::warn!(op, error = %failed, "Redis script failed");
+            Unavailable(failed)
+        })
+    }
+
     fn script(script: &str, name: &str, args: &[i64]) -> redis::Cmd {
         redis::cmd("EVAL").arg(script).arg(1).arg(Self::key(name)).arg(args).to_owned()
     }
@@ -134,13 +160,11 @@ impl DjangoCache {
     }
 
     async fn query<T: redis::FromRedisValue>(&self, op: &'static str, cmd: &redis::Cmd, level: Level) -> Option<T> {
-        let mut conn = self.0.clone()?;
-        let failed = match tokio::time::timeout(TIMEOUT, cmd.query_async::<T>(&mut conn)).await {
-            Ok(Ok(v)) => return Some(v),
-            Ok(Err(e)) => e.to_string(),
-            Err(_) => "timed out".to_owned(),
+        self.0.as_ref()?;
+        let failed = match self.try_query(op, cmd, TIMEOUT).await {
+            Ok(v) => return Some(v),
+            Err(failed) => failed,
         };
-        metrics::counter!("mulearn_django_cache_errors_total", "op" => op).increment(1);
         match level {
             Level::Warn => tracing::warn!(op, error = %failed, "Django cache call failed"),
             Level::Debug => tracing::debug!(op, error = %failed, "Django cache call failed"),
@@ -149,9 +173,46 @@ impl DjangoCache {
     }
 }
 
+impl DjangoCache {
+    /// One call within [`TIMEOUT`]; a failure is counted under `op`.
+    async fn try_query<T: redis::FromRedisValue>(
+        &self,
+        op: &'static str,
+        cmd: &redis::Cmd,
+        budget: Duration,
+    ) -> Result<T, String> {
+        let Some(mut conn) = self.0.clone() else { return Err("not configured".to_owned()) };
+        let failed = match tokio::time::timeout(budget, cmd.query_async::<T>(&mut conn)).await {
+            Ok(Ok(v)) => return Ok(v),
+            Ok(Err(e)) => e.to_string(),
+            Err(_) => "timed out".to_owned(),
+        };
+        metrics::counter!("mulearn_django_cache_errors_total", "op" => op).increment(1);
+        Err(failed)
+    }
+}
+
+/// The cache could not run a call that must not fail silently.
+#[derive(Debug, thiserror::Error)]
+#[error("cache unavailable: {0}")]
+pub struct Unavailable(String);
+
 /// How loudly a failed call is logged.
 #[derive(Clone, Copy)]
 enum Level {
     Warn,
     Debug,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn without_a_cache_a_script_is_an_error_and_a_best_effort_call_nothing() {
+        let cache = DjangoCache::default();
+        let err = cache.run_script::<i64>("test", "return 1", &[], &[]).await.unwrap_err();
+        assert_eq!(err.to_string(), "cache unavailable: not configured");
+        assert_eq!(cache.get_int("test", "x").await, None);
+    }
 }
