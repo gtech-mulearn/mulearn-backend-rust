@@ -21,7 +21,7 @@ use crate::account::me;
 use crate::codes::{self, Purpose};
 use crate::errors::Code;
 use crate::proof::{self, Via};
-use crate::{EmailState, address, deliver, in_use, limit};
+use crate::{EmailState, address, in_use, limit, send_code};
 
 /// `POST email-verification/change/request/` `{new_email,
 /// current_password}`: `{expires_in, resend_after, sent_to}`.
@@ -52,7 +52,7 @@ pub async fn request(
     if in_use(&st.core.pool, &new_email, Some(&me.id)).await? {
         return Err(Code::EmailTaken.into());
     }
-    Ok(envelope::ok(&deliver(&st, Purpose::Change, &me.id, &new_email).await?))
+    Ok(envelope::ok(&send_code(&st.core, Purpose::Change, &me.id, &new_email).await?))
 }
 
 /// `POST email-verification/change/confirm/` `{code}`: `{email, verified:

@@ -42,7 +42,6 @@ These Django operations stay on Django. nginx keeps sending them there.
 
 | Method | Path | Django view | Why |
 |---|---|---|---|
-| DELETE | `dashboard/profile/` | `UserProfileEditView.delete` (`profile_view.py:127-133`) | Becomes a soft delete in wave 2 ([ADR 0012](../../adr/0012-account-deletion-is-soft-delete.md)). Latent bug B11. |
 | GET | `dashboard/profile/share-user-profile/` | `ShareUserProfileAPI.get` | Kept on Django and ported with fixes in a late wave ([ADR 0013](../../adr/0013-keep-share-rank-permute-qrcode-routes.md)). |
 | GET | `dashboard/profile/share-user-profile/{uuid}/` | `ShareUserProfileAPI.get` | ADR 0013. Latent bug B9. |
 | PUT | `dashboard/profile/share-user-profile/{uuid}/` | `ShareUserProfileAPI.put` | ADR 0013. |

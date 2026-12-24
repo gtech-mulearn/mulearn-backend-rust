@@ -96,6 +96,13 @@ impl AuthService {
         })
     }
 
+    /// Drops `user_id`'s cached account state, so a suspension or erasure
+    /// written by this process refuses their tokens at once here (other
+    /// processes, and Django, within the 60 s bound).
+    pub async fn forget(&self, user_id: &str) {
+        self.accounts.invalidate(user_id).await;
+    }
+
     async fn account_state(&self, user_id: &str) -> Result<AccountState, ApiError> {
         let pool = self.pool.clone();
         let id = user_id.to_owned();
@@ -221,12 +228,23 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::is_absent;
+    use super::*;
 
     #[test]
     fn empty_header_is_no_login() {
         assert!(is_absent(None));
         assert!(is_absent(Some(b"")));
         assert!(!is_absent(Some(b"Bearer x")));
+    }
+
+    #[tokio::test]
+    async fn forgetting_drops_only_that_accounts_state() {
+        let pool = MySqlPool::connect_lazy("mysql://nobody@127.0.0.1:1/none").expect("a lazy pool");
+        let auth = AuthService::new(TokenVerifier::new(b"k"), pool);
+        auth.accounts.insert("u1".into(), AccountState::Active).await;
+        auth.accounts.insert("u2".into(), AccountState::Active).await;
+        auth.forget("u1").await;
+        assert_eq!(auth.accounts.get("u1").await, None);
+        assert_eq!(auth.accounts.get("u2").await, Some(AccountState::Active));
     }
 }

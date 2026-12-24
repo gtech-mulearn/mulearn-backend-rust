@@ -10,9 +10,17 @@
 //! | `select-domains/`, `select-endgoals/` | POST | login | [`choices`] |
 //! | `organization/create/` | POST | login | [`org_request`] |
 //! | `connect-discord/start/`, `connect-discord/` | GET | login | [`discord`] |
+//!
+//! And the account's own erasure, beside the profile routes:
+//!
+//! | Route (`dashboard/profile/…`) | Methods | Access | Module |
+//! |---|---|---|---|
+//! | `` (the prefix itself) | DELETE | login | [`delete`] |
+//! | `delete-code/` | POST | login | [`delete`] |
 #![forbid(unsafe_code)]
 
 pub mod choices;
+pub mod delete;
 pub mod discord;
 pub mod lists;
 pub mod location;
@@ -27,6 +35,10 @@ use platform::throttle::Limiter;
 
 /// The routes' prefix.
 pub const PREFIX: &str = "/api/v1/register";
+
+/// The profile routes' prefix, where the account's erasure lives (the
+/// profile crate serves the prefix's GET and PATCH).
+pub const PROFILE: &str = "/api/v1/dashboard/profile";
 
 /// State of the account routes.
 #[derive(Clone)]
@@ -43,6 +55,8 @@ pub struct AccountsState {
     pub discord: Limiter,
     /// Signups per client.
     pub register: Limiter,
+    /// Erasures and their codes per user.
+    pub delete: Limiter,
 }
 
 platform::auth_from_core!(AccountsState);
@@ -57,6 +71,7 @@ impl AccountsState {
             org_requests: org_request::limiter(factor),
             discord: discord::limiter(factor),
             register: register::limiter(factor),
+            delete: delete::limiter(factor),
             core,
         }
     }
@@ -84,5 +99,7 @@ pub fn router(state: AccountsState) -> Router {
         .route(&format!("{p}/organization/create/"), post(org_request::create))
         .route(&format!("{p}/connect-discord/start/"), get(discord::start))
         .route(&format!("{p}/connect-discord/"), get(discord::connect))
+        .route(&format!("{PROFILE}/"), axum::routing::delete(delete::delete))
+        .route(&format!("{PROFILE}/delete-code/"), post(delete::send))
         .with_state(state)
 }

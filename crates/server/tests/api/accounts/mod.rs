@@ -1,6 +1,8 @@
 //! Account routes (`register/…`): signup, the signup form's lists and place
-//! search, and onboarding.
+//! search, and onboarding; and erasing one's own account
+//! (`dashboard/profile/`).
 
+mod delete;
 mod discord;
 mod lists;
 mod onboarding;

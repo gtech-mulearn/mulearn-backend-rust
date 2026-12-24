@@ -146,6 +146,16 @@ pub async fn on_change(conn: &mut MySqlConnection, user_id: &str, proven: Option
     .bind(user_id)
     .execute(&mut *conn)
     .await?;
+    forget_access(conn, user_id).await
+}
+
+/// Deletes `user_id`'s pending reset links and login OTPs, in the caller's
+/// transaction: they were mailed to an address the account no longer
+/// answers to, or the account is being erased.
+///
+/// # Errors
+/// The database's.
+pub async fn forget_access(conn: &mut MySqlConnection, user_id: &str) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM forgot_password WHERE user_id = ?").bind(user_id).execute(&mut *conn).await?;
     sqlx::query("DELETE FROM otp_verification WHERE user_id = ?").bind(user_id).execute(&mut *conn).await?;
     Ok(())
@@ -215,14 +225,18 @@ pub fn changed_mail(old_email: &str, new_email: &str, at: chrono::DateTime<Utc>)
 /// use email_verification::codes::Purpose;
 /// let task = email_verification::proof::code_mail(Purpose::Account, "a@b.org", "123456");
 /// assert_eq!(task.args[0], serde_json::json!({"email": "a@b.org", "code": "123456", "purpose": "account", "minutes": 10}));
+/// assert_eq!(task.args[1], "Your µLearn verification code");
 /// assert_eq!(task.args[2], serde_json::json!(["email_verification", "code.html"]));
+/// let task = email_verification::proof::code_mail(Purpose::Delete, "a@b.org", "123456");
+/// assert_eq!(task.args[0]["purpose"], "delete");
+/// assert_eq!(task.args[1], "Your µLearn account deletion code");
 /// ```
 pub fn code_mail(purpose: Purpose, email: &str, code: &str) -> Task {
     Task::new(
         "mu_celery.task.send_email",
         vec![
             json!({"email": email, "code": code, "purpose": purpose.as_str(), "minutes": crate::codes::TTL / 60}),
-            json!("Your µLearn verification code"),
+            json!(purpose.mail_subject()),
             json!(["email_verification", "code.html"]),
         ],
     )

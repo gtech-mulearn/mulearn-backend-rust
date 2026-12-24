@@ -77,7 +77,10 @@ impl EmailState {
 }
 
 /// Counts a request for `key` on `limiter`, or refuses it with the wait.
-fn limit(limiter: &Limiter, key: &str) -> Result<(), Refusal> {
+///
+/// # Errors
+/// [`Code::CodeRateLimited`] with the wait.
+pub fn limit(limiter: &Limiter, key: &str) -> Result<(), Refusal> {
     limiter.take(key).map_err(|wait| Refusal::wait(Code::CodeRateLimited, wait))
 }
 
@@ -96,13 +99,17 @@ async fn in_use(pool: &MySqlPool, email: &str, except: Option<&str>) -> sqlx::Re
         .await
 }
 
-/// Mails a fresh code for `subject` to `email`: charged first, given back
-/// when the mail cannot be queued.
-async fn deliver(st: &EmailState, purpose: Purpose, subject: &str, email: &str) -> Result<Value, Refusal> {
-    let (codes, at) = (st.codes(), now());
+/// Mails a fresh code for `subject` to `email` and answers `{expires_in,
+/// resend_after, sent_to}`: charged first, given back when the mail cannot
+/// be queued.
+///
+/// # Errors
+/// The code store's refusals, or [`Code::MailSendFailed`].
+pub async fn send_code(core: &Core, purpose: Purpose, subject: &str, email: &str) -> Result<Value, Refusal> {
+    let (codes, at) = (Codes::new(&core.django_cache, &core.settings.secret_key), now());
     let (code, Sent { expires_in, resend_after }) = codes.issue(purpose, subject, email, at).await?;
     let to = address::mask(email);
-    if let Err(err) = st.core.celery.send(&proof::code_mail(purpose, email, &code)).await {
+    if let Err(err) = core.celery.send(&proof::code_mail(purpose, email, &code)).await {
         tracing::warn!(error = %err, purpose = purpose.as_str(), %to, "verification code not queued");
         codes.refund(purpose, subject, email, at).await;
         return Err(Code::MailSendFailed.into());

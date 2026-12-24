@@ -37,6 +37,10 @@ pub enum Code {
     InvalidPassword,
     /// The caller's account is gone.
     UserNotFound,
+    /// Deleting an account that has a password, without it.
+    DeleteNeedsPassword,
+    /// Deleting an account without a password, without a mailed code.
+    DeleteNeedsCode,
     /// The code store did not answer in time (beyond spec A, whose Django
     /// answered 500).
     Unavailable,
@@ -56,9 +60,10 @@ impl Code {
             Self::MailSendFailed => "mail_send_failed",
             Self::EmailVerificationRequired => "email_verification_required",
             Self::EmailChangeRequiresVerification => "email_change_requires_verification",
-            Self::PasswordRequired => "password_required",
+            Self::PasswordRequired | Self::DeleteNeedsPassword => "password_required",
             Self::InvalidPassword => "invalid_password",
             Self::UserNotFound => "user_not_found",
+            Self::DeleteNeedsCode => "code_required",
             Self::Unavailable => "service_unavailable",
         }
     }
@@ -79,6 +84,8 @@ impl Code {
             Self::PasswordRequired => "Enter your current password to change your email.",
             Self::InvalidPassword => "Your current password is incorrect.",
             Self::UserNotFound => "We couldn't find your account.",
+            Self::DeleteNeedsPassword => "Enter your password to delete your account.",
+            Self::DeleteNeedsCode => "Enter the code we emailed you to delete your account.",
             Self::Unavailable => "Something went wrong on our side. Please try again.",
         }
     }
@@ -89,7 +96,7 @@ impl Code {
             Self::EmailTaken => 409,
             Self::CodeCooldown | Self::CodeRateLimited => 429,
             Self::MailSendFailed | Self::Unavailable => 503,
-            Self::PasswordRequired | Self::InvalidPassword => 403,
+            Self::PasswordRequired | Self::InvalidPassword | Self::DeleteNeedsPassword | Self::DeleteNeedsCode => 403,
             Self::UserNotFound => 404,
             _ => 400,
         }
@@ -167,7 +174,7 @@ impl From<Code> for ApiError {
 mod tests {
     use super::*;
 
-    const ALL: [Code; 14] = [
+    const ALL: [Code; 16] = [
         Code::InvalidEmail,
         Code::EmailTaken,
         Code::EmailUnchanged,
@@ -181,6 +188,8 @@ mod tests {
         Code::PasswordRequired,
         Code::InvalidPassword,
         Code::UserNotFound,
+        Code::DeleteNeedsPassword,
+        Code::DeleteNeedsCode,
         Code::Unavailable,
     ];
 
@@ -203,6 +212,8 @@ mod tests {
                 ("password_required", 403),
                 ("invalid_password", 403),
                 ("user_not_found", 404),
+                ("password_required", 403),
+                ("code_required", 403),
                 ("service_unavailable", 503),
             ]
         );

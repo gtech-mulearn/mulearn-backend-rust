@@ -7,6 +7,7 @@
 //! would shift another test's pick.
 
 mod admin_cache;
+mod admin_erase;
 mod admin_read;
 mod admin_write;
 mod me;

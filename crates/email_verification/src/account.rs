@@ -16,7 +16,7 @@ use sqlx::MySqlPool;
 use crate::codes::{self, Purpose};
 use crate::errors::Code;
 use crate::proof::{self, Via};
-use crate::{EmailState, address, deliver, limit};
+use crate::{EmailState, address, limit, send_code};
 
 /// The caller's row, as verification needs it.
 #[derive(Debug, sqlx::FromRow)]
@@ -76,7 +76,7 @@ pub async fn request(State(st): State<EmailState>, user: AuthUser) -> ApiResult<
     if me.email_verified_at.is_some() {
         return Ok(envelope::ok(&json!({"already_verified": true})));
     }
-    Ok(envelope::ok(&deliver(&st, Purpose::Account, &me.id, &address::normalize(&me.email)).await?))
+    Ok(envelope::ok(&send_code(&st.core, Purpose::Account, &me.id, &address::normalize(&me.email)).await?))
 }
 
 /// `POST email-verification/verify/confirm/` `{code}`: `{verified: true,

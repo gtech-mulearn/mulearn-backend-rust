@@ -4,11 +4,16 @@
 //!
 //! In the caller's transaction: the account is suspended and marked
 //! deleted (both pointing at the account itself, whose foreign keys cascade),
-//! its profile turns private, its Discord id is freed and its push devices
-//! go. After the commit its pictures are hidden. A purge job anonymises the
-//! row after the 30-day grace period.
+//! its profile turns private, its Discord id is freed, and its push devices,
+//! pending reset links and login OTPs go. After the commit ([`after`]) its
+//! tokens are refused, its cached roles go stale, its pending codes go and
+//! its pictures are hidden. A purge job anonymises the row after the 30-day
+//! grace period.
 
 use chrono::NaiveDateTime;
+use email_verification::codes::Codes;
+use email_verification::proof;
+use platform::Core;
 use platform::media::{MediaStore, Picture};
 use sqlx::MySqlConnection;
 
@@ -31,12 +36,23 @@ pub async fn erase(conn: &mut MySqlConnection, user_id: &str, now: NaiveDateTime
     }
     sqlx::query("UPDATE user_settings SET is_public = 0 WHERE user_id = ?").bind(user_id).execute(&mut *conn).await?;
     sqlx::query("DELETE FROM user_push_device WHERE user_id = ?").bind(user_id).execute(&mut *conn).await?;
+    proof::forget_access(conn, user_id).await?;
     Ok(true)
+}
+
+/// What follows a committed [`erase`] of `user_id`: this process refuses
+/// their tokens at once, Django's and Rust's cached roles go stale, codes
+/// still waiting for them go, and their pictures are hidden.
+pub async fn after(core: &Core, user_id: &str) {
+    core.auth.forget(user_id).await;
+    core.permissions.invalidate(user_id).await;
+    Codes::new(&core.django_cache, &core.settings.secret_key).revoke(user_id).await;
+    hide_pictures(&core.media, user_id).await;
 }
 
 /// Hides `user_id`'s profile and cover pictures; a failure is logged, the
 /// erasure stands.
-pub async fn hide_pictures(media: &MediaStore, user_id: &str) {
+async fn hide_pictures(media: &MediaStore, user_id: &str) {
     for kind in [Picture::Profile, Picture::Cover] {
         if let Err(error) = media.hide(kind, user_id).await {
             tracing::error!(?error, user_id, "hiding an erased account's picture failed");

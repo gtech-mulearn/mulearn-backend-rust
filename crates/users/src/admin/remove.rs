@@ -55,7 +55,6 @@ pub async fn delete(State(st): State<UsersState>, user: AuthUser, Path(user_id):
     };
     audit::record(&mut tx, entry).await?;
     tx.commit().await?;
-    st.core.permissions.invalidate(&id).await;
-    erase::hide_pictures(&st.core.media, &id).await;
+    erase::after(&st.core, &id).await;
     Ok(envelope::ok_message(DELETED))
 }

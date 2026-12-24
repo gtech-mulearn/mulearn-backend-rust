@@ -1,6 +1,6 @@
 # Accounts (`crates/accounts`)
 
-The accounts module owns the routes under `register/`: signup itself ([signup.md](signup.md)), the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). The signup codes are in [email_verification/](../email_verification/README.md). The account's own deletion follows in this wave.
+The accounts module owns the routes under `register/`: signup itself ([signup.md](signup.md)), the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). The signup codes are in [email_verification/](../email_verification/README.md). It also serves the account's own erasure, beside the profile routes ([delete.md](delete.md)).
 
 | Part | Routes (`register/…`) | Access | Status |
 |---|---|---|---|
@@ -10,6 +10,7 @@ The accounts module owns the routes under `register/`: signup itself ([signup.md
 | Onboarding choices | `select-domains/`, `select-endgoals/` (POST) | login | served |
 | Organisation request | `organization/create/` (POST) | login | served |
 | Discord link | `connect-discord/start/` (GET, new), `connect-discord/` (GET) | login | served; cutover waits for the dashboard (below) |
+| Own erasure | `dashboard/profile/` (DELETE), `dashboard/profile/delete-code/` (POST, new) | login | served; no client calls it yet ([delete.md](delete.md#cutover)) |
 
 The lists and the place search are public: a token is not needed, and a bad or expired one is ignored. The other routes answer 403 with `statusCode` 1000 without a valid login, as Django's.
 
@@ -31,7 +32,7 @@ The dashboard opens a fixed `NEXT_PUBLIC_DISCORD_AUTH_URL` and sends back only `
 
 ## Data
 
-Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the Discord id is written by the Celery task. Signup writes the account's rows ([signup.md](signup.md#steps)).
+Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the Discord id is written by the Celery task. Signup writes the account's rows ([signup.md](signup.md#steps)); the erasure updates them ([delete.md](delete.md#steps)).
 
 ## Caching and freshness
 
@@ -53,4 +54,4 @@ The seven GET lists are kept in memory for 60 seconds ([ADR 0016](../../adr/0016
 
 ## Tests
 
-`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.
+`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`, `delete.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.

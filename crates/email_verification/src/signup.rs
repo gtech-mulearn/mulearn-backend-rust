@@ -13,7 +13,7 @@ use serde_json::json;
 
 use crate::codes::{self, Purpose};
 use crate::errors::Code;
-use crate::{EmailState, address, deliver, in_use, limit, now, token};
+use crate::{EmailState, address, in_use, limit, now, send_code, token};
 
 /// `POST register/email-code/` `{email}`: `{expires_in, resend_after,
 /// sent_to}`. An address another account has is refused: it signs in.
@@ -32,7 +32,7 @@ pub async fn send(
     if in_use(&st.core.pool, &email, None).await? {
         return Err(Code::EmailTaken.into());
     }
-    Ok(envelope::ok(&deliver(&st, Purpose::Signup, &email, &email).await?))
+    Ok(envelope::ok(&send_code(&st.core, Purpose::Signup, &email, &email).await?))
 }
 
 /// `POST register/email-code/verify/` `{email, code}`:

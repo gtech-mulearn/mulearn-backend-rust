@@ -13,7 +13,7 @@ The caller's own account settings: the edit form (read and partial update), the 
 
 Every route takes `AuthUser`: a missing or bad token gives 403 with `statusCode: 1000` ([auth-and-tokens.md](../platform/auth-and-tokens.md)). No route takes another user's id.
 
-`DELETE dashboard/profile/` is not ported. It becomes a soft delete in wave 2 ([ADR 0012](../../adr/0012-account-deletion-is-soft-delete.md)).
+`DELETE dashboard/profile/` is served by the accounts crate: the soft delete of [ADR 0012](../../adr/0012-account-deletion-is-soft-delete.md) behind the password or a mailed code ([accounts/delete.md](../accounts/delete.md)).
 
 ## Behaviour
 

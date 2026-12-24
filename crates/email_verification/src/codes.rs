@@ -43,6 +43,9 @@ pub enum Purpose {
     Account,
     /// The address a signed-in user moves to (subject: the user id).
     Change,
+    /// The signed-in user's current address, before an account without a
+    /// password is deleted (subject: the user id).
+    Delete,
 }
 
 impl Purpose {
@@ -52,6 +55,21 @@ impl Purpose {
             Self::Signup => "signup",
             Self::Account => "account",
             Self::Change => "change",
+            Self::Delete => "delete",
+        }
+    }
+
+    /// The subject line of the mail that carries the code.
+    ///
+    /// ```
+    /// use email_verification::codes::Purpose;
+    /// assert_eq!(Purpose::Account.mail_subject(), "Your µLearn verification code");
+    /// assert_eq!(Purpose::Delete.mail_subject(), "Your µLearn account deletion code");
+    /// ```
+    pub fn mail_subject(self) -> &'static str {
+        match self {
+            Self::Delete => "Your µLearn account deletion code",
+            Self::Signup | Self::Account | Self::Change => "Your µLearn verification code",
         }
     }
 }
@@ -274,10 +292,10 @@ impl<'a> Codes<'a> {
         settle(right, dropped, left, stored.email)
     }
 
-    /// Drops the account and change codes still waiting for `user_id`: an
-    /// email change makes them stale. Best effort.
+    /// Drops the account, change and delete codes still waiting for
+    /// `user_id`: an email change or an erasure makes them stale. Best effort.
     pub async fn revoke(&self, user_id: &str) {
-        let keys = [key("code", Purpose::Account, user_id), key("code", Purpose::Change, user_id)];
+        let keys = revoked_keys(user_id);
         if let Err(err) = self
             .cache
             .run_script::<i64>("email_code_revoke", "return redis.call('DEL', unpack(KEYS))", &keys, &[])
@@ -286,6 +304,11 @@ impl<'a> Codes<'a> {
             tracing::warn!(error = %err, "email code revoke failed");
         }
     }
+}
+
+/// The keys [`Codes::revoke`] drops: every code whose subject is a user.
+fn revoked_keys(user_id: &str) -> [String; 3] {
+    [Purpose::Account, Purpose::Change, Purpose::Delete].map(|purpose| key("code", purpose, user_id))
 }
 
 /// The answer to a charged guess: a right one wins only if it dropped the
@@ -329,6 +352,19 @@ mod tests {
     fn keys_are_rusts_own() {
         assert_eq!(key("code", Purpose::Change, "u1"), "mulearn-rs:emailcode:code:change:u1");
         assert_eq!(hour_key("a@b.org", 7), "mulearn-rs:emailcode:hour:a@b.org:7");
+        assert_eq!(key("code", Purpose::Delete, "u1"), "mulearn-rs:emailcode:code:delete:u1");
+    }
+
+    #[test]
+    fn revoking_drops_every_code_a_user_is_the_subject_of() {
+        assert_eq!(
+            revoked_keys("u1"),
+            [
+                "mulearn-rs:emailcode:code:account:u1",
+                "mulearn-rs:emailcode:code:change:u1",
+                "mulearn-rs:emailcode:code:delete:u1",
+            ]
+        );
     }
 
     #[tokio::test]

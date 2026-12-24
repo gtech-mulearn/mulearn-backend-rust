@@ -1,6 +1,6 @@
 [package]
 name = "accounts"
-description = "μLearn accounts: signup and its reference lists, the signup form's place search."
+description = "μLearn accounts: signup and its reference lists, the signup form's place search, onboarding, and erasing one's own account."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,6 +20,7 @@ serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+users.workspace = true
 uuid.workspace = true
 
 [lints]

@@ -18,6 +18,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "users",
  "uuid",
 ]
 
