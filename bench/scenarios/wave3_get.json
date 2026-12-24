@@ -1,0 +1,205 @@
+{
+ "about": "Wave 3 (organisations, campus, roles) GET workload on a copy of mu_bench (seed 42) with the wave 3 layer (bench/scenarios/wave3_layer.sql: the busiest Campus Lead also holds the Zonal and District Campus Lead roles; one Enabler gets five colleges). 12 cheap routes x1,000 requests, 13 dashboards and lists x160. The lead is that Campus Lead, the admin is mu_bench's one verified Admin, the learner is wave 2's learner. Writes, the CSV exports and the routes that mail or call out are left out. BENCH_LAYER_SQL=bench/scenarios/wave3_layer.sql scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave3_get.json",
+ "concurrency": 16,
+ "ids": {
+  "learner": [
+   "user",
+   "00b3c064-a8b1-4a02-af4c-542c7d10ff8b"
+  ],
+  "admin": [
+   "user",
+   "1e2c2e7d-502c-40ee-a24a-66a6ac0f6801"
+  ],
+  "lead": [
+   "user",
+   "3081538e-a7db-40c2-b78e-bb4d02745c05"
+  ],
+  "enabler": [
+   "user",
+   "000d0343-e43b-4ded-a776-7e8cd7c3448d"
+  ],
+  "org": [
+   "organization",
+   "2a60c652-e714-4668-8f1d-7d3a9feefdff"
+  ],
+  "role": [
+   "role",
+   "f8cda88b-436d-46e2-b83c-fe0be037e5ed"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "home_summary",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/home/learner/summary/",
+   "auth": "learner"
+  },
+  {
+   "name": "home_streak",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/home/learner/streak/",
+   "auth": "learner"
+  },
+  {
+   "name": "public_enablers",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/public/enablers/"
+  },
+  {
+   "name": "campus_list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/campus/campus-list/",
+   "auth": "learner"
+  },
+  {
+   "name": "campus_public",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/campus/{org}/",
+   "auth": "learner"
+  },
+  {
+   "name": "campus_levels",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/campus/student-level/",
+   "auth": "lead"
+  },
+  {
+   "name": "campus_week",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/campus/weekly-karma/",
+   "auth": "lead"
+  },
+  {
+   "name": "orgs_colleges",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/organisation/institutes/College/"
+  },
+  {
+   "name": "departments",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/organisation/departments/",
+   "auth": "admin"
+  },
+  {
+   "name": "affiliations",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/affiliation/",
+   "auth": "admin"
+  },
+  {
+   "name": "roles_list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/roles/",
+   "auth": "admin"
+  },
+  {
+   "name": "enabler_summary",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/enabler/home-summary/",
+   "auth": "enabler"
+  },
+  {
+   "name": "campus_home",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/campus/home-summary/",
+   "auth": "lead"
+  },
+  {
+   "name": "campus_funnel",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/campus/member-funnel/",
+   "auth": "lead"
+  },
+  {
+   "name": "campus_details",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/campus/campus-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "campus_students",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/campus/student-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "campus_board",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/campus/{org}/leaderboard/",
+   "auth": "learner"
+  },
+  {
+   "name": "zonal_details",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/zonal/zonal-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "zonal_students",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/zonal/student-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "zonal_colleges",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/zonal/college-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "district_details",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/district/district-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "district_students",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/district/student-details/",
+   "auth": "lead"
+  },
+  {
+   "name": "enabler_campuses",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/enabler/campuses/",
+   "auth": "enabler"
+  },
+  {
+   "name": "role_holders",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/roles/user-role/{role}/",
+   "auth": "admin"
+  },
+  {
+   "name": "verify_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/organisation/verify/list/",
+   "auth": "admin"
+  }
+ ]
+}

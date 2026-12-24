@@ -2,7 +2,8 @@
 # Wave 1 (public reads) workload benchmark (tools/bench_wave1.py):
 #   1. a fresh copy of mu_bench as mu_parity_w1 (skip with BENCH_OPS_REUSE_DB=1); with
 #      BENCH_W1_LAYER=1 the copy also gets the wave 1 layer (local_db.sh bench-w1), which
-#      bench/scenarios/wave1_seeded.json needs;
+#      bench/scenarios/wave1_seeded.json needs; BENCH_LAYER_SQL=FILE runs that SQL file on the copy
+#      afterwards (bench/scenarios/wave3_layer.sql for bench/scenarios/wave3_get.json);
 #   2. the bench Redis cache db (1) emptied;
 #   3. Django dev on 8101 (gunicorn, 12 workers x 4 threads) and, when BINARY is given,
 #      mulearn-api on 8201, both on mu_parity_w1;
@@ -27,6 +28,10 @@ done
 if [[ "${BENCH_OPS_REUSE_DB:-0}" != 1 ]]; then
     if [[ "${BENCH_W1_LAYER:-0}" == 1 ]]; then "$here/local_db.sh" bench-w1 mu_parity_w1
     else "$here/local_db.sh" clone mu_parity_w1 mu_bench; fi
+fi
+if [[ -n "${BENCH_LAYER_SQL:-}" ]]; then
+    bash "$ws/../_worktrees/.tools/devclone.sh" sql mu_parity_w1 --default-character-set=utf8mb4 -e "$(cat "$BENCH_LAYER_SQL")"
+    echo "applied $BENCH_LAYER_SQL to mu_parity_w1"
 fi
 podman exec mulearn-bench-redis redis-cli -n 1 FLUSHDB >/dev/null
 
