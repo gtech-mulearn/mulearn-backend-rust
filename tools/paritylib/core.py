@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import base64
 import collections
+import csv
+import gzip
+import io
 import hashlib
 import itertools
 import json
@@ -109,8 +112,20 @@ def call(base: str, req: dict) -> dict:
     try:
         body = json.loads(raw)
     except ValueError:
-        body = {"<non-json>": raw[:200].decode(errors="replace")}
+        body = csv_body(raw)
     return {"status": status, "json": body, "headers": got}
+
+
+def csv_body(raw: bytes) -> dict:
+    """A gzip CSV download (Django's `generate_csv`, Rust's `csv_export::download`) as its rows, so two
+    exports compare cell by cell; anything else (an empty body included) keeps its first 200 bytes."""
+    if raw[:2] == b"\x1f\x8b":
+        try:
+            raw = gzip.decompress(raw)
+        except OSError:
+            return {"<non-json>": "<bad gzip>"}
+        return {"<csv>": list(csv.reader(io.StringIO(raw.decode("utf-8-sig", errors="replace"))))}
+    return {"<non-json>": raw[:200].decode(errors="replace")}
 
 
 def norm(v, key: str | None = None):
