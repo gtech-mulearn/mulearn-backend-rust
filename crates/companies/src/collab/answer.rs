@@ -204,7 +204,9 @@ pub async fn respond(
         .bind(kind.as_deref())
         .bind(org.as_deref())
         .bind(user.id())
-        .bind(now)
+        // Django's `get_current_utc_time()`: whole seconds (`updated_at` is
+        // `auto_now` and keeps its fraction).
+        .bind(whole_second(now))
         .bind(user.id())
         .bind(now)
         .bind(status);

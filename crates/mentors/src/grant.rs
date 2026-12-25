@@ -5,7 +5,8 @@
 //! the caller holds (locked or just inserted). It writes, in order:
 //!
 //! 1. the application: `APPROVED`, who verified it and when, and the
-//!    interest groups it grants (W4-MEN-7: the requested list is stored);
+//!    interest groups it grants (W4-MEN-7: the requested list is stored;
+//!    verify keeps the stored list through [`approve_as_stored`]);
 //! 2. with [`Approve::supersede`], every other approved application of the
 //!    same tier is revoked through [`crate::revoke`] with a "replaced by"
 //!    note (Q3);
@@ -22,7 +23,7 @@
 //! Audit rows and notifications differ per route and stay with the caller.
 //! The caller calls [`Changed::sync`] after the commit.
 
-use platform::time::now_micros;
+use platform::time::{now_micros, whole_second};
 use serde_json::Value;
 use sqlx::MySqlConnection;
 
@@ -73,25 +74,54 @@ pub fn ig_json(igs: &[String]) -> Option<String> {
     (!igs.is_empty()).then(|| Value::from(igs.to_vec()).to_string())
 }
 
-/// Approves the application and gives every grant it carries. See the
-/// module notes for the steps.
+/// The decision's UPDATE. With `store_igs` it also writes
+/// `preferred_ig_ids` (bound third, after who verified it and when); without
+/// it the stored list is left as it is.
+///
+/// ```
+/// use mentors::grant::decision_sql;
+/// assert!(decision_sql(true).contains("preferred_ig_ids = CAST(? AS JSON)"));
+/// assert!(!decision_sql(false).contains("preferred_ig_ids"));
+/// ```
+pub fn decision_sql(store_igs: bool) -> &'static str {
+    if store_igs {
+        "UPDATE mentor_application SET status = 'APPROVED', verified_by_id = ?, verified_at = ?, \
+         preferred_ig_ids = CAST(? AS JSON), updated_by_id = ?, updated_at = ? WHERE id = ?"
+    } else {
+        "UPDATE mentor_application SET status = 'APPROVED', verified_by_id = ?, verified_at = ?, \
+         updated_by_id = ?, updated_at = ? WHERE id = ?"
+    }
+}
+
+/// Approves the application, stores [`Approve::igs`] on it ([`ig_json`]:
+/// Django's `ig_ids if ig_ids else None`) and gives every grant it carries.
+/// See the module notes for the steps.
 ///
 /// # Errors
 /// A failed query.
 pub async fn approve(conn: &mut MySqlConnection, a: &Approve<'_>) -> sqlx::Result<Changed> {
-    let now = now_micros();
-    sqlx::query(
-        "UPDATE mentor_application SET status = 'APPROVED', verified_by_id = ?, verified_at = ?, \
-         preferred_ig_ids = CAST(? AS JSON), updated_by_id = ?, updated_at = ? WHERE id = ?",
-    )
-    .bind(a.actor)
-    .bind(now)
-    .bind(ig_json(a.igs))
-    .bind(a.actor)
-    .bind(now)
-    .bind(a.app_id)
-    .execute(&mut *conn)
-    .await?;
+    give(conn, a, true).await
+}
+
+/// [`approve`], leaving the stored `preferred_ig_ids` as they are: verify
+/// decides on the list the applicant stored (Django's
+/// `MentorVerifySerializer` never assigns it, so a stored `[]` stays `[]`).
+///
+/// # Errors
+/// A failed query.
+pub async fn approve_as_stored(conn: &mut MySqlConnection, a: &Approve<'_>) -> sqlx::Result<Changed> {
+    give(conn, a, false).await
+}
+
+/// The steps of [`approve`]; `store_igs` as in [`decision_sql`].
+async fn give(conn: &mut MySqlConnection, a: &Approve<'_>, store_igs: bool) -> sqlx::Result<Changed> {
+    // Django's `get_current_utc_time()`: whole seconds (no `auto_now` here).
+    let now = whole_second(now_micros());
+    let mut q = sqlx::query(decision_sql(store_igs)).bind(a.actor).bind(now);
+    if store_igs {
+        q = q.bind(ig_json(a.igs));
+    }
+    q.bind(a.actor).bind(now).bind(a.app_id).execute(&mut *conn).await?;
     let mut changed = Changed::user(a.user_id);
     if a.supersede {
         let others: Vec<(String,)> = sqlx::query_as(
@@ -160,7 +190,7 @@ async fn tier_grant(
     .bind(tier.as_str())
     .bind(org_id)
     .bind(actor)
-    .bind(now_micros())
+    .bind(whole_second(now_micros()))
     .bind(app_id)
     .execute(conn)
     .await?;
@@ -194,7 +224,8 @@ pub struct NewApplication<'a> {
 /// A failed insert.
 pub async fn insert(conn: &mut MySqlConnection, n: &NewApplication<'_>) -> sqlx::Result<String> {
     let id = uuid::Uuid::new_v4().to_string();
-    let now = now_micros();
+    // Django's `get_current_utc_time()`: whole seconds (no `auto_now` here).
+    let now = whole_second(now_micros());
     let expires = n.expires_in_days.map(|d| now + chrono::Duration::days(d));
     let igs = n.igs.map(|l| Value::from(l.to_vec()).to_string());
     sqlx::query(
@@ -228,5 +259,16 @@ mod tests {
         assert!(superseded_note("2026-01-02", "x").starts_with("Affiliation changed"));
         assert!(superseded_note("2026-01-02", "x").ends_with("Replaced by x."));
         assert_eq!(ig_json(&["a".into(), "b".into()]).as_deref(), Some(r#"["a","b"]"#));
+    }
+
+    #[test]
+    fn the_decision_writes_the_list_only_when_asked() {
+        let (store, keep) = (decision_sql(true), decision_sql(false));
+        assert_eq!(store.matches('?').count(), 6, "actor, time, list, actor, time, id");
+        assert_eq!(keep.matches('?').count(), 5, "actor, time, actor, time, id");
+        for sql in [store, keep] {
+            assert!(sql.contains("status = 'APPROVED'") && sql.ends_with("WHERE id = ?"), "{sql}");
+        }
+        assert!(!keep.contains("preferred_ig_ids"));
     }
 }

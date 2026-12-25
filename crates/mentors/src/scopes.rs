@@ -23,6 +23,23 @@ pub const ACTIVE_GRANTS: &str = "SELECT g.scope_type, g.scope_id FROM mentor_sco
      JOIN mentor_application a ON a.id = g.application_id \
      WHERE a.user_id = ? AND a.status = 'APPROVED' AND g.is_active = 1";
 
+/// SQL that is true unless the user in column `$col` has a deactivated
+/// mentor profile (Q5, W4-MEN-10): what a deactivated mentor published is
+/// not offered. A user without a profile counts as active.
+///
+/// ```
+/// assert_eq!(
+///     mentors::author_active!("s.created_by"),
+///     "COALESCE((SELECT MAX(cm.is_active) FROM user_mentor cm WHERE cm.user_id = s.created_by), 1) = 1"
+/// );
+/// ```
+#[macro_export]
+macro_rules! author_active {
+    ($col:literal) => {
+        concat!("COALESCE((SELECT MAX(cm.is_active) FROM user_mentor cm WHERE cm.user_id = ", $col, "), 1) = 1")
+    };
+}
+
 /// One scope a mentor holds.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, sqlx::FromRow)]
 pub struct Scope {

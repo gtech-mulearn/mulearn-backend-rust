@@ -25,7 +25,7 @@
 //! The caller calls [`Changed::sync`] after the commit.
 
 use platform::audit::{self, Action, Entry};
-use platform::time::now_micros;
+use platform::time::{now_micros, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -61,7 +61,8 @@ pub async fn revoke(
     .fetch_optional(&mut *conn)
     .await?;
     let Some(app) = held.filter(|a| a.status != crate::model::GRANT_REVOKED) else { return Ok(Changed::default()) };
-    let now = now_micros();
+    // Django's `get_current_utc_time()`: whole seconds (no `auto_now` here).
+    let now = whole_second(now_micros());
     sqlx::query(
         "UPDATE mentor_application SET status = 'GRANT_REVOKED', updated_by_id = ?, updated_at = ?, \
          verification_note = COALESCE(?, verification_note) WHERE id = ?",

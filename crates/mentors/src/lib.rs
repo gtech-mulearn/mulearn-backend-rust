@@ -1,15 +1,20 @@
-//! μLearn mentors, part 1 (wave 4b): mentor scopes, the one grant and the
+//! μLearn mentors (wave 4b). Part 1: mentor scopes, the one grant and the
 //! one revoke, applications, review, the Admin assignment, profiles, the
 //! persona and the company-mentor routes (Django
 //! `api/dashboard/mentor/mentor_views.py`, `admin_views.py`,
 //! `analytics_views.py`, `persona_views.py`, the public availability view
-//! and `api/dashboard/company/company_views.py` `CompanyMentor*`).
+//! and `api/dashboard/company/company_views.py` `CompanyMentor*`). Part 2:
+//! sessions, participants, availability slots, student requests, task
+//! proposals and opportunities (`session_views.py`, `participant_views.py`,
+//! `availability_views.py`, `student_requests_views.py`, `task_views.py`,
+//! `opportunity_views.py`).
 //!
 //! The mentor routes are under `/api/v1/dashboard/mentor/`, the company
 //! mentor routes under `/api/v1/dashboard/company/mentor/`. Methods a path
 //! does not serve answer the platform's 405 envelope; `DELETE admin/assign/`
-//! and `POST admin/assign/<muid>/` always failed on Django and are not
-//! served (W4-MEN-1).
+//! and `POST admin/assign/<muid>/`, `PATCH`/`DELETE availability/` and
+//! `POST availability/<id>/` always failed on Django and are not served
+//! (W4-MEN-1).
 //!
 //! What a mentor may act on comes from [`scopes`] only (W4-MEN-9). A grant
 //! is given by [`grant::approve`] and taken by [`revoke::revoke`] (Q2).
@@ -19,6 +24,7 @@
 pub mod access;
 pub mod admin;
 pub mod applications;
+pub mod availability;
 pub mod company;
 pub mod form;
 pub mod grant;
@@ -26,14 +32,19 @@ pub mod igs;
 pub mod links;
 pub mod model;
 pub mod notes;
+pub mod opportunities;
 pub mod overview;
+pub mod participants;
 pub mod persona;
 pub mod profile;
 pub mod profiles;
+pub mod proposals;
+pub mod requests;
 pub mod review;
 pub mod revoke;
 pub mod rows;
 pub mod scopes;
+pub mod sessions;
 
 use axum::Router;
 use axum::routing::{delete, get, patch, post};
@@ -46,6 +57,8 @@ pub struct MentorsState {
     pub core: Core,
     /// Overview metrics per scope (`mentor_dash_scope:{type}:{id}`, 15 min).
     pub overview: overview::Metrics,
+    /// The public opportunity list's per-client limit (W4-MEN-23).
+    pub opportunities: platform::throttle::Limiter,
 }
 
 platform::auth_from_core!(MentorsState);
@@ -53,7 +66,8 @@ platform::auth_from_core!(MentorsState);
 impl MentorsState {
     /// The state over `core`.
     pub fn new(core: Core) -> Self {
-        Self { core, overview: overview::metrics_cache() }
+        let opportunities = opportunities::limiter(core.settings.throttle_factor);
+        Self { core, overview: overview::metrics_cache(), opportunities }
     }
 }
 
@@ -105,6 +119,43 @@ pub fn router(state: MentorsState) -> Router {
         .route(&m("persona/switch/"), post(persona::switch))
         .route(&m("public/profile/{mentor_id}/"), get(profile::public::profile))
         .route(&m("public/availability/{mentor_id}/"), get(profile::public::availability))
+        .route(&m("session/create/"), post(sessions::create::create))
+        .route(&m("session/list/"), get(sessions::own::list))
+        .route(&m("session/list/{session_id}/"), get(sessions::own::detail))
+        .route(&m("session/update/{session_id}/"), patch(sessions::edit::update).delete(sessions::edit::delete))
+        .route(&m("session/complete/{session_id}/"), post(sessions::edit::complete))
+        .route(&m("session/available/"), get(sessions::audience::available))
+        .route(&m("session/admin/list/"), get(sessions::admin::list))
+        .route(&m("session/admin/verify/{session_id}/"), patch(sessions::admin::verify))
+        .route(&m("session/participation/join/{session_id}/"), post(participants::seat::join))
+        .route(&m("session/participant/history/"), get(participants::history))
+        .route(&m("session/participant/add/{session_id}/"), post(participants::seat::add))
+        .route(&m("session/participant/list/{session_id}/"), get(participants::list))
+        .route(&m("session/participant/update/{link_id}/"), patch(participants::record::update))
+        .route(&m("session/participant/feedback/{session_id}/"), patch(participants::record::feedback))
+        .route(&m("availability/"), get(availability::list).post(availability::write::create))
+        .route(
+            &m("availability/{slot_id}/"),
+            get(availability::detail).patch(availability::write::update).delete(availability::write::delete),
+        )
+        .route(&m("session/student/request/"), post(requests::create))
+        .route(&m("session/student/my-requests/"), get(requests::mine))
+        .route(&m("session/student-requests/"), get(requests::for_mentor))
+        .route(&m("session/student-requests/{session_id}/verify/"), patch(requests::verify::verify))
+        .route(&m("tasks/ig-dropdown/"), get(proposals::dropdown))
+        .route(&m("tasks/"), get(proposals::list).post(proposals::write::create))
+        .route(
+            &m("tasks/{task_id}/"),
+            get(proposals::detail).put(proposals::write::put).delete(proposals::write::delete),
+        )
+        .route(&m("opportunities/"), get(opportunities::list).post(opportunities::write::create))
+        .route(&m("opportunities/public/"), get(opportunities::public))
+        .route(
+            &m("opportunities/{opportunity_id}/"),
+            get(opportunities::detail).patch(opportunities::write::update).delete(opportunities::write::archive),
+        )
+        .route(&m("opportunities/{opportunity_id}/publish/"), post(opportunities::write::publish))
+        .route(&m("opportunities/{opportunity_id}/close/"), post(opportunities::write::close))
         .route(&c("nominate/"), post(company::nominate))
         .route(&c("apply/"), post(company::apply))
         .route(&c("list/"), get(company::list))

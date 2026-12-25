@@ -219,3 +219,38 @@ pub async fn pairs(pool: &MySqlPool, sql: &str, key: &str) -> Value {
         sqlx::query_as(sqlx::AssertSqlSafe(sql.to_owned())).fetch_all(pool).await.unwrap();
     Value::Array(rows.into_iter().map(|(id, v)| json!({"id": id, key: v})).collect())
 }
+
+/// The microseconds stored in `table.column` of row `id` (`None` when the
+/// value is null): 0 for Django's whole-second `get_current_utc_time()`.
+pub async fn fraction(pool: &MySqlPool, table: &str, column: &str, id: &str) -> Option<u32> {
+    let sql = format!("SELECT MICROSECOND(`{column}`) FROM `{table}` WHERE id = ?");
+    let got: Option<i64> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_one(pool).await.unwrap_or_else(|e| panic!("{e}"));
+    got.map(|n| u32::try_from(n).unwrap())
+}
+
+/// Asserts that the typed notices whose key names `token` exist and carry a
+/// whole-second occurrence (Django's `get_current_utc_time().isoformat()`).
+pub async fn assert_whole_keys(pool: &MySqlPool, token: &str) {
+    let sql = "SELECT dedupe_key FROM notification WHERE dedupe_key LIKE ?
+               UNION ALL SELECT dedupe_key FROM broadcast_notification WHERE dedupe_key LIKE ?";
+    let like = format!("%{token}%");
+    let keys: Vec<String> = sqlx::query_scalar(sql).bind(&like).bind(&like).fetch_all(pool).await.unwrap();
+    assert!(!keys.is_empty(), "no notice key names {token}");
+    assert!(keys.iter().all(|k| !k.contains('.')), "{keys:?}");
+}
+
+/// Deletes the notifications `filter` selects (its `?` bound to `args` in
+/// order): the ids are read without locks and deleted by key, so two tests
+/// cleaning at once never deadlock on a scan.
+pub async fn drop_notifications(pool: &MySqlPool, filter: &str, args: &[&str]) {
+    let sql = format!("SELECT id FROM notification WHERE {filter}");
+    let q = args.iter().fold(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)), |q, a| q.bind(a.to_string()));
+    let ids: Vec<String> = q.fetch_all(pool).await.unwrap();
+    for chunk in ids.chunks(500) {
+        platform::sql::query_in("DELETE FROM notification WHERE id IN ({ids})", &[], chunk)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}

@@ -8,7 +8,7 @@ use mentors::model::CAMPUS_SELF_SERVICE;
 use serde_json::json;
 
 use super::{M, Team, actions, application, apps_of, ig, notes};
-use crate::common::{TestApp, adding_accounts, admin, token};
+use crate::common::{TestApp, adding_accounts, admin, fraction, token};
 use crate::companies::{coded, fields};
 
 #[tokio::test]
@@ -33,6 +33,9 @@ async fn an_ig_application_waits_with_its_profile_and_notices() {
                "about": "I teach", "expertise": null, "hours": "2-5"})
     );
     assert_eq!(apps_of(&t.pool, team.id(0)).await, [(id.clone(), "PENDING".to_owned(), None)]);
+    for stamp in ["created_at", "updated_at"] {
+        assert_eq!(fraction(&t.pool, "mentor_application", stamp, &id).await, Some(0), "{stamp}: whole seconds");
+    }
     let stored: (Option<String>, Option<String>) = sqlx::query_as(
         "SELECT (SELECT linkedin FROM socials WHERE user_id = ?), (SELECT about FROM user_mentor WHERE user_id = ?)",
     )
@@ -48,6 +51,12 @@ async fn an_ig_application_waits_with_its_profile_and_notices() {
     assert_eq!(seen, [("New IG Mentor Application".to_owned(), text)]);
     let titles = |n: Vec<(String, String)>| n.into_iter().map(|(title, _)| title).collect::<Vec<_>>();
     assert_eq!(titles(notes(&t.pool, team.id(1)).await), ["New IG Mentor Application"]);
+    let button: Option<String> = sqlx::query_scalar("SELECT button FROM notification WHERE user_id = ?")
+        .bind(team.id(1))
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(button.as_deref(), Some("View Appli"), "cut to the column, the notice written (W4-MEN-36)");
     assert_eq!(titles(notes(&t.pool, team.id(2)).await), Vec::<String>::new(), "an unverified lead hears nothing");
     // One open IG application at a time.
     let res = t.json("POST", &format!("{M}/register/"), Some(team.tok(0)), &sent).await;
@@ -130,6 +139,7 @@ async fn a_pending_application_is_edited_and_a_rejected_one_resubmitted() {
     let res = t.json("PATCH", &path, tok, &json!({"id": id, "reason": "New reason"})).await;
     assert_eq!(res.ok()["reason"], "New reason");
     assert_eq!(res.general(), Some("Mentor application updated successfully."));
+    assert_eq!(fraction(&t.pool, "mentor_application", "updated_at", &id).await, Some(0), "whole seconds");
     // An Admin rejects it; the applicant reads why, then resubmits.
     let admin_tok = token(&admin(&t.pool).await);
     let decide = json!({"status": "REJECTED", "verification_note": "Add your expertise"});

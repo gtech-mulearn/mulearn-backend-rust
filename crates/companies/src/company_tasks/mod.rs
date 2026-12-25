@@ -70,7 +70,9 @@ pub const FROM: &str = from!();
 /// The columns of a [`Row`].
 pub const SELECT: &str = columns!();
 
-const LIST: List<'static> = List {
+/// The task list query: the rows, their sort keys and default order
+/// (shared with the mentors' task proposals).
+pub const LIST: List<'static> = List {
     count_from: FROM,
     select: concat!(columns!(), " ", from!()),
     sort: SortMap(&[

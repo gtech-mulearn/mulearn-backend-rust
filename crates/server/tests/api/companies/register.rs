@@ -10,7 +10,7 @@ use platform::form::REQUIRED;
 use serde_json::{Value, json};
 
 use super::{C, Crew, DOC, coded, column, company, fields, mark, note, notes};
-use crate::common::{TestApp, adding_accounts, admin, at_once};
+use crate::common::{TestApp, adding_accounts, admin, assert_whole_keys, at_once, fraction};
 
 /// The write answer: every field null but these three.
 fn written(name: &str, description: &str) -> Value {
@@ -55,7 +55,7 @@ async fn one_registration_per_account_and_its_status() {
         .unwrap();
     assert_eq!(column(&t.pool, "company", "status", &id).await.as_deref(), Some("pending"));
     assert_eq!(column(&t.pool, "company", "slug", &id).await, Some(m.clone()));
-    assert!(column(&t.pool, "company", "verification_requested_at", &id).await.is_some());
+    assert_eq!(fraction(&t.pool, "company", "verification_requested_at", &id).await, Some(0), "whole seconds");
     let admin = admin(&t.pool).await;
     let pending = format!("\"{m}\" has registered and is awaiting your review.");
     assert_eq!(notes(&t.pool, &admin.id, &id).await, [note("Company Registration Pending", &pending)]);
@@ -134,6 +134,7 @@ async fn editing_a_registration_before_it_is_verified() {
     let admin = admin(&t.pool).await;
     let pending = format!("\"{renamed}\" has registered and is awaiting your review.");
     assert_eq!(notes(&t.pool, &admin.id, &id).await, [note("Company Registration Pending", &pending)]);
+    assert_whole_keys(&t.pool, &format!("{id}:resubmitted:")).await;
     sqlx::query("UPDATE company SET status = 'deactivated' WHERE id = ?").bind(&id).execute(&t.pool).await.unwrap();
     let res = t.json("PATCH", &reg, Some(crew.tok(0)), &json!({"name": format!("{m}y")})).await;
     assert_eq!(res.general(), Some(UPDATED));

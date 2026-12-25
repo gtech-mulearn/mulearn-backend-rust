@@ -14,7 +14,7 @@ use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, Message, ok_with};
 use platform::form::{Body, CharSpec, Errors};
-use platform::time::now_micros;
+use platform::time::{now_micros, whole_second};
 use serde_json::Value;
 use sqlx::MySqlConnection;
 
@@ -217,7 +217,8 @@ pub async fn update(
         links::upsert_profile(&mut tx, me, me, &c.profile).await?;
     }
     let resubmit = app.status == REJECTED;
-    let now = now_micros();
+    // Django's `get_current_utc_time()`: whole seconds (no `auto_now` here).
+    let now = whole_second(now_micros());
     let restart = now + chrono::Duration::days(NOMINATION_EXPIRY_DAYS);
     sqlx::query(
         "UPDATE mentor_application SET reason = IF(?, ?, reason), \

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::kit::{college, drop_org, member, public};
 use super::{C, Crew, anonymous, coded, column, company, done, link, mark, mentor};
-use crate::common::{TestApp, adding_accounts};
+use crate::common::{TestApp, adding_accounts, fraction};
 
 const OWNER: usize = 0;
 const CO: usize = 1;
@@ -121,6 +121,14 @@ async fn the_shortlist_adds_refuses_duplicates_and_removes() {
 
     let res = t.json("POST", &list, Some(crew.tok(MENTOR)), &add(json!(crew.id(SHOWN)), json!("Strong"))).await;
     done(&res, "Learner added to shortlist successfully.");
+    let pick: String =
+        sqlx::query_scalar("SELECT id FROM company_talent_shortlist WHERE company_id = ? AND user_id = ?")
+            .bind(&cid)
+            .bind(crew.id(SHOWN))
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(fraction(&t.pool, "company_talent_shortlist", "created_at", &pick).await, Some(0), "whole seconds");
     let res = t.json("POST", &list, tok, &add(json!(crew.id(SHOWN)), json!(null))).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST, "{}", res.json);
     assert_eq!(res.general(), Some("This learner is already on your shortlist."), "{}", res.json);

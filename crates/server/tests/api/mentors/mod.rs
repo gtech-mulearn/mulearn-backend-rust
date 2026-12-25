@@ -1,4 +1,4 @@
-//! Wave 4b mentors, part 1 (`crates/mentors`).
+//! Wave 4b mentors (`crates/mentors`), parts 1 and 2.
 //!
 //! Every test makes its own accounts ([`Team`]), named after a fresh mark
 //! so the notices about them can be found, and [`Team::drop`] removes what
@@ -10,13 +10,23 @@
 mod access;
 mod admin;
 mod applications;
+mod audience;
 mod change;
 mod company;
+mod gates;
 mod grants;
+mod kit;
+mod opportunities;
 mod overview;
+mod participants;
 mod persona;
 mod profile;
+mod proposals;
+mod reconcile;
+mod requests;
 mod reviews;
+mod sessions;
+mod slots;
 mod verify;
 
 use serde_json::json;
@@ -128,12 +138,20 @@ impl Team {
                 sqlx::query(sql).bind(app).execute(pool).await.unwrap();
             }
         }
-        sqlx::query("DELETE FROM notification WHERE description LIKE ? OR title LIKE ?")
-            .bind(format!("%{}%", self.mark))
-            .bind(format!("%{}%", self.mark))
-            .execute(pool)
-            .await
-            .unwrap();
+        for u in &self.crew.users {
+            let ids: Vec<String> =
+                sqlx::query_scalar("SELECT id FROM ig_opportunity WHERE created_by = ? OR updated_by = ?")
+                    .bind(&u.id)
+                    .bind(&u.id)
+                    .fetch_all(pool)
+                    .await
+                    .unwrap();
+            for id in ids {
+                sqlx::query("DELETE FROM ig_opportunity WHERE id = ?").bind(id).execute(pool).await.unwrap();
+            }
+        }
+        let like = format!("%{}%", self.mark);
+        crate::common::drop_notifications(pool, "description LIKE ? OR title LIKE ?", &[&like, &like]).await;
         self.crew.drop(pool).await;
     }
 }

@@ -17,7 +17,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok_message};
 use platform::form::Body;
 use platform::py;
-use platform::time::{now_micros, py_isoformat_utc};
+use platform::time::{now_micros, py_isoformat_utc, whole_second};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
@@ -104,7 +104,8 @@ pub async fn approve(
     )
     .bind(ACTIVE)
     .bind(user.id())
-    .bind(now)
+    // `approved_at` is Django's whole second; `updated_at` is `auto_now`.
+    .bind(whole_second(now))
     .bind(now)
     .bind(user.id())
     .bind(&job.id)
@@ -112,7 +113,8 @@ pub async fn approve(
     .await?;
     let mut out = Outbox::new(&st.core);
     let context = json!({"job_title": job.title});
-    tell(&mut tx, &mut out, &job, Kind::JobApproved, context, &py_isoformat_utc(now), user.id()).await?;
+    let at = py_isoformat_utc(whole_second(now));
+    tell(&mut tx, &mut out, &job, Kind::JobApproved, context, &at, user.id()).await?;
     out.commit(tx).await?;
     Ok(ok_message("Job approved and published successfully."))
 }

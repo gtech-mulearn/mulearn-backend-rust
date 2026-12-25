@@ -8,7 +8,7 @@ use companies::deactivation::{DEACTIVATED, NO_DEACTIVATED, NO_OWN, NO_VERIFIED, 
 use serde_json::json;
 
 use super::{C, Crew, audits, coded, column, company, done, link, mark, mentor, note, notes, remarks};
-use crate::common::{TestApp, adding_accounts, admin, token};
+use crate::common::{TestApp, adding_accounts, admin, fraction, token};
 
 #[tokio::test]
 async fn the_owner_deactivates_and_everyone_loses_it() {
@@ -101,6 +101,8 @@ async fn admins_deactivate_and_reactivate() {
     done(&t.json("POST", &off, Some(&tok), &json!({})).await, DEACTIVATED);
     assert_eq!(column(&t.pool, "company", "deleted_by", &id).await, Some(admin.id.clone()));
     assert_eq!(column(&t.pool, "company_admin_link", "status", &co).await.as_deref(), Some("Revoked"));
+    assert_eq!(fraction(&t.pool, "company", "deleted_at", &id).await, Some(0), "whole seconds");
+    assert_eq!(fraction(&t.pool, "company_admin_link", "revoked_at", &co).await, Some(0));
     coded(&t.json("POST", &off, Some(&tok), &json!({})).await, 404, NO_VERIFIED);
     done(&t.json("POST", &on, Some(&tok), &json!({})).await, REACTIVATED);
     assert_eq!(column(&t.pool, "company", "status", &id).await.as_deref(), Some("verified"));

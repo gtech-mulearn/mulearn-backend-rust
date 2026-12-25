@@ -23,7 +23,7 @@ use notify::dispatch::{Audience, Dispatch, Kind, Outbox};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok, ok_message};
 use platform::form::{Body, Errors};
-use platform::time::{drf_datetime, now_micros, py_isoformat_utc};
+use platform::time::{drf_datetime, now_micros, py_isoformat_utc, whole_second};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
@@ -109,7 +109,9 @@ pub async fn invite(
                     revoked_by_id = NULL, revoked_at = NULL, updated_by = ?, updated_at = ? WHERE id = ?",
         )
         .bind(user.id())
-        .bind(now)
+        // A re-invite sets `invited_at` itself: Django's whole seconds (a new
+        // link's is `auto_now_add`).
+        .bind(whole_second(now))
         .bind(user.id())
         .bind(now)
         .bind(&id)
@@ -137,7 +139,7 @@ pub async fn invite(
         id
     };
     let inviter = full_name(&mut tx, user.id()).await?;
-    let occurrence = format!("{id}:{}", py_isoformat_utc(now));
+    let occurrence = format!("{id}:{}", py_isoformat_utc(whole_second(now)));
     let d = Dispatch::new(
         Kind::CompanyDelegateInvited,
         Audience::User(&delegate),
@@ -275,7 +277,7 @@ pub async fn respond(
         "UPDATE company_admin_link SET status = ?, responded_at = ?, updated_by = ?, updated_at = ? WHERE id = ?",
     )
     .bind(if yes { "Accepted" } else { "Declined" })
-    .bind(now_micros())
+    .bind(whole_second(now_micros()))
     .bind(user.id())
     .bind(now_micros())
     .bind(&link_id)
@@ -285,7 +287,8 @@ pub async fn respond(
     Ok(ok_message(format!("Invitation {} successfully.", if yes { "accepted" } else { "declined" })))
 }
 
-/// Revokes link `id` as `actor` at `now`.
+/// Revokes link `id` as `actor` at `now` (whole seconds, Django's
+/// `get_current_utc_time()`).
 async fn revoke_link(conn: &mut MySqlConnection, id: &str, actor: &str, now: NaiveDateTime) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE company_admin_link SET status = 'Revoked', revoked_by_id = ?, revoked_at = ?, updated_by = ?,
@@ -317,7 +320,7 @@ pub async fn leave(
     .fetch_optional(&mut *tx)
     .await?;
     let (company_id, name, owner) = found.ok_or_else(|| ApiError::coded(404, "Accepted delegate link not found."))?;
-    let now = now_micros();
+    let now = whole_second(now_micros());
     revoke_link(&mut tx, &link_id, user.id(), now).await?;
     let me = full_name(&mut tx, user.id()).await?;
     let occurrence = format!("{link_id}:{}", py_isoformat_utc(now));
@@ -354,7 +357,7 @@ pub async fn revoke(
     .await?;
     let (delegate, status) =
         found.ok_or_else(|| ApiError::coded(404, "Accepted or pending delegate link not found."))?;
-    let now = now_micros();
+    let now = whole_second(now_micros());
     revoke_link(&mut tx, &link_id, user.id(), now).await?;
     if !status.eq_ignore_ascii_case("accepted") {
         tx.commit().await?;

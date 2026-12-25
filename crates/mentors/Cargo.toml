@@ -19,8 +19,10 @@ platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+tasks.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+users.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

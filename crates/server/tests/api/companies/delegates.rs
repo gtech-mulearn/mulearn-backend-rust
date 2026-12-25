@@ -7,7 +7,16 @@ use companies::delegates::{NO_ACCESS, NO_OWN};
 use serde_json::json;
 
 use super::{C, Crew, coded, column, company, done, fields, link, mark, mentor, note, notes};
-use crate::common::{TestApp, adding_accounts, json_request};
+use crate::common::{TestApp, adding_accounts, assert_whole_keys, fraction, json_request};
+
+/// Asserts that link `l`'s `columns` and its notice keys hold whole seconds
+/// (Django's `get_current_utc_time()`).
+async fn whole(pool: &sqlx::MySqlPool, l: &str, columns: &[&str]) {
+    for c in columns {
+        assert_eq!(fraction(pool, "company_admin_link", c, l).await, Some(0), "{c}");
+    }
+    assert_whole_keys(pool, l).await;
+}
 
 #[tokio::test]
 async fn inviting_answering_and_leaving() {
@@ -41,8 +50,7 @@ async fn inviting_answering_and_leaving() {
     assert_eq!(notes(&t.pool, crew.id(1), &id).await, [invited]);
     let res = t.get(&format!("{C}/admin-link/invitations/"), Some(crew.tok(1))).await;
     let mut seen = res.ok().clone();
-    assert!(seen[0]["invited_at"].as_str().is_some());
-    seen[0].as_object_mut().unwrap().remove("invited_at");
+    assert!(seen[0].as_object_mut().unwrap().remove("invited_at").is_some_and(|v| v.is_string()));
     assert_eq!(
         seen,
         json!([{"id": l, "company_id": id, "company_name": m, "company_logo": null, "invited_by_name": "Throwaway"}])
@@ -95,6 +103,7 @@ async fn inviting_answering_and_leaving() {
     );
     assert_eq!(column(&t.pool, "company_admin_link", "status", &l).await.as_deref(), Some("Revoked"));
     assert_eq!(column(&t.pool, "company_admin_link", "revoked_by_id", &l).await, Some(crew.id(1).to_owned()));
+    whole(&t.pool, &l, &["invited_at", "responded_at", "revoked_at"]).await;
     let left = note("Company Delegate Left", &format!("Throwaway has left as an approval delegate for {m}."));
     assert_eq!(notes(&t.pool, crew.id(0), &id).await, [left]);
     crate::projects::assert_405(
@@ -150,7 +159,9 @@ async fn the_cap_and_revoking() {
     for l in [&links[1], &links[2]] {
         assert_eq!(column(&t.pool, "company_admin_link", "status", l).await.as_deref(), Some("Revoked"));
         assert_eq!(column(&t.pool, "company_admin_link", "revoked_by_id", l).await, Some(owner.id.clone()));
+        assert_eq!(fraction(&t.pool, "company_admin_link", "revoked_at", l).await, Some(0));
     }
+    assert_whole_keys(&t.pool, &links[2]).await;
     let again = t.json("DELETE", &revoke(&links[2]), Some(crew.tok(0)), &json!({})).await;
     coded(&again, 404, "Accepted or pending delegate link not found.");
     done(

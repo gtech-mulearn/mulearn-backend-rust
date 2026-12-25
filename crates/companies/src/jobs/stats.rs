@@ -9,6 +9,10 @@
 //! `job_view_dedup:{job}:{ip}`.
 //! When the cache cannot answer, the view is not counted (W4-COM-32: Django
 //! answered 500).
+//!
+//! The analytics check the caller's company before the job, as Django did: a
+//! caller who acts for no company gets [`profile::NOT_FOUND`] (no error
+//! code); a missing job or another company's job gets [`not_found`].
 
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -20,7 +24,7 @@ use platform::jobs::{FROM, LISTED};
 use serde_json::{Map, json};
 
 use super::{visible, with_actor};
-use crate::{CompaniesState, impact};
+use crate::{CompaniesState, actor, impact, profile};
 
 /// An unknown or unlisted job.
 pub const NOT_FOUND: &str = "Job not found or access denied.";
@@ -88,6 +92,7 @@ pub async fn analytics(
     Path(job_id): Path<String>,
 ) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
+    actor::require(&mut conn, user.id(), None, ApiError::coded(404, profile::NOT_FOUND)).await?;
     let (job, a) = with_actor(&mut conn, user.id(), &job_id, false, NOT_FOUND).await.map_err(|e| match e {
         ApiError::Coded { code: 404, .. } => not_found(),
         other => other,

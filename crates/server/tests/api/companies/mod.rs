@@ -85,9 +85,11 @@ impl Crew {
                     .unwrap();
             let ids: Vec<&str> = owned.iter().map(|(id, _)| id.as_str()).collect();
             let orgs: Vec<&str> = owned.iter().filter_map(|(_, o)| o.as_deref()).collect();
+            for id in &ids {
+                crate::common::drop_notifications(pool, "entity_id = ?", &[id]).await;
+            }
             if !ids.is_empty() {
                 for sql in [
-                    "DELETE FROM notification WHERE entity_id IN ({ids})",
                     "DELETE FROM system_action_log WHERE entity_id IN ({ids})",
                     "DELETE FROM company_collaboration WHERE company_id IN ({ids})",
                     "DELETE FROM company_admin_link WHERE company_id IN ({ids})",
@@ -114,8 +116,9 @@ impl Crew {
             }
         }
         for u in &self.users {
+            let who = "user_id = ? OR created_by = ? OR actor_id = ?";
+            crate::common::drop_notifications(pool, who, &[&u.id, &u.id, &u.id]).await;
             for sql in [
-                "DELETE FROM notification WHERE user_id = ? OR created_by = ? OR actor_id = ?",
                 "DELETE FROM company_admin_link WHERE user_id = ? OR created_by = ? OR updated_by = ?",
                 "DELETE FROM company_jobs WHERE created_by = ? OR updated_by = ? OR approved_by = ?",
                 "DELETE FROM mentor_scope_grant WHERE application_id IN

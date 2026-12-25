@@ -2,7 +2,7 @@
 //! #21-#23): the company's managers nominate a member (approved at once
 //! through the one grant helper, Q2) and read the applications; anyone else
 //! applies to a verified company (about and reason fit their columns,
-//! W4-MEN-35).
+//! W4-MEN-35); the owner hears of it once (W4-COM-37).
 
 use serde_json::json;
 
@@ -54,6 +54,13 @@ async fn a_manager_nominates_a_member_who_is_approved_at_once() {
     );
     assert_eq!(grants(&t.pool, &id).await, [("COMPANY_MENTOR".to_owned(), Some(org.clone()), true)]);
     assert!(holds_mentor_role(&t.pool, team.id(2)).await);
+    let igs: Option<String> =
+        sqlx::query_scalar("SELECT CAST(preferred_ig_ids AS CHAR) FROM mentor_application WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(igs, None, "Django's nomination stores no list");
     assert_eq!(org_links(&t.pool, team.id(2)).await, [(org.clone(), true)], "the membership is verified");
     assert_eq!(typed(&t.pool, team.id(2)).await, [("MENTOR_NOMINATED".to_owned(), Some(id.clone()))]);
     let remarks =
@@ -96,11 +103,9 @@ async fn anyone_else_applies_to_a_verified_company() {
     assert_eq!(res.ok()["status"], "PENDING");
     assert_eq!(grants(&t.pool, &id).await, []);
     assert!(!holds_mentor_role(&t.pool, team.id(2)).await);
-    // The plain notice and the typed one.
+    // One notice, the typed one: Django's legacy notice was never written (W4-COM-37).
     let typed_text = format!("{} has applied to be a mentor for {} co.", team.name(2), team.mark);
-    let text = format!("{} has applied to be a mentor for your company.", team.name(2));
-    let title = "New Mentor Application".to_owned();
-    assert_eq!(notes(&t.pool, team.id(0)).await, [(title.clone(), typed_text), (title, text)]);
+    assert_eq!(notes(&t.pool, team.id(0)).await, [("New Mentor Application".to_owned(), typed_text)]);
     assert_eq!(
         typed(&t.pool, team.id(0)).await,
         [("COMPANY_MENTOR_APPLICATION_SUBMITTED".to_owned(), Some(id.clone()))]

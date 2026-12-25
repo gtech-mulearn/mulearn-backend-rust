@@ -5,8 +5,10 @@
 //! Every check runs on the locked row. Who may decide is
 //! [`access::can_decide`]; a caller who may not learns nothing about
 //! whether the application exists (W4-MEN-31). An application that was
-//! revoked is final (W4-MEN-2). Approval goes through [`grant::approve`]
-//! and replaces the user's other approved application of the tier (Q3).
+//! revoked is final (W4-MEN-2). Approval goes through
+//! [`grant::approve_as_stored`], which keeps the stored `preferred_ig_ids`
+//! as Django did, and replaces the user's other approved application of the
+//! tier (Q3).
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -18,7 +20,7 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok_message};
 use platform::form::{Body, Errors, REQUIRED};
-use platform::time::{now_micros, py_str_datetime};
+use platform::time::{now_micros, py_str_datetime, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -168,7 +170,7 @@ async fn apply(
         )
         .bind(note)
         .bind(actor)
-        .bind(now_micros())
+        .bind(whole_second(now_micros()))
         .bind(&app.id)
         .execute(&mut *conn)
         .await?;
@@ -197,7 +199,8 @@ async fn apply(
         actor,
         supersede: true,
     };
-    Ok(grant::approve(conn, &a).await?)
+    // The stored list stays as it is: a stored `[]` stays `[]`.
+    Ok(grant::approve_as_stored(conn, &a).await?)
 }
 
 /// The `MENTOR_VERIFY` audit row; returns the actor's and the applicant's

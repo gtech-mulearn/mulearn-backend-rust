@@ -175,6 +175,8 @@ pub enum Action {
     InternLeaveRequest,
     /// A Lead or Admin approved or rejected a leave request.
     InternLeaveReview,
+    /// A mentor opportunity created or published.
+    OpportunityPost,
 }
 
 impl Action {
@@ -256,6 +258,7 @@ impl Action {
             Self::InternTaskUpdate => "INTERN_TASK_UPDATE",
             Self::InternLeaveRequest => "INTERN_LEAVE_REQUEST",
             Self::InternLeaveReview => "INTERN_LEAVE_REVIEW",
+            Self::OpportunityPost => "OPPORTUNITY_POST",
         }
     }
 }

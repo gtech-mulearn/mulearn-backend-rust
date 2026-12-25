@@ -10,7 +10,7 @@
 //! lead counts only through verified, active links (W4-MEN-3).
 
 use platform::auth::AuthUser;
-use platform::envelope::ApiResult;
+use platform::envelope::{ApiError, ApiResult};
 use platform::permission::{Access, Permission};
 use platform::sql::Arg;
 use sqlx::MySqlConnection;
@@ -24,6 +24,23 @@ use crate::model::Tier;
 /// The refusal, or a failed role read.
 pub async fn mentor(st: &MentorsState, user: &AuthUser) -> ApiResult<()> {
     st.core.permissions.require(user, Permission::MentorWorkspace).await
+}
+
+/// The Mentor role and an active mentor profile (`@role_required([MENTOR])`
+/// then `mentor_active_required`): a true 403 with
+/// [`companies::actor::MENTOR_INACTIVE`] when the profile is missing or
+/// deactivated.
+///
+/// # Errors
+/// Either refusal, or a failed read.
+pub async fn active_mentor(st: &MentorsState, user: &AuthUser) -> ApiResult<()> {
+    mentor(st, user).await?;
+    let mut conn = st.core.pool.acquire().await?;
+    if crate::scopes::profile_active(&mut conn, user.id()).await? {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(companies::actor::MENTOR_INACTIVE.into()))
+    }
 }
 
 /// The Admin role (`mentor.admin`), or Django's 403.

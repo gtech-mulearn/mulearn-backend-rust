@@ -13,7 +13,7 @@
 use notify::dispatch::{Audience, Kind, Outbox};
 use platform::audit::{self, Action};
 use platform::sql::{Arg, query_in};
-use platform::time::{now_micros, py_isoformat_utc};
+use platform::time::{now_micros, py_isoformat_utc, whole_second};
 use sqlx::MySqlConnection;
 
 use super::{Locked, notice, status_entry};
@@ -78,11 +78,13 @@ pub async fn deactivate(
     by: By,
 ) -> sqlx::Result<Vec<String>> {
     let now = now_micros();
+    // Django's `get_current_utc_time()` for what it sets itself: whole seconds.
+    let at = whole_second(now);
     sqlx::query(
         "UPDATE company SET status = 'deactivated', deleted_at = ?, deleted_by = ?, updated_by = ?, updated_at = ?
          WHERE id = ?",
     )
-    .bind(now)
+    .bind(at)
     .bind(actor)
     .bind(actor)
     .bind(now)
@@ -100,7 +102,7 @@ pub async fn deactivate(
         links.iter().filter(|(_, _, s)| s.eq_ignore_ascii_case("accepted")).map(|(_, u, _)| u.clone()).collect();
     let link_ids: Vec<&str> = links.iter().map(|(id, _, _)| id.as_str()).collect();
     if !link_ids.is_empty() {
-        let before = [Arg::Str(actor.to_owned()), Arg::Time(now), Arg::Str(actor.to_owned()), Arg::Time(now)];
+        let before = [Arg::Str(actor.to_owned()), Arg::Time(at), Arg::Str(actor.to_owned()), Arg::Time(now)];
         query_in(
             "UPDATE company_admin_link SET status = 'Revoked', revoked_by_id = ?, revoked_at = ?, updated_by = ?,
              updated_at = ? WHERE id IN ({ids})",
@@ -116,7 +118,7 @@ pub async fn deactivate(
              WHERE scope_type = 'COMPANY_MENTOR' AND scope_id = ? AND is_active = 1",
         )
         .bind(actor)
-        .bind(now)
+        .bind(at)
         .bind(org)
         .execute(&mut *conn)
         .await?;
@@ -135,7 +137,7 @@ pub async fn deactivate(
          WHERE sponsor_company_id = ?",
     )
     .bind(actor)
-    .bind(now)
+    .bind(at)
     .bind(&c.id)
     .execute(&mut *conn)
     .await?;

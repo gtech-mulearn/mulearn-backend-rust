@@ -13,7 +13,7 @@ use platform::permission::ROLE_REQUIRED_MESSAGE;
 use serde_json::{Value, json};
 
 use super::{C, Crew, audits, coded, column, company, done, fields, mark, note, notes};
-use crate::common::{TestApp, adding_accounts, admin, settled, token};
+use crate::common::{TestApp, adding_accounts, admin, assert_whole_keys, fraction, settled, token};
 use crate::projects::assert_failure;
 
 #[tokio::test]
@@ -218,6 +218,8 @@ async fn verifying_and_rejecting_a_registration() {
     assert_eq!(column(&t.pool, "company", "status", &id).await.as_deref(), Some("verified"));
     assert_eq!(column(&t.pool, "company", "rejection_reason", &id).await, None, "owner ruling Q6");
     assert_eq!(column(&t.pool, "company", "verified_by", &id).await, Some(admin.id.clone()));
+    assert_eq!(fraction(&t.pool, "company", "verified_at", &id).await, Some(0), "whole seconds");
+    assert_whole_keys(&t.pool, &id).await;
     let org = column(&t.pool, "company", "org_id", &id).await.unwrap();
     assert_ne!(org, decoy, "W4-COM-26");
     let (title, org_type, code, by): (String, String, String, String) =

@@ -11,7 +11,7 @@ use super::{
     M, Team, actions, app_state, application, grants, holds_mentor_role, ig, ig_links, mentor, notes, org_links, role,
     role_sync, typed,
 };
-use crate::common::{TestApp, adding_accounts, admin, token};
+use crate::common::{TestApp, adding_accounts, admin, fraction, token};
 use crate::companies::{coded, fields, link};
 
 fn approve() -> serde_json::Value {
@@ -39,6 +39,9 @@ async fn only_a_lead_of_every_group_approves_and_the_grant_is_written_row_by_row
     let res = t.json("PATCH", &path, Some(team.tok(3)), &approve()).await;
     assert_eq!(res.general(), Some("Mentor status updated to APPROVED successfully."), "{}", res.json);
     assert_eq!(app_state(&t.pool, &id).await, ("APPROVED".to_owned(), None));
+    for stamp in ["verified_at", "updated_at"] {
+        assert_eq!(fraction(&t.pool, "mentor_application", stamp, &id).await, Some(0), "{stamp}: whole seconds");
+    }
     let verified_by: Option<String> = sqlx::query_scalar("SELECT verified_by_id FROM mentor_application WHERE id = ?")
         .bind(&id)
         .fetch_one(&t.pool)
@@ -92,6 +95,7 @@ async fn an_admin_rejection_needs_a_note_and_a_revoked_application_is_final() {
     let res = t.json("PATCH", &path, Some(&tok), &json!({"status": "REJECTED", "verification_note": "Not yet"})).await;
     assert_eq!(res.general(), Some("Mentor status updated to REJECTED successfully."), "{}", res.json);
     assert_eq!(app_state(&t.pool, &id).await, ("REJECTED".to_owned(), Some("Not yet".to_owned())));
+    assert_eq!(fraction(&t.pool, "mentor_application", "updated_at", &id).await, Some(0), "whole seconds");
     assert_eq!(grants(&t.pool, &id).await, []);
     assert!(!holds_mentor_role(&t.pool, team.id(0)).await);
     let boss_name: String = sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?")
@@ -116,12 +120,20 @@ async fn the_companys_managers_decide_its_mentors_unless_a_job_is_open() {
     link(&t.pool, &company, team.user(1), team.user(0), "Accepted").await;
     link(&t.pool, &company, team.user(2), team.user(0), "Pending").await;
     let first = application(&t.pool, team.user(3), team.user(3), "COMPANY_MENTOR", "PENDING", Some(&org), &[]).await;
+    sqlx::query("UPDATE mentor_application SET preferred_ig_ids = JSON_ARRAY() WHERE id = ?")
+        .bind(&first)
+        .execute(&t.pool)
+        .await
+        .unwrap();
     let path = format!("{M}/verify/{first}/");
     coded(&t.json("PATCH", &path, Some(team.tok(2)), &approve()).await, 403, NOT_ALLOWED);
     let admin_tok = token(&admin(&t.pool).await);
     coded(&t.json("PATCH", &path, Some(&admin_tok), &approve()).await, 403, NOT_ALLOWED);
     t.json("PATCH", &path, Some(team.tok(1)), &approve()).await.ok();
     assert_eq!(grants(&t.pool, &first).await, [("COMPANY_MENTOR".to_owned(), Some(org.clone()), true)]);
+    // The stored `[]` stays `[]`, as Django's verify never assigns the list.
+    let detail = t.get(&format!("{M}/detail/{first}/"), Some(&admin_tok)).await;
+    assert_eq!(detail.ok()["preferred_ig_ids"], json!([]), "{}", detail.json);
     assert!(holds_mentor_role(&t.pool, team.id(3)).await);
     assert_eq!(org_links(&t.pool, team.id(3)).await, [(org.clone(), true)]);
     assert_eq!(typed(&t.pool, team.id(3)).await, [("COMPANY_MENTOR_APPLICATION_APPROVED".to_owned(), Some(first))]);

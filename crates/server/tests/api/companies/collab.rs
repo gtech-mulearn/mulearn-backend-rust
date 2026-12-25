@@ -10,7 +10,7 @@ use sqlx::MySqlPool;
 
 use super::kit::{college, drop_ig, drop_org, ig, member, told};
 use super::{C, Crew, anonymous, coded, column, company, done, link, mark, mentor};
-use crate::common::{TestApp, adding_accounts, grant};
+use crate::common::{TestApp, adding_accounts, fraction, grant};
 use crate::events::{cleanup, event};
 
 const OWNER: usize = 0;
@@ -194,6 +194,8 @@ async fn leads_answer_invites_and_claim_open_posts() {
     let res = t.json("POST", &answer(&to_ig), ig_tok, &json!({"accept": true})).await;
     assert_eq!(res.general(), Some("Collaboration accepted successfully."));
     assert_eq!(res.ok(), &json!({"status": "ACCEPTED", "event_connection_created": true}));
+    // Django's whole second.
+    assert_eq!(fraction(&t.pool, "company_collaboration", "responded_at", &to_ig).await, Some(0));
     let wired: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT CAST(entity_type AS CHAR), entity_id, role_label FROM events_connection WHERE event_id = ?",
     )

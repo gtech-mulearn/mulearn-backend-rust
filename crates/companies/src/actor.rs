@@ -174,6 +174,21 @@ pub async fn resolve(conn: &mut MySqlConnection, user_id: &str, wanted: Option<&
     Ok(found.map(|c| Actor { company: c.company, standing: Standing::from_rank(c.standing) }))
 }
 
+/// The organisations of every verified company `user_id` acts for as its
+/// owner, an accepted co-admin or an active company mentor (a deactivated
+/// mentor acts for none), in id order: the audience of company sessions.
+///
+/// # Errors
+/// A failed query.
+pub async fn orgs(conn: &mut MySqlConnection, user_id: &str) -> sqlx::Result<Vec<String>> {
+    let sql = format!(
+        "SELECT DISTINCT y.org_id FROM ({CANDIDATES}) y WHERE y.org_id IS NOT NULL AND y.standing < 3 ORDER BY 1"
+    );
+    let rows: Vec<(String,)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(user_id).bind(user_id).bind(user_id).fetch_all(conn).await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
 /// The actor of a staff route: `missing` when the caller acts for no
 /// company, and a 403 ([`MENTOR_INACTIVE`]) for an inactive mentor.
 ///

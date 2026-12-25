@@ -27,7 +27,7 @@ use notify::dispatch::{Audience, Dispatch, Kind, Outbox};
 use platform::audit::{self, Action, Entry};
 use platform::envelope::{ApiError, ApiResult};
 use platform::sql::{Arg, execute};
-use platform::time::{now_micros, py_isoformat_utc};
+use platform::time::{now_micros, py_isoformat_utc, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -133,7 +133,9 @@ pub async fn register(
         Arg::Str(id.clone()),
         Arg::Str(user_id.to_owned()),
         Arg::Str(slug.to_owned()),
-        Arg::Time(now),
+        // `verification_requested_at` is Django's whole second; the stamps are
+        // `auto_now_add` / `auto_now`.
+        Arg::Time(whole_second(now)),
         Arg::Time(now),
         Arg::Time(now),
         Arg::Str(user_id.to_owned()),
@@ -168,7 +170,7 @@ pub async fn resubmit(conn: &mut MySqlConnection, out: &mut Outbox, c: &Locked, 
         .bind(&c.id)
         .execute(&mut *conn)
         .await?;
-    let occurrence = format!("resubmitted:{}", py_isoformat_utc(now_micros()));
+    let occurrence = format!("resubmitted:{}", py_isoformat_utc(whole_second(now_micros())));
     out.dispatch(conn, &notice(Kind::AdminCompanyPending, Audience::Admins, c, &occurrence, actor)).await?;
     Ok(())
 }
@@ -227,7 +229,7 @@ pub async fn decide(
         }
     };
     audit::record(conn, status_entry(Action::CompanyVerify, c, actor, to, remarks)).await?;
-    let occurrence = py_isoformat_utc(now_micros());
+    let occurrence = py_isoformat_utc(whole_second(now_micros()));
     out.dispatch(conn, &notice(kind, Audience::User(&c.company_user_id), c, &occurrence, actor)).await?;
     Ok(())
 }
@@ -248,7 +250,8 @@ async fn verify_row(conn: &mut MySqlConnection, c: &Locked, actor: &str) -> sqlx
                 updated_by = ?, updated_at = ? WHERE id = ?",
     )
     .bind(actor)
-    .bind(now)
+    // Django's whole second; `updated_at` is `auto_now`.
+    .bind(whole_second(now))
     .bind(actor)
     .bind(now)
     .bind(&c.id)

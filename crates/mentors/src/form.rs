@@ -2,6 +2,7 @@
 //! `validate_safe_text`, the LinkedIn pattern, the hours choice and the
 //! preferred interest group list, serializers.py:98-566).
 
+use platform::envelope::ApiResult;
 use platform::form::{Body, CharSpec, NULL, REQUIRED};
 use platform::py;
 use serde_json::Value;
@@ -125,6 +126,21 @@ pub fn linkedin(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// DRF's `is_valid` start under the project's strict serializers
+/// (`mulearnbackend/__init__.py`): a body that is not an object, then each
+/// key outside `fields` as "Unknown field.".
+///
+/// ```
+/// let body = platform::form::Body::from_json(serde_json::json!({"a": 1}).as_object().unwrap().clone());
+/// assert!(mentors::form::strict(&body, &["a"]).is_ok() && mentors::form::strict(&body, &[]).is_err());
+/// ```
+///
+/// # Errors
+/// Those errors as `message`.
+pub fn strict(body: &Body, fields: &[&str]) -> ApiResult<()> {
+    body.shape_errors().or_else(|| body.unknown_fields(fields)).map_or(Ok(()), |e| Err(e.into_message_error()))
+}
+
 /// An optional free-text field (`CharField(required=False, allow_blank=True,
 /// allow_null=..., max_length=max)` plus `validate_safe_text` on a
 /// non-empty value).
@@ -138,6 +154,50 @@ pub fn text(body: &Body, key: &str, max: usize, allow_null: bool) -> Result<Opti
         safe_text(v)?;
     }
     Ok(value)
+}
+
+/// A long optional text (`TextField`: blank and null allowed, no DRF cap),
+/// then `validate_safe_text` and `enforce_max_length(value, max)` on a
+/// non-empty value.
+///
+/// ```
+/// use serde_json::json;
+/// let body = |v| platform::form::Body::from_json(json!({ "d": v }).as_object().unwrap().clone());
+/// assert_eq!(mentors::form::long_text(&body(json!(" hi ")), "d", 3), Ok(Some("hi".into())));
+/// assert_eq!(
+///     mentors::form::long_text(&body(json!("long")), "d", 3),
+///     Err("Value exceeds maximum allowed length of 3 characters.".into())
+/// );
+/// ```
+///
+/// # Errors
+/// DRF's or the validators' message.
+pub fn long_text(body: &Body, key: &str, max: usize) -> Result<Option<String>, String> {
+    let spec = CharSpec { max_length: None, allow_null: true, allow_blank: true, trim: true };
+    let value = body.char(key, &spec, false)?;
+    if let Some(v) = value.as_deref().filter(|v| !v.is_empty()) {
+        safe_text(v)?;
+        if v.chars().count() > max {
+            return Err(format!("Value exceeds maximum allowed length of {max} characters."));
+        }
+    }
+    Ok(value)
+}
+
+/// A DRF `ChoiceField` value: exactly one of `choices` (case counts).
+///
+/// ```
+/// use serde_json::json;
+/// assert_eq!(mentors::form::choice(&json!("ONLINE"), &["ONLINE"]), Ok("ONLINE"));
+/// assert_eq!(mentors::form::choice(&json!("online"), &["ONLINE"]), Err("\"online\" is not a valid choice.".into()));
+/// assert_eq!(mentors::form::choice(&json!(true), &["ONLINE"]), Err("\"True\" is not a valid choice.".into()));
+/// ```
+///
+/// # Errors
+/// DRF's choice message.
+pub fn choice(v: &Value, choices: &[&'static str]) -> Result<&'static str, String> {
+    let shown = py::to_str(v);
+    choices.iter().find(|c| **c == shown).copied().ok_or_else(|| format!("\"{shown}\" is not a valid choice."))
 }
 
 /// The `hours` choice (`ChoiceField(allow_null=True)`): `None` when missing

@@ -14,7 +14,7 @@ use bytes::Bytes;
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok, ok_message};
 use platform::form::{Body, CharSpec, Errors, char_field};
-use platform::time::now_micros;
+use platform::time::{now_micros, whole_second};
 use serde_json::{Value, json};
 
 use super::{Learner, PUBLIC, colleges, columns, joins, row};
@@ -108,7 +108,9 @@ pub async fn add(
     .bind(&learner)
     .bind(note)
     .bind(user.id())
-    .bind(now_micros())
+    // Django's `get_current_utc_time()`: whole seconds, so picks of one
+    // second tie and the id orders them.
+    .bind(whole_second(now_micros()))
     .execute(&mut *conn)
     .await;
     match done {

@@ -142,7 +142,7 @@ None of these routes had a method and path pair that always failed in Django, so
 | W4-COM-19 | Notes and reasons over 500 characters answer 400, not 500 |
 | W4-COM-20 | The owner's Company role link is set verified and active |
 | W4-COM-21 | Only verified, active Admins are notified |
-| W4-COM-22 | Job and application lists end their order with `id` |
+| W4-COM-22 | Job and application lists end their order with `id`. In part 2 the learner directory's default order is names, then id; the company task list's is newest first, then id |
 | W4-COM-24 | Fixed (details in the confidential notes) |
 | W4-COM-25 | Fixed (details in the confidential notes) |
 | W4-COM-26 | Fixed (details in the confidential notes) |
@@ -232,8 +232,9 @@ Every path is under `/api/v1/dashboard/company/`. 40 operations: 37 ported and 3
 | W4-COM-34 | A company task delete also sets it inactive |
 | W4-COM-35 | The owner is told when a sponsorship is rejected, not only when it is approved |
 | W4-COM-36 | Sponsorship metrics leave out deleted tasks and sessions |
+| W4-COM-37 | A company mentor application (`company/mentor/apply/`, in `crates/mentors`) tells the owner once, through the typed notice: Django's legacy notice never fit the button column and was never written |
 
-Part 2 also applies W4-COM-7, -9, -11, -13, -14, -19, -21, -22, -24 and -25 from the part 1 table. Kept on purpose: mentors' drafts are a new status (owner ruling Q1); a lone `PUT` is partial, as Django's update serializer was.
+Part 2 also applies W4-COM-7, -9, -11, -13, -14, -15, -19, -21, -22, -24 and -25 from the part 1 table. The talent pool insights break ties by id (groups, skills and colleges with equal counts, levels of equal order). Kept on purpose: mentors' drafts are a new status (owner ruling Q1); a lone `PUT` is partial, as Django's update serializer was.
 
 ## Tests
 

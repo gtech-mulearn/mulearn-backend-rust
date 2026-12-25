@@ -8,7 +8,7 @@ use serde_json::json;
 use super::{
     M, Team, actions, app_state, apps_of, grants, holds_mentor_role, ig, ig_links, mentor, notes, profile, role_sync,
 };
-use crate::common::{TestApp, adding_accounts, admin, token};
+use crate::common::{TestApp, adding_accounts, admin, fraction, token};
 use crate::companies::{coded, fields};
 use crate::projects::assert_failure;
 
@@ -107,6 +107,7 @@ async fn an_admin_revoke_ends_every_approval_of_the_user() {
     assert_eq!(res.ok(), &json!({}));
     assert_eq!(res.general(), Some("Mentor assignment revoked successfully."));
     assert_eq!(app_state(&t.pool, &ig_app).await, ("GRANT_REVOKED".to_owned(), None));
+    assert_eq!(fraction(&t.pool, "mentor_application", "updated_at", &ig_app).await, Some(0), "whole seconds");
     assert_eq!(grants(&t.pool, &ig_app).await, [("IG_MENTOR".to_owned(), Some(g.clone()), false)]);
     assert!(!holds_mentor_role(&t.pool, team.id(0)).await, "no approval is left");
     assert_eq!(ig_links(&t.pool, team.id(0)).await, [(g, false)]);

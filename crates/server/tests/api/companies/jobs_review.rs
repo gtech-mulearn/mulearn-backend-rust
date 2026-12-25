@@ -8,7 +8,7 @@ use companies::jobs::write::FOR_APPROVAL;
 use serde_json::json;
 
 use super::{C, Crew, coded, column, company, done, job, link, mark, mentor, note, notes};
-use crate::common::{TestApp, adding_accounts};
+use crate::common::{TestApp, adding_accounts, assert_whole_keys, fraction};
 
 #[tokio::test]
 async fn reviewing_waiting_postings() {
@@ -37,6 +37,8 @@ async fn reviewing_waiting_postings() {
     }
     coded(&act(0, &owners, "approve", json!({})).await, 403, "You cannot approve your own job posting.");
     done(&act(1, &owners, "approve", json!({})).await, "Job approved and published successfully.");
+    assert_eq!(fraction(&t.pool, "company_jobs", "approved_at", &owners).await, Some(0), "whole seconds");
+    assert_whole_keys(&t.pool, &owners).await;
     act(0, &draft, "approve", json!({})).await.assert_bad(NOT_PENDING);
     coded(&act(0, "no-such-job", "approve", json!({})).await, 404, "Job not found.");
 

@@ -7,7 +7,8 @@
 //! repairs an existing Mentor link (W4-COM-20). The company is the caller's
 //! through [`companies::actor`]; only its owner and accepted co-admins
 //! nominate and list. An application's `about` and `reason` are capped at
-//! 1000 characters (W4-MEN-35).
+//! 1000 characters (W4-MEN-35). The owner hears of an application once,
+//! through the dispatch (W4-COM-37).
 
 use axum::extract::{RawQuery, State};
 use axum::http::HeaderMap;
@@ -24,7 +25,7 @@ use platform::time::drf_datetime;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
-use crate::applications::{name_of, tell};
+use crate::applications::name_of;
 use crate::grant::{self, Approve, NewApplication};
 use crate::links::Profile;
 use crate::model::{APPROVED, ENTITY, PENDING, Tier};
@@ -273,10 +274,9 @@ pub async fn apply(
     };
     let app_id = grant::insert(&mut tx, &new).await?;
     let applicant = name_of(&mut tx, me).await?;
+    // The owner hears of it once, through the dispatch: Django's legacy
+    // notice never fit the button column and was never written (W4-COM-37).
     let mut out = Outbox::new(&st.core);
-    let note = format!("{applicant} has applied to be a mentor for your company.");
-    let url = format!("{}/dashboard/company/mentor/list/", st.core.settings.fr_domain_name);
-    tell(&mut out, &mut tx, std::slice::from_ref(&owner), me, ("New Mentor Application", &note), &url).await?;
     let context = json!({"applicant_name": applicant, "company_name": company_name});
     let d = Dispatch::new(Kind::CompanyMentorApplicationSubmitted, Audience::User(&owner), context)
         .about(&app_id)

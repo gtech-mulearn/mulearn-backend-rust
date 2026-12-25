@@ -1,11 +1,13 @@
 //! `jobs/{id}/view/` and `jobs/{id}/analytics/`: one view an hour per
 //! client under Django's cache key (owner ruling Q9), listed postings only
 //! (W4-COM-8), no count when the cache is down (W4-COM-32); the analytics
-//! for the people who act for the job's company (Q1).
+//! for the people who act for the job's company (Q1), the company checked
+//! before the job as in Django.
 
 use axum::body::Body;
 use companies::actor::MENTOR_INACTIVE;
 use companies::jobs::stats::{NOT_FOUND, dedupe_key};
+use companies::profile;
 use platform::django_cache::DjangoCache;
 use serde_json::{Value, json};
 
@@ -81,9 +83,10 @@ async fn views_are_counted_once_an_hour_per_client() {
 async fn analytics_for_the_company() {
     let _accounts = adding_accounts().await;
     let Some(t) = TestApp::start().await else { return };
-    let crew = Crew::new(&t.pool, "anl", 7).await;
+    let crew = Crew::new(&t.pool, "anl", 8).await;
     let m = mark("anl");
     let (id, org) = company(&t.pool, &crew.users[0], "verified", &m).await;
+    company(&t.pool, &crew.users[7], "verified", &format!("{m} other")).await;
     link(&t.pool, &id, &crew.users[1], &crew.users[0], "Accepted").await;
     mentor(&t.pool, &crew.users[2], &org, true).await;
     mentor(&t.pool, &crew.users[3], &org, false).await;
@@ -111,7 +114,12 @@ async fn analytics_for_the_company() {
     assert_eq!(get(2, &own).await.ok(), &figures(&own, format!("{m} own"), 0, 0, 0, 0.0));
     assert_eq!(get(1, &draft).await.ok()["job_title"], json!(format!("{m} draft")));
     missing(&get(2, &draft).await);
-    missing(&get(4, &open).await);
+    missing(&get(7, &open).await);
+    for job in [open.as_str(), "no-such-job"] {
+        let res = get(4, job).await;
+        coded(&res, 404, profile::NOT_FOUND);
+        assert!(res.json["message"].get("error_code").is_none(), "no company first, no code: {}", res.json);
+    }
     coded(&get(3, &open).await, 403, MENTOR_INACTIVE);
     missing(&get(0, "no-such-job").await);
     crate::projects::assert_405(&t, Some(crew.tok(0)), &[("POST", format!("{C}/jobs/{open}/analytics/"))]).await;

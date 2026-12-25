@@ -8,13 +8,12 @@
 
 use axum::extract::{Path, State};
 use axum::response::Response;
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok};
-use platform::time::drf_datetime;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::MySqlConnection;
 
+use crate::availability::{SELECT, Slot};
 use crate::profiles::{self, Audience, MentorRow};
 use crate::{MentorsState, model};
 
@@ -47,34 +46,6 @@ pub async fn profile(State(st): State<MentorsState>, _user: AuthUser, Path(id): 
     Ok(ok(&data))
 }
 
-/// One availability slot (`AvailabilitySlotSerializer`).
-#[derive(sqlx::FromRow)]
-struct Slot {
-    id: String,
-    mentor_user_id: String,
-    ig_id: Option<String>,
-    ig_name: Option<String>,
-    weekday: i64,
-    start_time: NaiveTime,
-    end_time: NaiveTime,
-    timezone: String,
-    is_active: bool,
-    valid_from: Option<NaiveDate>,
-    valid_to: Option<NaiveDate>,
-    created_at: NaiveDateTime,
-    updated_at: NaiveDateTime,
-}
-
-/// DRF's `TimeField` text.
-///
-/// ```
-/// use chrono::NaiveTime;
-/// assert_eq!(mentors::profile::public::drf_time(NaiveTime::from_hms_opt(9, 5, 0).unwrap()), "09:05:00");
-/// ```
-pub fn drf_time(t: NaiveTime) -> String {
-    t.format("%H:%M:%S%.f").to_string()
-}
-
 /// GET `public/availability/{id}/`: the mentor's active slots.
 ///
 /// # Errors
@@ -86,40 +57,8 @@ pub async fn availability(
 ) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
     let m = shown_mentor(&mut conn, &id).await?;
-    let slots: Vec<Slot> = sqlx::query_as(
-        "SELECT s.id, s.mentor_user_id, s.ig_id, ig.name AS ig_name, CAST(s.weekday AS SIGNED) AS weekday, s.start_time, \
-         s.end_time, s.timezone, s.is_active = 1 AS is_active, s.valid_from, s.valid_to, s.created_at, s.updated_at \
-         FROM mentor_availability_slot s LEFT JOIN interest_group ig ON ig.id = s.ig_id \
-         WHERE s.mentor_user_id = ? AND s.is_active = 1 ORDER BY s.weekday, s.start_time, s.id",
-    )
-    .bind(&m.user_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let data: Vec<Value> = slots
-        .into_iter()
-        .map(|s| {
-            let no_group = s.ig_id.is_none();
-            let mut row = json!({
-                "id": s.id,
-                "mentor_user_id": s.mentor_user_id,
-                "ig_id": s.ig_id,
-                "ig_name": s.ig_name,
-                "weekday": s.weekday,
-                "start_time": drf_time(s.start_time),
-                "end_time": drf_time(s.end_time),
-                "timezone": s.timezone,
-                "is_active": s.is_active,
-                "valid_from": s.valid_from.map(|d| d.to_string()),
-                "valid_to": s.valid_to.map(|d| d.to_string()),
-                "created_at": drf_datetime(s.created_at),
-                "updated_at": drf_datetime(s.updated_at),
-            });
-            if no_group && let Value::Object(map) = &mut row {
-                // DRF skips `ig.name` when the slot has no group.
-                map.shift_remove("ig_name");
-            }
-            row
-        })
-        .collect();
+    let sql = format!("{SELECT} WHERE s.mentor_user_id = ? AND s.is_active = 1 ORDER BY s.weekday, s.start_time, s.id");
+    let slots: Vec<Slot> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(&m.user_id).fetch_all(&mut *conn).await?;
+    let data: Vec<Value> = slots.iter().map(Slot::json).collect();
     Ok(ok(&data))
 }

@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use platform::sql::{Arg, fetch_in, query_in};
-use platform::time::now_micros;
+use platform::time::{now_micros, whole_second};
 use serde_json::Value;
 use sqlx::MySqlConnection;
 
@@ -94,7 +94,8 @@ pub async fn set_links(
 ) -> sqlx::Result<()> {
     let wanted: Vec<String> =
         known(conn, &desired.iter().cloned().collect::<Vec<_>>(), false).await?.into_iter().collect();
-    let now = now_micros();
+    // Django's `get_current_utc_time()`: whole seconds (no `auto_now` here).
+    let now = whole_second(now_micros());
     let off = format!(
         "UPDATE user_ig_link SET is_active = 0, unassigned_at = ? WHERE user_id = ? AND assignment_type = 'MENTOR' \
          AND is_active = 1{}",
@@ -132,40 +133,66 @@ pub async fn set_links(
     Ok(())
 }
 
+/// The `IG_MENTOR` grant rows of one application (`(id, lower-cased
+/// scope_id, active)`) split into the ids to deactivate, the ids to
+/// reactivate and the `wanted` groups no row covers.
+///
+/// ```
+/// let rows = [
+///     ("g1".to_owned(), Some("a".to_owned()), true),
+///     ("g2".to_owned(), Some("b".to_owned()), false),
+///     ("g3".to_owned(), Some("c".to_owned()), true),
+/// ];
+/// let wanted = ["b".to_owned(), "c".to_owned(), "d".to_owned()];
+/// let (off, on, missing) = mentors::igs::grant_plan(&rows, &wanted);
+/// assert_eq!((off, on), (vec!["g1"], vec!["g2"]));
+/// assert_eq!(missing, ["d"]);
+/// ```
+#[must_use]
+pub fn grant_plan<'a>(
+    rows: &'a [(String, Option<String>, bool)],
+    wanted: &'a [String],
+) -> (Vec<&'a str>, Vec<&'a str>, Vec<&'a String>) {
+    let is_wanted = |scope: &Option<String>| scope.as_ref().is_some_and(|s| wanted.contains(s));
+    let off = rows.iter().filter(|(_, scope, on)| *on && (wanted.is_empty() || scope.is_some() && !is_wanted(scope)));
+    let on = rows.iter().filter(|(_, scope, on)| !*on && is_wanted(scope));
+    let missing = wanted.iter().filter(|ig| !rows.iter().any(|(_, scope, _)| scope.as_ref() == Some(*ig)));
+    (off.map(|r| r.0.as_str()).collect(), on.map(|r| r.0.as_str()).collect(), missing.collect())
+}
+
 /// Makes the active `IG_MENTOR` grants of application `app_id` exactly
 /// `desired` (the groups that exist), reactivating old grants before
 /// creating new ones (`reconcile_mentor_ig_grants`). Other scope types are
 /// never touched. Grants carry no `mentor_id`, as Django writes them.
 ///
+/// The rows are read by application and changed by primary key: an update
+/// filtered on the group picks the scope index and locks the grants of
+/// every other mentor of that group.
+///
 /// # Errors
 /// A failed query.
 pub async fn set_grants(conn: &mut MySqlConnection, app_id: &str, desired: &[String], actor: &str) -> sqlx::Result<()> {
     let wanted: Vec<String> = known(conn, desired, false).await?.into_iter().collect();
-    let now = now_micros();
-    let off = format!(
-        "UPDATE mentor_scope_grant SET is_active = 0, revoked_by = ?, revoked_at = ? WHERE application_id = ? \
-         AND scope_type = 'IG_MENTOR' AND is_active = 1{}",
-        if wanted.is_empty() { "" } else { " AND scope_id NOT IN ({ids})" }
-    );
-    query_in(&off, &[Arg::Str(actor.to_owned()), Arg::Time(now), Arg::Str(app_id.to_owned())], &wanted)
-        .execute(&mut *conn)
-        .await?;
-    if wanted.is_empty() {
-        return Ok(());
-    }
-    let on = "UPDATE mentor_scope_grant SET is_active = 1, revoked_by = NULL, revoked_at = NULL \
-              WHERE application_id = ? AND scope_type = 'IG_MENTOR' AND is_active = 0 AND scope_id IN ({ids})";
-    query_in(on, &[Arg::Str(app_id.to_owned())], &wanted).execute(&mut *conn).await?;
-    let have: Vec<(String,)> = fetch_in(
-        &mut *conn,
-        "SELECT LOWER(scope_id) FROM mentor_scope_grant WHERE application_id = ? AND scope_type = 'IG_MENTOR' \
-         AND scope_id IN ({ids})",
-        &[Arg::Str(app_id.to_owned())],
-        &wanted,
+    let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, LOWER(scope_id), is_active FROM mentor_scope_grant \
+         WHERE application_id = ? AND scope_type = 'IG_MENTOR' ORDER BY id",
     )
+    .bind(app_id)
+    .fetch_all(&mut *conn)
     .await?;
-    let have: BTreeSet<String> = have.into_iter().map(|(id,)| id).collect();
-    let missing: Vec<&String> = wanted.iter().filter(|id| !have.contains(*id)).collect();
+    let (off, on, missing) = grant_plan(&rows, &wanted);
+    // Django's `get_current_utc_time()`: whole seconds (no `auto_now` here).
+    let now = whole_second(now_micros());
+    if !off.is_empty() {
+        let sql = "UPDATE mentor_scope_grant SET is_active = 0, revoked_by = ?, revoked_at = ? \
+                   WHERE is_active = 1 AND id IN ({ids})";
+        query_in(sql, &[Arg::Str(actor.to_owned()), Arg::Time(now)], &off).execute(&mut *conn).await?;
+    }
+    if !on.is_empty() {
+        let sql = "UPDATE mentor_scope_grant SET is_active = 1, revoked_by = NULL, revoked_at = NULL \
+                   WHERE is_active = 0 AND id IN ({ids})";
+        query_in(sql, &[], &on).execute(&mut *conn).await?;
+    }
     if missing.is_empty() {
         return Ok(());
     }
@@ -196,7 +223,7 @@ pub async fn release(conn: &mut MySqlConnection, user_id: &str, ig_ids: &[String
     query_in(
         "UPDATE user_ig_link SET is_active = 0, unassigned_at = ? WHERE user_id = ? AND assignment_type = 'MENTOR' \
          AND is_active = 1 AND ig_id IN ({ids})",
-        &[Arg::Time(now_micros()), Arg::Str(user_id.to_owned())],
+        &[Arg::Time(whole_second(now_micros())), Arg::Str(user_id.to_owned())],
         &free,
     )
     .execute(conn)
@@ -215,5 +242,25 @@ mod tests {
         assert_eq!(stored(Some(&json!(null))), Vec::<String>::new());
         assert_eq!(stored(Some(&json!({"a": 1}))), Vec::<String>::new());
         assert_eq!(stored(Some(&json!([false, "z"]))), ["z"]);
+    }
+
+    fn row(id: &str, scope: Option<&str>, on: bool) -> (String, Option<String>, bool) {
+        (id.to_owned(), scope.map(str::to_owned), on)
+    }
+
+    #[test]
+    fn grant_plan_matches_the_reconcile_rules() {
+        let rows =
+            [row("a", Some("x"), true), row("b", Some("y"), false), row("c", None, true), row("d", Some("y"), false)];
+        // Nothing wanted: every active grant goes, a NULL scope included.
+        let none: [String; 0] = [];
+        assert_eq!(grant_plan(&rows, &none), (vec!["a", "c"], vec![], vec![]));
+        // A NULL scope is neither kept nor dropped by a list; both old rows return.
+        let y = ["y".to_owned()];
+        assert_eq!(grant_plan(&rows, &y), (vec!["a"], vec!["b", "d"], vec![]));
+        let x = ["x".to_owned(), "z".to_owned()];
+        let (off, on, missing) = grant_plan(&rows, &x);
+        assert_eq!((off, on), (Vec::<&str>::new(), Vec::<&str>::new()));
+        assert_eq!(missing, ["z"]);
     }
 }
