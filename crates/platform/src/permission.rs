@@ -45,9 +45,11 @@ pub mod role;
 /// Roles that are data, not access: the boards, profile ranks and interest
 /// group member labels read them. No rule may grant a permission through one
 /// (ADR 0021, point 4; `Enabler` left the list in wave 3, when it began to
-/// grant the enabler workspace and campus reads, as Django's checks do). Interest group member labels are titled after the
-/// group's name and are never used by a rule either.
-pub const DATA_ROLES: &[&str] = &["Student", "Mentor"];
+/// grant the enabler workspace and campus reads, as Django's checks do, and
+/// `Mentor` in wave 4b, when it began to grant the mentor workspace and
+/// nothing else). Interest group member labels are titled after the group's
+/// name and are never used by a rule either.
+pub const DATA_ROLES: &[&str] = &["Student"];
 
 /// Every permission a handler can ask for. Add one per guarded action, with
 /// its [`Rule`] at the same position in [`RULES`].
@@ -117,6 +119,15 @@ pub enum Permission {
     CompanyWorkspace,
     /// Every company: the list, details, verification, deactivation and the summary.
     CompanyAdmin,
+    /// The mentor workspace; what a mentor may act on comes from their
+    /// active grants (`mentors::scopes`), checked in the handler.
+    MentorWorkspace,
+    /// The mentor activity feed for campus staff; mentors read it through
+    /// [`Permission::MentorWorkspace`].
+    MentorActivity,
+    /// Mentor administration: every application, assignment, revocation
+    /// and deactivation.
+    MentorAdmin,
 }
 
 impl Permission {
@@ -151,6 +162,9 @@ impl Permission {
         Self::ProblemStatementAdmin,
         Self::CompanyWorkspace,
         Self::CompanyAdmin,
+        Self::MentorWorkspace,
+        Self::MentorActivity,
+        Self::MentorAdmin,
     ];
 
     /// The rule that grants it.

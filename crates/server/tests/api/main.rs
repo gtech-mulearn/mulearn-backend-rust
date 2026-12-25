@@ -37,6 +37,7 @@ mod gone;
 mod groups;
 mod identity;
 mod leaderboard;
+mod mentors;
 mod notify_feed;
 mod notify_push;
 mod notify_team;

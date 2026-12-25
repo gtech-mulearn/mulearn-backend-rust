@@ -34,6 +34,8 @@ pub const ZONAL_CAMPUS_LEAD: &str = "Zonal Campus Lead";
 pub const DISTRICT_CAMPUS_LEAD: &str = "District Campus Lead";
 /// `RoleType.COMPANY`.
 pub const COMPANY: &str = "Company";
+/// `RoleType.MENTOR`: held while a mentor application is approved.
+pub const MENTOR: &str = "Mentor";
 /// `RoleType.STUDENT`: given with a college membership.
 pub const STUDENT: &str = "Student";
 /// The fixed role titles (`RoleType`). None of them is ever an

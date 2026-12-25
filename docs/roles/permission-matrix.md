@@ -349,19 +349,22 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `enabler.workspace` | Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])` |
 | `role.manage` | Admins (everywhere) | api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])` |
 | `organisation.manage` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor (a data role) by its approved scopes and `CampusIGLead` titles in the handler |
+| `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler |
 | `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
 | `catalog.manage` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
 | `settings.manage` | Admins (everywhere) | api/dashboard/feature/feature_views.py `@role_required([ADMIN])` |
 | `problem_statement.admin` | Admins (everywhere) | api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])` |
 | `company.workspace` | Company (everywhere) | Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler |
 | `company.admin` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
+| `mentor.workspace` | Mentor (everywhere) | api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`) |
+| `mentor.activity` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace` |
+| `mentor.admin` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
 A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
 
-Data roles (`Student`, `Mentor`, and interest-group member labels) grant no permission; a test checks the table never uses them. `Enabler` grants `campus.read` and `enabler.workspace` since wave 3, as Django's checks do ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md), amended 2026-12-25).
+Data roles (`Student` and interest-group member labels) grant no permission; a test checks the table never uses them. `Enabler` grants `campus.read` and `enabler.workspace` since wave 3, as Django's checks do, and `Mentor` grants `mentor.workspace` and nothing else since wave 4b; what a mentor may act on comes from their active grants on approved applications (`mentors::scopes`) ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md), amended 2026-12-25).
 
 ## 2. Django: access kind per module
 

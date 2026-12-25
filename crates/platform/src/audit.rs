@@ -8,7 +8,9 @@
 //! administration values (`USER_*`, `ROLE_LINK_*`, `ORG_LINK_VERIFY`) only
 //! from alter 2.00 (the wave 3 values from 2.02, the wave 4a values from
 //! 2.03, `COMPANY_VERIFY`, `COMPANY_REACTIVATED` and `COMPANY_UPDATE` from
-//! the wave 4b alter; `COMPANY_DEACTIVATED` is Django's own); without them
+//! the wave 4b alter; `COMPANY_DEACTIVATED` and the `MENTOR_*` and
+//! `PERSONA_SWITCH` values are Django's own, except `MENTOR_REVOKE`, which
+//! comes with the wave 4b mentors alter); without them
 //! MySQL (strict mode) refuses the row and the whole write fails.
 
 use chrono::NaiveDateTime;
@@ -143,6 +145,18 @@ pub enum Action {
     CompanyReactivated,
     /// A verified company's legal details changed.
     CompanyUpdate,
+    /// A mentor application approved or rejected, a nomination or an Admin assignment.
+    MentorVerify,
+    /// A mentor application submitted (an affiliation change).
+    MentorAppSubmitted,
+    /// A mentor profile deactivated by an Admin.
+    MentorDeactivate,
+    /// A deactivated mentor profile reactivated.
+    MentorReactivate,
+    /// A switch between the learner and mentor personas.
+    PersonaSwitch,
+    /// A mentor application's grants revoked (`GRANT_REVOKED`).
+    MentorRevoke,
 }
 
 impl Action {
@@ -209,6 +223,12 @@ impl Action {
             Self::CompanyVerify => "COMPANY_VERIFY",
             Self::CompanyReactivated => "COMPANY_REACTIVATED",
             Self::CompanyUpdate => "COMPANY_UPDATE",
+            Self::MentorVerify => "MENTOR_VERIFY",
+            Self::MentorAppSubmitted => "MENTOR_APP_SUBMITTED",
+            Self::MentorDeactivate => "MENTOR_DEACTIVATE",
+            Self::MentorReactivate => "MENTOR_REACTIVATE",
+            Self::PersonaSwitch => "PERSONA_SWITCH",
+            Self::MentorRevoke => "MENTOR_REVOKE",
         }
     }
 }
@@ -371,6 +391,12 @@ mod tests {
             (Action::CompanyVerify, "COMPANY_VERIFY"),
             (Action::CompanyReactivated, "COMPANY_REACTIVATED"),
             (Action::CompanyUpdate, "COMPANY_UPDATE"),
+            (Action::MentorVerify, "MENTOR_VERIFY"),
+            (Action::MentorAppSubmitted, "MENTOR_APP_SUBMITTED"),
+            (Action::MentorDeactivate, "MENTOR_DEACTIVATE"),
+            (Action::MentorReactivate, "MENTOR_REACTIVATE"),
+            (Action::PersonaSwitch, "PERSONA_SWITCH"),
+            (Action::MentorRevoke, "MENTOR_REVOKE"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

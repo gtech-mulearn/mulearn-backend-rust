@@ -196,7 +196,7 @@ pub const RULES: &[Rule] = &[
         ],
         per_ig_lead: true,
         capability: None,
-        django: "api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor (a data role) by its approved scopes and `CampusIGLead` titles in the handler",
+        django: "api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler",
     },
     Rule {
         permission: Permission::EventReview,
@@ -245,5 +245,29 @@ pub const RULES: &[Rule] = &[
         per_ig_lead: false,
         capability: None,
         django: "api/dashboard/company/company_views.py `@role_required([ADMIN])`",
+    },
+    Rule {
+        permission: Permission::MentorWorkspace,
+        name: "mentor.workspace",
+        everywhere: &[role::MENTOR],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`)",
+    },
+    Rule {
+        permission: Permission::MentorActivity,
+        name: "mentor.activity",
+        everywhere: &[role::CAMPUS_LEAD, role::LEAD_ENABLER],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace`",
+    },
+    Rule {
+        permission: Permission::MentorAdmin,
+        name: "mentor.admin",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`",
     },
 ];
