@@ -66,6 +66,21 @@ pub fn like_prefix(text: &str) -> String {
     out
 }
 
+/// The `LIKE` pattern for "equals `text`", escaped as in [`like_contains`]:
+/// Django's `iexact` lookup on MySQL (`col LIKE 'text'`), which the
+/// collation makes case- and accent-insensitive.
+///
+/// ```
+/// use platform::search::like_exact;
+/// assert_eq!(like_exact("AI / ML"), "AI / ML");
+/// assert_eq!(like_exact("50%_off"), "50\\%\\_off");
+/// ```
+pub fn like_exact(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    escape_into(&mut out, text);
+    out
+}
+
 /// `text` with `LIKE`'s backslash, `%` and `_` escaped.
 fn escape_into(out: &mut String, text: &str) {
     for c in text.chars() {
@@ -97,6 +112,13 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
+        #[test]
+        fn exact_pattern_is_the_core_of_contains_and_prefix(s in "\\PC{0,30}") {
+            let p = like_exact(&s);
+            prop_assert_eq!(like_contains(&s), format!("%{p}%"));
+            prop_assert_eq!(like_prefix(&s), format!("{p}%"));
+        }
+
         #[test]
         fn fold_is_idempotent(s in "\\PC{0,30}") {
             let once = fold(&s);

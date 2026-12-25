@@ -37,6 +37,7 @@ events.workspace = true
 roles.workspace = true
 orgs.workspace = true
 circles.workspace = true
+projects.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

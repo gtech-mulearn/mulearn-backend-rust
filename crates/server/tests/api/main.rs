@@ -44,6 +44,7 @@ mod permissions;
 mod profile_home;
 mod profile_read;
 mod profile_write;
+mod projects;
 mod retired;
 mod roles;
 mod site_boards;

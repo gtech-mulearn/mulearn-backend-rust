@@ -20,6 +20,7 @@ members = [
     "crates/roles",
     "crates/orgs",
     "crates/circles",
+    "crates/projects",
     "crates/server",
 ]
 
@@ -50,6 +51,7 @@ campus = { path = "crates/campus" }
 roles = { path = "crates/roles" }
 orgs = { path = "crates/orgs" }
 circles = { path = "crates/circles" }
+projects = { path = "crates/projects" }
 
 anyhow = "1.0.105"
 arc-swap = "1"
