@@ -19,6 +19,11 @@ Wave 4c adds, after the 4b areas (helpers in `c_common` and, for the intern area
 (`interns_manage`, `interns_manage_writes`), `rg` role grants for Intern, Intern Lead, Mentor, Company and a plain
 role (`role_grants`, `role_grants_writes`), `md` media content (`media_shows`, `media_shows_writes`) and `mc`
 muComics (`comics_core`, `comics_writes`, `comics_chapters`). Their rules come later.
+
+Wave 4d adds, after the 4c areas (helpers in `d_common`; MARK `W4D<seed>`): `lf` the leftovers of waves 0 to 3
+(`leftovers`, with `lf_profile`, `lf_register`, `lf_sheets` and `lf_ops`): the profile share, rank, permute, QR,
+terms and preferences routes, the register lookups and checks, the task and groups spreadsheets, `bulk-claim/`,
+the push send and test, and the beat probe. Their rules come later.
 """
 
 from .career_lab import (cl_read_fixtures, cl_read_requests, cl_rows, cl_write_fixtures, cl_write_requests,
@@ -39,6 +44,7 @@ from .interns_manage import im_read_fixtures, im_read_requests, im_rows, im_writ
 from .interns_manage_writes import im_write_requests
 from .interns_self import in_read_fixtures, in_read_requests, in_rows, in_write_fixtures, setup_in
 from .interns_self_writes import in_write_requests
+from .leftovers import lf_read_fixtures, lf_read_requests, lf_rows, lf_write_fixtures, lf_write_requests, setup_lf
 from .media_shows import md_read_fixtures, md_read_requests, md_rows, md_write_fixtures, setup_md
 from .media_shows_writes import md_write_requests
 from .mentors_admin import mn_rows, mn_write_fixtures, mn_write_requests, setup_mn
@@ -99,6 +105,8 @@ AREAS = {
     "rg": (rg_read_fixtures, rg_read_requests, rg_write_fixtures, setup_rg, rg_write_requests, rg_rows),
     "md": (md_read_fixtures, md_read_requests, md_write_fixtures, setup_md, md_write_requests, md_rows),
     "mc": (mc_read_fixtures, mc_read_requests, mc_write_fixtures, setup_mc, mc_write_requests, mc_rows),
+    # wave 4d
+    "lf": (lf_read_fixtures, lf_read_requests, lf_write_fixtures, setup_lf, lf_write_requests, lf_rows),
 }
 
 
