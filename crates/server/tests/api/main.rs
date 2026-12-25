@@ -29,6 +29,7 @@ mod circles;
 mod common;
 mod concurrency;
 mod email_verification;
+mod events;
 mod events_public;
 mod extractors;
 mod gone;

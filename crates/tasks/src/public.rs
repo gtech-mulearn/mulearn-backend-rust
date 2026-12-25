@@ -29,7 +29,7 @@ use sqlx::MySqlPool;
 use crate::TasksState;
 use crate::row::{COMPANY_TASK, first_company};
 
-const FROM: &str = "FROM task_list t
+pub(crate) const FROM: &str = "FROM task_list t
     LEFT JOIN channel c ON c.id = t.channel_id
     JOIN task_type ty ON ty.id = t.type_id
     LEFT JOIN level l ON l.id = t.level_id
@@ -37,7 +37,7 @@ const FROM: &str = "FROM task_list t
     LEFT JOIN organization o ON o.id = t.org_id
     LEFT JOIN events ev ON ev.id = t.event_id";
 
-const SELECT: &str = concat!(
+pub(crate) const SELECT: &str = concat!(
     "SELECT t.id, t.hashtag, t.title, t.description, t.karma, c.name AS channel,
     c.discord_id, ty.title AS type_title, t.variable_karma <> 0 AS variable_karma, l.name AS level, g.name AS ig,
     t.event, t.event_id, ",
@@ -50,8 +50,9 @@ const INTERN_TASK: &str = "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r O
     WHERE rl.user_id = t.requested_by AND rl.is_active = 1 AND r.title IN ('Intern', 'Intern Lead'))";
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    id: String,
+pub(crate) struct Row {
+    /// Task id.
+    pub(crate) id: String,
     hashtag: String,
     title: String,
     description: Option<String>,
@@ -69,7 +70,7 @@ struct Row {
 
 /// A row as `TaskListPublicSerializer` writes it.
 #[derive(Serialize)]
-struct Item<'a> {
+pub(crate) struct Item<'a> {
     id: &'a str,
     hashtag: &'a str,
     title: &'a str,
@@ -107,12 +108,12 @@ fn item<'a>(r: &'a Row, done: &HashSet<String>) -> Item<'a> {
     }
 }
 
-fn items<'a>(rows: &'a [Row], done: &HashSet<String>) -> Vec<Item<'a>> {
+pub(crate) fn items<'a>(rows: &'a [Row], done: &HashSet<String>) -> Vec<Item<'a>> {
     rows.iter().map(|r| item(r, done)).collect()
 }
 
 /// Live tasks a viewer may see under the campus rule.
-fn base(viewer: &Viewer) -> Where {
+pub(crate) fn base(viewer: &Viewer) -> Where {
     let mut w = Where::default();
     w.and("t.active = 1 AND t.is_deleted = 0", []);
     match viewer {
@@ -174,7 +175,7 @@ async fn section(pool: &MySqlPool, w: &Where, order: &str) -> sqlx::Result<Vec<R
 }
 
 /// The listed tasks `user` has earned approved karma for.
-async fn completed(pool: &MySqlPool, user: Option<&str>, ids: &[&str]) -> sqlx::Result<HashSet<String>> {
+pub(crate) async fn completed(pool: &MySqlPool, user: Option<&str>, ids: &[&str]) -> sqlx::Result<HashSet<String>> {
     let Some(user) = user else { return Ok(HashSet::new()) };
     let sql = format!(
         "SELECT DISTINCT task_id FROM karma_activity_log WHERE user_id = ? AND appraiser_approved = 1 AND task_id IN ({IDS})"

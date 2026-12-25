@@ -16,6 +16,8 @@
 //! | `dashboard/ig/tasks/` | GET, POST | IG leads | [`ig::list`], [`ig::write`] |
 //! | `dashboard/ig/tasks/{id}/` | GET, PUT, PATCH, DELETE | IG leads of the task's group | [`ig::view`], [`ig::write`] |
 //! | `dashboard/ig/tasks/{id}/history/` | GET | Admins, cluster leads, the group's leads | [`ig::history`] |
+//! | `dashboard/events/manage/{id}/tasks/`, `…/meta/`, `…/{task_id}/` | GET, POST; GET; GET, PATCH, DELETE | the event's managers | [`event`] |
+//! | `dashboard/events/tasks/` | GET | login | [`event::feed`] |
 //!
 //! [`karma`] is the award and removal helper every karma producer uses.
 //!
@@ -27,6 +29,7 @@
 pub mod access;
 pub mod changes;
 pub mod dropdowns;
+pub mod event;
 pub mod fields;
 pub mod ig;
 pub mod karma;
@@ -58,6 +61,7 @@ platform::auth_from_core!(TasksState);
 pub fn router(state: TasksState) -> Router {
     const BASE: &str = "/api/v1/dashboard/task";
     const IG: &str = "/api/v1/dashboard/ig/tasks";
+    const EVENTS: &str = "/api/v1/dashboard/events";
     Router::new()
         .route(&format!("{BASE}/list-task-type/"), get(types::list).post(types::create))
         .route(&format!("{BASE}/task-type/{{id}}/"), put(types::edit).delete(types::remove))
@@ -81,6 +85,13 @@ pub fn router(state: TasksState) -> Router {
             get(ig::view::get).put(ig::write::put).patch(ig::write::patch).delete(ig::write::remove),
         )
         .route(&format!("{IG}/{{id}}/history/"), get(ig::history::list))
+        .route(&format!("{EVENTS}/manage/{{id}}/tasks/"), get(event::list).post(event::write::create))
+        .route(&format!("{EVENTS}/manage/{{id}}/tasks/meta/"), get(event::meta))
+        .route(
+            &format!("{EVENTS}/manage/{{id}}/tasks/{{task_id}}/"),
+            get(event::detail).patch(event::write::patch).delete(event::write::remove),
+        )
+        .route(&format!("{EVENTS}/tasks/"), get(event::feed::feed))
         .route(&format!("{BASE}/import/"), any(on_django))
         .route(&format!("{BASE}/base-template/"), any(on_django))
         .with_state(state)

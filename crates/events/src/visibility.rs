@@ -4,12 +4,13 @@
 //! |---|---|---|
 //! | `global` | shown | shown |
 //! | `campus` | hidden | a verified link to the event's organisation |
-//! | `ig` | hidden | a member of the event's IG |
+//! | `ig` | hidden | an active member of the event's IG |
 //! | `campus_ig` | hidden | both of the above |
 //! | `company` | hidden | a verified link to the event's organisation |
 //!
-//! This is Django's `_build_scope_filter` (`api/dashboard/events/public_views.py`).
-//! As there, a logged-in viewer's organisations and IGs are read once
+//! This is Django's `_build_scope_filter` (`api/dashboard/events/public_views.py`),
+//! except that only active IG memberships count (W4-EVT-15, owner default
+//! B-Q9: Django counted a membership the user had left). As there, a logged-in viewer's organisations and IGs are read once
 //! ([`Viewer::of`]) and the events are filtered with `IN` lists. A
 //! correlated `EXISTS` per event row made the logged-in list slower than
 //! Django's (two subqueries for each of 5,000 events, in the count and
@@ -32,7 +33,7 @@ pub enum Viewer {
     User {
         /// `user_organization_link.org_id` where `verified = 1`.
         orgs: Vec<String>,
-        /// `user_ig_link.ig_id`.
+        /// `user_ig_link.ig_id` where `is_active = 1`.
         igs: Vec<String>,
     },
 }
@@ -55,7 +56,7 @@ impl Viewer {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT 'org', org_id FROM user_organization_link WHERE user_id = ? AND verified = 1
              UNION ALL
-             SELECT 'ig', ig_id FROM user_ig_link WHERE user_id = ?",
+             SELECT 'ig', ig_id FROM user_ig_link WHERE user_id = ? AND is_active = 1",
         )
         .bind(user_id)
         .bind(user_id)

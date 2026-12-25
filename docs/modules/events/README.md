@@ -1,6 +1,6 @@
 # Events (`crates/events`)
 
-The events module holds the one rule that decides which events a viewer may see ([ADR 0030](../../adr/0030-one-event-visibility-rule.md)) and the three public event reads. The calendars use the same rule. Wave 4 adds the event management routes here.
+The events module holds the one rule that decides which events a viewer may see ([ADR 0030](../../adr/0030-one-event-visibility-rule.md)), the three public event reads and, since wave 4, the dashboard events module (`api/v1/dashboard/events/`, Django `api/dashboard/events/`). The calendars use the same rule. The event tasks and the task feed are served by the `tasks` crate (`crates/tasks/src/event/`), which reads this crate's manager check and visibility rule.
 
 ## Routes
 
@@ -11,6 +11,49 @@ The events module holds the one rule that decides which events a viewer may see 
 | GET | `public/events/{id}/` | same | `PublicEventDetailAPI` |
 
 A bad or expired token is treated as no login.
+
+### Dashboard routes (`dashboard/events/…`)
+
+| Method | Path | Access | Module |
+|---|---|---|---|
+| GET | `meta/categories/`, `meta/event-type-scope/`, `meta/linkable-events/` | public (a login widens linkable events) | `dash/meta.rs` |
+| GET | `meta/organizer-options/` | login | `dash/organizer.rs` |
+| GET | `meta/collaboration-targets/` | login | `dash/invitable.rs` |
+| GET | `` (list), `featured/`, `is-featured/` | login | `dash/browse.rs` |
+| GET | `calendar/` | public; a login widens it | `dash/calendar.rs` |
+| GET | `{id}/` | login | `dash/view.rs` |
+| POST, DELETE | `{id}/interest/` | login | `dash/view.rs` |
+| GET | `ig/{id}/`, `ig/cluster/{cluster}/`, `campus/{id}/`, `campus-ig/{id}/`, `company/{id}/` | login | `dash/scoped.rs` |
+| GET, POST | `manage/` | login; create needs `event.create`, a `CampusIGLead` title or the Mentor role | `dash/manage/list.rs`, `create.rs` |
+| GET, PUT, PATCH, DELETE | `manage/{id}/` | the event's managers (DELETE cancels) | `dash/manage/edit.rs` |
+| POST | `manage/{id}/publish/` | managers | `dash/manage/publish.rs` |
+| GET | `manage/{id}/analytics/` | managers | `dash/analytics.rs` |
+| GET, POST | `manage/{id}/co-owners/` | managers | `dash/owners.rs` |
+| DELETE | `manage/{id}/co-owners/{co_owner_id}/` | managers | `dash/owners.rs` |
+| GET, POST | `manage/{id}/collaborators/` | managers | `dash/collab/mod.rs` |
+| DELETE | `manage/{id}/collaborators/{cid}/` | managers | `dash/collab/mod.rs` |
+| POST | `manage/{id}/collaborators/{cid}/accept/`, `…/reject/` | the invite's responders | `dash/collab/answer.rs` |
+| GET | `my-invites/` | login | `dash/invites.rs` |
+| GET | `admin/` | `event.review` | `dash/review/admin.rs` |
+| POST | `admin/{id}/approve/`, `admin/{id}/reject/` | `event.review` | `dash/review/admin.rs` |
+| PATCH | `admin/{id}/feature/` | `event.review` | `dash/review/admin.rs` |
+| POST | `mentor/{id}/approve/`, `…/reject/` | Mentor in scope | `dash/review/tiers.rs` |
+| POST | `campus/{id}/approve/`, `…/reject/` | campus titles linked to the event's campus, or Admins | `dash/review/tiers.rs` |
+| POST | `company/{id}/approve/`, `…/reject/` | the company's owners, or Admins | `dash/review/tiers.rs` |
+| GET, POST | `manage/{id}/tasks/` | managers | `tasks::event` |
+| GET | `manage/{id}/tasks/meta/` | managers | `tasks::event` |
+| GET, PATCH, DELETE | `manage/{id}/tasks/{task_id}/` | managers | `tasks::event` |
+| GET | `tasks/` | login | `tasks::event::feed` |
+
+Every route of the area is ported; none is left 405. A manager is an Admin, the creator, a co-owner, or the owner, co-admin or company mentor of the organising company. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold and for approving one's own event (every tier, Admins included).
+
+### Writes, logs and notices
+
+- Every write runs in one transaction with the event row locked, writes an `events_log` row in Django's JSON shape (`{action, changes, details}`) and a `system_action_log` row (`EVENT_CREATE`, `EVENT_UPDATE` for edits, cancels, featuring, co-owners and collaborators, `EVENT_REVIEW` for every approve or reject).
+- Notifications go through `notify::dispatch` after the commit, with Django's types and texts: approval stages, rejections, publishing, the pending queues, co-owners added or removed, collaborators invited, accepted, rejected or removed. The actor is never told.
+- Collaborator responders (B-Q7): one rule gives both the people told of an invite and the people who may answer it. An IG invite is answered by the holders of its `{code} IGLead` title; a campus (College or School) by its Campus Leads and Lead Enablers with a verified, non-alumni link; a company by its owner and accepted co-admins; a campus IG by the holders of `{code} CampusIGLead` linked to the event's campus. Admins answer only what the rule gives them. `my-invites/` lists the pending invites the same rule lets the caller answer.
+- Event tasks (B-Q5) are created pending and inactive; an edit of the karma, type or IG of an approved task sends it back to pending; delete is soft and refused while karma logs name the task.
+- Covers and banners (B-Q6) are an upload, a stored key of their folder, this server's URL of one, or an outside URL that is downloaded through the media module; a replaced file of the image's own folder is deleted.
 
 ## Visibility (`visibility.rs`)
 
@@ -64,7 +107,7 @@ No role is checked. The viewer's organisation links and IG memberships decide wh
 
 ## Data
 
-Reads `events`, `categories`, `interest_group`, `organization`, `user_organization_link`, `user_ig_link`, `events_connection`, `task_list`, `media_attachment` and `media_asset`. Writes nothing.
+The public reads read `events`, `categories`, `interest_group`, `organization`, `user_organization_link`, `user_ig_link`, `events_connection`, `task_list`, `media_attachment` and `media_asset`, and write nothing. The dashboard routes also read role links, mentor grants, company owners and wallets, and write `events`, `events_connection`, `events_interest`, `events_log`, `task_list`, `notification`, `broadcast_notification` and `system_action_log`.
 
 ## Caching and freshness
 
@@ -78,8 +121,36 @@ None: every request reads the database. A list page is 3 queries (count, page, I
 | W1-B33 | Logged-in viewers also see their own scoped events (ADR 0030); Django showed global events only |
 | W1-B38 | Linked tasks leave out deleted tasks; linked tasks and collaborators have an order |
 | W1-B39 | A well-formed but impossible date (`2026-02-30`) is ignored; Django answered 500 |
+| W4-EVT-1 | Bad `start_date`/`end_date` on the dashboard lists are ignored, as on the public lists; Django answered 500 |
+| W4-EVT-2 | Lists load their people, groups, images and links in a few queries per page, not per row |
+| W4-EVT-3 | `is_featured` is read as a strict boolean (else 400); the log keeps the old value; an unchanged flag logs nothing |
+| W4-EVT-4 | Create writes an `EVENT_CREATED` history row; history summaries match the actions casefolded |
+| W4-EVT-5 | Admins also see the drafts they manage in `manage/` |
+| W4-EVT-6 | The approver of an event's current stage can open it |
+| W4-EVT-7 | The mentor tier refuses organiser types outside it on reject too, with the approve text |
+| W4-EVT-8 | A collaborator invite must name an existing group, College or School, or Company organisation (a campus IG only on an event with a campus); `role_label` (100) and `reason` (500) longer than their columns are 400, not 500 |
+| W4-EVT-9 | Removing interest never drives the counter below 0; ended events take no new interest |
+| W4-EVT-10 | `tasks/` leaves out deleted tasks, and `completed` marks the tasks the caller earned approved karma for; analytics keep Django's keys and zeros |
+| W4-EVT-11 | Role titles are compared casefolded; the campus context comes from verified links |
+| W4-EVT-12 | Pickers are ordered; `my-invites/` follows the responder rule for Admins too, leaves out cancelled events and stops at 500; the calendar allows 93 days, as its text says |
+| W4-EVT-13 | A slug taken by a concurrent create is retried |
+| W4-EVT-14 | One responder rule for the people told of an invite and the people who may answer it |
+| W4-EVT-15 | Only active IG memberships count for visibility (B-Q9); this also changes the public reads (parity: INTENDED) |
+| W4-EVT-16 | |
+| W4-EVT-17 | |
+| W4-EVT-18 | |
+| W4-EVT-19 | |
+| W4-EVT-20 | |
+| W4-EVT-21 | |
+| W4-EVT-22 | |
+| W4-EVT-23 | |
+| W4-EVT-24 | |
+| W4-EVT-25 | |
+| W4-EVT-26 | A negative `min_karma` is 400; the column is unsigned, so Django answered 500 |
 
 ## Tests
 
 - `crates/events/src/visibility.rs`, `filters.rs`: the rule's property tests; every filter, placeholder counts, date parsing.
 - `crates/server/tests/api/events_public.rs`: lists against SQL for anonymous and member viewers, paging, every filter, sorting, item and detail keys, joining-link rules, collaborators, linked tasks, not-found cases.
+- `crates/server/tests/api/events/`: every dashboard route: access per caller (anonymous, plain user, manager, co-owner, each review tier, Admin), visibility of campus events on every read, create/edit/publish/cancel with their history and audit rows, featuring, self-approval at the admin, campus and company tiers, collaborator responders and their notices, co-owners, covers, interest, event tasks (re-review, soft delete refused while karma logs exist) and the task feed, with exact bodies.
+- The test database copies dev, whose `events` table keeps a legacy `name` column (not in db-scripts `latest.sql`, not in Django's model) that is NOT NULL with no default; the suite gives it the default `''` a non-strict server gives it, so creates succeed under the local server's strict mode.

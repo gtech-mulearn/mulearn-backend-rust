@@ -18,6 +18,7 @@ pub const SELECT: &str =
         e.venue_platform, e.scope_org_id, e.scope_ig_id, e.scope_ci_id, e.organiser_type, e.organiser_ig_id,
         e.organiser_org_id, e.organiser_ci_id, e.is_featured, e.is_collaboration, e.interest_count,
         CAST(e.tags AS CHAR) AS tags, e.user_limit, e.created_at, e.updated_at, e.category_id,
+        e.created_by, e.updated_by, e.deleted_at,
         c.name AS category_name, oig.name AS organiser_ig_name, oorg.title AS organiser_org_title,
         oorg.org_type AS organiser_org_type";
 
@@ -71,6 +72,9 @@ pub struct EventRow {
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
     pub category_id: Option<String>,
+    pub created_by: String,
+    pub updated_by: String,
+    pub deleted_at: Option<NaiveDateTime>,
     pub category_name: Option<String>,
     pub organiser_ig_name: Option<String>,
     pub organiser_org_title: Option<String>,
@@ -194,6 +198,18 @@ pub struct ListItem<'a> {
 /// The list item of an event. The online link shows only for a global event
 /// without a karma gate, whoever asks.
 pub fn list_item<'a>(e: &'a EventRow, media: &MediaStore, images: &ImageMap) -> ListItem<'a> {
+    list_item_for(e, media, images, e.open_to_all(), None)
+}
+
+/// The list item of an event for a dashboard viewer: the online link when
+/// `show_link`, and the viewer's `viewer_interest_status`.
+pub fn list_item_for<'a>(
+    e: &'a EventRow,
+    media: &MediaStore,
+    images: &ImageMap,
+    show_link: bool,
+    interest: Option<&'a str>,
+) -> ListItem<'a> {
     ListItem {
         id: &e.id,
         title: &e.title,
@@ -205,7 +221,7 @@ pub fn list_item<'a>(e: &'a EventRow, media: &MediaStore, images: &ImageMap) -> 
         event_type: &e.event_type,
         start_datetime: drf_datetime(e.start_datetime),
         end_datetime: drf_datetime(e.end_datetime),
-        venue: venue(e, e.open_to_all()),
+        venue: venue(e, show_link),
         organizer: organizer(e, images),
         is_featured: e.is_featured,
         is_collaboration: e.is_collaboration,
@@ -215,6 +231,6 @@ pub fn list_item<'a>(e: &'a EventRow, media: &MediaStore, images: &ImageMap) -> 
         user_limit: e.user_limit,
         category_id: e.category_id.as_deref().filter(|_| e.category_name.is_some()),
         category_name: e.category_name.as_deref(),
-        viewer_interest_status: None,
+        viewer_interest_status: interest,
     }
 }

@@ -13,7 +13,7 @@ Write routes must fail with the same 400 bodies Django REST framework produced. 
 | none, or an empty body | no data, like DRF |
 | anything else | 415 |
 
-Multipart (cover upload) is parsed by axum in the cover handler.
+Multipart (cover upload) is parsed by axum in the cover handler. Routes that take files beside their fields (DRF's multipart, form and JSON parsers together) use `form::multipart`: `read_files` gives the body and every file of each named part, in the order sent (a route that wants one file per part takes the last).
 
 ## Field rules
 

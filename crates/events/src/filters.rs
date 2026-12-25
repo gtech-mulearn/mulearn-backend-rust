@@ -67,6 +67,26 @@ pub fn conditions(raw: Option<&str>, now: NaiveDateTime, featured_only: bool, w:
     if !either.is_empty() {
         w.and(format!("({})", either.join(" OR ")), either_args);
     }
+    shared(raw, featured_only, true, w);
+    w.search(&["e.title", "e.description", "e.venue_city"], last(raw, "search").as_deref());
+}
+
+/// The filters of the dashboard lists (`_public_events_queryset`): the
+/// public ones without `status`, `scope` and the search box (the caller's).
+///
+/// ```
+/// use events::filters::dashboard;
+/// use platform::sql::Where;
+/// let mut w = Where::default();
+/// dashboard(Some("status=upcoming&scope=ig&event_type=workshop&start_date=bad"), false, &mut w);
+/// assert_eq!(w.terms(), ["e.event_type = ?"]);
+/// ```
+pub fn dashboard(raw: Option<&str>, featured_only: bool, w: &mut Where) {
+    shared(raw, featured_only, false, w);
+}
+
+/// The filters both list families share; `scope` only when `with_scope`.
+fn shared(raw: Option<&str>, featured_only: bool, with_scope: bool, w: &mut Where) {
     // `__date__gte` / `__date__lte` on UTC datetimes, written as ranges. A
     // well-formed but impossible date is ignored like any other (W1-B39).
     if let Some(day) = last(raw, "start_date").as_deref().and_then(parse_date) {
@@ -83,6 +103,9 @@ pub fn conditions(raw: Option<&str>, now: NaiveDateTime, featured_only: bool, w:
         ("ig_id", "e.scope_ig_id"),
         ("campus_id", "e.scope_org_id"),
     ] {
+        if key == "scope" && !with_scope {
+            continue;
+        }
         if let Some(v) = last(raw, key) {
             w.and(format!("{column} = ?"), [Arg::Str(v)]);
         }
@@ -99,7 +122,6 @@ pub fn conditions(raw: Option<&str>, now: NaiveDateTime, featured_only: bool, w:
         // Django's JSON `icontains`: both sides lowered, the JSON compared as text.
         w.and("LOWER(e.tags) LIKE LOWER(?)", [Arg::Str(like_contains(&v))]);
     }
-    w.search(&["e.title", "e.description", "e.venue_city"], last(raw, "search").as_deref());
 }
 
 #[cfg(test)]

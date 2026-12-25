@@ -832,14 +832,21 @@ dependencies = [
 name = "events"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "axum",
+ "bytes",
  "chrono",
+ "notify",
  "platform",
  "proptest",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
+ "tracing",
+ "unicode-normalization",
+ "users",
+ "uuid",
 ]
 
 [[package]]

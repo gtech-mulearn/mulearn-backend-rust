@@ -84,5 +84,6 @@ pub async fn detail(
     let row: Option<detail::DetailRow> =
         bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), w.args()).fetch_optional(&st.core.pool).await?;
     let Some(row) = row else { return Err(ApiError::bad("Event not found.")) };
-    Ok(envelope::ok(&detail::build(&st.core, &row).await?))
+    let shape = detail::Shape::public(&row.event);
+    Ok(envelope::ok(&detail::build(&st.core, &row, shape).await?))
 }
