@@ -279,6 +279,12 @@ const IN_APP: &[(Kind, &str, &str, &str)] = &[
         "Internship ended",
         "<full_name>'s internship in <team_name> ended on <end_date>. Extend the end date or deactivate them.",
     ),
+    (
+        Kind::CompanyDetailsChanged,
+        "{\"company_name\": \"<company_name>\", \"fields\": \"<fields>\"}",
+        "Company Details Changed",
+        "\"<company_name>\" changed its <fields>.",
+    ),
 ];
 
 fn ctx(text: &str) -> Value {

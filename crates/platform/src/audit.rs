@@ -7,8 +7,9 @@
 //! exist in the column's ENUM only from db-scripts alter 1.99, and the user
 //! administration values (`USER_*`, `ROLE_LINK_*`, `ORG_LINK_VERIFY`) only
 //! from alter 2.00 (the wave 3 values from 2.02, the wave 4a values from
-//! 2.03); without them MySQL (strict mode) refuses the row and the
-//! whole write fails.
+//! 2.03, `COMPANY_VERIFY`, `COMPANY_REACTIVATED` and `COMPANY_UPDATE` from
+//! the wave 4b alter; `COMPANY_DEACTIVATED` is Django's own); without them
+//! MySQL (strict mode) refuses the row and the whole write fails.
 
 use chrono::NaiveDateTime;
 use serde_json::Value;
@@ -134,6 +135,14 @@ pub enum Action {
     OrgTransfer,
     /// An organisation created by an import (`import/`).
     OrgImport,
+    /// A company deactivated (by its owner, an Admin or a role removal).
+    CompanyDeactivated,
+    /// A company registration verified or rejected.
+    CompanyVerify,
+    /// A deactivated company reactivated.
+    CompanyReactivated,
+    /// A verified company's legal details changed.
+    CompanyUpdate,
 }
 
 impl Action {
@@ -196,6 +205,10 @@ impl Action {
             Self::OrgMerge => "ORG_MERGE",
             Self::OrgTransfer => "ORG_TRANSFER",
             Self::OrgImport => "ORG_IMPORT",
+            Self::CompanyDeactivated => "COMPANY_DEACTIVATED",
+            Self::CompanyVerify => "COMPANY_VERIFY",
+            Self::CompanyReactivated => "COMPANY_REACTIVATED",
+            Self::CompanyUpdate => "COMPANY_UPDATE",
         }
     }
 }
@@ -354,6 +367,10 @@ mod tests {
             (Action::OrgMerge, "ORG_MERGE"),
             (Action::OrgTransfer, "ORG_TRANSFER"),
             (Action::OrgImport, "ORG_IMPORT"),
+            (Action::CompanyDeactivated, "COMPANY_DEACTIVATED"),
+            (Action::CompanyVerify, "COMPANY_VERIFY"),
+            (Action::CompanyReactivated, "COMPANY_REACTIVATED"),
+            (Action::CompanyUpdate, "COMPANY_UPDATE"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

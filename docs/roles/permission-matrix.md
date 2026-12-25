@@ -355,6 +355,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `settings.manage` | Admins (everywhere) | api/dashboard/feature/feature_views.py `@role_required([ADMIN])` |
 | `problem_statement.admin` | Admins (everywhere) | api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])` |
 | `company.workspace` | Company (everywhere) | Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler |
+| `company.admin` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

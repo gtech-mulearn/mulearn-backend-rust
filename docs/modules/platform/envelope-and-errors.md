@@ -23,6 +23,7 @@ Every handler returns `ApiResult<Response>`, which is `Result<Response, ApiError
 | `NotFound` | 404 | `message.general: ["Not found"]` |
 | `NotFoundText(text)` | 404 | `message.general: [text]` and `statusCode: 404`: a view's `CustomResponse(general_message=…).get_failure_response(status_code=404, http_status_code=404)` |
 | `Missing(text)` | 404 | `message.general: [text]` and `statusCode: 400`: a view's `get_failure_response(http_status_code=404)`, whose body code keeps its default |
+| `coded(code, text)`, `Coded { code, message }` | 400 | `message.general: [text]` (plus any extra keys) and `statusCode: code`: a view's `get_failure_response(status_code=code)`, whose HTTP status keeps its default, 400 |
 | `MethodNotAllowed(method)` | 405 | `message.general: ["Method \"PUT\" not allowed."]`, DRF's text. The router's `method_not_allowed_fallback` answers it for every served path, and axum adds the `Allow` header. It comes before any token check: DRF authenticates first, so on a view that needs a login Django answers a missing or bad token's 403 before the 405. No client sends these methods; parity classes the difference as INTENDED |
 | `Unsupported(text)` | 415 | a body type DRF has no parser for |
 | `Throttled(wait)` | 429 | `message.general: ["Request was throttled. Expected available in 7 seconds."]` ("1 second." for one) and a `Retry-After: 7` header, as DRF's `Throttled` |

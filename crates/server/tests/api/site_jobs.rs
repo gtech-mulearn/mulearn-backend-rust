@@ -20,9 +20,11 @@ fn shown(res: &Value) -> Vec<String> {
 }
 
 /// One test, so the posting the eligibility check adds never shows in the
-/// whole-list checks running beside it.
+/// whole-list checks running beside it; no other test adds accounts (and
+/// with them postings) meanwhile.
 #[tokio::test]
 async fn jobs_list_search_sort_and_eligibility() {
+    let _all = crate::common::every_account().await;
     let Some(t) = TestApp::start().await else { return };
     lists_active_unexpired_postings_newest_first(&t).await;
     search_and_sort(&t).await;
@@ -75,7 +77,11 @@ async fn lists_active_unexpired_postings_newest_first(t: &TestApp) {
         );
         assert_eq!(j["eligibility"], Value::Null);
         assert_eq!(j["status"], "Active");
+        assert_eq!(j["rejection_reason"], Value::Null, "public lists never show the reason (W4-COM-4)");
     }
+    // Django's second mount of the same list.
+    let alias = t.get("dashboard/company/jobs/all/?perPage=1000", None).await;
+    assert_eq!(alias.ok(), body);
     // Paging: the second page of five.
     let page = t.get("public/jobs/?perPage=5&pageIndex=2", None).await;
     assert_eq!(shown(page.ok()), want.iter().skip(5).take(5).cloned().collect::<Vec<_>>());
@@ -145,8 +151,9 @@ async fn eligibility_for_a_logged_in_viewer(t: &TestApp) {
     let title = format!("W1T{tag}");
     sqlx::query(
         "INSERT INTO company_jobs (id, company_id, title, job_type, created_at, updated_at, status, is_deleted,
-                                   total_views, hourly_rate, deliverables)
-         VALUES (?, ?, ?, 'Gig', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'Active', 0, 0, 12.5, '{\"items\": [\"a\"]}')",
+                                   total_views, hourly_rate, deliverables, rejection_reason)
+         VALUES (?, ?, ?, 'Gig', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'Active', 0, 0, 12.5, '{\"items\": [\"a\"]}',
+                 'Internal note')",
     )
     .bind(&job)
     .bind(&company)
@@ -184,6 +191,7 @@ async fn eligibility_for_a_logged_in_viewer(t: &TestApp) {
     let j = &mine.ok()["data"][0];
     assert_eq!(j["id"], job.as_str());
     assert_eq!((&j["hourly_rate"], &j["deliverables"]), (&json!("12.50"), &json!({"items": ["a"]})));
+    assert_eq!(j["rejection_reason"], Value::Null, "a stored revision note stays hidden (W4-COM-4)");
     let ids: Vec<&str> = j["rules"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(ids, (0..5).map(|i| format!("w1t-{tag}-r{i}")).collect::<Vec<_>>());
     let k1 = (karma + 1).to_string();

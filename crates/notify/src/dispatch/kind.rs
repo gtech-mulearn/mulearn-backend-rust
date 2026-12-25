@@ -140,6 +140,7 @@ kinds! {
     InternMonthlyReviewOpen, "INTERN_MONTHLY_REVIEW_OPEN", Intern, false, REVIEW;
     InternMonthlyReviewLastDay, "INTERN_MONTHLY_REVIEW_LAST_DAY", Intern, false, REVIEW;
     InternTenureEnded, "INTERN_TENURE_ENDED", Intern, false, Some("user_intern_team_link");
+    CompanyDetailsChanged, "COMPANY_DETAILS_CHANGED", Company, false, COMPANY;
 }
 
 impl Kind {
@@ -173,7 +174,7 @@ mod tests {
 
     #[test]
     fn every_type_is_listed_once_and_reads_back() {
-        assert_eq!(Kind::ALL.len(), 47);
+        assert_eq!(Kind::ALL.len(), 48);
         for k in Kind::ALL {
             assert_eq!(Kind::parse(k.as_str()), Some(*k));
             assert_eq!(Kind::ALL.iter().filter(|o| *o == k).count(), 1);
@@ -203,6 +204,7 @@ mod tests {
         assert_eq!(pick(Kind::AdminBroadcast), ("ADMIN", None));
         assert_eq!(pick(Kind::InternMonthlyReviewLastDay), ("INTERN", Some("intern_monthly_review")));
         assert_eq!(pick(Kind::InternTenureEnded), ("INTERN", Some("user_intern_team_link")));
+        assert_eq!(pick(Kind::CompanyDetailsChanged), ("COMPANY", Some("company")));
         let off: Vec<Kind> = Kind::ALL.iter().copied().filter(|k| !k.pushable()).collect();
         assert_eq!(
             off,
@@ -210,7 +212,8 @@ mod tests {
                 Kind::AdminBroadcast,
                 Kind::InternMonthlyReviewOpen,
                 Kind::InternMonthlyReviewLastDay,
-                Kind::InternTenureEnded
+                Kind::InternTenureEnded,
+                Kind::CompanyDetailsChanged
             ]
         );
     }

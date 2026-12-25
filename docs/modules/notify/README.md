@@ -48,7 +48,7 @@ out.commit(tx).await?; // commits, then drops badges and queues pushes
 
 | File | What it holds |
 |---|---|
-| `kind.rs` | `Kind`: every Django `NotificationType` (47), with its category, entity type, push eligibility and broadcast lifetime (3 days for `EVENT_CANCELLED`, else 7). Later lanes never edit it. |
+| `kind.rs` | `Kind`: every Django `NotificationType` (47) and `COMPANY_DETAILS_CHANGED` (companies, owner ruling Q7: admins hear of a verified company's legal-detail edits; no push), with its category, entity type, push eligibility and broadcast lifetime (3 days for `EVENT_CANCELLED`, else 7). Later lanes never edit it. |
 | `template.rs` | Django's in-app title and body per type, the rotating push versions of seven types, and `format`, which fills a template as Python's `str.format(**context)` does. Text that does not render sends nothing (Django logged it and returned). |
 | `recipients.rs` | `Audience`: one user, users, Admins, a circle's members or leads, an event's audience (by organiser type), the users interested in an event, everyone, and the learners of media-content IG links. Each is one query. |
 | `message.rs` | `Dispatch` (type, audience, context, entity, occurrence, actor, entity type, deep link, expiry) and `Sent` (what was written). |

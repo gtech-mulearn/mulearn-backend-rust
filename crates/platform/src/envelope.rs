@@ -176,6 +176,16 @@ pub enum ApiError {
     /// `500` with a random `error_id` that is also logged.
     #[error("internal error: {0}")]
     Internal(#[source] anyhow::Error),
+    /// HTTP `400` whose body `statusCode` is `code`: a view's
+    /// `get_failure_response(status_code=code)`, which keeps the HTTP status
+    /// at its default, 400.
+    #[error("failed with code {code}: {message:?}")]
+    Coded {
+        /// The body's `statusCode`.
+        code: u16,
+        /// Envelope message.
+        message: Box<Message>,
+    },
 }
 
 impl ApiError {
@@ -213,6 +223,17 @@ impl ApiError {
             message: Box::new(Message { general: vec![errors], extra: Map::new() }),
             response: Box::new(json!({})),
         }
+    }
+
+    /// HTTP `400` with `statusCode: code` and one general message.
+    ///
+    /// ```
+    /// use platform::envelope::ApiError;
+    /// let ApiError::Coded { code, message } = ApiError::coded(403, "No.") else { unreachable!() };
+    /// assert_eq!((code, message.general[0].as_str()), (403, Some("No.")));
+    /// ```
+    pub fn coded(code: u16, text: impl Into<String>) -> Self {
+        Self::Coded { code, message: Box::new(Message::general(text)) }
     }
 
     /// Wraps any error as a 500.
@@ -258,6 +279,7 @@ impl IntoResponse for ApiError {
             Self::NotFound => failure(StatusCode::NOT_FOUND, 404, &Message::general("Not found"), &json!({})),
             Self::NotFoundText(text) => failure(StatusCode::NOT_FOUND, 404, &Message::general(text), &json!({})),
             Self::Missing(text) => failure(StatusCode::NOT_FOUND, 400, &Message::general(text), &json!({})),
+            Self::Coded { code, message } => failure(StatusCode::BAD_REQUEST, code, &message, &json!({})),
             Self::Conflict(message) => failure(StatusCode::CONFLICT, 409, &message, &json!({})),
             Self::MethodNotAllowed(method) => failure(
                 StatusCode::METHOD_NOT_ALLOWED,

@@ -23,7 +23,7 @@ pub struct Rendered {
 }
 
 /// Django's in-app `(title, body)` of every type, in [`Kind::ALL`] order.
-const IN_APP: [(Kind, &str, &str); 47] = [
+const IN_APP: [(Kind, &str, &str); 48] = [
     (Kind::LcJoinRequest, "New Join Request", "{requester_name} wants to join {lc_name}."),
     (Kind::LcJoinApproved, "Join Request Approved!", "Your request to join {lc_name} has been approved."),
     (Kind::LcJoinRejected, "Join Request Rejected", "Your request to join {lc_name} was not approved."),
@@ -167,6 +167,7 @@ const IN_APP: [(Kind, &str, &str); 47] = [
         "Internship ended",
         "{full_name}'s internship in {team_name} ended on {end_date}. Extend the end date or deactivate them.",
     ),
+    (Kind::CompanyDetailsChanged, "Company Details Changed", "\"{company_name}\" changed its {fields}."),
 ];
 
 /// The in-app `(title, body)` template of `kind`.

@@ -20,6 +20,7 @@ The site module serves the reads behind the public μLearn website and the mobil
 | GET | `public/ig/list/` | public | `dash_ig_view.py::PublicInterestGroupListApi` | `{interestGroups: [{id, name, leads, mentors, thinktank, impact_projects}]}` |
 | GET | `public/ig/{pk}/` | public | `IGDetailAPI` | `{interestGroup: {...}}`, one active group's page |
 | GET | `public/jobs/` | public; a login adds eligibility | `job_views.py::PublicJobAPI` | `{data, pagination}` of open job postings |
+| GET | `dashboard/company/jobs/all/` | the same | `PublicJobAPI` (its second mount) | the same list |
 | GET | `public/leaderboard/top-100/` | public | `common_views.py::BekenAPI` | `[{full_name, karma, interest_groups, organizations}]` |
 | GET | `public/list-ig-top100/` | public | `common_views.py::ListTopIgUsersAPI` | `[{userid, muid, full_name, ig_karma, igs}]` |
 | GET | `public/list/levels/` | public | `ListAllLevelInfo` | `[{name, tasks}]`, every level with its open tasks |
@@ -125,7 +126,7 @@ One group with `status = 'active'`; otherwise 400 `Interest Group Not Found`. Fi
 
 Postings with `status` Active, not deleted, of a `verified` company, and not past `expires_at` (Django's daily task closes a posting once `expires_at < now`; until then Django still listed it). The rule is `platform::jobs`; the learner home counts the same postings ([profile/home.md](../profile/home.md)). Paged with `pageIndex` and `perPage`; `search` matches title, location, job type or company name; `sortBy` takes `title` or `created_at` (a leading `-` for descending), then `id`. Without `sortBy`: newest first, then `id`.
 
-Each posting, in Django's key order: `id, company_name, company_logo, title, experience, job_description, location, salary_range, job_type, status, duration_value, duration_unit, hourly_rate, deliverables, stipend, certificate_provided, rules, eligibility, created_at, created_by_name, rejection_reason, approved_at, approved_by_name, expires_at`. `hourly_rate` is a string with two decimals; `deliverables` is the stored JSON; `rules` are `[{id, rule_type, rule_value}]` in the order they were added.
+Each posting, in Django's key order: `id, company_name, company_logo, title, experience, job_description, location, salary_range, job_type, status, duration_value, duration_unit, hourly_rate, deliverables, stipend, certificate_provided, rules, eligibility, created_at, created_by_name, rejection_reason, approved_at, approved_by_name, expires_at`. `hourly_rate` is a string with two decimals; `deliverables` is the stored JSON; `rejection_reason` is always `null` (W4-COM-4); `rules` are `[{id, rule_type, rule_value}]` in the order they were added.
 
 `eligibility` is `null` unless a valid token is sent (a refused one is treated as no token, as Django's `is_logged_in`). For a logged-in viewer it is `{eligible, rules: [{rule_type, rule_value, met, message}]}`:
 
@@ -270,6 +271,7 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B12 | `jobs/` leaves out postings past `expires_at` |
 | W1-B13 | `jobs/` loads rules and the viewer's karma, level and skills once per page instead of about four queries per posting |
 | W1-B41 | `jobs/` treats a karma or level rule that is not an integer as not met instead of answering 500, and orders postings and rules |
+| W4-COM-4 | `jobs/` answers `rejection_reason: null`: the field held the owner's internal revision note. The company crate renders its own lists with `site::jobs::render` and shows the reason only there |
 | W1-B14 | The career lab has a tiebreak (`id`) and reads creators and editors with joins instead of 2 queries per post |
 | W1-B17 | The three boards and the campus page's learner lists break ties on the user id |
 | W1-B18 | `top100/leaderboard/` runs under `ONLY_FULL_GROUP_BY` |

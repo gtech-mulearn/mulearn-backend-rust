@@ -27,6 +27,7 @@ mod catalog_locations;
 mod catalog_partners;
 mod circles;
 mod common;
+mod companies;
 mod concurrency;
 mod email_verification;
 mod events;

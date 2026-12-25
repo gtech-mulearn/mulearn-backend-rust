@@ -238,4 +238,12 @@ pub const RULES: &[Rule] = &[
         capability: None,
         django: "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler",
     },
+    Rule {
+        permission: Permission::CompanyAdmin,
+        name: "company.admin",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/company/company_views.py `@role_required([ADMIN])`",
+    },
 ];

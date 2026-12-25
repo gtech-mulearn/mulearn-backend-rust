@@ -16,6 +16,7 @@
 //! | `public/ig/list/` | GET | public | [`igs::list`] |
 //! | `public/ig/{pk}/` | GET | public | [`igs::detail`] |
 //! | `public/jobs/` | GET | public, a login adds eligibility | [`jobs`] |
+//! | `dashboard/company/jobs/all/` | GET | the same list (Django mounted it twice) | [`jobs`] |
 //! | `public/leaderboard/top-100/` | GET | public | [`boards::beken`] |
 //! | `public/list-ig-top100/` | GET | public | [`boards::ig_top`] |
 //! | `public/list/levels/` | GET | public | [`levels`] |
@@ -109,6 +110,7 @@ pub fn router(state: SiteState) -> Router {
         .route("/api/v1/app/version/", get(appver::version))
         .route("/api/v1/top100/leaderboard/", get(boards::programme::leaderboard))
         .route("/api/v1/dashboard/coupon/verify-coupon/", post(coupon::verify))
+        .route("/api/v1/dashboard/company/jobs/all/", get(jobs::list))
         .route(&format!("{P}/campus-details/{{college_code}}/"), get(campus::details))
         .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))

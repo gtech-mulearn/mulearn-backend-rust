@@ -115,6 +115,8 @@ pub enum Permission {
     ProblemStatementAdmin,
     /// Company staff pages; the handler adds the verified company the caller may act for.
     CompanyWorkspace,
+    /// Every company: the list, details, verification, deactivation and the summary.
+    CompanyAdmin,
 }
 
 impl Permission {
@@ -148,6 +150,7 @@ impl Permission {
         Self::SettingsManage,
         Self::ProblemStatementAdmin,
         Self::CompanyWorkspace,
+        Self::CompanyAdmin,
     ];
 
     /// The rule that grants it.

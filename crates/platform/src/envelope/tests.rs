@@ -29,6 +29,22 @@ async fn bad_request_shapes() {
 }
 
 #[tokio::test]
+async fn coded_failures_keep_http_400() {
+    let (status, v) = body(ApiError::coded(404, "Company not found.").into_response()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        v,
+        json!({"hasError": true, "statusCode": 404, "message": {"general": ["Company not found."]}, "response": {}})
+    );
+    let mut extra = Map::new();
+    extra.insert("error_code".into(), json!("JOB_NOT_FOUND"));
+    let message = Box::new(Message { general: vec![json!("Job not found or access denied.")], extra });
+    let (status, v) = body(ApiError::Coded { code: 404, message }.into_response()).await;
+    assert_eq!((status, &v["statusCode"]), (StatusCode::BAD_REQUEST, &json!(404)));
+    assert_eq!(v["message"], json!({"general": ["Job not found or access denied."], "error_code": "JOB_NOT_FOUND"}));
+}
+
+#[tokio::test]
 async fn internal_error_hides_details() {
     let (status, v) = body(ApiError::internal(anyhow::anyhow!("secret")).into_response()).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
