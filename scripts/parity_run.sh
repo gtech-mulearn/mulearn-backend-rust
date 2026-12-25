@@ -39,6 +39,9 @@ trap cleanup EXIT
 export AUTH_DOMAIN=http://127.0.0.1:8199
 # The fake authserver's key for its internal routes (tools/paritylib/core.py), never the real one.
 export PROTECTED_API_KEY=parity-protection-key
+# Rust's partner institute routes take their own key (W3-ORG-22); the same test value lets
+# the og: requests compare both servers.
+export ORG_PARTNER_API_KEY=parity-protection-key
 DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj \
     "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
 pids+=($!)

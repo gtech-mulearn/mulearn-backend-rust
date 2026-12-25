@@ -1,0 +1,243 @@
+{
+ "about": "Wave 4b (organisation leftovers, companies, mentors) GET workload on a copy of mu_parity (the dev clone: 5 verified companies, 40 jobs, 215 mentor applications, 661 sessions). 14 cheap routes x1,000 requests, 15 lists and dashboards x160. The owner owns company-3, the mentor user is an approved IG mentor, the admin the oldest verified Admin. Writes, the xlsx template and the partner-key routes are left out. BENCH_SOURCE_DB=mu_parity scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave4b_get.json",
+ "concurrency": 16,
+ "ids": {
+  "learner": [
+   "user",
+   "c7733119-ba9b-4d84-992c-5fd8bc0a10e7"
+  ],
+  "admin": [
+   "user",
+   "68815fda-88b7-4c6b-99c6-1aa86e671698"
+  ],
+  "owner": [
+   "user",
+   "1f2e490c-db0f-4126-ab82-ed5c7da5ad52"
+  ],
+  "mentor_user": [
+   "user",
+   "0212081d-349a-46ea-a909-efa91ed67a91"
+  ],
+  "application": [
+   "mentor_application",
+   "eb8002d4-e116-48ab-97c7-e72101dea17c"
+  ],
+  "user_mentor": [
+   "user_mentor",
+   "1ecf936e-7c71-4f9b-9946-7f799d384c58"
+  ],
+  "company": [
+   "company",
+   "79494544-d9bc-4e69-a1c4-b3564ef45f34"
+  ],
+  "job": [
+   "company_jobs",
+   "795a7c0d-fadf-48ea-ae76-50e9ff5fd538"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "affiliation_names",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/organisation/affiliation/list/",
+   "auth": "admin"
+  },
+  {
+   "name": "company_status",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/company/status/",
+   "auth": "owner"
+  },
+  {
+   "name": "company_profile",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/company/profile/",
+   "auth": "owner"
+  },
+  {
+   "name": "company_public",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/company/profile/public/company-3/",
+   "auth": "learner"
+  },
+  {
+   "name": "company_detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/company/{company}/",
+   "auth": "admin"
+  },
+  {
+   "name": "company_job",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/company/jobs/{job}/",
+   "auth": "owner"
+  },
+  {
+   "name": "mentor_status",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/status/",
+   "auth": "mentor_user"
+  },
+  {
+   "name": "mentor_detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/detail/{application}/",
+   "auth": "admin"
+  },
+  {
+   "name": "mentor_grants",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/{application}/grants/",
+   "auth": "admin"
+  },
+  {
+   "name": "mentor_profile",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/profile/",
+   "auth": "mentor_user"
+  },
+  {
+   "name": "mentor_completion",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/profile/completion/",
+   "auth": "mentor_user"
+  },
+  {
+   "name": "mentor_persona",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/persona/current/",
+   "auth": "mentor_user"
+  },
+  {
+   "name": "mentor_public",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/public/profile/{user_mentor}/",
+   "auth": "learner"
+  },
+  {
+   "name": "mentor_availability",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/mentor/public/availability/{user_mentor}/",
+   "auth": "learner"
+  },
+  {
+   "name": "affiliation_show",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/organisation/institutes/org/affiliation/show/",
+   "auth": "admin"
+  },
+  {
+   "name": "departments_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/organisation/departments/create/",
+   "auth": "admin"
+  },
+  {
+   "name": "company_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/company/list/",
+   "auth": "admin"
+  },
+  {
+   "name": "company_summary",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/company/summary/",
+   "auth": "admin"
+  },
+  {
+   "name": "company_public_jobs",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/company/profile/public/company-3/jobs/",
+   "auth": "learner"
+  },
+  {
+   "name": "company_jobs",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/company/jobs/",
+   "auth": "owner"
+  },
+  {
+   "name": "company_jobs_all",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/company/jobs/all/",
+   "auth": "learner"
+  },
+  {
+   "name": "company_job_analytics",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/company/jobs/{job}/analytics/",
+   "auth": "owner"
+  },
+  {
+   "name": "mentor_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/list/",
+   "auth": "admin"
+  },
+  {
+   "name": "mentor_roster",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/roster/",
+   "auth": "admin"
+  },
+  {
+   "name": "mentor_change_requests",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/change-requests/",
+   "auth": "admin"
+  },
+  {
+   "name": "mentor_deactivated",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/admin/deactivated/",
+   "auth": "admin"
+  },
+  {
+   "name": "mentor_overview",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/overview/",
+   "auth": "mentor_user"
+  },
+  {
+   "name": "mentor_activity",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/activity/",
+   "auth": "mentor_user"
+  },
+  {
+   "name": "mentor_analytics",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/mentor/analytics/personal/",
+   "auth": "mentor_user"
+  }
+ ]
+}

@@ -21,6 +21,8 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -117,15 +119,63 @@ def call(base: str, req: dict) -> dict:
 
 
 def csv_body(raw: bytes) -> dict:
-    """A gzip CSV download (Django's `generate_csv`, Rust's `csv_export::download`) as its rows, so two
-    exports compare cell by cell; anything else (an empty body included) keeps its first 200 bytes."""
+    """A gzip CSV download (Django's `generate_csv`, Rust's `csv_export::download`) as its rows, and an xlsx
+    workbook as its sheets' rows ([`xlsx_sheets`]), so two exports compare cell by cell; anything else (an
+    empty body included) keeps its first 200 bytes."""
     if raw[:2] == b"\x1f\x8b":
         try:
             raw = gzip.decompress(raw)
         except OSError:
             return {"<non-json>": "<bad gzip>"}
         return {"<csv>": list(csv.reader(io.StringIO(raw.decode("utf-8-sig", errors="replace"))))}
+    if raw[:4] == b"PK\x03\x04":
+        try:
+            return {"<xlsx>": xlsx_sheets(raw)}
+        except (zipfile.BadZipFile, KeyError, ET.ParseError):
+            pass
     return {"<non-json>": raw[:200].decode(errors="replace")}
+
+
+_XL = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+
+def xlsx_sheets(raw: bytes) -> dict[str, list[list[str]]]:
+    """Every sheet of an xlsx workbook by name, in workbook order: its rows as lists of cell texts (shared and
+    inline strings resolved, numbers as written, gaps between cells filled with "", empty cells at a row's end
+    and empty rows at a sheet's end dropped: a reader sees no difference). Styles and formats are not compared."""
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(f"{_XL}si"):
+            shared.append("".join(t.text or "" for t in si.iter(f"{_XL}t")))
+    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+    out = {}
+    for sheet in ET.fromstring(z.read("xl/workbook.xml")).iter(f"{_XL}sheet"):
+        target = rels[sheet.get(_REL)].lstrip("/")
+        path = target if target.startswith("xl/") else f"xl/{target}"
+        rows = []
+        for row in ET.fromstring(z.read(path)).iter(f"{_XL}row"):
+            cells: list[str] = []
+            for c in row.iter(f"{_XL}c"):
+                col = 0
+                for ch in re.match(r"[A-Z]+", c.get("r", "A")).group():
+                    col = col * 26 + ord(ch) - 64
+                cells += [""] * (col - 1 - len(cells))
+                v = c.find(f"{_XL}v")
+                if c.get("t") == "s" and v is not None:
+                    cells.append(shared[int(v.text)])
+                elif c.get("t") == "inlineStr":
+                    cells.append("".join(t.text or "" for t in c.iter(f"{_XL}t")))
+                else:
+                    cells.append((v.text or "") if v is not None else "")
+            while cells and cells[-1] == "":
+                cells.pop()
+            rows.append(cells)
+        while rows and not rows[-1]:
+            rows.pop()
+        out[sheet.get("name")] = rows
+    return out
 
 
 def norm(v, key: str | None = None):

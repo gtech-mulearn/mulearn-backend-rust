@@ -47,7 +47,7 @@ def main() -> int:
     ap.add_argument("--rs-db", default="mu_parity_rs")
     ap.add_argument("--reads-only", action="store_true", help="skip the mutating writes")
     ap.add_argument("--only", nargs="+", default=[], metavar="PREFIX",
-                    help="send only the requests whose name starts with one of these (e.g. cr:); setup still runs")
+                    help="send only the requests whose name starts with one of these (e.g. cr:); wave 4 sets up only the selected areas, earlier waves set up all")
     ap.add_argument("--bodies", action="store_true", help="keep both answers of every REGRESSION in --out")
     ap.add_argument("--out", default=str(HERE.parent / "bench" / "results" / "parity.json"))
     args = ap.parse_args()
