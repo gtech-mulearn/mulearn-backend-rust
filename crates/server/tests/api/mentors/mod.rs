@@ -140,9 +140,7 @@ impl Team {
 
 /// The `offset`-th active seed interest group by id: `(id, code)`.
 pub async fn ig(pool: &MySqlPool, offset: u32) -> (String, String) {
-    let sql =
-        format!("SELECT id, code FROM interest_group WHERE status = 'active' ORDER BY id LIMIT 1 OFFSET {offset}");
-    sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_one(pool).await.unwrap()
+    crate::common::seeded_ig(pool, offset).await
 }
 
 /// Gives `user` a held link of the role `title`.

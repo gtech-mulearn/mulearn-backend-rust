@@ -359,6 +359,10 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `mentor.workspace` | Mentor (everywhere) | api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`) |
 | `mentor.activity` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace` |
 | `mentor.admin` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `media_content.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
+| `media_content.announce` | Admins (everywhere), `{code} IGLead` (that IG only), holders of the `Push Notifications` capability (everywhere) | api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3) |
+| `comic.manage` | Admins (everywhere) | api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8) |
+| `comic.moderate` | Comic Admin (everywhere), Admins (everywhere) | api/muComics/comment/admin_views.py `role_required(["Comic Admin"])`; Admins added (owner default H-Q4) |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
@@ -488,7 +492,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | url_shortener | Admins, Fellow or Associate. |
 | hackathon | Admins. Organiser links only filter lists. |
 | notification, push | Own data needs a login. Broadcasts, campaigns and the activity log need the Push Notifications capability; push config needs Admins. |
-| muComics | Reading needs a login. Genre and comic create: Admins. Edit: the creator or an editor contributor. Delete, publish and archive: the creator. Comment moderation: Comic Admin. |
+| muComics | Reading needs a login. Genre and comic create: Admins. Edit: the creator or an editor contributor. Delete, publish and archive: the creator. Comment moderation: Comic Admin. Ported to Rust ([comics](../modules/comics/README.md)): Admins also pass the creator-only steps and moderate (H-Q4, H-Q5). |
 | media | Upload grants follow the upload purpose's rule. The internal endpoints need the media service key. |
 | dashboard/user | Admin tools: Admins. Org-link verification: Admins, or a Campus Lead for their own college. Self-service needs a login. Search, forgot-password and reset-password are public. |
 | dashboard/roles | Admins. Grants, verification and removal never act on the caller's own links. |
@@ -513,7 +517,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | dashboard/career_lab | Admins or Associate. The two public lists are public. |
 | dashboard/events | Manage rights: creator, co-owners, the company's owner, co-admins or mentors, and Admins. Approval stages each have their own rule. Public lists are public. |
 | dashboard/achievement | Own data needs a login. Admin operations need the Achievement Management capability. Bulk claim needs the service key. |
-| dashboard/media_content, dashboard/community_partner | Reads are public. Writes: Admins, Associate or IG Lead (media also Zonal and District Campus Lead). |
+| dashboard/media_content, dashboard/community_partner | Reads are public. Writes: Admins, Associate or IG Lead (media also Zonal and District Campus Lead). Media content is ported to Rust ([media_content](../modules/media_content/README.md)). |
 | dashboard/projects | Login, with member and ownership checks. |
 | dashboard/category, skill, feature, channels | Reads need a login; writes need Admins. |
 | dashboard/error_log | Admins, Fellow or Tech Team. |

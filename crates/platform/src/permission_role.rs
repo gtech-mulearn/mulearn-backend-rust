@@ -36,6 +36,8 @@ pub const DISTRICT_CAMPUS_LEAD: &str = "District Campus Lead";
 pub const COMPANY: &str = "Company";
 /// `RoleType.MENTOR`: held while a mentor application is approved.
 pub const MENTOR: &str = "Mentor";
+/// `RoleType.COMIC_ADMIN`: muComics comment moderation.
+pub const COMIC_ADMIN: &str = "Comic Admin";
 /// `RoleType.STUDENT`: given with a college membership.
 pub const STUDENT: &str = "Student";
 /// The fixed role titles (`RoleType`). None of them is ever an

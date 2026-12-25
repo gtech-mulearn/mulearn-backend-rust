@@ -40,6 +40,8 @@ circles.workspace = true
 projects.workspace = true
 companies.workspace = true
 mentors.workspace = true
+media_content.workspace = true
+comics.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

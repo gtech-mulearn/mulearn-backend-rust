@@ -157,6 +157,16 @@ pub enum Action {
     PersonaSwitch,
     /// A mentor application's grants revoked (`GRANT_REVOKED`).
     MentorRevoke,
+    /// A media-content record created (any show).
+    MediaContentCreate,
+    /// A media-content record edited.
+    MediaContentUpdate,
+    /// A media-content record deleted (soft).
+    MediaContentDelete,
+    /// A media-content record created by a CSV import.
+    MediaContentImport,
+    /// A muComics comment removed by a moderator.
+    ComicCommentRemove,
 }
 
 impl Action {
@@ -229,6 +239,11 @@ impl Action {
             Self::MentorReactivate => "MENTOR_REACTIVATE",
             Self::PersonaSwitch => "PERSONA_SWITCH",
             Self::MentorRevoke => "MENTOR_REVOKE",
+            Self::MediaContentCreate => "MEDIA_CONTENT_CREATE",
+            Self::MediaContentUpdate => "MEDIA_CONTENT_UPDATE",
+            Self::MediaContentDelete => "MEDIA_CONTENT_DELETE",
+            Self::MediaContentImport => "MEDIA_CONTENT_IMPORT",
+            Self::ComicCommentRemove => "COMIC_COMMENT_REMOVE",
         }
     }
 }
@@ -397,6 +412,11 @@ mod tests {
             (Action::MentorReactivate, "MENTOR_REACTIVATE"),
             (Action::PersonaSwitch, "PERSONA_SWITCH"),
             (Action::MentorRevoke, "MENTOR_REVOKE"),
+            (Action::MediaContentCreate, "MEDIA_CONTENT_CREATE"),
+            (Action::MediaContentUpdate, "MEDIA_CONTENT_UPDATE"),
+            (Action::MediaContentDelete, "MEDIA_CONTENT_DELETE"),
+            (Action::MediaContentImport, "MEDIA_CONTENT_IMPORT"),
+            (Action::ComicCommentRemove, "COMIC_COMMENT_REMOVE"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

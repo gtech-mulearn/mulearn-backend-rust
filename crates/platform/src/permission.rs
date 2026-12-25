@@ -128,6 +128,15 @@ pub enum Permission {
     /// Mentor administration: every application, assignment, revocation
     /// and deactivation.
     MentorAdmin,
+    /// Create, edit, delete, import and export media content (every show, every record).
+    MediaContentWrite,
+    /// Announce new media content: everyone for the three campus shows, the
+    /// tagged IGs' learners for Office Hours (a `{code} IGLead` of every tagged IG).
+    MediaContentAnnounce,
+    /// muComics administration: genres, comic create, and the creator's and editors' powers on every comic.
+    ComicManage,
+    /// muComics comment moderation: list every comment and remove any.
+    ComicModerate,
 }
 
 impl Permission {
@@ -165,6 +174,10 @@ impl Permission {
         Self::MentorWorkspace,
         Self::MentorActivity,
         Self::MentorAdmin,
+        Self::MediaContentWrite,
+        Self::MediaContentAnnounce,
+        Self::ComicManage,
+        Self::ComicModerate,
     ];
 
     /// The rule that grants it.

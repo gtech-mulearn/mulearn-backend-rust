@@ -148,6 +148,20 @@ pub async fn pick(pool: &MySqlPool, filter: &str, offset: u32) -> Fixture {
     Fixture { id, muid }
 }
 
+/// The `offset`-th active interest group by id among those that existed
+/// before the run (`created_at` older than [`run_start`]): `(id, code)`.
+/// Other tests add and remove active groups while this one runs.
+pub async fn seeded_ig(pool: &MySqlPool, offset: u32) -> (String, String) {
+    let sql = format!(
+        "SELECT id, code FROM interest_group WHERE status = 'active' AND created_at < ? ORDER BY id LIMIT 1 OFFSET {offset}"
+    );
+    sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(run_start())
+        .fetch_one(pool)
+        .await
+        .unwrap_or_else(|e| panic!("no seeded interest group at {offset}: {e}"))
+}
+
 /// A one-pixel PNG.
 pub const PNG: &[u8] = &[
     0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8,

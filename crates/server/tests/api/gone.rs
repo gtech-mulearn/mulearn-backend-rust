@@ -75,7 +75,7 @@ async fn achievement_writes_refuse_an_account_gone_meanwhile() {
 #[tokio::test]
 async fn joining_a_group_refuses_an_account_gone_meanwhile() {
     let Some(t) = TestApp::start().await else { return };
-    let ig = first(&t.pool, "SELECT id FROM interest_group WHERE status = 'active' ORDER BY id LIMIT 1").await;
+    let (ig, _) = crate::common::seeded_ig(&t.pool, 0).await;
     let path = format!("dashboard/ig/{ig}/join/");
     let (res, left) = gone(&t, false, "POST", &path, |_| Value::Null, "user_ig_link").await;
     res.assert_bad(groups::members::NO_USER);

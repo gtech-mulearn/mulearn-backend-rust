@@ -12,10 +12,10 @@ use sqlx::mysql::MySqlArguments;
 use sqlx::query::Query;
 use sqlx::{MySql, MySqlConnection};
 
-use super::links::slugify;
 use super::{Draft, Val, column};
 use crate::dash::history::{label, model_value};
 use crate::rows::EventRow;
+use platform::slug::slugify;
 
 /// Tries of a write that meets a taken slug.
 const SLUG_TRIES: usize = 5;

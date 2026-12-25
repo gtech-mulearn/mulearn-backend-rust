@@ -23,6 +23,8 @@ members = [
     "crates/projects",
     "crates/companies",
     "crates/mentors",
+    "crates/media_content",
+    "crates/comics",
     "crates/server",
 ]
 
@@ -56,6 +58,8 @@ circles = { path = "crates/circles" }
 projects = { path = "crates/projects" }
 companies = { path = "crates/companies" }
 mentors = { path = "crates/mentors" }
+media_content = { path = "crates/media_content" }
+comics = { path = "crates/comics" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

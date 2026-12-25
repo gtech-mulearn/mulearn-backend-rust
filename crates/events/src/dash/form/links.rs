@@ -1,8 +1,6 @@
 //! The link checks and the slug of `EventWriteSerializer`
-//! (`_require_full_url`, `_is_grandfatherable`, `validate_venue_maps_url`,
-//! Django's `slugify`).
-
-use unicode_normalization::UnicodeNormalization;
+//! (`_require_full_url`, `_is_grandfatherable`, `validate_venue_maps_url`).
+//! The slug itself is [`platform::slug::slugify`].
 
 /// The example in the registration URL's refusal.
 pub const REGISTRATION_EXAMPLE: &str = "https://mulearn.org/register";
@@ -94,39 +92,6 @@ pub fn maps_error(value: &str) -> Option<String> {
         .then(|| "Only Google Maps URLs are accepted (e.g. https://www.google.com/maps/...).".into())
 }
 
-/// Django's `slugify`: ASCII after NFKD, lower case, word characters,
-/// spaces and hyphens kept, runs of spaces and hyphens joined by one
-/// hyphen, hyphens and underscores trimmed.
-///
-/// ```
-/// use events::dash::form::links::slugify;
-/// assert_eq!(slugify("  Héllo,  World -- 2026_ "), "hello-world-2026");
-/// assert_eq!(slugify("தமிழ்"), "");
-/// ```
-pub fn slugify(title: &str) -> String {
-    // Python's `\s` also takes the ASCII separators U+001C..U+001F.
-    let space = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
-    let ascii: String = title.nfkd().filter(char::is_ascii).collect::<String>().to_lowercase();
-    let kept = ascii.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || space(*c));
-    let mut out = String::new();
-    let mut gap = false;
-    for c in kept {
-        if c == '-' || space(c) {
-            gap = true;
-        } else {
-            if gap {
-                out.push('-');
-            }
-            gap = false;
-            out.push(c);
-        }
-    }
-    if gap {
-        out.push('-');
-    }
-    out.trim_matches(['-', '_']).to_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,12 +108,5 @@ mod tests {
         assert!(maps_error("https://maps.google.com:443/x").is_some());
         assert!(maps_error("https://u@maps.google.com/x").is_some());
         assert!(maps_error("https://maps.google.co.IN/x").is_none());
-    }
-
-    #[test]
-    fn slug_edges() {
-        assert_eq!(slugify("--a--b__"), "a-b");
-        assert_eq!(slugify("a\u{1c}b"), "a-b");
-        assert_eq!(slugify(""), "");
     }
 }

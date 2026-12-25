@@ -4,51 +4,12 @@
 //! The slug is made once, at registration, and kept on rename (owner ruling
 //! Q7, W4-COM-18), so public links never break.
 
+use platform::slug::slugify;
 use sqlx::MySqlConnection;
-use unicode_normalization::UnicodeNormalization;
 
 /// The slug of a name with no ASCII letter or digit (Django made `""`, a
 /// public link with no slug; W4-COM-31).
 pub const FALLBACK: &str = "company";
-
-/// Django's `slugify(value)` (`allow_unicode=False`): NFKD, ASCII only,
-/// lower case, anything but word characters, spaces and hyphens dropped,
-/// runs of spaces and hyphens made one hyphen, and `-` and `_` trimmed.
-///
-/// ```
-/// use companies::slug::slugify;
-/// assert_eq!(slugify("  Acme Corp. & Sons!! "), "acme-corp-sons");
-/// assert_eq!(slugify("Café -- Déjà_vu"), "cafe-deja_vu");
-/// assert_eq!(slugify("μLearn"), "learn");
-/// assert_eq!(slugify("---"), "");
-/// ```
-pub fn slugify(value: &str) -> String {
-    let ascii: String = value.nfkd().filter(char::is_ascii).collect::<String>().to_ascii_lowercase();
-    let kept: String =
-        ascii.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || is_space(*c)).collect();
-    let mut out = String::with_capacity(kept.len());
-    let mut run = false;
-    for c in kept.chars() {
-        if c == '-' || is_space(c) {
-            run = true;
-        } else {
-            if run {
-                out.push('-');
-            }
-            run = false;
-            out.push(c);
-        }
-    }
-    if run {
-        out.push('-');
-    }
-    out.trim_matches(|c| c == '-' || c == '_').to_owned()
-}
-
-/// Python's ASCII `\s`: space, `\t\n\v\f\r` and `\x1c`–`\x1f`.
-fn is_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r' | '\x1c'..='\x1f')
-}
 
 /// The base of a name's slug: its [`slugify`], or [`FALLBACK`].
 ///
@@ -119,14 +80,6 @@ pub async fn unique_except(conn: &mut MySqlConnection, name: &str, own_id: &str)
 mod tests {
     use super::*;
     use proptest::prelude::*;
-
-    #[test]
-    fn spaces_and_hyphens_collapse() {
-        assert_eq!(slugify("a \t- b"), "a-b");
-        assert_eq!(slugify("_a_"), "a");
-        assert_eq!(slugify("a\x1cb"), "a-b");
-        assert_eq!(slugify("A1-B2"), "a1-b2");
-    }
 
     proptest! {
         #[test]

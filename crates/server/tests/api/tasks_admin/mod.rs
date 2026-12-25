@@ -101,7 +101,7 @@ pub async fn history(pool: &MySqlPool, id: &str) -> std::collections::BTreeMap<S
 /// Inserts a task with this hashtag, requested by `requester`, and returns its id.
 pub async fn insert_task(pool: &MySqlPool, hashtag: &str, by: &str, requester: &str, status: &str) -> String {
     let ty = first(pool, "SELECT id FROM task_type WHERE title NOT LIKE '#w2%' ORDER BY id LIMIT 1").await;
-    let ig = first(pool, "SELECT id FROM interest_group WHERE status = 'active' ORDER BY id LIMIT 1").await;
+    let (ig, _) = crate::common::seeded_ig(pool, 0).await;
     let id = uuid::Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO task_list (id, hashtag, title, type_id, ig_id, active, approval_status, requested_by,
