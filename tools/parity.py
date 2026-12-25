@@ -19,7 +19,7 @@ the answers, the rows each write changes in its own copy and the Discord message
 Exits 1 if any request is a REGRESSION.
 
 The harness is in tools/paritylib: `core` (database, fakes, HTTP, diff, classification, the run
-loop) and one package per wave (`wave0` to `wave3`), each with its fixtures, requests and rules.
+loop) and one package per wave (`wave0` to `wave4`), each with its fixtures, requests and rules.
 """
 
 from __future__ import annotations
@@ -30,11 +30,11 @@ import json
 import threading
 from pathlib import Path
 
-from paritylib import wave0, wave1, wave2, wave3
+from paritylib import wave0, wave1, wave2, wave3, wave4
 from paritylib.core import EPSILON, Upstream, run
 
 HERE = Path(__file__).resolve().parent
-WAVES = {0: wave0, 1: wave1, 2: wave2, 3: wave3}
+WAVES = {0: wave0, 1: wave1, 2: wave2, 3: wave3, 4: wave4}
 
 
 def main() -> int:
