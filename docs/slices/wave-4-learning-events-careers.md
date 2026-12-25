@@ -1,0 +1,64 @@
+# Wave 4: learning circles, events, mentors, companies, interns and the rest
+
+- Status: **building, sub-wave 4a** (discovery and blueprint done on 2026-12-25; the owner answered the scope questions the same morning, see [Decisions](#decisions)).
+- Legacy: `mulearnbackend` `dev` at **a36b53e6**. Wave 3 was built against 2e750fe1; the 4 commits between them change only the landing stats, and `public/global-count/` now counts active interest groups only (ported in 9fefdaf).
+- Scope: 562 operations: `dashboard/learningcircle/`, `dashboard/events/`, `hackathon/`, `dashboard/mentor/`, `dashboard/company/`, `dashboard/career-lab/`, `dashboard/intern/`, `dashboard/manage-interns/`, `dashboard/projects/`, `dashboard/problem-statements/`, `dashboard/skill/`, `dashboard/category/`, `dashboard/channels/`, `dashboard/feature/`, `dashboard/referral/`, `dashboard/media-content/` and `muComics/`. Wave 4 also ports every route waves 0 to 3 left on Django ([sub-wave 4d](#sub-waves)).
+
+## Census
+
+The route list comes from walking Django's URL resolver with every database and network connection refused (`tools/census.py`). The whole backend at a36b53e6 has 776 paths and 1,218 operations.
+
+| Area | Ops | Read | Write | Public | Answer 500 (or always 400) on dev today | No caller in the workspace |
+|---|---|---|---|---|---|---|
+| learning circles | 61 | 18 | 43 | 3 | 12 | 26 |
+| events | 51 | 26 | 25 | 4 | 0 | 14 |
+| hackathon | 42 | 16 | 26 | 0 | 15 | 42 |
+| mentor | 73 | 34 | 39 | 1 | 5 | 7 |
+| company + career lab | 90 | 42 | 48 | 4 | 3 | 6 |
+| intern + manage-interns | 93 | 46 | 47 | 0 | 19 | 30 |
+| projects, problem statements, skill, category, channels, feature, referral | 78 | 25 | 53 | 2 | 16 | 29 |
+| media content + muComics | 74 | 25 | 49 | 15 | 0 | 54 |
+| **Total** | **562** | **232** | **330** | **29** | **70** | **208** |
+
+"No caller" means no code in the dashboard, the app, the Discord bot, the scheduler or the authserver calls the route. The owner reported that another app, outside this workspace, uses muComics.
+
+The legacy code (the fourteen dashboard app folders, `hackathon` and `muComics`) has 178 files and 33,413 lines, with 5.5 % comments, a largest file of 2,135 lines and nesting up to 15 levels.
+
+## Latent bugs
+
+Discovery logged 202 latent bugs, numbered per area: `W4-LC-n` (learning circles), `W4-EVT-n` (events), `W4-HCK-n` (hackathon), `W4-MEN-n` (mentor), `W4-COM-n` (company), `W4-CAR-n` (career lab), `W4-INT-n` (interns), `W4-PRJ-n` (projects and problem statements), `W4-CAT-n` (skill, category, channels, feature, referral), `W4-MED-n` (media content) and `W4-MUC-n` (muComics). Each is fixed in Rust and shows as INTENDED in parity, except the hackathon ones, which are not ported. Security-relevant ones are named here by number only; their details are in the local confidential blueprint.
+
+The kinds that recur:
+- Method and path pairs Django can never serve: Rust answers 405.
+- Karma written without a limit or removed by cascades. Rust awards and takes back karma through one helper, and refuses deletes while karma logs depend on the row ([ADR 0023](../adr/0023-location-delete-refused-while-in-use.md)).
+- Drafts and unpublished rows readable by anyone logged in. Each module gets one visibility rule that every list and detail uses.
+- Powers granted from links nobody verified. Rust reads verified links only, as in wave 3.
+- Typed notifications (`NotificationService.dispatch`) had no Rust port. Wave 4 ports them with their first producers.
+
+## Decisions
+
+The owner answered the four scope questions on 2026-12-25:
+
+| Question | Answer |
+|---|---|
+| Hackathon and muComics have no caller in the workspace | muComics is ported ("another app uses it"); hackathon is retired ([ADR 0035](../adr/0035-hackathon-module-retired.md)) |
+| Routes without a caller | Every working route is ported, with its fixes; only the pairs Django always fails on answer 405 |
+| Role grants left on Django in wave 3 | Ported in wave 4, and "nothing should be left in django": every route waves 0 to 3 left on Django moves in wave 4 too |
+| Delivery | Sub-waves, each verified and pushed before the next |
+
+Every other question in the discovery files takes its recommended answer, listed for the owner's review. The CSV formula guard stays deferred to the owner, as in wave 3.
+
+## Sub-waves
+
+| Sub-wave | Domains | Status |
+|---|---|---|
+| 4a | events, learning circles, projects, problem statements, skill, category, channels, feature, referral; the hackathon retirement | Building |
+| 4b | mentor, company, career lab; the organisation routes wave 3 left on Django (merge, transfer, import and template, karma routes, the protected routes, aliases) | Planned |
+| 4c | interns, media content, muComics; the role grants (single, bulk, spreadsheet import and template) | Planned |
+| 4d | the rest of waves 0 to 2: `cover-pic/` ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)), share-profile, `rank/`, `permute/`, `qrcode-get/` ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)), `public/beat-test-count/` ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), push "send now" and the admin test push, the task CSV import, export and template | Planned |
+
+New shared pieces, built first in 4a: typed notifications (`notify::dispatch`), one karma award and removal helper (`tasks::karma`), and one check for stored media keys (`platform::media`).
+
+## Verification
+
+Each sub-wave, like waves 1 to 3: unit, property and API tests for every function; hand mutants; A/B parity against Django on local database copies (seeds 1 and 2), with one INTENDED rule per numbered bug; the per-route benchmark with its seed layer. The PGO rebuild runs once, after 4d.

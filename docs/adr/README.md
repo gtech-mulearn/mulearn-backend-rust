@@ -38,6 +38,7 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0032](0032-ig-leads-edit-their-own-igs-partners.md) | IG leads can edit their own IG's community partners | Accepted (owner, 2026-12-17) |
 | [0033](0033-private-profiles-on-public-reads.md) | Private profiles: boards keep names; the user lookup treats private as missing | Accepted (owner, 2026-12-17) |
 | [0034](0034-read-committed-like-django.md) | Rust's MySQL connections use READ COMMITTED, as Django's do | Accepted (migration team, 2026-12-18) |
+| [0035](0035-hackathon-module-retired.md) | The hackathon module is retired: its routes are not ported | Accepted (owner, 2026-12-25) |
 
 ## Template
 
