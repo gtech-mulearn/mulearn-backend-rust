@@ -36,6 +36,7 @@ pub fn api(core: &Core) -> Router {
         .merge(campus::router(campus::CampusState::new(core.clone())))
         .merge(roles::router(roles::RolesState { core: core.clone() }))
         .merge(orgs::router(orgs_state))
+        .merge(circles::router(circles::CirclesState::new(core.clone())))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

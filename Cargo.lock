@@ -481,6 +481,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "circles"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "flate2",
+ "notify",
+ "platform",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tasks",
+ "uuid",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2563,6 +2582,7 @@ dependencies = [
  "campus",
  "catalog",
  "chrono",
+ "circles",
  "dotenvy",
  "email_verification",
  "events",

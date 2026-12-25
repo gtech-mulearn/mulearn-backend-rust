@@ -25,6 +25,7 @@ mod catalog_colleges;
 mod catalog_lists;
 mod catalog_locations;
 mod catalog_partners;
+mod circles;
 mod common;
 mod concurrency;
 mod email_verification;

@@ -1,0 +1,26 @@
+[package]
+name = "circles"
+description = "μLearn learning circles: circles, membership and invites, meetings and attendance, reports and their karma."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+notify.workspace = true
+platform.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tasks.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
