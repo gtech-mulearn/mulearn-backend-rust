@@ -38,10 +38,12 @@
 //! "team" is a verified Admin or a holder of the Push Notifications
 //! capability ([`team`]).
 //!
-//! Other crates write notifications through [`write`].
+//! Other crates write notifications through [`write`](mod@write) (Django's plain
+//! rows) and [`dispatch`] (its typed `NotificationService.dispatch`).
 #![forbid(unsafe_code)]
 
 pub mod audience;
+pub mod dispatch;
 pub mod feed;
 pub mod ids;
 pub mod links;

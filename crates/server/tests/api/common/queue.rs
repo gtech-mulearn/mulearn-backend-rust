@@ -27,21 +27,37 @@ pub async fn wait_for_task(task: &str, args: &Value) {
 /// The arguments of every queued `task`, newest first; the messages stay
 /// on the queue.
 async fn queued(task: &str) -> Vec<Value> {
+    bodies(task).await.into_iter().map(|b| b[0].clone()).collect()
+}
+
+/// The bodies (`[args, kwargs, embed]`) of every queued `task`, newest
+/// first; the messages stay on the queue.
+pub async fn bodies(task: &str) -> Vec<Value> {
     let mut conn = redis::Client::open(BROKER).unwrap().get_multiplexed_async_connection().await.unwrap();
     let raw: Vec<String> = redis::cmd("LRANGE").arg("celery").arg(0).arg(-1).query_async(&mut conn).await.unwrap();
     let _: () = redis::cmd("LTRIM").arg("celery").arg(0).arg(KEEP - 1).query_async(&mut conn).await.unwrap();
-    raw.iter().filter_map(|m| args_of(m, task)).collect()
+    raw.iter().filter_map(|m| body_of(m, task)).collect()
 }
 
-/// The arguments of the protocol 2 message `raw` when it runs `task`.
-fn args_of(raw: &str, task: &str) -> Option<Value> {
+/// Waits up to 5 s for a queued `task` whose body `wanted` accepts.
+pub async fn wait_for_body(task: &str, wanted: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..100 {
+        if let Some(body) = bodies(task).await.into_iter().find(|b| wanted(b)) {
+            return body;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no {task} like that queued");
+}
+
+/// The body of the protocol 2 message `raw` when it runs `task`.
+fn body_of(raw: &str, task: &str) -> Option<Value> {
     let message: Value = serde_json::from_str(raw).ok()?;
     if message["headers"]["task"] != task {
         return None;
     }
     let body = base64::engine::general_purpose::STANDARD.decode(message["body"].as_str()?).ok()?;
-    let body: Value = serde_json::from_slice(&body).ok()?;
-    Some(body[0].clone())
+    serde_json::from_slice(&body).ok()
 }
 
 /// The Redis database of Django's cache in every test app.

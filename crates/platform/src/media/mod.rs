@@ -16,8 +16,14 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub mod fetch;
+mod files;
+mod key;
 mod upload;
 
+pub use fetch::{Fetch, FetchError, Fetched, Resolver, public_ip};
+pub use files::{SaveError, Saved, check};
+pub use key::{Format, Key, MAX_IMAGE, MAX_PDF, Purpose, Refused, Stored, Urls, parse};
 pub use upload::{PictureTexts, Upload, check_picture, picture_upload, uploaded_file};
 
 /// Which picture.

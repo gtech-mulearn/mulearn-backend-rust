@@ -7,6 +7,7 @@
 //! a failed run of it left.
 
 mod ig;
+mod karma;
 mod one_connection;
 mod public;
 mod review;

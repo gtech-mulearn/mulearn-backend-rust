@@ -1,10 +1,12 @@
 //! `socials/` (own, login), `socials/{muid}/` (public) and `socials/edit/` (PUT, login).
 //!
 //! Adding a first link to an account awards 20 karma through the
-//! `#social_<account>` task; clearing it takes the award back. Django did
-//! the reads, the award and the wallet update without a transaction, so two
-//! concurrent saves could both award the same link. Here the socials row is
-//! locked for the whole change.
+//! `#social_<account>` task; clearing it takes the award back, both through
+//! the shared helper [`tasks::karma`] (no notification, as Django sent
+//! none). Django did the reads, the award and the wallet update without a
+//! transaction, so two concurrent saves could both award the same link.
+//! Here the socials row is locked for the whole change, and an account
+//! already awarded is never awarded again (W4-LC-10).
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -14,7 +16,8 @@ use platform::auth::AuthUser;
 use platform::form::{Body, CharSpec, Errors, char_field};
 use platform::{ApiError, ApiResult, envelope};
 use serde_json::{Map, Value};
-use sqlx::{MySql, MySqlPool, Transaction};
+use sqlx::MySqlPool;
+use tasks::karma::{self, Grant};
 
 use crate::ProfileState;
 use crate::users;
@@ -119,56 +122,8 @@ fn blank(v: Option<&str>) -> bool {
     v.is_none_or(str::is_empty)
 }
 
-/// Awards (+20) or takes back (-20) the karma of one account link; returns
-/// the new log id when one was written.
-async fn award(
-    tx: &mut Transaction<'_, MySql>,
-    user_id: &str,
-    account: &str,
-    delta: i64,
-) -> sqlx::Result<Option<String>> {
-    let task: Option<(String,)> = sqlx::query_as("SELECT id FROM task_list WHERE hashtag = ? ORDER BY id LIMIT 1")
-        .bind(format!("#social_{account}"))
-        .fetch_optional(&mut **tx)
-        .await?;
-    let Some((task_id,)) = task else { return Ok(None) };
-    let mut new_log = None;
-    if delta > 0 {
-        let id = uuid::Uuid::new_v4().to_string();
-        sqlx::query(
-            "INSERT INTO karma_activity_log (id, task_id, karma, user_id, updated_by, created_by, peer_approved,
-                 peer_approved_by, appraiser_approved_by, appraiser_approved, mentor_review_status, updated_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, 1, 'PENDING', UTC_TIMESTAMP(), UTC_TIMESTAMP())",
-        )
-        .bind(&id)
-        .bind(&task_id)
-        .bind(delta)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
-        .execute(&mut **tx)
-        .await?;
-        new_log = Some(id);
-    } else {
-        let log: Option<(String,)> =
-            sqlx::query_as("SELECT id FROM karma_activity_log WHERE task_id = ? AND user_id = ? ORDER BY id LIMIT 1")
-                .bind(&task_id)
-                .bind(user_id)
-                .fetch_optional(&mut **tx)
-                .await?;
-        let Some((log_id,)) = log else { return Ok(None) };
-        sqlx::query("DELETE FROM karma_activity_log WHERE id = ?").bind(log_id).execute(&mut **tx).await?;
-    }
-    sqlx::query("UPDATE wallet SET karma = karma + ?, updated_by = ? WHERE user_id = ?")
-        .bind(delta)
-        .bind(user_id)
-        .bind(user_id)
-        .execute(&mut **tx)
-        .await?;
-    Ok(new_log)
-}
+/// Karma for linking an account (Django's `create_karma_activity_log(…, 20)`).
+pub const LINK_KARMA: i64 = 20;
 
 /// `PUT socials/edit/`: saves the given links and adjusts karma.
 pub async fn edit(
@@ -217,15 +172,12 @@ pub async fn edit(
         if before == after || (blank(before) && blank(after)) {
             continue;
         }
-        let delta = if blank(before) {
-            20
+        let hashtag = format!("#social_{account}");
+        let grant = Grant::new(&hashtag, uid).karma(LINK_KARMA);
+        if blank(before) {
+            new_logs.extend(karma::award(&mut tx, None, &grant, &[uid]).await?.into_iter().map(|l| l.log_id));
         } else if blank(after) {
-            -20
-        } else {
-            continue;
-        };
-        if let Some(log) = award(&mut tx, uid, account, delta).await? {
-            new_logs.push(log);
+            karma::remove(&mut tx, None, &grant, &[uid]).await?;
         }
     }
     if !changes.is_empty() {

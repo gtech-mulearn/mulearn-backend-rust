@@ -17,6 +17,8 @@
 //! | `dashboard/ig/tasks/{id}/` | GET, PUT, PATCH, DELETE | IG leads of the task's group | [`ig::view`], [`ig::write`] |
 //! | `dashboard/ig/tasks/{id}/history/` | GET | Admins, cluster leads, the group's leads | [`ig::history`] |
 //!
+//! [`karma`] is the award and removal helper every karma producer uses.
+//!
 //! `csv/`, `import/` and `base-template/` stay on Django (spreadsheet
 //! files). The four method and path pairs Django routed but could not serve
 //! answer 405 (W2-TSK-1).
@@ -27,6 +29,7 @@ pub mod changes;
 pub mod dropdowns;
 pub mod fields;
 pub mod ig;
+pub mod karma;
 pub mod notice;
 pub mod public;
 pub mod review;

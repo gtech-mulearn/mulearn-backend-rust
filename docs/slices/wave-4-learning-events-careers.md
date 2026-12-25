@@ -26,7 +26,7 @@ The legacy code (the fourteen dashboard app folders, `hackathon` and `muComics`)
 
 ## Latent bugs
 
-Discovery logged 202 latent bugs, numbered per area: `W4-LC-n` (learning circles), `W4-EVT-n` (events), `W4-HCK-n` (hackathon), `W4-MEN-n` (mentor), `W4-COM-n` (company), `W4-CAR-n` (career lab), `W4-INT-n` (interns), `W4-PRJ-n` (projects and problem statements), `W4-CAT-n` (skill, category, channels, feature, referral), `W4-MED-n` (media content) and `W4-MUC-n` (muComics). Each is fixed in Rust and shows as INTENDED in parity, except the hackathon ones, which are not ported. Security-relevant ones are named here by number only; their details are in the local confidential blueprint.
+Discovery logged 202 latent bugs, numbered per area: `W4-LC-n` (learning circles), `W4-EVT-n` (events), `W4-HCK-n` (hackathon), `W4-MEN-n` (mentor), `W4-COM-n` (company), `W4-CAR-n` (career lab), `W4-INT-n` (interns), `W4-PRJ-n` (projects and problem statements), `W4-CAT-n` (skill, category, channels, feature, referral), `W4-MED-n` (media content), `W4-MUC-n` (muComics) and `W4-NTF-n` (notification dispatch, found while building it: 3 so far). Each is fixed in Rust and shows as INTENDED in parity, except the hackathon ones, which are not ported. Security-relevant ones are named here by number only; their details are in the local confidential blueprint.
 
 The kinds that recur:
 - Method and path pairs Django can never serve: Rust answers 405.

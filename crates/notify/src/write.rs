@@ -9,8 +9,8 @@
 //!   [`broadcast`], which the team tools use too.
 //!
 //! Django's typed `NotificationService.dispatch` (templates, dedupe keys,
-//! push for eligible types) has no producer in wave 2. It is ported with its
-//! first producer.
+//! push for eligible types) is [`crate::dispatch`], which writes through
+//! this module.
 //!
 //! Rows go into the producer's transaction, so an action that rolls back
 //! leaves no notification. Django's task review wrote one row per reviewer
@@ -119,6 +119,11 @@ impl Outbox {
         Ok(users.len())
     }
 
+    /// Records users written to elsewhere, so their badges drop too.
+    pub(crate) fn wrote(&mut self, users: impl IntoIterator<Item = String>) {
+        self.recipients.extend(users);
+    }
+
     /// Commits `tx`, then drops the badge cache of everyone written to.
     pub async fn commit(self, tx: Transaction<'_, MySql>, cache: &DjangoCache) -> sqlx::Result<()> {
         tx.commit().await?;
@@ -135,6 +140,12 @@ pub enum Target<'a> {
     Global,
     /// Active learners of an interest group.
     InterestGroup(&'a str),
+    /// Verified members of an organisation.
+    Campus(&'a str),
+    /// Members of a campus chapter of an interest group.
+    CampusIg(&'a str),
+    /// Everyone interested in an event.
+    EventInterest(&'a str),
 }
 
 impl Target<'_> {
@@ -142,13 +153,18 @@ impl Target<'_> {
         match self {
             Self::Global => "global",
             Self::InterestGroup(_) => "interest_group",
+            Self::Campus(_) => "campus",
+            Self::CampusIg(_) => "campus_ig",
+            Self::EventInterest(_) => "event_interest",
         }
     }
 
     fn id(self) -> Option<String> {
         match self {
             Self::Global => None,
-            Self::InterestGroup(id) => Some(id.to_owned()),
+            Self::InterestGroup(id) | Self::Campus(id) | Self::CampusIg(id) | Self::EventInterest(id) => {
+                Some(id.to_owned())
+            }
         }
     }
 }
@@ -178,6 +194,12 @@ pub struct Broadcast<'a> {
     pub context: Option<&'a Value>,
     /// The acting user, when the row records one.
     pub actor_id: Option<&'a str>,
+    /// What the announcement is about, for deep links.
+    pub entity_type: Option<&'a str>,
+    /// The id of what it is about.
+    pub entity_id: Option<&'a str>,
+    /// `type:entity:occurrence` of a typed dispatch.
+    pub dedupe_key: Option<&'a str>,
 }
 
 impl<'a> Broadcast<'a> {
@@ -197,6 +219,9 @@ impl<'a> Broadcast<'a> {
             category: "SYSTEM",
             context: None,
             actor_id: Some(created_by),
+            entity_type: None,
+            entity_id: None,
+            dedupe_key: None,
         }
     }
 }
@@ -206,8 +231,8 @@ pub async fn broadcast(conn: &mut MySqlConnection, b: &Broadcast<'_>) -> sqlx::R
     let id = new_hex();
     sqlx::query(
         "INSERT INTO broadcast_notification (id, title, description, url, target_type, target_id, created_by, \
-         created_at, expires_at, notif_type, category, context, actor_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), ?)",
+         created_at, expires_at, notif_type, category, context, actor_id, entity_type, entity_id, dedupe_key) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(prefix(b.title, 100))
@@ -222,6 +247,9 @@ pub async fn broadcast(conn: &mut MySqlConnection, b: &Broadcast<'_>) -> sqlx::R
     .bind(b.category)
     .bind(b.context.map(Value::to_string))
     .bind(b.actor_id)
+    .bind(b.entity_type.map(|t| prefix(t, 40)))
+    .bind(b.entity_id.map(|e| prefix(e, 36)))
+    .bind(b.dedupe_key.map(|k| prefix(k, 160)))
     .execute(conn)
     .await?;
     Ok(id)
@@ -247,5 +275,20 @@ mod tests {
         assert_eq!((Target::Global.kind(), Target::Global.id()), ("global", None));
         assert_eq!(Target::InterestGroup("ig").kind(), "interest_group");
         assert_eq!(Target::InterestGroup("i").id().as_deref(), Some("i"));
+        let named = [
+            (Target::Campus("c"), "campus"),
+            (Target::CampusIg("c"), "campus_ig"),
+            (Target::EventInterest("c"), "event_interest"),
+        ];
+        for (t, kind) in named {
+            assert_eq!((t.kind(), t.id().as_deref()), (kind, Some("c")));
+        }
+    }
+
+    #[test]
+    fn written_users_are_recorded_once() {
+        let mut out = Outbox::new();
+        out.wrote(["b".to_owned(), "a".to_owned(), "b".to_owned()]);
+        assert_eq!(out.recipients.iter().map(String::as_str).collect::<Vec<_>>(), ["a", "b"]);
     }
 }

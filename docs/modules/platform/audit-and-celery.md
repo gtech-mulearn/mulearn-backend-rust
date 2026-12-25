@@ -32,6 +32,7 @@ Some routes start work that Django's Celery workers do: sending mail (`mu_celery
 |---|---|---|
 | `core.celery.send(&task)` | yes, at most 500 ms | `Err(SendError)`: not configured, timeout, or Redis error |
 | `core.celery.hand_off(task, label)` | no; queued in the background after the caller commits | logged under `label`, never with the arguments; the request is not affected. When 64 hand-offs are already waiting, the task is dropped and logged (Django: `MAX_PENDING_RESET_MAILS`) |
+| `core.celery.hand_off_all(tasks, label)` | no; the tasks are sent one after another in one background task | as `hand_off`; the whole batch takes one of the 64 places, so one commit's pushes are queued or dropped together |
 
 The message is exactly what Celery 5.4 writes for `delay()`: a protocol 2 envelope, JSON, base64 body `[args, kwargs, embed]`, pushed (`LPUSH`) onto the `celery` list of the broker. The broker is `MULEARN_RS_CELERY_BROKER`, or Redis database 2 on `REDIS_HOST:REDIS_PORT` (Django's `CELERY_BROKER_URL`).
 

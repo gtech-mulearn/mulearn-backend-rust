@@ -14,6 +14,8 @@
 //! [`GLOBAL`] for writing, and every other feed test holds it for reading.
 
 mod audience;
+pub(crate) mod dispatch;
+mod dispatch_audience;
 mod list;
 mod producers;
 mod writes;

@@ -48,9 +48,9 @@ The nine accounts, in Django's field order, with their length limits (`ACCOUNTS`
       | filled | a different value | none |
       | blank | blank, or unchanged | none |
 
-      - **Award:** find the task with hashtag `#social_<field>` (lowest `id`). If there is none, nothing happens. Otherwise insert a `karma_activity_log` row for the caller: 20 karma, peer and appraiser approved by the caller, `mentor_review_status = 'PENDING'`. Then add 20 to the caller's `wallet.karma`.
-      - **Take back:** find the caller's first log (lowest `id`) for that task. If there is none, nothing happens. Otherwise delete it and subtract 20 from the wallet.
-      - A caller with no wallet row gets the log change but no wallet change.
+      - Both go through the shared karma helper ([tasks](../tasks/README.md#karma-awards-karmars)), with 20 karma and the caller as approver.
+      - **Award:** find the live task with hashtag `#social_<field>` (lowest `id`). If there is none, or the caller already holds its award, nothing happens. Otherwise insert a `karma_activity_log` row for the caller: 20 karma, peer and appraiser approved by the caller, `mentor_review_status = 'PENDING'`. Then add 20 to the caller's `wallet.karma`, creating the wallet if it is missing.
+      - **Take back:** delete the caller's logs of that task and subtract their karma from the wallet. If there is none, nothing happens.
    4. Update the sent columns and `updated_at`.
 4. After commit, queue one webhook message per new award log (below).
 5. Answer `message.general: ["Socials Updated"]`.
@@ -66,9 +66,9 @@ Roles play no part. Any active, logged-in user may edit their own links and earn
 | `user` | the public-profile check, the row lock | none |
 | `user_settings` | `is_public` (public route) | none |
 | `socials` | the nine columns | insert (`id`, `user_id`, `created_by`, `updated_by`, timestamps); update of the sent columns and `updated_at` |
-| `task_list` | `id` of `#social_<field>` | none |
+| `task_list` | `id` and title of `#social_<field>` | none |
 | `karma_activity_log` | the caller's log for that task | insert on award, delete on take-back |
-| `wallet` | none | `karma ± 20`, `updated_by` |
+| `wallet` | none | insert when missing; `karma ± 20`, `karma_last_updated_at`, `updated_at` |
 
 ## Side effects
 
@@ -88,6 +88,7 @@ None on these routes. The new wallet total shows at once in the profile's `karma
 - **B15** (`profile_serializer.py:735-785`): made atomic. The reads, the award and the wallet update run in one transaction, with the user row and the `socials` row locked.
 - Not numbered: the user-row lock also makes a first save by two simultaneous requests create one `socials` row, not two ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)).
 - Not numbered: the webhook is sent in the background, after commit. Django sent it on the request thread, before the wallet update.
+- **W4-LC-10**: the karma goes through the shared helper. An account already awarded is not awarded again, a deleted `#social_` task awards nothing, a missing wallet is created, and a take-back removes the logs it finds and exactly their karma. The wallet's `updated_by` is no longer changed.
 
 Validation and the award rules otherwise follow `LinkSocials` (`profile_serializer.py:720-785`) and `SocialsAPI.put` (`profile_view.py:622-644`).
 

@@ -12,7 +12,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Request bodies and field validation, Python's value rules, Django's date parsers | `form/`, `py.rs`, `dateparse.rs` | [forms.md](forms.md) |
 | Paging and search | `pagination.rs`, `search.rs` | [pagination-and-search.md](pagination-and-search.md) |
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
-| Pictures | `media.rs` | [media.md](media.md) |
+| Pictures and uploaded files | `media/` | [media.md](media.md) |
 | Discord sync messages | `webhook.rs` | [webhooks.md](webhooks.md) |
 | Audit rows, Celery hand-off | `audit.rs`, `celery.rs` | [audit-and-celery.md](audit-and-celery.md) |
 | Configuration, database, shared state, bind values, listed job postings | `config.rs`, `db.rs`, `state.rs`, `sql.rs`, `jobs.rs` | [database-and-state.md](database-and-state.md) |

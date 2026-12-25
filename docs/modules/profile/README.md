@@ -71,7 +71,7 @@ All in `crates/profile/src/`.
 | `karma.rs` | The karma breakdown, rank and percentile of one profile. No routes. |
 | `activity.rs` | `GET user-log/`, `GET user-log/{muid}/`, `GET badges/{muid}`. |
 | `levels.rs` | The level catalogue, `GET get-user-levels/`, `GET get-user-levels/{muid}/`, `GET user-level-feed/`. |
-| `socials.rs` | `GET socials/`, `GET socials/{muid}/`, `PUT socials/edit/` and the 20-karma award for a first link. |
+| `socials.rs` | `GET socials/`, `GET socials/{muid}/`, `PUT socials/edit/` and the 20-karma award for a first link (through `tasks::karma`). |
 | `interests.rs` | `GET ig-edit/` and `PATCH ig-edit/`: learner interest groups and the role links named after them. |
 | `feed.rs` | `GET karma-feed/`: last month's top user and top college. |
 | `cover.rs` | `GET`, `POST`, `DELETE cover-pic/`: the cover file on disk. |
@@ -106,17 +106,18 @@ Everything else is read live on each request.
 
 ## Changes from Django
 
-Each page lists its own changes. The wave 3 ones, by number:
+Each page lists its own changes. The wave 3 and 4 ones, by number:
 
 | Number | Change |
 |---|---|
 | W3-ENH-11 | The learner streak ends today or yesterday and counts approved days only; weekly karma sums approved logs only ([home.md](home.md)). |
 | W3-ENH-12 | The learner home's rank is the profile rank ([home.md](home.md)). |
 | W3-ENH-13 | The learner home's job count counts the postings `public/jobs/` lists ([home.md](home.md)). |
+| W4-LC-10 | Social-link karma goes through the shared karma helper `tasks::karma` ([socials.md](socials.md)). |
 
 ## Depends on
 
-`platform` (envelope, auth, forms, passwords, pictures, webhooks), `leaderboard` (the snapshot, `WalletKey`), sqlx, moka, redis (one Django cache key), uuid.
+`platform` (envelope, auth, forms, passwords, pictures, webhooks), `leaderboard` (the snapshot, `WalletKey`), `tasks` (the karma helper), sqlx, moka, redis (one Django cache key), uuid.
 
 ## Tests
 

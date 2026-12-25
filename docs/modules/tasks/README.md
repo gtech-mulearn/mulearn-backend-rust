@@ -32,6 +32,23 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 - **Times.** Where Django took the clock from `get_current_utc_time`, Rust cuts it to the whole second with `platform::time::whole_second`: `deleted_at` of both deletes, a submission's `requested_at` and the review's `updated_at` check. `created_at` and `updated_at` keep the fraction, which MySQL rounds, as Django's `auto_now` did. An IG create answers the stored row, as Django re-read it.
 - **The public list** answers `{start_journey, become_expert, events}`, unpaged. `start_journey` holds tasks with no IG and no event, minus interns' tasks; `become_expert` company tasks and the caller's IG tasks (or the previewed `ig_id`); `events` tasks of live events the caller may see. Each section is ordered by level (events by event title), then title. `completed` reads the caller's approved karma for the listed tasks only.
 
+## Karma awards (`karma.rs`)
+
+Every producer that awards or takes back karma calls one helper (Django `utils/karma.py:62-169`, `add_karma` and `remove_karma`): circle meetings, events, projects, social links, and later mentors and interns.
+
+```rust
+let grant = tasks::karma::Grant::new("#lcmeetattendance", approver).about(&meeting_id); // .karma(n) overrides the task's
+let given = tasks::karma::award(&mut tx, Some(&mut outbox), &grant, &user_ids).await?;
+let taken = tasks::karma::remove(&mut tx, Some(&mut outbox), &grant, &user_ids).await?;
+```
+
+- **The task** is the one with the hashtag, lowest id first. An award needs it live (not deleted); a removal takes back karma of a deleted task too. No task: nothing happens.
+- **The accounts.** The users' rows are locked in id order. If a user or the approver is not an active account, nothing happens, as in Django.
+- **An award** writes one `karma_activity_log` row per user: the grant's karma (0 or none keeps the task's), the entity in `task_message_id`, peer and appraiser approved by the approver, `mentor_review_status` `PENDING`, created by the user. Each wallet gets `karma = karma + n` and `karma_last_updated_at`; a missing wallet is created first. A user who already holds the award for that task and entity is skipped.
+- **A removal** deletes the users' rows of that task and entity and subtracts exactly their karma from each wallet.
+- **Notifications.** With an outbox, each user gets `KARMA_AWARDED` or `KARMA_REMOVED` ("You earned 7 karma for {task title}."), keyed by the log row. The approver is named as actor only when the karma is someone else's.
+- Both run in the caller's transaction: a rollback leaves no row, no wallet change and no notification.
+
 ## Changes from Django
 
 | Number | Change |
@@ -58,10 +75,12 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | W2-TSK-26 | `discord_link` must be `http` or `https`. |
 | W2-TSK-29 | A requester's company is read as one row, the first by id: the `company` table has no unique key on its user, and Django's join listed a task once per company row in the review queue and the public list. |
 | W2-TSK-30 | A task form takes at most 100 skill ids (DRF's "Ensure this field has no more than 100 elements."); repeats are dropped in one pass. Django took any number, and a long list overran MySQL's limit on bound values (500). |
+| W4-LC-10 | Karma changes are column updates (`karma = karma ± n`) in the action's transaction, under the users' row locks; a missing wallet is created. A removal takes back the rows of its entity and exactly their karma; Django took the user's newest log of the task and subtracted the karma it was asked to. |
+| W4-LC-16 | Addressed together with the circle routes (number only). |
 | Q10 | The task-type list and the five reference lists are open to any logged-in user. Django allowed staff, Company, Mentor and IG or cluster leads. The rule table never grants access on a data role, and these lists are public reference data. |
 
 ## Tests
 
-- Unit tests: `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) `review/act.rs` (the checks' order, the written columns, the texts), `fields.rs`, `ig/*` (body normalising, locked fields, the views' filters, dates) and `public.rs` (the sections' filters).
-- API tests: `crates/server/tests/api/tasks_admin/`. `one_connection.rs` runs the app on a pool of one connection: the staff form's event check reads on the write's own connection, and the history page lets its connection go before the page is read.
+- Unit tests: `karma.rs` (the grant, who is named as actor), `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) `review/act.rs` (the checks' order, the written columns, the texts), `fields.rs`, `ig/*` (body normalising, locked fields, the views' filters, dates) and `public.rs` (the sections' filters).
+- API tests: `crates/server/tests/api/tasks_admin/`; `karma.rs` covers awards, repeats, removals, wallet totals, the notifications, inactive accounts, deleted tasks and the rollback. `one_connection.rs` runs the app on a pool of one connection: the staff form's event check reads on the write's own connection, and the history page lets its connection go before the page is read.
 - Parity: `tools/paritylib/wave2/tasks.py` (fixtures and about 70 requests over every route) and `rules_tasks.py` (the rules for Q10, W2-TSK-2, -10, -19, -20 and write times).

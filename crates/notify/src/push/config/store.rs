@@ -68,6 +68,24 @@ pub fn global(rows: &Rows) -> Value {
     merge(&GLOBAL, stored(rows, "global"))
 }
 
+/// Whether pushes of the type `notif_type` are on (`push_allowed_for_type`
+/// past its eligibility check): the stored `types` switch when it is set,
+/// else on unless the type is off by default.
+///
+/// ```
+/// use notify::push::config::store::{Rows, type_on};
+/// use serde_json::json;
+/// let rows: Rows = serde_json::from_value(json!({"types": {"LC_INVITE": 0, "EVENT_PUBLISHED": true}})).unwrap();
+/// assert!(!type_on(&rows, "LC_INVITE") && type_on(&rows, "EVENT_PUBLISHED"));
+/// assert!(type_on(&rows, "LC_JOIN_APPROVED") && !type_on(&Rows::new(), "EVENT_PUBLISHED"));
+/// ```
+pub fn type_on(rows: &Rows, notif_type: &str) -> bool {
+    match stored(rows, "types").get(notif_type) {
+        Some(v) if !v.is_null() => py::truthy(v),
+        _ => !TYPES_OFF.contains(&notif_type),
+    }
+}
+
 /// The `admin/config/` answer (`AdminConfigAPI.get`): whether FCM is set
 /// up, the merged settings, and each push-eligible type's switch.
 pub fn answer(rows: &Rows, configured: bool) -> Value {
@@ -77,17 +95,8 @@ pub fn answer(rows: &Rows, configured: bool) -> Value {
         .flatten()
         .map(|(key, default)| (key.clone(), merge(default, stored(rows, &format!("rule:{key}")))))
         .collect();
-    let overrides = stored(rows, "types");
-    let types: Map<String, Value> = PUSH_TYPES
-        .iter()
-        .map(|t| {
-            let on = match overrides.get(t) {
-                Some(v) if !v.is_null() => py::truthy(v),
-                _ => !TYPES_OFF.contains(t),
-            };
-            ((*t).to_owned(), Value::Bool(on))
-        })
-        .collect();
+    let types: Map<String, Value> =
+        PUSH_TYPES.iter().map(|t| ((*t).to_owned(), Value::Bool(type_on(rows, t)))).collect();
     json!({"configured": configured, "global": global(rows), "rules": rules, "types": types})
 }
 

@@ -127,14 +127,24 @@ impl Broker {
     /// reach the caller; when [`MAX_PENDING`] hand-offs are already waiting the
     /// task is dropped and logged.
     pub fn hand_off(&self, task: Task, label: &'static str) {
+        self.hand_off_all(vec![task], label);
+    }
+
+    /// Queues `tasks` one after another in the background, holding one
+    /// pending slot for all of them, so one commit's tasks are kept or
+    /// dropped together ([`Broker::hand_off`]).
+    pub fn hand_off_all(&self, tasks: Vec<Task>, label: &'static str) {
+        let Some(first) = tasks.first() else { return };
         let Ok(slot) = self.pending.clone().try_acquire_owned() else {
-            tracing::error!(task = task.name, label, "celery hand-off dropped: too many pending");
+            tracing::error!(task = first.name, count = tasks.len(), label, "celery hand-off dropped: too many pending");
             return;
         };
         let broker = self.clone();
         tokio::spawn(async move {
-            if let Err(err) = broker.send(&task).await {
-                tracing::error!(task = task.name, label, error = %err, "celery hand-off failed");
+            for task in &tasks {
+                if let Err(err) = broker.send(task).await {
+                    tracing::error!(task = task.name, label, error = %err, "celery hand-off failed");
+                }
             }
             drop(slot);
         });
@@ -257,5 +267,22 @@ mod tests {
         let broker = Broker::connect(None).await.unwrap();
         assert!(matches!(broker.send(&Task::new("t", vec![])).await, Err(SendError::NotConfigured)));
         broker.hand_off(Task::new("t", vec![]), "test");
+    }
+
+    #[tokio::test]
+    async fn one_hand_off_holds_one_slot_for_all_its_tasks() {
+        let broker = Broker::connect(None).await.unwrap();
+        broker.hand_off_all(Vec::new(), "test");
+        assert_eq!(broker.pending.available_permits(), MAX_PENDING, "nothing to queue takes no slot");
+        broker.hand_off_all(vec![Task::new("a", vec![]), Task::new("b", vec![]), Task::new("c", vec![])], "test");
+        assert_eq!(broker.pending.available_permits(), MAX_PENDING - 1);
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(broker.pending.available_permits(), MAX_PENDING, "the slot is given back");
+        let held = broker.pending.clone().acquire_many_owned(MAX_PENDING as u32).await.unwrap();
+        broker.hand_off_all(vec![Task::new("d", vec![])], "test");
+        assert_eq!(broker.pending.available_permits(), 0, "dropped while every slot is taken");
+        drop(held);
     }
 }
