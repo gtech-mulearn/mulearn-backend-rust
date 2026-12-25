@@ -1,7 +1,9 @@
 //! Test harness: the real router on a local throwaway database, a fake
 //! authserver and Discord webhook (`upstream`), signed tokens and fixture
-//! lookups (`fixtures`) and the Celery queue the app writes to (`queue`).
+//! lookups (`fixtures`), the Celery queue the app writes to (`queue`) and
+//! limiter burst checks (`burst`).
 
+mod burst;
 mod fixtures;
 mod queue;
 mod roles;
@@ -13,6 +15,7 @@ use std::path::PathBuf;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
+pub use burst::assert_burst;
 pub use fixtures::*;
 use http_body_util::BodyExt as _;
 use platform::Core;

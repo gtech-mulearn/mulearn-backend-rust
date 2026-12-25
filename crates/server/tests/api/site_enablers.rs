@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use crate::common::{
-    Fixture, TestApp, adding_accounts, drop_account, every_account, grant, put_picture, request, settled, suspended,
-    throwaway,
+    Fixture, TestApp, adding_accounts, assert_burst, drop_account, every_account, grant, put_picture, request, settled,
+    suspended, throwaway,
 };
 
 const PATH: &str = "public/enablers/";
@@ -189,11 +189,19 @@ async fn sixty_a_minute_per_client() {
             .body(Body::empty())
             .unwrap()
     };
-    for _ in 0..60 {
-        assert_eq!(t.call(from("198.51.100.7")).await.status, StatusCode::OK);
-    }
-    let res = t.call(from("198.51.100.7")).await;
+    let rate = platform::throttle::Rate::per_minute(60);
+    let start = std::time::Instant::now();
+    let mut served = 0;
+    let res = loop {
+        let res = t.call(from("198.51.100.7")).await;
+        if res.status != StatusCode::OK {
+            break res;
+        }
+        served += 1;
+        assert!(served <= rate.limit * 2, "never throttled after {served}");
+    };
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_burst(rate, served, start.elapsed());
     assert!(res.general().unwrap().starts_with("Request was throttled. Expected available in "), "{}", res.json);
     assert!(res.headers.contains_key("retry-after"));
     assert_eq!(t.call(from("198.51.100.8")).await.status, StatusCode::OK);

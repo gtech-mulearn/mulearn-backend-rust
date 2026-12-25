@@ -138,11 +138,13 @@ async fn events_reach_the_people_their_organiser_stands_for() {
     let by = p.writer.id.as_str();
     let pair = first(
         &p.pool,
+        // Small campuses and groups counted once each (a correlated count per
+        // row took about 10 s and timed out beside other suites).
         "SELECT l.org_id, g.ig_id FROM user_organization_link l JOIN user_ig_link g ON g.user_id = l.user_id AND g.is_active = 1
-         WHERE l.verified = 1
-           AND (SELECT COUNT(*) FROM user_organization_link x WHERE x.org_id = l.org_id AND x.verified = 1) < 400
-           AND (SELECT COUNT(*) FROM user_ig_link y WHERE y.ig_id = g.ig_id AND y.is_active = 1) < 400
-         GROUP BY l.org_id, g.ig_id ORDER BY l.org_id, g.ig_id LIMIT 1",
+           JOIN (SELECT org_id FROM user_organization_link WHERE verified = 1 GROUP BY org_id HAVING COUNT(*) < 400) o
+             ON o.org_id = l.org_id
+           JOIN (SELECT ig_id FROM user_ig_link WHERE is_active = 1 GROUP BY ig_id HAVING COUNT(*) < 400) i ON i.ig_id = g.ig_id
+         WHERE l.verified = 1 ORDER BY l.org_id, g.ig_id LIMIT 1",
     )
     .await
     .expect("the seed has campus members in an IG");
