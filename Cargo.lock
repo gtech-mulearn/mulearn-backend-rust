@@ -1479,6 +1479,7 @@ dependencies = [
  "axum",
  "bytes",
  "chrono",
+ "notify",
  "platform",
  "proptest",
  "serde",
@@ -1486,6 +1487,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -2466,6 +2468,10 @@ dependencies = [
  "axum",
  "bytes",
  "chrono",
+ "companies",
+ "interns",
+ "mentors",
+ "notify",
  "platform",
  "serde_json",
  "sqlx",
@@ -3543,6 +3549,7 @@ dependencies = [
  "bytes",
  "chrono",
  "email_verification",
+ "interns",
  "platform",
  "serde_json",
  "sqlx",

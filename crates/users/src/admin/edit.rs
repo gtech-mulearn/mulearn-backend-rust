@@ -22,6 +22,7 @@ use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDateTime;
 use email_verification::proof::{self, Old};
+use interns::membership::Changed;
 use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
@@ -101,6 +102,8 @@ struct Written {
     igs: bool,
     /// The email moved: the old address and the new one.
     moved: Option<(Old, String)>,
+    /// Intern links the role change removed besides the ones it named.
+    interns: Changed,
 }
 
 /// The old address when `sent` moves `before` to another inbox.
@@ -133,8 +136,9 @@ async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResu
     if old_email.is_some() && actor == user_id {
         return Err(ApiError::Forbidden(OWN_EMAIL.to_owned()));
     }
+    let mut interns = Changed::default();
     if let Some(p) = roles_change {
-        links::write_roles(&mut tx, (user_id, actor), p, now).await?;
+        interns = links::write_roles(&mut tx, (user_id, actor), p, now).await?;
     }
     if let Some(orgs) = &e.organizations {
         let campus = Campus { department: e.department.as_ref(), year: e.graduation_year.as_ref() };
@@ -160,7 +164,7 @@ async fn write(st: &UsersState, actor: &str, user_id: &str, e: &Edit) -> ApiResu
         audited(&mut tx, actor, user_id, (old, new)).await?;
     }
     tx.commit().await?;
-    Ok(Written { igs, moved: old_email.zip(e.email.clone()) })
+    Ok(Written { igs, moved: old_email.zip(e.email.clone()), interns })
 }
 
 async fn audited(
@@ -200,6 +204,7 @@ pub async fn patch(
     let edit = form::check(pool, &user_id, &body).await?.map_err(Errors::into_general_error)?;
     let written = write(&st, user.id(), &user_id, &edit).await?;
     st.core.permissions.invalidate(&user_id).await;
+    written.interns.clone().sync(&st.core).await;
     if written.igs {
         st.core.django_cache.bump_ig_list().await;
     }

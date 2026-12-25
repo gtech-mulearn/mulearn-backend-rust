@@ -193,6 +193,7 @@ pub async fn create(
         hashtag: DAILY_LOG_HASHTAG,
         actor: me,
         team_id: Some(&team_id),
+        task_id: None,
         at: now,
     };
     karma::log(&mut tx, activity).await?;

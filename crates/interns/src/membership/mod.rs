@@ -12,13 +12,19 @@
 //! in Django, and Discord hears of every Intern and Intern Lead link added
 //! or removed (F-Q10, W4-INT-10).
 //!
-//! Part 2 (`manage-interns/`) and the roles routes call these steps; nothing
-//! else writes Intern or Intern Lead links. Links are written verified and
+//! The `manage-interns/` routes, the roles routes and the user routes call
+//! these steps (the last two through [`on_roles_lost`] after they delete
+//! links); nothing else writes Intern or Intern Lead links. Links are written verified and
 //! active, and only such links count as held (F-Q3, W4-INT-7).
 
 mod change;
+mod edit;
+mod import;
+mod lost;
 mod onboard;
+mod reassign;
 mod rows;
+mod team;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,7 +34,12 @@ use platform::envelope::ApiError;
 use platform::permission::role;
 
 pub use change::{deactivate, promote, remove_lead};
+pub use edit::{Edit, edit};
+pub use import::{Outcome, assign_member_role, import};
+pub use lost::{lost_titles, on_roles_lost};
 pub use onboard::{Tenure, onboard, validate_tenure};
+pub use reassign::{Moved, Reassigned, reassign};
+pub use team::{Closed, EXIT_REASON_TEAM_DEACTIVATED, close_team};
 
 /// Django's `EXIT_REASON_ROLE_REMOVED`.
 pub const EXIT_REASON_ROLE_REMOVED: &str = "Intern role removed";

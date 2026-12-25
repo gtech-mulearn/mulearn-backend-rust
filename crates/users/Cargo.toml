@@ -12,6 +12,7 @@ axum.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 email_verification.workspace = true
+interns.workspace = true
 platform.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

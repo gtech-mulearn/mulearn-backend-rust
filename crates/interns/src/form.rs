@@ -170,6 +170,29 @@ pub fn required_text(map: &Map<String, Value>, key: &str) -> Result<String, Stri
     char_field(v, &PLAIN)?.ok_or_else(|| BLANK.to_owned())
 }
 
+/// A `DateField` of a request body (`allow_null=False`); `Ok(None)` when an
+/// optional one is missing.
+///
+/// ```
+/// use interns::form::date;
+/// let body = platform::form::Body::from_json(serde_json::json!({"a": "2026-03-01", "n": null}).as_object().unwrap().clone());
+/// assert_eq!(date(&body, "a", true).unwrap().unwrap().to_string(), "2026-03-01");
+/// assert_eq!(date(&body, "b", true).unwrap_err(), "This field is required.");
+/// assert_eq!(date(&body, "b", false), Ok(None));
+/// assert_eq!(date(&body, "n", false).unwrap_err(), "This field may not be null.");
+/// ```
+///
+/// # Errors
+/// DRF's message.
+pub fn date(body: &platform::form::Body, key: &str, required: bool) -> Result<Option<chrono::NaiveDate>, String> {
+    match body.get(key) {
+        None if required => Err(REQUIRED.into()),
+        None => Ok(None),
+        Some(Value::Null) => Err(NULL.into()),
+        Some(v) => platform::form::date_field(v),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -34,6 +34,6 @@ Counts are operations that list this role. The role may be one of several roles 
 
 ## In the Rust service
 
-Wave 4: `crates/interns` checks a verified link for guild minutes. Reads use `intern.minutes_read`, and writes use `intern.manage` for the Lead's own team only. `is_lead` in the team member list also reads a verified link ([interns/](../modules/interns/README.md)). Manage-interns is part 2 and still runs on Django.
+Wave 4: `crates/interns` checks a verified link for guild minutes. Reads use `intern.minutes_read`, and writes use `intern.manage` for the Lead's own team only. `is_lead` in the team member list also reads a verified link ([interns/](../modules/interns/README.md)). Part 2 serves `manage-interns/` too: an Intern Lead manages the interns, tasks, leave and reviews of their own working team only, and the Admin-only routes (team create, deactivate and activate, and reassignment) refuse them with 403; a Lead edits only their own team's description.
 
 See [How access is decided](README.md#how-access-is-decided).

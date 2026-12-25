@@ -260,6 +260,11 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 | PATCH, DELETE | `dashboard/roles/{roles_id}/` | `role.manage` | No; system roles keep their titles and are never deleted |
 | GET | `dashboard/roles/user-role/{role_id}/`, `bulk-assign/{role_id}/` | `role.manage` | No |
 | PATCH | `dashboard/roles/bulk-assign/{role_id}/` | `role.manage` | No; never the caller's own links, nor `Admins`, `Mentor` or `Company` |
+| PUT | `dashboard/roles/bulk-assign/{role_id}/` | `role.manage` | No |
+| POST | `dashboard/roles/bulk-assign/{role_id}/` | `role.manage` | No; never the caller, nor `Admins`, `Mentor` or `Company`; Intern and Intern Lead need an active team (wave 4) |
+| POST, DELETE | `dashboard/roles/user-role/` | `role.manage` | No; never the caller's own roles; Intern, Intern Lead, Mentor and Company go through their modules (wave 4) |
+| POST | `dashboard/roles/bulk-assign-excel/` | `role.manage` | No; `Admins` and Company rows are refused (wave 4) |
+| GET | `dashboard/roles/base-template/` | `role.manage` | No (wave 4) |
 | GET, POST | `dashboard/affiliation/` | `organisation.manage` | No |
 | PUT, DELETE | `dashboard/affiliation/{affiliation_id}/` | `organisation.manage` | No |
 | GET, POST | `dashboard/organisation/institutes/org/affiliation/show/`, `create/` | `organisation.manage` | No |
@@ -285,7 +290,7 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 | GET | `protected/organisation/institutes/{organisation_type}/{district_name}/` | the `ORG_PARTNER_API_KEY` header key | No |
 | GET | `protected/organisation/get-institutes/{district_name}/` | public, 600 a minute per client | No |
 
-The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django. Organisation merges, `transfer/`, `import/` and `base-template/` are served (wave 4); the organisation karma routes answer 405 for every method (W3-ORG-2).
+The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) is served (wave 4); no role route stays on Django. Organisation merges, `transfer/`, `import/` and `base-template/` are served (wave 4); the organisation karma routes answer 405 for every method (W3-ORG-2).
 
 ### Campus, zonal, district, enabler and home (wave 3, 73)
 
@@ -516,7 +521,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | dashboard/affiliation | Reads need a login; writes need Admins. |
 | dashboard/ig | Create, edit, delete, activate: Admins or IG Lead. Per-IG edit: also that IG's `{code} IGLead`. Requests: Admins or Company. Join and leave need a login. |
 | dashboard/learningcircle | No platform roles. Creator, lead or member checks. Several lists are public. |
-| dashboard/intern | Self-service: Intern, on their own records, with a working membership. Manage-interns: Admins or Intern Lead (own team). Rust (`crates/interns`, part 1) serves the `intern/` routes; manage-interns stays on Django. |
+| dashboard/intern | Self-service: Intern, on their own records, with a working membership. Manage-interns: Admins or Intern Lead (own team). Rust (`crates/interns`) serves the `intern/` routes (part 1) and the `manage-interns/` routes (part 2); the nine method and path pairs Django always failed on answer 405. |
 | dashboard/mentor | Mentor side: the Mentor role and an active mentor record. Admin side: Admins. Verification depends on the tier. |
 | dashboard/company | Admin endpoints: Admins. The rest: company owner, co-admins or company mentors, in three tiers. |
 | dashboard/problem_statement | Company side: the Company role and company ownership. Admin side: Admins. Lists are public. |

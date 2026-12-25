@@ -129,6 +129,56 @@ pub(super) async fn history(conn: &mut MySqlConnection, by: &By<'_>, link: &Link
     Ok(())
 }
 
+/// One history row, for [`record_many`].
+pub(super) struct Record<'a> {
+    /// `InternHistoryAction`.
+    pub action: &'static str,
+    /// The membership row (`entity_id`).
+    pub link_id: &'a str,
+    /// The intern.
+    pub user_id: &'a str,
+    /// The team the row is about.
+    pub team_id: &'a str,
+    /// The team left, on a reassign.
+    pub from_team_id: Option<&'a str>,
+    /// `old_data`.
+    pub old: Option<Value>,
+    /// `new_data`.
+    pub new: Option<Value>,
+    /// `reason`.
+    pub reason: Option<&'a str>,
+}
+
+/// Every row of `records` in one insert.
+pub(super) async fn record_many(conn: &mut MySqlConnection, by: &By<'_>, records: &[Record<'_>]) -> sqlx::Result<()> {
+    if records.is_empty() {
+        return Ok(());
+    }
+    let sql = format!(
+        "INSERT INTO intern_history (id, entity_type, entity_id, action, user_id, team_id, from_team_id, old_data, \
+         new_data, reason, action_by, action_by_role, created_at) VALUES {}",
+        platform::sql::repeat_row(
+            "(?, 'MEMBERSHIP', ?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?, ?, ?, ?)",
+            records.len()
+        )
+    );
+    let q = records.iter().fold(sqlx::query(sqlx::AssertSqlSafe(sql)), |q, r| {
+        q.bind(uuid::Uuid::new_v4().to_string())
+            .bind(r.link_id)
+            .bind(r.action)
+            .bind(r.user_id)
+            .bind(r.team_id)
+            .bind(r.from_team_id)
+            .bind(r.old.as_ref().map(Value::to_string))
+            .bind(r.new.as_ref().map(Value::to_string))
+            .bind(r.reason)
+            .bind(by.actor)
+            .bind(by.role.as_str())
+            .bind(by.now)
+    });
+    q.execute(conn).await.map(drop)
+}
+
 /// `end_membership`: closes a current row as history (INACTIVE, not current,
 /// `exit_reason`, the end date no later than today).
 pub(super) async fn end(conn: &mut MySqlConnection, by: &By<'_>, link: &Link, exit_reason: &str) -> sqlx::Result<()> {

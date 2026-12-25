@@ -19,7 +19,9 @@ use platform::sql::{Arg, IDS, execute, query_in, repeat_row};
 use sqlx::MySqlConnection;
 
 use super::form::Named;
-use crate::{alumni, intern};
+use interns::membership::{ActorRole, By, Changed};
+
+use crate::alumni;
 
 /// The links to remove (their key is not wanted) and the wanted keys no
 /// link has yet, both in their given order.
@@ -145,7 +147,7 @@ pub async fn write_roles(
     (user, actor): (&str, &str),
     plan: &RolePlan,
     now: NaiveDateTime,
-) -> sqlx::Result<()> {
+) -> sqlx::Result<Changed> {
     let ids: Vec<&str> = plan.gone.iter().map(|l| l.0.as_str()).collect();
     delete(conn, "user_role_link", &ids).await?;
     let rows = (plan.added.iter())
@@ -167,7 +169,8 @@ pub async fn write_roles(
     )
     .await?;
     let removed: Vec<&str> = plan.gone.iter().map(|l| l.2.as_str()).collect();
-    intern::on_roles_lost(conn, user, actor, &removed).await
+    let by = By { actor, role: ActorRole::Admin, now };
+    interns::membership::on_roles_lost(conn, &by, user, &removed).await
 }
 
 /// The department and year an edit sets; `None` = not sent.

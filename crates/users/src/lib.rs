@@ -20,7 +20,6 @@ pub mod alumni;
 pub mod erase;
 pub mod export;
 pub mod info;
-pub mod intern;
 pub mod org_link;
 pub mod org_verify;
 pub mod picture;

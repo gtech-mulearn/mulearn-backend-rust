@@ -6,6 +6,9 @@
 //! them, their links, grants and audit rows when it ends.
 
 mod bulk;
+mod excel;
+mod grants;
+mod many;
 mod reads;
 mod writes;
 

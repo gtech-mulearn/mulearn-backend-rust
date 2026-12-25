@@ -173,6 +173,8 @@ pub enum Action {
     InternTaskUpdate,
     /// An intern requested leave.
     InternLeaveRequest,
+    /// A Lead or Admin approved or rejected a leave request.
+    InternLeaveReview,
 }
 
 impl Action {
@@ -253,6 +255,7 @@ impl Action {
             Self::InternTimesheetEdit => "INTERN_TIMESHEET_EDIT",
             Self::InternTaskUpdate => "INTERN_TASK_UPDATE",
             Self::InternLeaveRequest => "INTERN_LEAVE_REQUEST",
+            Self::InternLeaveReview => "INTERN_LEAVE_REVIEW",
         }
     }
 }

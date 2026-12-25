@@ -80,6 +80,7 @@ fn spellings_match_django() {
         (Action::InternTimesheetEdit, "INTERN_TIMESHEET_EDIT"),
         (Action::InternTaskUpdate, "INTERN_TASK_UPDATE"),
         (Action::InternLeaveRequest, "INTERN_LEAVE_REQUEST"),
+        (Action::InternLeaveReview, "INTERN_LEAVE_REVIEW"),
     ] {
         assert_eq!(a.as_str(), s);
         assert!(s.len() <= 25);

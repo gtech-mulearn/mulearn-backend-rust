@@ -25,7 +25,10 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use super::rows::{Extras, Row};
-use crate::{UsersState, intern};
+use interns::membership::{ActorRole, By};
+use platform::permission::role;
+
+use crate::UsersState;
 
 /// Unknown link id.
 pub const NOT_FOUND: &str = "Role link not found.";
@@ -55,7 +58,7 @@ pub fn other_flow(title: &str) -> Option<&'static str> {
     match title {
         "Mentor" => Some(MENTOR_FLOW),
         "Company" => Some(COMPANY_FLOW),
-        intern::INTERN | intern::INTERN_LEAD => Some(INTERN_FLOW),
+        role::INTERN | role::INTERN_LEAD => Some(INTERN_FLOW),
         _ => None,
     }
 }
@@ -177,7 +180,8 @@ pub async fn delete(State(st): State<UsersState>, user: AuthUser, Path(link_id):
     if gone.rows_affected() == 0 {
         return Err(ApiError::bad(NOT_FOUND));
     }
-    intern::on_roles_lost(&mut tx, &row.user_id, user.id(), &[row.role_title.as_str()]).await?;
+    let by = By { actor: user.id(), role: ActorRole::Admin, now: platform::time::now_micros() };
+    let lost = interns::membership::on_roles_lost(&mut tx, &by, &row.user_id, &[row.role_title.as_str()]).await?;
     let entry = Entry {
         action: Action::RoleLinkDelete,
         actor_id: user.id(),
@@ -192,5 +196,6 @@ pub async fn delete(State(st): State<UsersState>, user: AuthUser, Path(link_id):
     audit::record(&mut tx, entry).await?;
     tx.commit().await?;
     after_change(&st, &row.user_id).await;
+    lost.sync(&st.core).await;
     Ok(envelope::ok_message(DELETED))
 }

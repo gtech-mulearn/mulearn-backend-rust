@@ -1,12 +1,15 @@
-//! μLearn interns, part 1 (wave 4b): the membership service and the intern
-//! self-service routes under `/api/v1/dashboard/intern/` (Django
+//! μLearn interns (wave 4b): the membership service, the intern
+//! self-service routes under `/api/v1/dashboard/intern/` (part 1: Django
 //! `api/dashboard/intern/` `timesheet`, `monthly_review`, `overview`,
-//! `leaderboard`, `tasks`, `leave`, `team` and `minutes`).
+//! `leaderboard`, `tasks`, `leave`, `team` and `minutes`) and the
+//! management routes under `/api/v1/dashboard/manage-interns/` (part 2,
+//! [`manage`]: interns, teams, tasks, leave, reviews and missing reports).
 //!
-//! [`membership`] is the one writer of Intern and Intern Lead links; part 2
-//! (`manage-interns/`) and the roles routes call it. Methods a path does not
-//! serve answer the platform's 405 envelope. Ten of those always failed on
-//! Django: seven with a 500 (W4-INT-11) and three with a 400 (W4-INT-12).
+//! [`membership`] is the one writer of Intern and Intern Lead links; the
+//! manage routes and the roles routes call it. Methods a path does not
+//! serve answer the platform's 405 envelope. Part 1's ten always failed on
+//! Django: seven with a 500 (W4-INT-11) and three with a 400 (W4-INT-12);
+//! part 2 adds nine more of the same kinds.
 
 #![forbid(unsafe_code)]
 
@@ -15,6 +18,7 @@ pub mod board;
 pub mod form;
 pub mod karma;
 pub mod leave;
+pub mod manage;
 pub mod member;
 pub mod membership;
 pub mod minutes;
@@ -22,6 +26,7 @@ pub mod model;
 pub mod overview;
 pub mod refs;
 pub mod reviews;
+pub mod sheet;
 pub mod tasks;
 pub mod team;
 pub mod timesheets;
@@ -70,7 +75,7 @@ impl InternsState {
     }
 }
 
-/// Every route of this part.
+/// Every route of the crate, the manage routes included.
 pub fn router(state: InternsState) -> Router {
     const I: &str = "/api/v1/dashboard/intern";
     let p = |path: &str| format!("{I}/{path}");
@@ -103,5 +108,6 @@ pub fn router(state: InternsState) -> Router {
         .route(&p("teams/"), get(team::teams))
         .route(&p("minutes/"), get(minutes::list).post(minutes::create))
         .route(&p("minutes/{id}/"), get(minutes::one).put(minutes::update).delete(minutes::delete))
+        .merge(manage::routes())
         .with_state(state)
 }

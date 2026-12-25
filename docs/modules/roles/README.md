@@ -1,6 +1,6 @@
 # Roles (`crates/roles`)
 
-The roles module manages the role table: the admin list and its spreadsheet, creating, renaming and deleting roles, the lists of a role's holders, and taking a role away from many users at once. Wave 3 ports Django's `api/dashboard/roles/` (`dash_roles_views.py`). Granting roles stays on Django until the intern, mentor and company modules move (discovery D, Q7).
+The roles module manages the role table: the admin list and its spreadsheet, creating, renaming and deleting roles, the lists of a role's holders, and taking a role away from many users at once. Wave 3 ported Django's `api/dashboard/roles/` (`dash_roles_views.py`) except the grants; wave 4 ports the grants, single removals, the sheet import and its template, through one dispatcher that routes by role title to the intern, mentor and company modules. Nothing here stays on Django.
 
 | Part | Routes | Access | Status |
 |---|---|---|---|
@@ -11,10 +11,22 @@ The roles module manages the role table: the admin list and its spreadsheet, cre
 | Holders | `dashboard/roles/user-role/{role_id}/` (GET) | Admins (`role.manage`) | served |
 | Holders with pictures | `dashboard/roles/bulk-assign/{role_id}/` (GET) | Admins (`role.manage`) | served |
 | Bulk removal | `dashboard/roles/bulk-assign/{role_id}/` (PATCH) | Admins (`role.manage`) | served |
+| Users without the role | `dashboard/roles/bulk-assign/{role_id}/` (PUT) | Admins (`role.manage`) | served |
+| Bulk grant | `dashboard/roles/bulk-assign/{role_id}/` (POST) | Admins (`role.manage`) | served |
+| One grant, one removal | `dashboard/roles/user-role/` (POST, DELETE) | Admins (`role.manage`) | served |
+| Sheet import | `dashboard/roles/bulk-assign-excel/` (POST) | Admins (`role.manage`) | served |
+| Sheet template | `dashboard/roles/base-template/` (GET) | Admins (`role.manage`) | served |
 
-## Stays on Django
+## Grants
 
-`POST` and `DELETE dashboard/roles/user-role/` (one grant or removal), `POST` and `PUT dashboard/roles/bulk-assign/{role_id}/` (bulk grants), `POST dashboard/roles/bulk-assign-excel/` and `GET dashboard/roles/base-template/`. Rust names these paths only so that `{roles_id}` never takes them, and answers them as routes it does not serve (404), so the proxy keeps sending them to Django.
+One dispatcher (`grant`) takes every grant and single removal and routes by title, so no route writes an Intern, Intern Lead, Mentor or Company link by itself:
+
+| Title | Grant | Removal |
+|---|---|---|
+| `Intern`, `Intern Lead` | `interns::membership` (team, tenure, history) | `interns::membership::on_roles_lost` |
+| `Mentor` | `mentors::grant` (application, profile, scope grants, link) | `mentors::revoke` for each approved application |
+| `Company` | `companies::lifecycle::roles` (company, organisation, link) | `companies::lifecycle::roles` |
+| any other | a verified, active global link | the links are deleted |
 
 ## Behaviour
 
@@ -28,29 +40,47 @@ The roles module manages the role table: the admin list and its spreadsheet, cre
 - **Audit.** A create, an edit that changes something, a delete and every link a bulk removal takes write a `system_action_log` row in the same transaction, with the old and new values.
 - **After the commit** Discord hears of a create (`role<|=|>create<|=|>{title}`), a rename (`role<|=|>edit<|=|>{new}<|=|>{old}`, only when the title changed) and a delete, with the saved titles. A rename clears the cached roles of its holders in one Redis round trip and moves Django's capability version on, as capability grants name roles by title.
 - **Bulk removal** reads `users` as Django's `request_list` does (a JSON list or single value, or a repeated form field), drops empty values and repeats, and takes at most 1000 users ("At most 1000 users per request."). `Admins`, `Mentor` and `Company` are refused ("The 'Mentor' role cannot be removed in bulk. Remove this role per user through user-role/."). The listed users' rows are locked in id order, then their links to the role. A caller listed among them is refused (403, "You can't change your own roles. Ask another admin."). Every link of the role each active listed user holds goes, interest-group ones too; the links of suspended and erased accounts stay, as the holder lists leave those accounts out ([ADR 0012](../../adr/0012-account-deletion-is-soft-delete.md)). Taking Intern or Intern Lead away moves the intern's team membership as Django does. The answer counts users: "Successfully removed the '{title}' role from 2 users". After the commit the users' cached roles are cleared and Discord hears of the removal, 40 user ids a message (`bulk-role<|=|>delete<|=|>{title}<|=|>{ids}`).
-- Any other method on these paths answers 405 in the envelope, the `bulk-assign/` collection included.
+- **One grant** (`POST user-role/`) reads `UserRoleCreateSerializer`'s fields: `user_id`, `role_id`, and per title `team_id`, `join_date`, `end_date` (Intern, Intern Lead: "team_id is required when assigning the Intern or Intern Lead role."), `mentor_tier`, `ig_ids`, `org_id` (Mentor) and `company_name`, `company_description` (Company). Unknown keys, then the fields, then the title's own checks are refused in Django's general message. An unknown role is "Role not found."; an unknown or suspended user is "No user with this id.". The user row is locked, then the role row. An existing global link is verified and reactivated. The answer is Django's: "Role Added Successfully" with `mentor_profile_created` and `company_created`.
+- **A Mentor grant** approves the newest open application of the tier and organisation, else a new one; it keeps its groups and gains the requested ones, within the five-group cap.
+- **One removal** (`DELETE user-role/`) takes every link of the pair ("User Role deleted successfully"; none is "Role link not found."). Removing Mentor revokes every approved application; removing Company goes through the company module; removing Intern or Intern Lead moves the team membership. Removing `Admins` is refused for the system admin and unless two other verified, active Admins remain; those removals queue.
+- **A bulk grant** (`POST bulk-assign/{role_id}/`) refuses `Admins` ("... Grant it one user at a time with POST /dashboard/roles/user-role/.") and Mentor and Company ("... requires additional provisioning. Use POST /dashboard/roles/user-role/ instead."). Intern and Intern Lead need an active `team_id` and take at most 200 users; each joins the team in its own transaction, and the refused ones are listed (`user_id`, `muid`, `reason`) without failing the rest: "Gave 2 of 3 users the 'Intern' role in {team}". Any other role is all or nothing: `users` must be UUIDs, at most 1000; the users are locked in id order and each must be active and hold no link, else one 400 names them ("One or more user IDs are invalid. Not found: a. Already hold the role: b."). The links go in one insert: "Successfully gave 2 users 'Student' role".
+- **Users without the role** (`PUT bulk-assign/{role_id}/`) lists `id`, `muid`, `full_name`, `profile_pic` of the active users who hold no link to it.
+- **The sheet import** (`POST bulk-assign-excel/`, the file under `user_roles_list`) takes an `.xlsx` of at most 2 MiB and 500 rows. The header row names `muid` and `role`, and may name `team`, `join_date` and `end_date`. Every row is checked and each refused one is listed with its reason (a repeat is "Duplicate entry"; "Invalid user muid: …", "Invalid role: …", "No team with code '…'.", "User … already has role …"). Intern and Intern Lead rows join the named team; Mentor rows make the person a mentor of the general tier through the mentors module; `Admins` and Company rows are refused. Every other row is a plain link, written together under the users' locks. The answer keeps `Success` and `Failed` and adds `success_count`, `error_count` and `errors` (`{muid, role, error}`), which the dashboard reads.
+- **The template** (`GET base-template/`) is a workbook with the header row on `Sheet1` and the role titles and active team codes on `Data Definitions`.
+- **After the commit** of a grant or removal the people's cached roles are cleared. Discord hears `user-role<|=|>update<|=|>{user}` for a grant and `bulk-role<|=|>{update|delete}<|=|>{title}<|=|>{ids}` (40 ids a message) for bulk grants and every removal.
+- **Audit.** Every link a grant writes or verifies and every link a removal takes writes a `system_action_log` row in the same transaction (`ROLE_LINK_VERIFY`, `ROLE_LINK_DELETE`; Mentor grants `MENTOR_VERIFY`).
+- Any other method on these paths answers 405 in the envelope, the `bulk-assign/` collection, `GET bulk-assign-excel/` and `POST base-template/` included.
 
 ## Data
 
-Reads `role`, `user_role_link`, `user`, `dynamic_role` (the in-use check) and the profile pictures; writes `role`, `user_role_link`, `system_action_log`, and on intern removals `user_intern_team_link` and `intern_history`.
+Reads `role`, `user_role_link`, `user`, `dynamic_role` (the in-use check), `intern_teams` and the profile pictures; writes `role`, `user_role_link`, `system_action_log`, and through the intern, mentor and company modules their own tables (`user_intern_team_link`, `intern_history`, the mentor applications and profiles, the companies).
 
 ## Differences from Django
 
 | Number | Change |
 |---|---|
 | W3-ROL-1 | Method and path pairs Django routed to handlers that always failed (500) answer 405, `bulk-assign/` included. |
-| W3-ROL-2 | An unknown role id is a 400, "Role not found.". Django failed with 500. |
+| W3-ROL-2 | An unknown role id is a 400, "Role not found.". Django failed with 500. A grant to an unknown or suspended user is a 400, and a removal takes every link of the pair (two links were a 500). |
+| W3-ROL-7 | A grant over an existing global link verifies and reactivates it. |
+| W3-ROL-8 | A plain bulk grant names every unknown id and every holder in one 400, and writes nothing. |
+| W3-ROL-9 | Sheet rows grant Mentor through the mentors module (general tier) and refuse Company; Django wrote plain links. |
+| W3-ROL-10 | The sheet answer adds `success_count`, `error_count` and `errors`, which the dashboard reads. |
+| W3-ROL-11 | The sheet is read within 2 MiB and 500 rows, its people, roles and teams in one query each, its plain links in one insert. |
+| W3-ROL-12 | Removing one role reaches Discord (`bulk-role delete`). |
 | W3-ROL-4 | A role is deleted only while no link and no capability grant uses it, and a system role never (Q1). Django cascaded every link and grant away. |
 | W3-ROL-5 | `title` is required, trimmed and 1 to 75 characters; a folded duplicate is a 400 on create and edit; `id`, `created_by`, `updated_by` and `members` in a body are ignored; Discord gets the saved title, and an edit message only when the title changed. |
 | W3-ROL-6 | `sortBy=members` sorts by the verified member count, then id. Django sorted by link id through a join, so a role showed many times per page. |
-| W3-ROL-13 | A bulk removal locks the users' rows in id order and counts users, not links. |
+| W3-ROL-13 | A bulk removal locks the users' rows in id order and counts users, not links. Every grant and removal locks the user rows, then the role row. |
 | W3-ROL-14 | The spreadsheet reads its counts and names in a fixed number of queries. |
 | W3-ROL-15 | A rename clears its holders' cached roles in one round trip. |
 | W3-ROL-19 | Holder rows carry `verified` (additive), as the list shows pending links too. |
 | W3-ROL-20 to -23 | Sensitive: see the confidential list (owner rulings Q1, Q3 and Q4). |
-| Q4 | `Admins`, `Mentor` and `Company` are not removed in bulk. |
+| W3-ROL-24 | A plain bulk grant takes at most 1000 users and an intern bulk grant 200; Django had no cap. |
+| W3-ROL-25 | Removing Mentor revokes the approved applications through the mentors module (`GRANT_REVOKED`); Django marked them rejected. |
+| W3-ROL-26 | A Mentor grant reuses the open application of the tier and organisation and keeps the five-group cap. |
+| Q4 | `Admins`, `Mentor` and `Company` are not removed or granted in bulk, nor through the sheet (`Admins`, Company); `Admins` is granted one user at a time. |
 | Choice | A bulk removal takes at most 1000 users; Django had no cap. |
 
 ## Tests
 
-`crates/server/tests/api/roles/` (`reads.rs`, `writes.rs`, `bulk.rs`); hand mutants in `mutants/w3_roles.py`.
+`crates/server/tests/api/roles/` (`reads.rs`, `writes.rs`, `bulk.rs`, `grants.rs`, `many.rs`, `excel.rs`); hand mutants in `mutants/w3_roles.py` and `mutants/w4_interns2.py`.

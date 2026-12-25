@@ -178,7 +178,7 @@ async fn holders_are_the_active_linked_users_with_their_verified_flag() {
 }
 
 #[tokio::test]
-async fn pairs_django_could_not_serve_answer_405_and_its_own_paths_are_left_to_it() {
+async fn pairs_django_could_not_serve_answer_405_and_the_granting_routes_are_served() {
     let Some(t) = TestApp::start().await else { return };
     let tok = token(&admin(&t.pool).await);
     let some = format!("{R}/some-id/");
@@ -187,6 +187,8 @@ async fn pairs_django_could_not_serve_answer_405_and_its_own_paths_are_left_to_i
     let holders = format!("{R}/user-role/some-id/");
     let grants = format!("{R}/user-role/");
     let root = format!("{R}/");
+    let excel = format!("{R}/bulk-assign-excel/");
+    let template = format!("{R}/base-template/");
     for (method, path) in [
         ("PATCH", &root),
         ("DELETE", &root),
@@ -201,6 +203,8 @@ async fn pairs_django_could_not_serve_answer_405_and_its_own_paths_are_left_to_i
         ("DELETE", &bulk_one),
         ("POST", &holders),
         ("PATCH", &grants),
+        ("GET", &excel),
+        ("POST", &template),
     ] {
         let res = t.json(method, path, Some(&tok), &json!({})).await;
         assert_eq!(
@@ -209,17 +213,20 @@ async fn pairs_django_could_not_serve_answer_405_and_its_own_paths_are_left_to_i
             "{method} {path}"
         );
     }
-    let excel = format!("{R}/bulk-assign-excel/");
-    let template = format!("{R}/base-template/");
-    for (method, path) in [
-        ("POST", &grants),
-        ("DELETE", &grants),
-        ("POST", &bulk_one),
-        ("PUT", &bulk_one),
-        ("POST", &excel),
-        ("GET", &template),
+    // The routes that stayed on Django in wave 3 answer here now.
+    for (method, path, text) in [
+        ("POST", &grants, None),
+        ("DELETE", &grants, Some("Role link not found.")),
+        ("POST", &bulk_one, Some("Role not found.")),
+        ("POST", &excel, Some("File not found.")),
     ] {
         let res = t.json(method, path, Some(&tok), &json!({})).await;
-        assert_eq!(res.status, StatusCode::NOT_FOUND, "{method} {path}");
+        assert_eq!(res.status, StatusCode::BAD_REQUEST, "{method} {path}: {}", res.json);
+        if let Some(text) = text {
+            assert_eq!(res.general(), Some(text), "{method} {path}");
+        }
     }
+    t.json("PUT", &bulk_one, Some(&tok), &json!({})).await.ok();
+    let res = t.get(&template, Some(&tok)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json);
 }

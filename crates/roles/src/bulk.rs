@@ -27,6 +27,7 @@ use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
+use interns::membership::{self, ActorRole, By, Changed};
 use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
@@ -35,7 +36,6 @@ use platform::permission::{Permission, role};
 use platform::py::to_str;
 use platform::sql::{Arg, fetch_in, query_in};
 use serde_json::{Value, json};
-use users::intern;
 use users::verification::write::OWN;
 
 use crate::RolesState;
@@ -158,9 +158,11 @@ pub async fn remove(
         query_in("DELETE FROM user_role_link WHERE id IN ({ids})", &[], &link_ids).execute(&mut *tx).await?;
     }
     let removed: BTreeSet<&str> = links.iter().map(|l| l.user_id.as_str()).collect();
-    if title == intern::INTERN || title == intern::INTERN_LEAD {
+    let mut lost = Changed::default();
+    if title == role::INTERN || title == role::INTERN_LEAD {
+        let by = By { actor: user.id(), role: ActorRole::Admin, now: platform::time::now_micros() };
         for holder in &removed {
-            intern::on_roles_lost(&mut tx, holder, user.id(), &[title.as_str()]).await?;
+            lost.merge(membership::on_roles_lost(&mut tx, &by, holder, &[title.as_str()]).await?);
         }
     }
     let entries = links.iter().map(|l| Entry {
@@ -179,5 +181,6 @@ pub async fn remove(
     let removed: Vec<&str> = removed.into_iter().collect();
     st.core.permissions.invalidate_many(&removed).await;
     st.core.webhooks.bulk_role("delete", &title, &removed);
+    lost.sync(&st.core).await;
     Ok(envelope::ok_message(format!("Successfully removed the '{title}' role from {} users", removed.len())))
 }

@@ -156,14 +156,42 @@ pub async fn lock_user(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, user_id: &st
     Ok(if active == Some(true) { Locked::Active } else { Locked::Gone })
 }
 
+/// The most ids one locking read of [`lock_users`] names. A longer `IN`
+/// list over a small table made MySQL scan, and lock, the whole primary key
+/// instead of the listed rows, and unrelated writes deadlocked on it.
+pub const LOCK_CHUNK: usize = 100;
+
+/// `ids` as [`lock_users`] locks them: each once (case aside), in id order,
+/// [`LOCK_CHUNK`] at a time.
+///
+/// ```
+/// use platform::db::lock_chunks;
+/// assert_eq!(lock_chunks(&["b", "A", "a", "c"]), [vec!["A", "b", "c"]]);
+/// let many: Vec<String> = (0..250).rev().map(|i| format!("{i:03}")).collect();
+/// let chunks = lock_chunks(&many);
+/// assert_eq!(chunks.iter().map(Vec::len).collect::<Vec<_>>(), [100, 100, 50]);
+/// assert_eq!((chunks[0][0], chunks[1][0], chunks[2][49]), ("000", "100", "249"));
+/// assert!(lock_chunks::<&str>(&[]).is_empty());
+/// ```
+pub fn lock_chunks<S: AsRef<str>>(ids: &[S]) -> Vec<Vec<&str>> {
+    let mut sorted: Vec<&str> = ids.iter().map(AsRef::as_ref).collect();
+    sorted.sort_by_cached_key(|id| id.to_lowercase());
+    sorted.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    sorted.chunks(LOCK_CHUNK).map(<[&str]>::to_vec).collect()
+}
+
 /// Locks the rows of the users `ids` until `tx` ends ([`lock_user`] for a
 /// write that links many people), in id order, so that two writes naming the
-/// same people queue instead of deadlocking. Missing ids lock nothing; the
+/// same people queue instead of deadlocking. Each read names at most
+/// [`LOCK_CHUNK`] ids ([`lock_chunks`]). Missing ids lock nothing; the
 /// caller reads the users' state after this, under the locks.
 ///
 /// # Errors
 /// The query fails.
 pub async fn lock_users(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, ids: &[impl AsRef<str>]) -> sqlx::Result<()> {
     let sql = "SELECT id FROM `user` WHERE id IN ({ids}) ORDER BY id FOR UPDATE";
-    crate::sql::fetch_in::<(String,), _>(&mut **tx, sql, &[], ids).await.map(|_| ())
+    for chunk in lock_chunks(ids) {
+        crate::sql::fetch_in::<(String,), _>(&mut **tx, sql, &[], &chunk).await?;
+    }
+    Ok(())
 }

@@ -9,6 +9,8 @@ pub const AT_RISK: &str = "AT_RISK";
 pub const ON_LEAVE: &str = "ON_LEAVE";
 /// `InternStatus.INACTIVE`.
 pub const INACTIVE: &str = "INACTIVE";
+/// Every `InternStatus`, in Django's order.
+pub const STATUSES: [&str; 4] = [ACTIVE, AT_RISK, ON_LEAVE, INACTIVE];
 
 /// `InternTaskStatus`, in Django's order.
 pub const TASK_STATUSES: [&str; 6] =

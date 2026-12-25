@@ -2,7 +2,9 @@
 //! dashboard/roles/bulk-assign/{role_id}/` (`UserRoleSearchAPI.get`,
 //! `UserRoleLinkManagement.get`): the active users with any link to the
 //! role, pending ones included, searched by muid and name and sorted by
-//! Django's keys. An unknown role lists nobody, as in Django.
+//! Django's keys. An unknown role lists nobody, as in Django. `PUT
+//! bulk-assign/{role_id}/` (`UserRoleLinkManagement.put`) lists the active
+//! users with no link to it, the people a bulk grant may name.
 //!
 //! Each row also says whether the user holds the role verified (W3-ROL-19:
 //! the lists counted pending links the role's `members` leaves out; the
@@ -40,16 +42,26 @@ pub const HOLDERS: List = List {
     default_order: "u.id ASC",
 };
 
-/// Active users linked to `role_id` in any way, matching `raw`'s search.
-pub fn filter(raw: Option<&str>, role_id: &str) -> Where {
+/// Active users linked to `role_id` in any way (`held`), or in none,
+/// matching `raw`'s search.
+pub fn filter(raw: Option<&str>, role_id: &str, held: bool) -> Where {
     let mut w = Where::default();
+    let link = if held {
+        "EXISTS (SELECT 1 FROM user_role_link l WHERE l.user_id = u.id AND l.role_id = ?)"
+    } else {
+        "NOT EXISTS (SELECT 1 FROM user_role_link l WHERE l.user_id = u.id AND l.role_id = ?)"
+    };
     w.and(platform::db::ACTIVE, [])
-        .and(
-            "EXISTS (SELECT 1 FROM user_role_link l WHERE l.user_id = u.id AND l.role_id = ?)",
-            [Arg::Str(role_id.to_owned())],
-        )
+        .and(link, [Arg::Str(role_id.to_owned())])
         .search(&["u.muid", "u.full_name"], PageQuery::parse(raw).search.as_deref());
     w
+}
+
+/// Rows with their profile pictures; a failed file check gives no URLs and
+/// the rows stay.
+async fn pictured(st: &RolesState, rows: &[Holder]) -> Vec<Option<String>> {
+    let pictures = st.core.media.urls(Picture::Profile, rows.iter().map(|h| h.id.clone()).collect()).await;
+    pictures.into_iter().chain(std::iter::repeat(None)).take(rows.len()).collect()
 }
 
 /// The requested page, and for each row whether its link is verified.
@@ -60,7 +72,7 @@ async fn page(
     role_id: &str,
 ) -> ApiResult<(Page<Holder>, Vec<bool>)> {
     st.core.permissions.require(user, Permission::RoleManage).await?;
-    let w = filter(raw, role_id);
+    let w = filter(raw, role_id, true);
     let page = HOLDERS.fetch::<Holder>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     let ids: Vec<&str> = page.rows.iter().map(|h| h.id.as_str()).collect();
     let sql = "SELECT DISTINCT user_id FROM user_role_link WHERE role_id = ? AND verified = 1 AND user_id IN ({ids})";
@@ -95,16 +107,33 @@ pub async fn bulk(
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
     let (page, flags) = self::page(&st, &user, raw.as_deref(), &role_id).await?;
-    let pictures = st.core.media.urls(Picture::Profile, page.rows.iter().map(|h| h.id.clone()).collect()).await;
+    let pictures = pictured(&st, &page.rows).await;
     let data: Vec<Value> = page
         .rows
         .iter()
-        // A failed file check gives no URLs; the rows stay.
-        .zip(pictures.into_iter().chain(std::iter::repeat(None)))
+        .zip(pictures)
         .zip(flags)
         .map(|((h, pic), verified)| {
             json!({"id": h.id, "muid": h.muid, "full_name": h.full_name, "profile_pic": pic, "verified": verified})
         })
+        .collect();
+    Ok(paged::respond(&data, &page.pagination))
+}
+
+/// `PUT bulk-assign/{role_id}/`: `{id, muid, full_name, profile_pic}` of
+/// the users without the role.
+pub async fn others(
+    State(st): State<RolesState>,
+    user: AuthUser,
+    Path(role_id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> ApiResult<Response> {
+    st.core.permissions.require(&user, Permission::RoleManage).await?;
+    let w = filter(raw.as_deref(), &role_id, false);
+    let page = HOLDERS.fetch::<Holder>(&st.core.pool, raw.as_deref(), &w.sql(), w.args()).await?;
+    let pictures = pictured(&st, &page.rows).await;
+    let data: Vec<Value> = (page.rows.iter().zip(pictures))
+        .map(|(h, pic)| json!({"id": h.id, "muid": h.muid, "full_name": h.full_name, "profile_pic": pic}))
         .collect();
     Ok(paged::respond(&data, &page.pagination))
 }

@@ -10,6 +10,9 @@
 mod access;
 mod board;
 mod leave;
+mod manage_access;
+mod manage_interns;
+mod manage_work;
 mod membership;
 mod minutes;
 mod overview;
@@ -25,6 +28,9 @@ use sqlx::MySqlPool;
 use tokio::sync::RwLockReadGuard;
 
 use crate::common::{Fixture, Pending, TestApp, adding_accounts, admin, drop_account, throwaway, token};
+
+/// The manage routes' prefix under `/api/v1/`.
+pub const MI: &str = "dashboard/manage-interns";
 
 /// The intern routes' prefix under `/api/v1/`.
 pub const I: &str = "dashboard/intern";

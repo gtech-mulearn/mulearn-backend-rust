@@ -23,7 +23,7 @@ use platform::user_fields;
 use serde_json::Value;
 use sqlx::MySqlPool;
 
-use crate::intern::{INTERN, INTERN_LEAD};
+use platform::permission::role::{INTERN, INTERN_LEAD};
 
 /// The most roles, or organisations, one edit may name.
 pub const MAX_LINKS: usize = 100;
