@@ -44,6 +44,7 @@ tracing.workspace = true
 [dev-dependencies]
 base64.workspace = true
 bytes.workspace = true
+calamine.workspace = true
 chrono.workspace = true
 dotenvy.workspace = true
 flate2.workspace = true

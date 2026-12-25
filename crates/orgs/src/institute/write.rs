@@ -22,7 +22,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use chrono::NaiveDateTime;
-use platform::audit::Action;
+use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::{Body, Errors};
@@ -70,7 +70,7 @@ pub fn community_message<'a>(
 
 /// A unique-key refusal (two writes of one code at once) as the code's
 /// field error, placed by `place`.
-fn unique(e: sqlx::Error, place: fn(Errors) -> ApiError) -> ApiError {
+pub(crate) fn unique(e: sqlx::Error, place: fn(Errors) -> ApiError) -> ApiError {
     match &e {
         sqlx::Error::Database(d) if d.is_unique_violation() => {
             let mut errors = Errors::default();
@@ -83,7 +83,10 @@ fn unique(e: sqlx::Error, place: fn(Errors) -> ApiError) -> ApiError {
 
 /// Gives a College its `college` row when it has none; removes it from any
 /// other type.
-async fn sync_college(
+///
+/// # Errors
+/// A failed statement.
+pub(crate) async fn sync_college(
     conn: &mut MySqlConnection,
     org_id: &str,
     kind: OrgType,
@@ -110,6 +113,81 @@ async fn sync_college(
     Ok(())
 }
 
+/// Rows per statement of [`insert`]: 10 values a row.
+pub const MANY_ROWS: usize = 500;
+
+/// Inserts every input as a new organisation by `by`, each College with its
+/// `college` row (level 0) and each with an audit row as `action`, a few
+/// multi-row statements per [`MANY_ROWS`] inputs; the new ids, in order.
+/// Shared by a create and an import.
+///
+/// # Errors
+/// A failed statement (a unique-key refusal when a code is taken).
+pub(crate) async fn insert(
+    conn: &mut MySqlConnection,
+    inputs: &[Input],
+    by: &str,
+    action: Action,
+) -> sqlx::Result<Vec<String>> {
+    let now = now_micros();
+    let ids: Vec<String> = inputs.iter().map(|_| uuid::Uuid::new_v4().to_string()).collect();
+    for (chunk, chunk_ids) in inputs.chunks(MANY_ROWS).zip(ids.chunks(MANY_ROWS)) {
+        let sql = format!(
+            "INSERT INTO organization (id, title, code, org_type, affiliation_id, district_id, updated_by, updated_at,
+                                       created_by, created_at) VALUES {}",
+            platform::sql::rows(chunk.len(), 10)
+        );
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
+        for (input, id) in chunk.iter().zip(chunk_ids) {
+            q = q.bind(id).bind(&input.title).bind(&input.code).bind(input.kind.as_str());
+            q = q.bind(&input.affiliation).bind(&input.district).bind(by).bind(now).bind(by).bind(now);
+        }
+        q.execute(&mut *conn).await?;
+        let colleges: Vec<&String> =
+            chunk.iter().zip(chunk_ids).filter(|(i, _)| i.kind == OrgType::College).map(|(_, id)| id).collect();
+        if !colleges.is_empty() {
+            let sql = format!(
+                "INSERT INTO college (id, level, org_id, updated_by, updated_at, created_by, created_at) VALUES {}",
+                platform::sql::repeat_row("(?, 0, ?, ?, ?, ?, ?)", colleges.len())
+            );
+            let q = colleges.iter().fold(sqlx::query(sqlx::AssertSqlSafe(sql)), |q, id| {
+                q.bind(uuid::Uuid::new_v4().to_string()).bind(*id).bind(by).bind(now).bind(by).bind(now)
+            });
+            q.execute(&mut *conn).await?;
+        }
+    }
+    let entries = inputs
+        .iter()
+        .zip(&ids)
+        .map(|(input, id)| Entry {
+            action,
+            actor_id: by,
+            subject_id: None,
+            ig_id: None,
+            entity_name: ENTITY,
+            entity_id: id,
+            old_data: None,
+            new_data: Some(input.audited()),
+            remarks: None,
+        })
+        .collect();
+    audit::record_many(conn, entries).await?;
+    Ok(ids)
+}
+
+/// The Discord messages for created organisations: one per community.
+pub(crate) fn hooks(inputs: &[Input]) -> Vec<String> {
+    let communities = inputs.iter().filter(|i| i.kind == OrgType::Community);
+    communities.map(|i| platform::webhook::content("community", "create", &[&i.title])).collect()
+}
+
+/// After committed creates: the signup lists are read again and Discord
+/// hears of each new community, none dropped however many an import made.
+pub(crate) fn announce(st: &OrgsState, inputs: &[Input]) {
+    st.changed();
+    st.core.webhooks.queue_all(hooks(inputs));
+}
+
 /// `POST institutes/create/`.
 pub async fn create(
     State(st): State<OrgsState>,
@@ -121,40 +199,16 @@ pub async fn create(
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let input = input::read(&mut tx, &body, "").await?.map_err(Errors::into_general_error)?;
-    let id = uuid::Uuid::new_v4().to_string();
-    let now = now_micros();
-    sqlx::query(
-        "INSERT INTO organization (id, title, code, org_type, affiliation_id, district_id, updated_by, updated_at,
-                                   created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(&input.title)
-    .bind(&input.code)
-    .bind(input.kind.as_str())
-    .bind(&input.affiliation)
-    .bind(&input.district)
-    .bind(user.id())
-    .bind(now)
-    .bind(user.id())
-    .bind(now)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| unique(e, Errors::into_general_error))?;
-    sync_college(&mut tx, &id, input.kind, user.id(), now).await?;
-    let about = About { entity: ENTITY, id: &id, subject: None };
-    trail::record(&mut tx, Action::OrgCreate, user.id(), about, None, Some(input.audited())).await?;
+    let one = std::slice::from_ref(&input);
+    insert(&mut tx, one, user.id(), Action::OrgCreate).await.map_err(|e| unique(e, Errors::into_general_error))?;
     tx.commit().await?;
-    st.changed();
-    if input.kind == OrgType::Community {
-        st.core.webhooks.general_update("community", "create", &[&input.title]);
-    }
+    announce(&st, one);
     Ok(envelope::ok_message(CREATED))
 }
 
 /// A stored organisation, as an edit or a delete finds it.
-#[derive(Debug, sqlx::FromRow)]
-pub(crate) struct Stored {
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Stored {
     /// `id`.
     pub id: String,
     /// `title`.
@@ -237,4 +291,20 @@ pub async fn edit(
         st.core.webhooks.general_update("community", action, &values);
     }
     Ok(envelope::ok_message(EDITED))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(title: &str, kind: OrgType) -> Input {
+        Input { title: title.into(), code: "c".into(), kind, affiliation: None, district: "d".into() }
+    }
+
+    #[test]
+    fn only_communities_are_announced_in_order() {
+        let inputs = [input("A", OrgType::Community), input("B", OrgType::College), input("C", OrgType::Community)];
+        assert_eq!(hooks(&inputs), ["community<|=|>create<|=|>A", "community<|=|>create<|=|>C"]);
+        assert_eq!(hooks(&[]), Vec::<String>::new());
+    }
 }

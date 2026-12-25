@@ -5,6 +5,10 @@
 //! request. Here a handler only enqueues the message (bounded queue); one
 //! background task delivers it with the same retry rules and logs failures.
 //! A full queue drops the message and counts it rather than slowing requests.
+//! A bulk job (an import of thousands of rows) queues with
+//! [`Webhooks::queue_all`] instead: a background task feeds a second queue,
+//! waiting for room, so none of its messages is dropped, and the delivery
+//! task serves request messages first, so the job never crowds them out.
 //! Each message is delivered inside the tracing span of the request that
 //! queued it, so a failure is logged with that request's id.
 //! A transactional outbox is the next step for guaranteed delivery.
@@ -19,6 +23,8 @@ use crate::config::Secret;
 const ATTEMPTS: u32 = 3;
 const MAX_WAIT: Duration = Duration::from_secs(5);
 const QUEUE: usize = 4096;
+/// Room in the bulk queue; [`Webhooks::queue_all`] waits past it.
+const BULK_QUEUE: usize = 256;
 
 /// Builds the bot's message text.
 ///
@@ -60,20 +66,22 @@ pub fn bulk_role_chunks<S: AsRef<str>>(ids: &[S]) -> Vec<String> {
 #[derive(Clone, Debug)]
 pub struct Webhooks {
     tx: Option<mpsc::Sender<(String, Span)>>,
+    bulk: Option<mpsc::Sender<(String, Span)>>,
 }
 
 impl Webhooks {
     /// Starts the delivery task, or a no-op handle when no webhook is configured.
     pub fn start(url: Option<Secret>, client: reqwest::Client) -> Self {
-        let Some(url) = url else { return Self { tx: None } };
+        let Some(url) = url else { return Self::disabled() };
         let (tx, rx) = mpsc::channel(QUEUE);
-        tokio::spawn(deliver(url, client, rx));
-        Self { tx: Some(tx) }
+        let (bulk, bulk_rx) = mpsc::channel(BULK_QUEUE);
+        tokio::spawn(deliver(url, client, rx, bulk_rx));
+        Self { tx: Some(tx), bulk: Some(bulk) }
     }
 
     /// A handle that drops everything (tests).
     pub fn disabled() -> Self {
-        Self { tx: None }
+        Self { tx: None, bulk: None }
     }
 
     /// Queues `category<|=|>action<|=|>values...`.
@@ -88,6 +96,30 @@ impl Webhooks {
         }
     }
 
+    /// Queues every message of a bulk job (texts built by [`content`]),
+    /// dropping none: a background task feeds them to the bulk queue,
+    /// waiting for room, and the caller returns at once.
+    pub fn queue_all(&self, texts: Vec<String>) {
+        if texts.is_empty() {
+            return;
+        }
+        let Some(bulk) = self.bulk.clone() else {
+            metrics::counter!("mulearn_webhook_skipped_total").increment(texts.len() as u64);
+            return;
+        };
+        let span = Span::current();
+        let feed = async move {
+            for text in texts {
+                if bulk.send((text, Span::current())).await.is_err() {
+                    tracing::error!("discord sync stopped; bulk messages dropped");
+                    metrics::counter!("mulearn_webhook_dropped_total").increment(1);
+                    return;
+                }
+            }
+        };
+        tokio::spawn(feed.instrument(span));
+    }
+
     /// Django's `bulk_role_updates`: `bulk-role<|=|>action<|=|>title<|=|>ids`
     /// for each chunk of [`bulk_role_chunks`]; nothing for no ids.
     pub fn bulk_role<S: AsRef<str>>(&self, action: &str, title: &str, user_ids: &[S]) {
@@ -97,8 +129,20 @@ impl Webhooks {
     }
 }
 
-async fn deliver(url: Secret, client: reqwest::Client, mut rx: mpsc::Receiver<(String, Span)>) {
-    while let Some((text, span)) = rx.recv().await {
+/// Delivers request messages first, then bulk ones, until both queues close.
+async fn deliver(
+    url: Secret,
+    client: reqwest::Client,
+    mut rx: mpsc::Receiver<(String, Span)>,
+    mut bulk: mpsc::Receiver<(String, Span)>,
+) {
+    loop {
+        let (text, span) = tokio::select! {
+            biased;
+            Some(next) = rx.recv() => next,
+            Some(next) = bulk.recv() => next,
+            else => break,
+        };
         send(&url, &client, &text).instrument(span).await;
     }
 }
@@ -173,6 +217,26 @@ mod tests {
         (Secret::new(url), hits)
     }
 
+    /// A webhook that answers 200 and records each message's text, in order.
+    async fn recorder() -> (Secret, Arc<std::sync::Mutex<Vec<String>>>) {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = Arc::clone(&seen);
+        let app = Router::new().route(
+            "/",
+            post(move |axum::Json(body): axum::Json<serde_json::Value>| {
+                let log = Arc::clone(&log);
+                async move {
+                    log.lock().unwrap().push(body["content"].as_str().unwrap_or_default().to_owned());
+                    StatusCode::OK
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (Secret::new(url), seen)
+    }
+
     async fn wait_for(hits: &AtomicUsize, n: usize) {
         for _ in 0..500 {
             if hits.load(SeqCst) >= n {
@@ -231,7 +295,33 @@ mod tests {
     async fn without_a_webhook_messages_are_dropped() {
         Webhooks::disabled().general_update("user", "update", &["z"]);
         let none = Webhooks::start(None, reqwest::Client::new());
-        assert!(none.tx.is_none());
+        assert!(none.tx.is_none() && none.bulk.is_none());
         none.general_update("user", "update", &["z"]);
+        none.queue_all(vec![content("user", "update", &["z"])]);
+    }
+
+    #[tokio::test]
+    async fn a_bulk_job_past_the_queue_loses_nothing_and_requests_go_first() {
+        let (url, seen) = recorder().await;
+        let hooks = Webhooks::start(Some(url), reqwest::Client::new());
+        let n = BULK_QUEUE * 3;
+        let texts: Vec<String> = (0..n).map(|i| content("community", "create", &[&i.to_string()])).collect();
+        hooks.queue_all(texts.clone());
+        hooks.queue_all(Vec::new());
+        let requests: Vec<String> = (0..20).map(|i| content("user", "update", &[&format!("now{i}")])).collect();
+        for i in 0..20 {
+            hooks.general_update("user", "update", &[&format!("now{i}")]);
+        }
+        for _ in 0..1000 {
+            if seen.lock().unwrap().len() >= n + requests.len() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let got = seen.lock().unwrap().clone();
+        assert_eq!(got.len(), n + requests.len(), "every message, none twice");
+        assert_eq!(got[..requests.len()], requests[..], "request messages go before the queued job");
+        assert_eq!(got[requests.len()..], texts[..], "and the job's in order");
     }
 }

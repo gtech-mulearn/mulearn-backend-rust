@@ -65,3 +65,10 @@ Tests: `key_tests.rs` (unit and `proptest` cases for the parser), `files_tests.r
 ## Planned change
 
 Covers move to the R2 media worker that dev already uses for other media ([ADR 0015](../../adr/0015-covers-move-to-r2-media-worker.md)). `MediaStore` will get a second backend for covers; the response fields stay URLs. Profile pictures stay as they are until their own routes move.
+
+## Spreadsheets (`sheet.rs`)
+
+- `first_sheet_cells(bytes, max_cells, take)` reads an `.xlsx` upload's first sheet one cell at a time, never as one range (a range spans every row and column from the first cell to the last). It hands `take` each cell's 0-based row, column and value, refuses past `max_cells` cells, and returns the number read. A file that is not a workbook, or has no sheet, is `Unreadable`.
+- `cell` gives a cell as openpyxl reads it: whole numbers are integers, blank cells `null`, dates their text.
+- `workbook(&[Sheet])` writes a small workbook in memory: inline strings, row 1 bold, stored (not compressed). `XLSX` is its content type.
+- Users: the achievement bulk issue (`bulk.rs`), and the organisation import and its template (`orgs::import`).

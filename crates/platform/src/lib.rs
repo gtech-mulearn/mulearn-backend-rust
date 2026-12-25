@@ -12,6 +12,7 @@
 //!   [`signed`]: short-lived tokens bound to a purpose and a subject.
 //! * [`form`]: request bodies and DRF's field rules; [`user_fields`]: the checks of a user's editable columns; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
+//! * [`sheet`]: `.xlsx` uploads read one cell at a time, and small workbooks written in memory.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
 //!   Django password hashes, Discord sync queue, datetime text; [`dateparse`]: Django's ISO date filters.
 //! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
@@ -47,6 +48,7 @@ pub mod permission;
 pub mod py;
 pub mod request_id;
 pub mod search;
+pub mod sheet;
 pub mod signed;
 pub mod sql;
 pub mod state;

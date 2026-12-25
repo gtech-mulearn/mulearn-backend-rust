@@ -128,6 +128,12 @@ pub enum Action {
     CompanyEventApprove,
     /// A company owner (or an Admin for them) rejected a company event.
     CompanyEventReject,
+    /// An organisation merged into another (`merge_organizations/`).
+    OrgMerge,
+    /// An organisation transferred into another (`transfer/`).
+    OrgTransfer,
+    /// An organisation created by an import (`import/`).
+    OrgImport,
 }
 
 impl Action {
@@ -187,6 +193,9 @@ impl Action {
             Self::CampusEventReject => "CAMPUS_EVENT_REJECT",
             Self::CompanyEventApprove => "COMPANY_EVENT_APPROVE",
             Self::CompanyEventReject => "COMPANY_EVENT_REJECT",
+            Self::OrgMerge => "ORG_MERGE",
+            Self::OrgTransfer => "ORG_TRANSFER",
+            Self::OrgImport => "ORG_IMPORT",
         }
     }
 }
@@ -342,6 +351,9 @@ mod tests {
             (Action::CampusEventReject, "CAMPUS_EVENT_REJECT"),
             (Action::CompanyEventApprove, "COMPANY_EVENT_APPROVE"),
             (Action::CompanyEventReject, "COMPANY_EVENT_REJECT"),
+            (Action::OrgMerge, "ORG_MERGE"),
+            (Action::OrgTransfer, "ORG_TRANSFER"),
+            (Action::OrgImport, "ORG_IMPORT"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

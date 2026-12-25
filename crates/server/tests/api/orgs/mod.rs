@@ -1,5 +1,6 @@
 //! Organisation routes: affiliations on both route sets, organisation
-//! records and their lists, departments and organisation requests.
+//! records and their lists, departments, organisation requests, merges,
+//! transfers, the import, the partner lists and the alias paths.
 //!
 //! Each test titles what it makes with a fresh [`mark`]; list tests give
 //! their organisations a type of their own ([`kind_of`]), which no other
@@ -7,11 +8,16 @@
 //! the test ends.
 
 mod affiliation;
+mod aliases;
 mod departments;
+mod imports;
 mod institute_deletes;
 mod institute_writes;
 mod institutes;
+mod merges;
+mod partner;
 mod requests;
+mod transfers;
 
 use axum::body::Body;
 use axum::http::Request;

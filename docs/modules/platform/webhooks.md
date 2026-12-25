@@ -25,6 +25,7 @@ Wave 0 sends three:
 
 - `Webhooks::general_update(category, action, values)` only enqueues, into a bounded queue of 4,096 messages.
 - A full queue drops the message, logs an error and counts `mulearn_webhook_dropped_total`, rather than slowing requests.
+- A bulk job (the organisation import, up to 5,000 communities) calls `Webhooks::queue_all(texts)` instead. A background task feeds the texts, in order, to a second queue of 256 and waits for room, so none is dropped and the request returns at once. The delivery task serves the request queue first, so a bulk job never delays or crowds out request messages.
 - Each message carries the tracing span of the request that queued it, and is delivered inside that span. A rejected or failed delivery is logged with the request's id and user id ([ADR 0018](../../adr/0018-request-id-on-every-request.md)).
 - Sent, failed and skipped messages are counted too.
 - Without `DISCORD_WEBHOOK_LINK`, messages are skipped.

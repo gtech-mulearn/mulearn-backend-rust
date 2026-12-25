@@ -25,6 +25,21 @@ impl Secret {
     pub fn expose(&self) -> &str {
         &self.0
     }
+
+    /// Whether `given` is the secret, compared in constant time: the
+    /// SHA-256 digests of both are compared, so the time taken says nothing
+    /// of either value or length.
+    ///
+    /// ```
+    /// let s = platform::config::Secret::new("k-1");
+    /// assert!(s.matches("k-1"));
+    /// assert!(!s.matches("k-2") && !s.matches("k-1 ") && !s.matches(""));
+    /// ```
+    pub fn matches(&self, given: &str) -> bool {
+        use sha2::{Digest, Sha256};
+        use subtle::ConstantTimeEq;
+        Sha256::digest(self.0.as_bytes()).ct_eq(&Sha256::digest(given.as_bytes())).into()
+    }
 }
 
 impl std::fmt::Debug for Secret {
@@ -66,6 +81,10 @@ pub struct Settings {
     /// The key of the authserver's internal routes (`PROTECTED_API_KEY`),
     /// which signup needs for a Google account. Unset, those signups fail.
     pub protected_api_key: Option<Secret>,
+    /// The key partners send as `protectionKey` to the organisation lists
+    /// under `protected/organisation/` (`ORG_PARTNER_API_KEY`, Rust only;
+    /// never `PROTECTED_API_KEY`). Unset, those lists refuse every caller.
+    pub org_partner_api_key: Option<Secret>,
     /// Directory that holds `user/profile/<id>.png` and `user/cover/<id>.png`.
     pub media_root: PathBuf,
     /// Discord webhook for profile change events (none: events are dropped and counted).
@@ -199,6 +218,7 @@ impl Settings {
             fr_domain_name: v.var_or("FR_DOMAIN_NAME", ""),
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
             protected_api_key: v.non_empty("PROTECTED_API_KEY").map(Secret),
+            org_partner_api_key: v.non_empty("ORG_PARTNER_API_KEY").map(Secret),
             media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),
             discord_webhook: v.non_empty("DISCORD_WEBHOOK_LINK").map(Secret),
             django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or_else(|| redis_db(1)),
@@ -295,6 +315,18 @@ mod tests {
         let s = settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap();
         assert_eq!(s.protected_api_key.as_ref().map(Secret::expose), Some("pk-9"));
         assert!(!format!("{s:?}").contains("pk-9"), "the key is redacted");
+    }
+
+    #[test]
+    fn the_partner_key_is_its_own_optional_secret() {
+        assert!(settings(&[]).unwrap().org_partner_api_key.is_none());
+        assert!(settings(&[("ORG_PARTNER_API_KEY", "")]).unwrap().org_partner_api_key.is_none());
+        let authserver = settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap();
+        assert!(authserver.org_partner_api_key.is_none(), "never the authserver's key");
+        let s = settings(&[("ORG_PARTNER_API_KEY", "op-7"), ("PROTECTED_API_KEY", "pk-9")]).unwrap();
+        let key = s.org_partner_api_key.as_ref().unwrap();
+        assert!(key.matches("op-7") && !key.matches("pk-9") && !key.matches("op-"));
+        assert!(!format!("{s:?}").contains("op-7"), "the key is redacted");
     }
 
     #[test]

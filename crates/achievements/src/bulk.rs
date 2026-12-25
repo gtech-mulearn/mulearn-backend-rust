@@ -13,13 +13,11 @@
 //! statements whatever the number of rows (W2-IGA-66).
 
 use std::collections::{HashMap, HashSet};
-use std::io::Cursor;
 
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Multipart, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use calamine::{Data, Reader, Xlsx};
 use platform::auth::AuthUser;
 use platform::db::ACTIVE;
 use platform::envelope::{self, ApiError, ApiResult, Message};
@@ -27,6 +25,7 @@ use platform::media::uploaded_file;
 use platform::permission::Permission;
 use platform::py;
 use platform::search::fold;
+use platform::sheet::{self, CellsError};
 use platform::sql::{IDS, fetch_in};
 use serde_json::{Value, json};
 
@@ -46,7 +45,7 @@ pub const BAD_HEADERS: &str = "Missing required headers. Required: ['muid', 'ach
 /// The template: openpyxl's workbook with the two headers.
 pub const TEMPLATE: &[u8] = include_bytes!("../assets/achievement_bulk_import_template.xlsx");
 /// The spreadsheet content type.
-pub const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+pub use platform::sheet::XLSX;
 
 /// One data row: its sheet row number and its two cells.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,21 +71,6 @@ pub enum SheetError {
     TooBig,
 }
 
-/// A cell as openpyxl reads it: whole numbers are integers.
-#[allow(clippy::cast_possible_truncation)]
-fn cell(d: &Data) -> Value {
-    match d {
-        Data::Empty => Value::Null,
-        Data::String(s) | Data::DateTimeIso(s) | Data::DurationIso(s) => json!(s),
-        Data::Int(i) => json!(i),
-        Data::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => json!(*f as i64),
-        Data::Float(f) => json!(f),
-        Data::Bool(b) => json!(b),
-        Data::DateTime(d) => json!(d.to_string()),
-        Data::Error(e) => json!(e.to_string()),
-    }
-}
-
 /// The rows of the workbook's first sheet whose two cells are both
 /// truthy, under the headers of row 1 (Django skips the others).
 ///
@@ -100,19 +84,12 @@ pub fn lines(bytes: &[u8]) -> Result<Vec<Line>, SheetError> {
 /// at a time, never as one range: a range spans every row and column from
 /// the first cell to the last, so two far-apart cells would need billions.
 fn lines_within(bytes: &[u8], max_cells: usize) -> Result<Vec<Line>, SheetError> {
-    let mut book = Xlsx::new(Cursor::new(bytes)).map_err(|_| SheetError::Unreadable)?;
-    let name = book.sheet_names().first().cloned().ok_or(SheetError::Unreadable)?;
-    let mut cells = book.worksheet_cells_reader(&name).map_err(|_| SheetError::Unreadable)?;
     let mut rows = Rows::default();
-    let mut read = 0;
-    while let Some(c) = cells.next_cell().map_err(|_| SheetError::Unreadable)? {
-        read += 1;
-        if read > max_cells {
-            return Err(SheetError::TooBig);
-        }
-        let (row, col) = c.get_position();
-        rows.take(row, col, cell(&Data::from(c.get_value().clone())))?;
-    }
+    sheet::first_sheet_cells(bytes, max_cells, |row, col, value| rows.take(row, col, value)).map_err(|e| match e {
+        CellsError::Unreadable => SheetError::Unreadable,
+        CellsError::TooMany => SheetError::TooBig,
+        CellsError::Refused(e) => e,
+    })?;
     rows.finish()
 }
 
@@ -382,15 +359,6 @@ mod tests {
         let big = include_bytes!("../fixtures/too_big.xlsx");
         assert_eq!(lines(big), Err(SheetError::TooBig), "200,002 cells");
         assert_eq!(lines_within(big, MAX_CELLS + 2), Ok(Vec::new()), "cells without positions, none a row to issue");
-    }
-
-    #[test]
-    fn whole_numbers_read_as_integers() {
-        assert_eq!(cell(&Data::Float(3.0)), json!(3));
-        assert_eq!(cell(&Data::Float(-2.5)), json!(-2.5));
-        assert_eq!(cell(&Data::Float(1e16)), json!(1e16));
-        assert_eq!(cell(&Data::Empty), Value::Null);
-        assert_eq!(cell(&Data::Bool(true)), json!(true));
     }
 
     #[test]

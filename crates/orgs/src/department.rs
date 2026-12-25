@@ -12,6 +12,10 @@
 //!   (W3-ORG-8: Django deleted every membership naming it, and answered 500
 //!   while a request did).
 //!
+//! Django serves each method on both paths of a pair, so `POST departments/`,
+//! `GET departments/create/`, `DELETE departments/edit/{id}/` and
+//! `PUT departments/delete/{id}/` answer as their twins.
+//!
 //! An unknown id answers [`UNKNOWN`] (W3-ORG-13: Django answered 500). A
 //! write locks its row; it and its audit row commit together (W3-ORG-26);
 //! then the signup lists are read again.
@@ -36,7 +40,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
 use crate::trail::{self, About};
-use crate::{ORGANISATION, OrgsState, on_django};
+use crate::{ORGANISATION, OrgsState};
 
 /// An unknown department id.
 pub const UNKNOWN: &str = "Invalid department id";
@@ -93,10 +97,10 @@ pub fn deleted(title: &str) -> String {
 pub fn router() -> Router<OrgsState> {
     let d = format!("{ORGANISATION}/departments");
     Router::new()
-        .route(&format!("{d}/"), get(list).post(on_django))
-        .route(&format!("{d}/create/"), post(create).get(on_django))
-        .route(&format!("{d}/edit/{{department_id}}/"), put(edit).delete(on_django))
-        .route(&format!("{d}/delete/{{department_id}}/"), delete(remove).put(on_django))
+        .route(&format!("{d}/"), get(list).post(create))
+        .route(&format!("{d}/create/"), post(create).get(list))
+        .route(&format!("{d}/edit/{{department_id}}/"), put(edit).delete(remove))
+        .route(&format!("{d}/delete/{{department_id}}/"), delete(remove).put(edit))
 }
 
 /// `GET departments/`.

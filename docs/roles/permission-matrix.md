@@ -276,8 +276,16 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 | DELETE | `dashboard/organisation/departments/delete/{department_id}/` | `organisation.manage` | No; refused while anything names the department |
 | GET | `dashboard/organisation/verify/list/` | `organisation.manage` | No |
 | POST | `dashboard/organisation/verify/{uorg_id}/` | `organisation.manage` | No; a College approval grants the requester the Student role |
+| DELETE, PUT | `dashboard/organisation/institutes/edit/{org_code}/`, `delete/{org_code}/` (the second path of each) | `organisation.manage` | No; as their twins |
+| POST, GET, DELETE, PUT | `dashboard/organisation/departments/`, `create/`, `edit/{id}/`, `delete/{id}/` (the second path of each) | `organisation.manage` | No; as their twins |
+| GET, PATCH | `dashboard/organisation/merge_organizations/{organisation_id}/` | `organisation.manage` | No |
+| POST | `dashboard/organisation/transfer/` | `organisation.manage`, or the Manage Organization capability (checked in the handler) | No |
+| POST | `dashboard/organisation/import/` | `organisation.manage` | No |
+| GET | `dashboard/organisation/base-template/` | `organisation.manage` | No |
+| GET | `protected/organisation/institutes/{organisation_type}/{district_name}/` | the `ORG_PARTNER_API_KEY` header key | No |
+| GET | `protected/organisation/get-institutes/{district_name}/` | public, 600 a minute per client | No |
 
-The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django. So do organisation merges, `transfer/`, `import/`, `base-template/` and the organisation karma routes.
+The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django. Organisation merges, `transfer/`, `import/` and `base-template/` are served (wave 4); the organisation karma routes answer 405 for every method (W3-ORG-2).
 
 ### Campus, zonal, district, enabler and home (wave 3, 73)
 

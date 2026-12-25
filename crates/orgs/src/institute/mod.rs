@@ -13,9 +13,9 @@
 //! fields: Django counted it and never listed it (its model calls the
 //! district required; the column allows `NULL`).
 //!
-//! Each method Django served on the other path of a pair (`DELETE edit/`,
-//! `PUT delete/`) stays on Django; the pairs it always failed on answer 405
-//! (W3-ORG-1).
+//! Django serves an edit and a delete on both paths of the pair, so
+//! `DELETE edit/{org_code}/` and `PUT delete/{org_code}/` answer as their
+//! twins; the methods it always failed on answer 405 (W3-ORG-1).
 
 pub mod detail;
 pub mod input;
@@ -26,7 +26,7 @@ pub mod write;
 use axum::Router;
 use axum::routing::{delete, get, post, put};
 
-use crate::{ORGANISATION, OrgsState, on_django};
+use crate::{ORGANISATION, OrgsState};
 
 /// `organization o` with its affiliation `a` and its district `d`, zone `z`,
 /// state `s` and country `c`.
@@ -47,8 +47,8 @@ pub fn router() -> Router<OrgsState> {
     let i = format!("{ORGANISATION}/institutes");
     Router::new()
         .route(&format!("{i}/create/"), post(write::create))
-        .route(&format!("{i}/edit/{{org_code}}/"), put(write::edit).delete(on_django))
-        .route(&format!("{i}/delete/{{org_code}}/"), delete(remove::delete).put(on_django))
+        .route(&format!("{i}/edit/{{org_code}}/"), put(write::edit).delete(remove::delete))
+        .route(&format!("{i}/delete/{{org_code}}/"), delete(remove::delete).put(write::edit))
         .route(&format!("{i}/info/{{org_code}}/"), get(detail::info))
         .route(&format!("{i}/prefill/{{org_code}}/"), get(detail::prefill))
         .route(&format!("{i}/{{org_type}}/"), get(list::public))

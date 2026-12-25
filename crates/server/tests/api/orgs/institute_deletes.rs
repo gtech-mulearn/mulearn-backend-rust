@@ -1,4 +1,4 @@
-//! Organisation deletes, and the routes Rust leaves to Django or refuses.
+//! Organisation deletes, and the methods Rust refuses.
 
 use axum::http::StatusCode;
 use orgs::institute::remove::{OWN, USES};
@@ -158,7 +158,7 @@ async fn every_column_naming_an_organisation_or_a_department_is_counted() {
 }
 
 #[tokio::test]
-async fn pairs_django_could_not_serve_answer_405_and_its_own_answer_404() {
+async fn methods_django_could_not_serve_answer_405() {
     let Some(t) = TestApp::start().await else { return };
     let tok = token(&admin(&t.pool).await);
     let refused = [
@@ -178,6 +178,10 @@ async fn pairs_django_could_not_serve_answer_405_and_its_own_answer_404() {
         ("POST", format!("{ORG}/departments/delete/x/")),
         ("POST", format!("{ORG}/verify/list/")),
         ("GET", format!("{ORG}/verify/x/")),
+        ("POST", format!("{ORG}/merge_organizations/x/")),
+        ("GET", format!("{ORG}/transfer/")),
+        ("GET", format!("{ORG}/import/")),
+        ("POST", format!("{ORG}/base-template/")),
     ];
     for (method, path) in refused {
         let res = t.json(method, &path, Some(&tok), &json!({})).await;
@@ -187,22 +191,12 @@ async fn pairs_django_could_not_serve_answer_405_and_its_own_answer_404() {
             "{method} {path} (W3-ORG-1)"
         );
     }
-    let on_django = [
-        ("DELETE", format!("{I}/edit/x/")),
-        ("PUT", format!("{I}/delete/x/")),
-        ("POST", format!("{ORG}/departments/")),
-        ("GET", format!("{ORG}/departments/create/")),
-        ("DELETE", format!("{ORG}/departments/edit/x/")),
-        ("PUT", format!("{ORG}/departments/delete/x/")),
-        ("POST", format!("{ORG}/merge_organizations/x/")),
-        ("POST", format!("{ORG}/transfer/")),
-        ("POST", format!("{ORG}/import/")),
-        ("GET", format!("{ORG}/base-template/")),
-        ("POST", format!("{ORG}/karma-type/create/")),
-        ("POST", format!("{ORG}/karma-log/create/")),
-    ];
-    for (method, path) in on_django {
-        let res = t.json(method, &path, Some(&tok), &json!({})).await;
-        assert_eq!(res.status, StatusCode::NOT_FOUND, "{method} {path} stays on Django: {}", res.json);
+    // Django always failed on these after writing a row (W3-ORG-2): no
+    // method is served.
+    for path in [format!("{ORG}/karma-type/create/"), format!("{ORG}/karma-log/create/")] {
+        for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            let res = t.json(method, &path, Some(&tok), &json!({"title": "x", "karma": 1})).await;
+            assert_eq!(res.status, StatusCode::METHOD_NOT_ALLOWED, "{method} {path} (W3-ORG-2): {}", res.json);
+        }
     }
 }

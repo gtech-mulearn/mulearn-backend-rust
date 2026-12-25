@@ -13,24 +13,33 @@
 //! | `institutes/delete/{org_code}/` | DELETE | Admins | [`institute::remove`] |
 //! | `departments/`, `create/`, `edit/{department_id}/`, `delete/{department_id}/` | GET, POST, PUT, DELETE | Admins | [`department`] |
 //! | `verify/list/`, `verify/{uorg_id}/` | GET, POST | Admins | [`request`] |
+//! | `merge_organizations/{organisation_id}/` | GET, PATCH | Admins | [`merge`] |
+//! | `transfer/` | POST | Admins, Manage Organization holders | [`merge::transfer`] |
+//! | `import/`, `base-template/` | POST, GET | Admins | [`import`] |
+//! | `protected/organisation/institutes/{type}/{district_name}/` | GET | partner key | [`partner`] |
+//! | `protected/organisation/get-institutes/{district_name}/` | GET | public, per-client limit | [`partner`] |
 //! | `dashboard/affiliation/`, `{affiliation_id}/` | GET, POST, PUT, DELETE | Admins | [`affiliation`] |
 //! | `affiliation/list/`, `institutes/org/affiliation/show/`, `create/`, `edit/{id}/`, `delete/{id}/` | GET, POST, PUT, DELETE | Admins | [`affiliation`] |
 //!
-//! Merges, transfers, the import and its template, the organisation karma
-//! routes and the methods Django serves on a second path with no caller stay
-//! on Django ([`on_django`]).
+//! Nothing stays on Django. The organisation karma routes
+//! (`karma-type/create/`, `karma-log/create/`) always failed there
+//! (W3-ORG-2) and are not served, so they answer 405, as every method
+//! Django always failed on does.
 #![forbid(unsafe_code)]
 
 pub mod affiliation;
 pub mod department;
+pub mod import;
 pub mod institute;
 pub mod kind;
+pub mod merge;
+pub mod partner;
 pub mod request;
 pub mod trail;
 
 use axum::Router;
+use axum::routing::MethodRouter;
 use platform::Core;
-use platform::envelope::ApiError;
 use platform::throttle::Limiter;
 
 /// State of the organisation routes.
@@ -71,11 +80,17 @@ pub fn router(state: OrgsState) -> Router {
         .merge(institute::router())
         .merge(department::router())
         .merge(request::router())
+        .merge(merge::router())
+        .merge(import::router())
+        .merge(partner::router())
+        .merge(refused())
         .with_state(state)
 }
 
-/// A method Django serves on a path Rust serves too, kept on Django: named
-/// so the route answers as a route Rust does not serve, not 405.
-pub async fn on_django() -> ApiError {
-    ApiError::NotFound
+/// The organisation karma routes Django always failed on, after writing a
+/// row (W3-ORG-2): known paths with no method, so each answers 405.
+fn refused() -> Router<OrgsState> {
+    Router::new()
+        .route(&format!("{ORGANISATION}/karma-type/create/"), MethodRouter::new())
+        .route(&format!("{ORGANISATION}/karma-log/create/"), MethodRouter::new())
 }

@@ -28,6 +28,8 @@ pub mod kind {
     pub const PUSH_NOTIFICATIONS: &str = "Push Notifications";
     /// `ManagementType.ACHIEVEMENT_MANAGEMENT`: achievement administration.
     pub const ACHIEVEMENT_MANAGEMENT: &str = "Achievement Management";
+    /// `ManagementType.MANAGE_ORGANIZATION`: organisation transfers.
+    pub const MANAGE_ORGANIZATION: &str = "Manage Organization";
 }
 
 /// Django's `_DYNAMIC_ACCESS_VERSION_KEY` (stored under [`DjangoCache::key`]).

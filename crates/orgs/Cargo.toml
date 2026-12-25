@@ -1,6 +1,6 @@
 [package]
 name = "orgs"
-description = "μLearn organisations: organisation records and their lists, departments, organisation requests and affiliations."
+description = "μLearn organisations: organisation records and their lists, departments, organisation requests, affiliations, merges, transfers, the import and the partner lists."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,8 +15,10 @@ chrono.workspace = true
 platform.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+tokio.workspace = true
 users.workspace = true
 uuid.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true
