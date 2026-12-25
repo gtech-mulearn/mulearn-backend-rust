@@ -341,6 +341,12 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `enabler.workspace` | Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])` |
 | `role.manage` | Admins (everywhere) | api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])` |
 | `organisation.manage` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor (a data role) by its approved scopes and `CampusIGLead` titles in the handler |
+| `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
+| `catalog.manage` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
+| `settings.manage` | Admins (everywhere) | api/dashboard/feature/feature_views.py `@role_required([ADMIN])` |
+| `problem_statement.admin` | Admins (everywhere) | api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])` |
+| `company.workspace` | Company (everywhere) | Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

@@ -6,7 +6,8 @@
 //! audit row commit or roll back together, as in Django. The `TASK_*` values
 //! exist in the column's ENUM only from db-scripts alter 1.99, and the user
 //! administration values (`USER_*`, `ROLE_LINK_*`, `ORG_LINK_VERIFY`) only
-//! from alter 2.00; without them MySQL (strict mode) refuses the row and the
+//! from alter 2.00 (the wave 3 values from 2.02, the wave 4a values from
+//! 2.03); without them MySQL (strict mode) refuses the row and the
 //! whole write fails.
 
 use chrono::NaiveDateTime;
@@ -79,6 +80,42 @@ pub enum Action {
     OrgDelete,
     /// An organisation request approved or rejected.
     OrgVerify,
+    /// An event created.
+    EventCreate,
+    /// An event edited, cancelled, featured or its co-owners and collaborators changed.
+    EventUpdate,
+    /// An event deleted.
+    EventDelete,
+    /// An event approved or rejected at any review tier.
+    EventReview,
+    /// A learning circle deleted.
+    CircleDelete,
+    /// A project deleted.
+    ProjectDelete,
+    /// A problem statement deleted.
+    ProblemStatementDelete,
+    /// A problem statement published or unpublished.
+    ProblemStatementPublish,
+    /// A task channel created.
+    ChannelCreate,
+    /// A task channel edited.
+    ChannelUpdate,
+    /// A task channel deleted.
+    ChannelDelete,
+    /// A skill created.
+    SkillCreate,
+    /// A skill edited.
+    SkillUpdate,
+    /// A skill deleted.
+    SkillDelete,
+    /// A category created.
+    CategoryCreate,
+    /// A category edited.
+    CategoryUpdate,
+    /// A category deleted.
+    CategoryDelete,
+    /// A feature flag or app version key changed.
+    SettingUpdate,
 }
 
 impl Action {
@@ -114,6 +151,24 @@ impl Action {
             Self::OrgUpdate => "ORG_UPDATE",
             Self::OrgDelete => "ORG_DELETE",
             Self::OrgVerify => "ORG_VERIFY",
+            Self::EventCreate => "EVENT_CREATE",
+            Self::EventUpdate => "EVENT_UPDATE",
+            Self::EventDelete => "EVENT_DELETE",
+            Self::EventReview => "EVENT_REVIEW",
+            Self::CircleDelete => "CIRCLE_DELETE",
+            Self::ProjectDelete => "PROJECT_DELETE",
+            Self::ProblemStatementDelete => "PROBLEM_STATEMENT_DELETE",
+            Self::ProblemStatementPublish => "PROBLEM_STATEMENT_PUBLISH",
+            Self::ChannelCreate => "CHANNEL_CREATE",
+            Self::ChannelUpdate => "CHANNEL_UPDATE",
+            Self::ChannelDelete => "CHANNEL_DELETE",
+            Self::SkillCreate => "SKILL_CREATE",
+            Self::SkillUpdate => "SKILL_UPDATE",
+            Self::SkillDelete => "SKILL_DELETE",
+            Self::CategoryCreate => "CATEGORY_CREATE",
+            Self::CategoryUpdate => "CATEGORY_UPDATE",
+            Self::CategoryDelete => "CATEGORY_DELETE",
+            Self::SettingUpdate => "SETTING_UPDATE",
         }
     }
 }
@@ -245,6 +300,24 @@ mod tests {
             (Action::OrgUpdate, "ORG_UPDATE"),
             (Action::OrgDelete, "ORG_DELETE"),
             (Action::OrgVerify, "ORG_VERIFY"),
+            (Action::EventCreate, "EVENT_CREATE"),
+            (Action::EventUpdate, "EVENT_UPDATE"),
+            (Action::EventDelete, "EVENT_DELETE"),
+            (Action::EventReview, "EVENT_REVIEW"),
+            (Action::CircleDelete, "CIRCLE_DELETE"),
+            (Action::ProjectDelete, "PROJECT_DELETE"),
+            (Action::ProblemStatementDelete, "PROBLEM_STATEMENT_DELETE"),
+            (Action::ProblemStatementPublish, "PROBLEM_STATEMENT_PUBLISH"),
+            (Action::ChannelCreate, "CHANNEL_CREATE"),
+            (Action::ChannelUpdate, "CHANNEL_UPDATE"),
+            (Action::ChannelDelete, "CHANNEL_DELETE"),
+            (Action::SkillCreate, "SKILL_CREATE"),
+            (Action::SkillUpdate, "SKILL_UPDATE"),
+            (Action::SkillDelete, "SKILL_DELETE"),
+            (Action::CategoryCreate, "CATEGORY_CREATE"),
+            (Action::CategoryUpdate, "CATEGORY_UPDATE"),
+            (Action::CategoryDelete, "CATEGORY_DELETE"),
+            (Action::SettingUpdate, "SETTING_UPDATE"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

@@ -103,6 +103,18 @@ pub enum Permission {
     RoleManage,
     /// Organisation administration: organisations, affiliations, departments, organisation requests.
     OrgManage,
+    /// Create events and manage one's own (with the event's owners and co-owners); approved mentors and `CampusIGLead` titles are added by the handler.
+    EventCreate,
+    /// The admin tier of the event review queue, and featuring events.
+    EventReview,
+    /// Create, edit and delete skills, categories and task channels.
+    CatalogManage,
+    /// Feature flags and the app version keys.
+    SettingsManage,
+    /// Every problem statement: create, edit, re-link, publish, delete, remove interactions.
+    ProblemStatementAdmin,
+    /// Company staff pages; the handler adds the verified company the caller may act for.
+    CompanyWorkspace,
 }
 
 impl Permission {
@@ -130,6 +142,12 @@ impl Permission {
         Self::EnablerWorkspace,
         Self::RoleManage,
         Self::OrgManage,
+        Self::EventCreate,
+        Self::EventReview,
+        Self::CatalogManage,
+        Self::SettingsManage,
+        Self::ProblemStatementAdmin,
+        Self::CompanyWorkspace,
     ];
 
     /// The rule that grants it.
