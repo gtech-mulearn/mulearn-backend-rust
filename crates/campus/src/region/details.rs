@@ -11,6 +11,11 @@
 //!   ([`crate::scope::totals`], W3-ZD-3), from a ranking kept [`crate::RANKS_TTL`] in this process (Django's
 //!   ranking keys in Redis are never read or written).
 //!
+//! The figures are kept [`crate::RANKS_TTL`] too, per region (and per caller for a zone, whose lead is the
+//! caller), built once for callers arriving together ([`kept`]): a zone's aggregate reads every member's
+//! wallet and month of logs, about 150 ms of MySQL for 6,000 members, so the figures and the rank are at
+//! most a minute old instead of summed on every request.
+//!
 //! The zonal lead is the caller, as in Django. The district lead is the district's member holding a verified,
 //! active District Campus Lead link, the oldest such link first, then by name (Django took any link, by link
 //! id: W3-ZD-5).
@@ -103,6 +108,37 @@ pub async fn figures(
     platform::bind_args!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), args).fetch_one(pool).await
 }
 
+/// What a region's [`Figures`] are kept under: the kind, the region's id and, for a zone, the caller.
+pub type Key = (Kind, String, Option<String>);
+
+/// The key of `caller`'s figures of `kind` at `home`: a zone's lead is the caller, so a zone's figures are
+/// kept per caller; a district's are shared.
+///
+/// ```
+/// use campus::region::Kind;
+/// use campus::region::details::key;
+/// use campus::scope::Home;
+/// let home = Home { college: "c".into(), district_id: "d".into(), district: "D".into(), zone_id: "z".into(), zone: "Z".into() };
+/// assert_eq!(key(Kind::Zone, &home, "me"), (Kind::Zone, "z".to_owned(), Some("me".to_owned())));
+/// assert_eq!(key(Kind::District, &home, "me"), (Kind::District, "d".to_owned(), None));
+/// ```
+pub fn key(kind: Kind, home: &Home, caller: &str) -> Key {
+    (kind, kind.region_id(home).to_owned(), (kind == Kind::Zone).then(|| caller.to_owned()))
+}
+
+/// The region's [`Figures`] from the state's cache, summed for this month on a miss.
+///
+/// # Errors
+/// A failed query (500).
+pub async fn kept(st: &CampusState, kind: Kind, home: &Home, caller: &str) -> ApiResult<Figures> {
+    let (pool, scope, me) = (st.core.pool.clone(), kind.scope(home), caller.to_owned());
+    platform::memo::get_or_build(&st.figures, key(kind, home, caller), "region figures", async move {
+        let month = platform::time::month_range(chrono::Utc::now().naive_utc());
+        figures(&pool, kind, &scope, &me, month).await
+    })
+    .await
+}
+
 /// The answer's fields, in Django's order.
 ///
 /// ```
@@ -158,9 +194,7 @@ pub async fn ranking(st: &CampusState, group: Group) -> ApiResult<Arc<Vec<totals
 /// `GET zonal-details/` or `GET district-details/`.
 pub async fn read(kind: Kind, st: &CampusState, user: &AuthUser) -> ApiResult<Response> {
     let home = home_of(st, user, kind).await?;
-    let scope = kind.scope(&home);
-    let month = platform::time::month_range(chrono::Utc::now().naive_utc());
-    let figures = figures(&st.core.pool, kind, &scope, user.id(), month).await?;
+    let figures = kept(st, kind, &home, user.id()).await?;
     let rank = totals::position(&ranking(st, kind.group()).await?, kind.region_id(&home));
     Ok(envelope::ok(&body(kind, &home, rank, &figures)))
 }

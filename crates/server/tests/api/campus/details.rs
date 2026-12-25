@@ -162,3 +162,31 @@ async fn karma_is_zero_without_a_wallet() {
     assert!(body["rank"].as_u64() > Some(1), "{body}");
     w.finish().await;
 }
+
+#[tokio::test]
+async fn the_figures_are_kept_a_minute_per_region() {
+    let Some(t) = TestApp::start().await else { return };
+    let mut w = World::new(&t.pool, "kept").await;
+    let zone = w.zone("z", "W3ZD Kept").await;
+    let district = w.district("d", "W3ZD Kept District", &zone).await;
+    let college = w.college("c", "W3ZDKEPT", &district).await;
+    let (_, zonal) = w.lead(Kind::Zone, "W3ZD Kept Zonal", &college).await;
+    let (_, other_zonal) = w.lead(Kind::Zone, "W3ZD Kept Other", &college).await;
+    let (_, district_lead) = w.lead(Kind::District, "W3ZD Kept District Lead", &college).await;
+    let figures = |b: &serde_json::Value| (b["karma"].clone(), b["total_members"].clone(), b["active_members"].clone());
+    let zone_before = figures(t.get("dashboard/zonal/zonal-details/", Some(&zonal)).await.ok());
+    let district_before = figures(t.get("dashboard/district/district-details/", Some(&district_lead)).await.ok());
+    assert_eq!(zone_before, (json!(0), json!(3), json!(0)));
+
+    let late = w.member("W3ZD Kept Late", &college).await;
+    w.wallet(&late, 40).await;
+    w.log(&late, true, w.now).await;
+    let res = t.get("dashboard/zonal/zonal-details/", Some(&zonal)).await;
+    assert_eq!((figures(res.ok()), &res.ok()["zonal_lead"]), (zone_before, &json!("W3ZD Kept Zonal")), "kept");
+    let res = t.get("dashboard/district/district-details/", Some(&district_lead)).await;
+    assert_eq!(figures(res.ok()), district_before, "kept");
+    let res = t.get("dashboard/zonal/zonal-details/", Some(&other_zonal)).await;
+    let body = res.ok();
+    assert_eq!((figures(body), &body["zonal_lead"]), ((json!(40), json!(4), json!(1)), &json!("W3ZD Kept Other")));
+    w.finish().await;
+}

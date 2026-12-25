@@ -1,6 +1,8 @@
 //! Campus pages (wave 3): the verified-college and region scope with the one membership query
-//! ([`scope`]), the zonal and district dashboards ([`region`]), the enabler workspace ([`enabler`]) and the
-//! campus pages of one college ([`college`]).
+//! ([`scope`]), the zonal and district dashboards ([`region`]), the enabler workspace ([`enabler`]), the
+//! campus pages of one college ([`college`]), the campus role writes ([`manage`]), the IG chapters
+//! ([`chapters`]), the college's groups, circles, events and charts ([`activity`]), its social links and
+//! showcase ([`social`]) and its sessions ([`sessions`]). One staff gate ([`staff`]) serves them all.
 //!
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
@@ -44,8 +46,9 @@ use platform::throttle::Limiter;
 
 use crate::scope::totals::{Group, Total};
 
-/// How long a ranking of every zone or every district is kept before it is summed again. Django kept its
-/// (wrongly grouped) ranking 15 minutes in Redis; here one aggregate per kind a minute at most.
+/// How long a ranking of every zone or every district, and a region's details figures, are kept before they
+/// are summed again. Django kept its (wrongly grouped) ranking 15 minutes in Redis; here one aggregate per kind
+/// (and per region) a minute at most.
 pub const RANKS_TTL: Duration = Duration::from_mins(1);
 
 /// State of the campus routes.
@@ -55,6 +58,8 @@ pub struct CampusState {
     pub core: Core,
     /// Every zone's or district's member karma, ranked ([`RANKS_TTL`]).
     pub ranks: Cache<Group, Arc<Vec<Total>>>,
+    /// A zone's or district's details figures ([`RANKS_TTL`], [`region::details::kept`]).
+    pub figures: Cache<region::details::Key, region::details::Figures>,
     /// Region CSV downloads per user ([`region::EXPORTS`]).
     pub exports: Limiter,
     /// Campus chart answers ([`activity::analytics::TTL`]).
@@ -70,6 +75,7 @@ impl CampusState {
         Self {
             core,
             ranks: Cache::builder().max_capacity(2).time_to_live(RANKS_TTL).build(),
+            figures: Cache::builder().max_capacity(10_000).time_to_live(RANKS_TTL).build(),
             exports,
             analytics: activity::analytics::cache(),
         }

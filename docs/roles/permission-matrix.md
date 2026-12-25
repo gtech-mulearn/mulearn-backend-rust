@@ -4,7 +4,7 @@ Part 1 lists every route Rust serves today, with its access and the ways roles c
 
 Access words are defined in [README.md](README.md#how-access-is-decided).
 
-## 1. Routes served by Rust (waves 0 to 2)
+## 1. Routes served by Rust (waves 0 to 3)
 
 ### Identity (4)
 
@@ -278,6 +278,40 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 | POST | `dashboard/organisation/verify/{uorg_id}/` | `organisation.manage` | No; a College approval grants the requester the Student role |
 
 The method and path pairs Django routed that always failed answer 405 (W3-ROL-1, W3-ORG-1). Granting roles (`user-role/` POST and DELETE, `bulk-assign/{role_id}/` POST and PUT, `bulk-assign-excel/`, `base-template/`) stays on Django. So do organisation merges, `transfer/`, `import/`, `base-template/` and the organisation karma routes.
+
+### Campus, zonal, district, enabler and home (wave 3, 73)
+
+The caller's college is their newest verified College link; a zone or district is that college's (owner default Q-B1). Members are verified College links of active accounts, each person once.
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `dashboard/zonal/zonal-details/`, `top-districts/`, `student-level/`, `student-details/`, `student-details/csv/`, `college-details/`, `college-details/csv/` | `zonal.dashboard`, own zone | No |
+| GET | `dashboard/district/district-details/`, `top-campus/`, `student-level/`, `student-details/`, `student-details/csv/`, `college-details/`, `college-details/csv/` | `district.dashboard`, own district | No |
+| GET | `dashboard/enabler/home-summary/`, `reports/`, `campuses/`, `campuses/{campus_id}/review/` | `enabler.workspace`, own verified campuses | No |
+| GET, POST, PATCH, DELETE | `dashboard/enabler/campuses/{campus_id}/notes/` | `enabler.workspace`, own notes | No |
+| GET | `dashboard/campus/home-summary/`, `member-funnel/`, `circle-health/`, `recent-activity/` | login, own college | No |
+| GET | `dashboard/campus/campus-list/`, `student-level/`, `student-level/{org_id}/`, `weekly-karma/`, `weekly-karma/{org_id}/` | login | No |
+| GET | `dashboard/campus/campus-details/`, `student-details/`, `student-details/csv/`, `students/{muid}/activity/` | `campus.read` or an approved campus mentor, own college | No |
+| GET | `dashboard/campus/{org_id}/`, `{org_id}/karma-by-cluster/`, `{org_id}/leaderboard/` | login, any college | Yes: the college's staff also see dates, graduation year, department and the alumni flag, and may filter and sort by them (owner default B-Q3) |
+| PATCH | `dashboard/campus/change-student-type/{member_id}/` | `campus.manage`, own college | No |
+| POST | `dashboard/campus/transfer-lead-role/`, `transfer-enabler-role/` | the college's Campus Lead (owner default B-Q2) | No |
+| GET, POST | `dashboard/campus/transfer-ig-role/` | `campus.manage`, own college | No |
+| GET, POST | `dashboard/campus/execom/`, `execom/roles/` | `campus.read` or campus mentor (GET), `campus.manage` (POST) | No; grants take directory titles or Enabler, never a fixed title or an IG pattern |
+| GET | `dashboard/campus/execom/search/` | `campus.read` or campus mentor | No |
+| DELETE | `dashboard/campus/execom/{member_id}/` | `campus.manage`, own college | No; execom-flagged links of current members only, never the Campus Lead or Lead Enabler |
+| POST | `dashboard/campus/assign-mentor/` | `campus.manage`, own college | No |
+| GET, POST | `dashboard/campus/ig-chapters/` | `campus.read` or campus mentor (GET), `campus.manage` (POST) | No |
+| PATCH, DELETE | `dashboard/campus/ig-chapters/{chapter_id}/` | `campus.manage`, own college | No |
+| POST, DELETE | `dashboard/campus/ig-chapters/{chapter_id}/join/`, `leave/` | login, a member of the chapter's college | No |
+| GET | `dashboard/campus/igs/`, `igs/{ig_id}/members/`, `learning-circles/`, `learning-circles/{circle_id}/members/`, `events/`, `events/distribution/`, `analytics/karma-trend/`, `analytics/growth/` | `campus.read` or campus mentor, own college | No |
+| PUT | `dashboard/campus/social-links/` | `campus.manage`, own college | No |
+| DELETE | `dashboard/campus/social-links/{link_id}/` | `campus.manage`, own college | No |
+| GET, PATCH | `dashboard/campus/showcase/` | `campus.read` or campus mentor (GET), `campus.manage` (PATCH) | No |
+| GET | `dashboard/campus/sessions/list/` | login, with a verified college | Yes: Admins, the college's Campus Lead and Lead Enabler and its approved campus mentors see every status and meeting link |
+| GET | `dashboard/home/learner/summary/`, `dashboard/home/learner/streak/` | login, own data | No |
+| GET | `public/enablers/` | public, 60 a minute per client | No |
+
+A refusal for a missing role is 403 with Django's text (owner default B-Q9; Django's campus staff check answered 400). The method and path pairs Django routed that always failed answer 405 (W3-CMP-1, W3-CMP-2), among them `dashboard/campus/student-list/`.
 
 ### Permissions
 
