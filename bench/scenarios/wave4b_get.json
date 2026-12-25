@@ -1,5 +1,5 @@
 {
- "about": "Wave 4b (organisation leftovers, companies, mentors) GET workload on a copy of mu_parity (the dev clone: 5 verified companies, 40 jobs, 215 mentor applications, 661 sessions). 14 cheap routes x1,000 requests, 15 lists and dashboards x160. The owner owns company-3, the mentor user is an approved IG mentor, the admin the oldest verified Admin. Writes, the xlsx template and the partner-key routes are left out. BENCH_SOURCE_DB=mu_parity scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave4b_get.json",
+ "about": "Wave 4b (organisation leftovers, companies, mentors, career lab) GET workload on a copy of mu_parity (the dev clone: 5 verified companies, 40 jobs, 215 mentor applications, 661 sessions, 30 career lab hirings). 15 cheap routes x1,000 requests, 17 lists, dashboards and exports x160. The owner owns company-3, the mentor user is an approved IG mentor, the admin the oldest verified Admin. Writes, the xlsx template and the partner-key routes are left out. BENCH_SOURCE_DB=mu_parity scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave4b_get.json",
  "concurrency": 16,
  "ids": {
   "learner": [
@@ -33,6 +33,10 @@
   "job": [
    "company_jobs",
    "795a7c0d-fadf-48ea-ae76-50e9ff5fd538"
+  ],
+  "hiring": [
+   "hiring",
+   "1eaa74ac-7f3c-4273-8b1c-ed95691cd20a"
   ]
  },
  "scenarios": [
@@ -133,6 +137,13 @@
    "n": 1000,
    "path": "api/v1/dashboard/mentor/public/availability/{user_mentor}/",
    "auth": "learner"
+  },
+  {
+   "name": "career lab hiring detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/career-lab/hiring/{hiring}/",
+   "auth": "admin"
   },
   {
    "name": "affiliation_show",
@@ -238,6 +249,20 @@
    "n": 160,
    "path": "api/v1/dashboard/mentor/analytics/personal/",
    "auth": "mentor_user"
+  },
+  {
+   "name": "career lab hiring list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/career-lab/hiring/",
+   "auth": "admin"
+  },
+  {
+   "name": "career lab hiring csv",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/career-lab/hiring/csv/",
+   "auth": "admin"
   }
  ]
 }
