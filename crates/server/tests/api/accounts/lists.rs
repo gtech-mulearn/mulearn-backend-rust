@@ -214,8 +214,16 @@ async fn places(t: &TestApp, terms: &[&str]) -> Value {
 async fn the_place_search_is_limited_per_client() {
     let Some(t) = TestApp::start().await else { return };
     let path = format!("{R}/location/?q=District%202");
-    for _ in 0..accounts::location::RATE.limit {
-        t.get(&path, None).await.ok();
+    let rate = accounts::location::RATE;
+    // The limiter refills continuously (one search a second at 60/min), so a
+    // slow machine earns back a few while the burst is sent: allow for them.
+    let start = std::time::Instant::now();
+    let mut served = 0;
+    while t.get(&path, None).await.status != StatusCode::TOO_MANY_REQUESTS {
+        served += 1;
+        assert!(served <= rate.limit * 2, "never throttled after {served} searches");
     }
-    assert_eq!(t.get(&path, None).await.status, StatusCode::TOO_MANY_REQUESTS);
+    let refilled = (start.elapsed().as_secs_f64() * f64::from(rate.limit) / rate.period.as_secs_f64()).ceil();
+    assert!(served >= rate.limit, "throttled after only {served} searches");
+    assert!(f64::from(served) <= f64::from(rate.limit) + refilled, "{served} served, {refilled} refilled");
 }

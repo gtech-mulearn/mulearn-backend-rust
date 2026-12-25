@@ -23,7 +23,7 @@ use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::Body;
 use platform::permission::role;
 
-use super::{CAMPUS_TIER, Tier, approve, mentor_reach, not_own, reason, reason_required, reject};
+use super::{CAMPUS_TIER, Tier, approve, mentor_reach, own_event, reason, reason_required, reject};
 use crate::EventsState;
 use crate::dash::status::{self, PENDING_CAMPUS, PENDING_MENTOR};
 use crate::dash::{access, load, not_found};
@@ -68,7 +68,9 @@ pub async fn mentor_approve(
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     let (tx, ev, to) = mentor_checks(&st, &user, &id, "approve").await?;
-    not_own(&ev, user.id())?;
+    if let Some(refused) = own_event(&ev.created_by, user.id()) {
+        return Ok(refused);
+    }
     approve(&st.core, tx, &ev, user.id(), Tier::Mentor, to).await?;
     Ok(envelope::ok_message(APPROVED))
 }
@@ -115,7 +117,9 @@ pub async fn campus_approve(
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     let (tx, ev) = campus_checks(&st, &user, &id, "approve").await?;
-    not_own(&ev, user.id())?;
+    if let Some(refused) = own_event(&ev.created_by, user.id()) {
+        return Ok(refused);
+    }
     let to = status::terminal(
         status::campus_next(&ev.organiser_type),
         ev.start_datetime,
@@ -169,7 +173,9 @@ pub async fn company_approve(
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     let (mut tx, ev) = company_event(&st, &id).await?;
-    not_own(&ev, user.id())?;
+    if let Some(refused) = own_event(&ev.created_by, user.id()) {
+        return Ok(refused);
+    }
     company_owner(&st, &mut tx, &user, &ev, "approve").await?;
     approve(&st.core, tx, &ev, user.id(), Tier::Company, status::PENDING_ADMIN).await?;
     Ok(envelope::ok_message(APPROVED))

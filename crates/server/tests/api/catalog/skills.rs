@@ -133,7 +133,7 @@ async fn reads_keep_djangos_shapes_and_sort_only_by_listed_fields() {
     for path in [format!("{P}/nope/"), format!("{P}/nope/tasks/")] {
         let res = t.get(&path, Some(&tok)).await;
         assert_eq!((res.status, res.json["statusCode"].clone()), (StatusCode::NOT_FOUND, json!(404)));
-        assert_eq!(res.general(), Some("No Skill matches the given query."));
+        assert_eq!(res.general(), Some("Not found."));
     }
     for path in [format!("{P}/"), format!("{P}/dropdown/"), format!("{P}/{}/", ids[0])] {
         assert_eq!(t.get(&path, None).await.json["statusCode"], 1000, "{path}");

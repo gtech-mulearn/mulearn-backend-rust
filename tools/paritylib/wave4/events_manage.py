@@ -17,8 +17,8 @@ from .common import ACTIVE, NEW, admin, adder, at, both, fixed, iso, learners, m
 from .events_dash import E, ig_mentor, one, one_college_cl
 
 KEYS = ("draft", "pub", "edit_pub", "admin_ok", "admin_rej", "feature", "mentor_ok", "mentor_off", "mentor_campus",
-        "campus_ok", "campus_loose", "campus_self", "campus_rej", "company_ok", "company_self", "company_rej", "karma",
-        "ended", "hidden")
+        "mentor_rej", "campus_ok", "campus_loose", "campus_self", "campus_rej", "company_ok", "company_self", "company_rej",
+        "karma", "ended", "hidden")
 
 
 def event_manage_fixtures(db: str, seed: int) -> dict:
@@ -28,7 +28,10 @@ def event_manage_fixtures(db: str, seed: int) -> dict:
                         AND NOT EXISTS (SELECT 1 FROM user_role_link x JOIN role xr ON xr.id = x.role_id
                                         WHERE x.user_id = u.id AND xr.title IN ('Admins', 'Mentor', 'Campus Lead'))
                         GROUP BY u.id, u.muid ORDER BY u.id DESC""", seed)
-    iglead = one(db, f"""SELECT u.id, u.muid, ig.id FROM user u JOIN user_role_link rl ON rl.user_id = u.id AND rl.verified = 1
+    # The IG lead answers the IG invite, so the link must be held (verified, active, not revoked): with an inactive
+    # one both servers refuse and the accept is never exercised.
+    iglead = one(db, f"""SELECT u.id, u.muid, ig.id FROM user u JOIN user_role_link rl ON rl.user_id = u.id
+                         AND rl.verified = 1 AND rl.is_active = 1 AND rl.revoked_at IS NULL
                          JOIN role r ON r.id = rl.role_id JOIN interest_group ig ON CONCAT(ig.code, ' IGLead') = r.title
                          WHERE {ACTIVE} ORDER BY u.id""", seed)
     company = one(db, """SELECT c.org_id, u.id, u.muid FROM company c JOIN user u ON u.id = c.company_user_id
@@ -60,6 +63,7 @@ def event_rows(fx: dict, seed: int) -> list[tuple]:
             ("mentor_ok", "pending_mentor_approval", "global_ig", "global", None, None, fx["mentor"][2], o, {}),
             ("mentor_off", "pending_mentor_approval", "global_ig", "global", None, None, fx["mentor_off"][2], o, {}),
             ("mentor_campus", "pending_mentor_approval", "campus", "campus", college, college, None, o, {}),
+            ("mentor_rej", "pending_mentor_approval", "global_ig", "global", None, None, fx["mentor"][2], o, {}),
             ("campus_ok", "pending_campus_approval", "campus", "campus", college, college, None, o, {}),
             ("campus_loose", "pending_campus_approval", "campus", "campus", fx["far"], fx["far"], None, o, {}),
             ("campus_self", "pending_campus_approval", "campus", "campus", college, college, None, cl, {}),
@@ -131,15 +135,16 @@ def event_manage_requests(fx: dict, seed: int) -> list[dict]:
     add("w manage owner", "GET", "manage/", "owner")
     d = f"manage/{i['draft']}/"
     add("w manage-detail draft", "GET", d, "owner")
-    add("w put draft", "PUT", d, "owner", {**body, "title": f"{t} draft edited"})
-    add("w patch draft", "PATCH", d, "owner", {"description": "patched"})
-    add("w patch featured", "PATCH", d, "owner", {"is_featured": True})
+    add("w put draft", "PUT", d, "owner", {**body, "title": f"{t} draft edited"}, mask=NEW)
+    add("w patch draft", "PATCH", d, "owner", {"description": "patched"}, mask=NEW)
+    add("w patch featured", "PATCH", d, "owner", {"is_featured": True}, mask=NEW)
     add("w patch bad dates", "PATCH", d, "owner", {"end_datetime": iso(days=1)})
     add("w patch stranger", "PATCH", d, "stranger", {"title": "hijack"})
     add("w publish draft", "POST", f"{d}publish/", "owner")
     add("w publish again", "POST", f"{d}publish/", "owner")
     add("w publish published", "POST", f"{m}publish/", "owner")
-    add("w patch published title", "PATCH", f"manage/{i['edit_pub']}/", "owner", {"title": f"{t} retitled event"})
+    add("w patch published title", "PATCH", f"manage/{i['edit_pub']}/", "owner", {"title": f"{t} retitled event"},
+        mask=NEW)
 
     add("w detail pub learner", "GET", f"{pub}/", "learner")
     add("w detail karma learner", "GET", f"{i['karma']}/", "learner")
@@ -172,9 +177,9 @@ def event_manage_requests(fx: dict, seed: int) -> list[dict]:
     add("w my-invites cl", "GET", "my-invites/", "cl")
     add("w my-invites iglead", "GET", "my-invites/", "iglead")
     add("w collab accept stranger", "POST", f"{c}{i['inv_ig']}/accept/", "stranger")
-    add("w collab accept iglead", "POST", f"{c}{i['inv_ig']}/accept/", "iglead")
+    add("w collab accept iglead", "POST", f"{c}{i['inv_ig']}/accept/", "iglead", mask=NEW)
     add("w collab reject long", "POST", f"{c}{i['inv_campus']}/reject/", "cl", {"reason": "y" * 600})
-    add("w collab reject", "POST", f"{c}{i['inv_campus']}/reject/", "cl", {"reason": "busy that week"})
+    add("w collab reject", "POST", f"{c}{i['inv_campus']}/reject/", "cl", {"reason": "busy that week"}, mask=NEW)
     add("w collab remove", "DELETE", f"{c}{i['inv_company']}/", "owner")
 
     tk = f"{m}tasks/"
@@ -201,6 +206,8 @@ def event_manage_requests(fx: dict, seed: int) -> list[dict]:
                                   ("feature toggle", "admin", f"admin/{i['feature']}/feature/", {}),
                                   ("mentor approve", "mentor", f"mentor/{i['mentor_ok']}/approve/", None),
                                   ("mentor approve deactivated", "mentor_off", f"mentor/{i['mentor_off']}/approve/", None),
+                                  ("mentor reject", "mentor", f"mentor/{i['mentor_rej']}/reject/",
+                                   {"reason": "not this term"}),
                                   ("mentor reject campus", "mentor", f"mentor/{i['mentor_campus']}/reject/",
                                    {"reason": "not mine"}),
                                   ("mentor approve learner", "learner", f"mentor/{i['mentor_off']}/approve/", None),
@@ -249,7 +256,9 @@ ROWS = """SELECT 'ev', e.slug, CONCAT_WS('|', e.status, e.is_featured, e.title, 
           UNION ALL SELECT 'tl', t.hashtag, CONCAT_WS('|', t.title, IFNULL(t.karma, '-'), t.approval_status, t.active,
                  t.is_deleted, (SELECT COUNT(*) FROM karma_activity_log k WHERE k.task_id = t.id))
           FROM task_list t WHERE t.hashtag LIKE %s
-          UNION ALL SELECT 'sal', e.slug, CONCAT_WS('|', s.action_type, s.actor_user_id) FROM system_action_log s
+          UNION ALL SELECT 'sal', e.slug, CONCAT_WS('|', s.action_type, s.actor_user_id, IFNULL(s.subject_user_id, '-'),
+                 IFNULL(s.ig_id, '-'), s.entity_name, IFNULL(CAST(s.old_data AS CHAR), '-'),
+                 IFNULL(CAST(s.new_data AS CHAR), '-'), IFNULL(s.remarks, '-')) FROM system_action_log s
           JOIN events e ON e.id = s.entity_id WHERE e.slug LIKE %s
           UNION ALL SELECT 'nt', e.slug, CONCAT_WS('|', n.user_id, n.type) FROM notification n
           JOIN events e ON e.id = n.entity_id WHERE e.slug LIKE %s

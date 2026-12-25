@@ -186,7 +186,8 @@ async fn managers_create_edit_publish_and_cancel_their_events() {
         .unwrap();
     assert!(deleted);
     assert!(logged(pool, &id).await.iter().any(|l| l["action"] == "EVENT_CANCELLED"));
-    assert_eq!(audited(pool, &id).await, ["EVENT_CREATE", "EVENT_UPDATE", "EVENT_UPDATE", "EVENT_UPDATE"]);
+    // The cancel writes no audit row, as Django's does not.
+    assert_eq!(audited(pool, &id).await, ["EVENT_CREATE", "EVENT_UPDATE", "EVENT_UPDATE"]);
 
     cleanup(pool, MARK).await;
     s.take_all(&[&bare, &company, &admin]).await;

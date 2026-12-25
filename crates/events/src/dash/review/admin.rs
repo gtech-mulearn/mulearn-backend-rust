@@ -29,7 +29,7 @@ use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use serde_json::json;
 
-use super::{Tier, approve, not_own, reason, reason_required, reject};
+use super::{Tier, approve, own_event, reason, reason_required, reject};
 use crate::EventsState;
 use crate::dash::browse::{Lister, ORGANISER_SEARCH};
 use crate::dash::history::{self, action, change};
@@ -76,7 +76,9 @@ pub async fn approve_event(
     let Some(next) = status::admin_next(&ev.status, &ev.organiser_type) else {
         return Err(ApiError::bad(format!("Event is not in a pending state (current: {}).", ev.status)));
     };
-    not_own(&ev, user.id())?;
+    if let Some(refused) = own_event(&ev.created_by, user.id()) {
+        return Ok(refused);
+    }
     let to = status::terminal(next, ev.start_datetime, ev.end_datetime, Utc::now().naive_utc());
     approve(&st.core, tx, &ev, user.id(), Tier::Admin, to).await?;
     let text = format!("Event approved: {} → {to}.", ev.status);

@@ -1,7 +1,8 @@
 """Wave 4a, problem statements (`problem-statements`, discovery G #23-#41): learner, company and admin routes.
 
-Read phase: the public list with every filter and sort, details of published, draft, unpublished and unknown
-statements (anonymous and learners: every user the seed's statements name is missing from `user`), counts, and the admin list, detail and interactions.
+Read phase: the public list with every filter and sort, details of published (muLearn's and a verified company's),
+draft, unpublished and unknown statements (anonymous and learners), counts, and the admin list, detail and
+interactions. Every user and company the seed's statements name exists (`tools/parity_seed_fix.py`).
 
 `setup_problems` adds, identically in both copies: the `Company` role (mu_parity has none, so every company route
 would answer 403), granted to the owner of a verified company the read phase never used; statements of that company
@@ -35,15 +36,15 @@ def problem_read_fixtures(db: str, seed: int) -> dict:
         rows = sql(db, query)
         return rows[min(seed - 1, len(rows) - 1)][0]
     reader, stranger = learners(db, "ps", seed, 2)
-    # Every user the seed's statements and interactions name is missing from `user`, so nobody reads as one who
-    # interacted; `took_ps` is a published statement with interactions.
+    # `took_ps` is a published statement others interacted with (the reader did not); `co_pub` a published
+    # statement of a verified company.
     return {"reader": reader, "stranger": stranger, "admin": admin(db),
             "took_ps": pick("""SELECT DISTINCT p.id FROM problem_statement p JOIN problem_statement_interaction i
                                ON i.problem_statement_id = p.id WHERE p.status = 'Published' ORDER BY p.id"""),
             "pub": pick("SELECT id FROM problem_statement WHERE status = 'Published' AND source = 'mulearn' ORDER BY id"),
-            "dangling": pick("""SELECT p.id FROM problem_statement p WHERE p.status = 'Published' AND p.company_id
-                                IS NOT NULL AND NOT EXISTS (SELECT 1 FROM company c WHERE c.id = p.company_id)
-                                ORDER BY p.id"""),
+            "co_pub": pick("""SELECT p.id FROM problem_statement p JOIN company c ON c.id = p.company_id
+                              WHERE p.status = 'Published' AND c.status = 'verified' AND c.deleted_at IS NULL
+                              ORDER BY p.id"""),
             "draft": pick("SELECT id FROM problem_statement WHERE status = 'Draft' ORDER BY id"),
             "unpub": pick("SELECT id FROM problem_statement WHERE status = 'Unpublished' ORDER BY id"),
             "company_id": pick("SELECT company_id FROM problem_statement WHERE company_id IS NOT NULL ORDER BY id"),
@@ -61,7 +62,7 @@ def problem_read_requests(fx: dict, seed: int) -> list[dict]:
               "?search=speech", "?sortBy=deadline", "?sortBy=-title", "?sortBy=published_at", "?sortBy=bogus"):
         add(f"list{q}", "GET", q, "reader")
     add("list anon", "GET", "", None)
-    for key in ("pub", "dangling", "draft", "unpub", "took_ps"):
+    for key in ("pub", "co_pub", "draft", "unpub", "took_ps"):
         add(f"detail {key}", "GET", f"{fx[key]}/", "reader")
     add("detail stranger", "GET", f"{fx['took_ps']}/", "stranger")
     add("detail anon", "GET", f"{fx['pub']}/", None)
@@ -78,7 +79,7 @@ def problem_read_requests(fx: dict, seed: int) -> list[dict]:
               "?search=mulearn", "?search=test", "?category=sustainability", "?sortBy=title", "?sortBy=-deadline",
               "?sortBy=updated_at"):
         add(f"admin list{q}", "GET", a + q, "admin")
-    for key in ("draft", "dangling", "unpub"):
+    for key in ("draft", "co_pub", "unpub"):
         add(f"admin detail {key}", "GET", f"{a}{fx[key]}/", "admin")
     add("admin detail unknown", "GET", f"{a}{nope}/", "admin")
     for q in ("", "?status=Trying", "?status=trying", "?status=Submitted", "?sortBy=name", "?sortBy=-submitted_at",
@@ -135,8 +136,10 @@ def problem_write_requests(fx: dict, seed: int) -> list[dict]:
     reqs: list[dict] = []
     add = adder(reqs, "ps:", P, fx, seed, check=("ps",))
     t, i = mark(seed), fx["ids"]
+    # Skills repeat in another case and carry spaces (both keep "Python" and "Rust"); none is blank, as DRF's
+    # ListField(CharField) refuses a blank item and every create would be a 400 on both servers.
     good = {"title": f"{t} new statement", "description": "Build something useful for campuses.",
-            "category": "Testing", "skills": ["Python", "python", " Rust ", ""], "deadline": iso(days=30)}
+            "category": "Testing", "skills": ["Python", "python", " Rust "], "deadline": iso(days=30)}
     # Learners first, while c_pub is still published.
     for name, who, method, key, path, body in (
             ("try", "solver", "PUT", "c_pub", "interaction/", {}), ("try again", "solver", "PUT", "c_pub", "interaction/", {"status": "Trying"}),

@@ -6,7 +6,8 @@ Reads use the seed's rows. Writes run on rows `setup_writes` adds, identically i
 events with co-owners, collaborators and tasks; circles with members, invites and meetings (the parity copy has
 none); projects with links, members, votes and comments; problem statements of a company whose owner gets the
 `Company` role; and marked skills, channels, categories, referral rows and μCoins. Each area's last request of a
-seed removes what the seed made. Rules come later, from the runs (`RULES` is empty until then).
+seed removes what the seed made. Rules: `rules_events`, `rules_circles`, `rules_projects` (projects and problem statements),
+`rules_catalog`.
 """
 
 from .catalog import (catalog_read_fixtures, catalog_read_requests, catalog_rows, catalog_write_fixtures,
@@ -17,11 +18,12 @@ from .events_dash import event_dash_fixtures, event_dash_requests
 from .events_manage import event_manage_fixtures, event_manage_requests, event_manage_rows, setup_events
 from .problems import (problem_read_fixtures, problem_read_requests, problem_rows, problem_write_fixtures,
                        problem_write_requests, setup_problems)
+from . import rules_catalog, rules_circles, rules_events, rules_projects
 from .projects import (project_read_fixtures, project_read_requests, project_rows, project_write_fixtures,
                        project_write_requests, setup_projects)
 
 NAME = "wave4"
-RULES: tuple = ()
+RULES = rules_events.RULES + rules_circles.RULES + rules_projects.RULES + rules_catalog.RULES
 assert all(isinstance(r, tuple) and len(r) == 2 for r in RULES), "every rule is (code, rule)"
 ROWS = "delta"
 

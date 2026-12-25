@@ -31,8 +31,9 @@ use crate::CatalogState;
 /// The routes' prefix.
 pub const PREFIX: &str = "/api/v1/dashboard/skill";
 
-/// An unknown skill id (DRF's `Http404` text for the model).
-pub const UNKNOWN: &str = "No Skill matches the given query.";
+/// An unknown skill id: the deployed DRF turns `get_object_or_404`'s
+/// `Http404` into `NotFound` with its default text, not the model's message.
+pub const UNKNOWN: &str = "Not found.";
 
 /// The audit rows' table.
 pub const ENTITY: &str = "skill";

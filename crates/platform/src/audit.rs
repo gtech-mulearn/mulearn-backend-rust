@@ -116,6 +116,18 @@ pub enum Action {
     CategoryDelete,
     /// A feature flag or app version key changed.
     SettingUpdate,
+    /// A mentor approved an IG event (Django's mentor tier).
+    IgEventApprove,
+    /// A mentor rejected an IG event.
+    IgEventReject,
+    /// A campus lead or enabler approved a campus event.
+    CampusEventApprove,
+    /// A campus lead or enabler rejected a campus event.
+    CampusEventReject,
+    /// A company owner (or an Admin for them) approved a company event.
+    CompanyEventApprove,
+    /// A company owner (or an Admin for them) rejected a company event.
+    CompanyEventReject,
 }
 
 impl Action {
@@ -169,6 +181,12 @@ impl Action {
             Self::CategoryUpdate => "CATEGORY_UPDATE",
             Self::CategoryDelete => "CATEGORY_DELETE",
             Self::SettingUpdate => "SETTING_UPDATE",
+            Self::IgEventApprove => "IG_EVENT_APPROVE",
+            Self::IgEventReject => "IG_EVENT_REJECT",
+            Self::CampusEventApprove => "CAMPUS_EVENT_APPROVE",
+            Self::CampusEventReject => "CAMPUS_EVENT_REJECT",
+            Self::CompanyEventApprove => "COMPANY_EVENT_APPROVE",
+            Self::CompanyEventReject => "COMPANY_EVENT_REJECT",
         }
     }
 }
@@ -318,6 +336,12 @@ mod tests {
             (Action::CategoryUpdate, "CATEGORY_UPDATE"),
             (Action::CategoryDelete, "CATEGORY_DELETE"),
             (Action::SettingUpdate, "SETTING_UPDATE"),
+            (Action::IgEventApprove, "IG_EVENT_APPROVE"),
+            (Action::IgEventReject, "IG_EVENT_REJECT"),
+            (Action::CampusEventApprove, "CAMPUS_EVENT_APPROVE"),
+            (Action::CampusEventReject, "CAMPUS_EVENT_REJECT"),
+            (Action::CompanyEventApprove, "COMPANY_EVENT_APPROVE"),
+            (Action::CompanyEventReject, "COMPANY_EVENT_REJECT"),
         ] {
             assert_eq!(a.as_str(), s);
             assert!(s.len() <= 25);

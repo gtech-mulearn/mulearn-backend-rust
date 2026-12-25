@@ -108,7 +108,8 @@ The catalog module serves the reference lists the dashboard and the public site 
 - The list keeps Django's parameters and answer. `search` matches the name; `activeOnly=true` keeps active skills. `sortBy` takes `name` (the default), `code`, `created_at`, `updated_at` or `is_active`, with a leading `-` or `isAsc` other than `true` for descending; another key sorts by name. Ties go by id. `pageIndex` and `perPage` (1 to 1000, default 10) page as every list does; a page past the end is empty.
 - The dropdown lists the active skills by name, then id.
 - `{id}/tasks/` lists the skill's tasks by title, then id.
-- An unknown id is 404 "No Skill matches the given query.", as Django's `get_object_or_404`.
+- An unknown id is 404 "Not found.", as Django's `get_object_or_404` answers once DRF turns the `Http404` into
+  `NotFound` (the 2026-12-25 parity run: the model's own "No Skill matches the given query." never reaches the client).
 - POST and PUT take JSON or a form. `name` (75 characters) and `code` (20) are required, trimmed; `description` and `icon` (100) may be blank; `is_active` is DRF's boolean (true when a create leaves it out; a form edit without it saves false, as DRF reads a missing checkbox). The code is stored upper-case. A name or code another skill has is Django's sentence. Errors answer 400 with the general line "Validation error" and the field errors in `response`.
 - A delete is refused while tasks, projects, job rules or achievement rules use the skill: 400 "This skill is in use (tasks: 3, projects: 1) and cannot be deleted. Deactivate it instead." (W4-CAT-4).
 - Each write runs in one transaction with its audit row; an edit or delete locks the skill first. A name or code taken by a write running at the same moment is the same 400 (W4-CAT-6). After the commit this instance's dropdown is dropped.

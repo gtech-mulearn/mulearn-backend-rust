@@ -3,17 +3,21 @@
 //!
 //! Every decision, in one transaction with the event row locked: the new
 //! status, an `events_log` row (`EVENT_APPROVED` / `EVENT_REJECTED` with
-//! `{Status: {from, to}}`), an `EVENT_REVIEW` audit row at every tier
-//! (Django wrote typed audit rows at the mentor, campus and company tiers
-//! only, none at the admin tier), and the notices ([`super::notice`]),
-//! written before the commit and sent after it.
+//! `{Status: {from, to}}`), the tier's audit row as Django writes it
+//! ([`Tier::audit`]: `IG_EVENT_*` at the mentor tier, `CAMPUS_EVENT_*`,
+//! `COMPANY_EVENT_*`, none at the admin tier), and the notices
+//! ([`super::notice`]), written before the commit and sent after it.
 //!
 //! No one approves an event they created, at any tier, Admins included:
-//! 403 "You cannot approve your own event submission.".
+//! [`own_event`], Django's company-tier answer (HTTP 400, `statusCode` 403,
+//! "You cannot approve your own event submission.").
 
 pub mod admin;
 pub mod tiers;
 
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use notify::dispatch::Outbox;
 use platform::Core;
 use platform::audit::{self, Action, Entry};
@@ -71,6 +75,33 @@ impl Tier {
             Self::Company => "company owner",
         }
     }
+
+    /// The audit row Django writes for a decision at this tier, `None` at
+    /// the admin tier (`AdminEventApproveAPI` writes none).
+    ///
+    /// ```
+    /// use events::dash::review::Tier;
+    /// use platform::audit::Action;
+    /// assert_eq!(Tier::Admin.audit(true), None);
+    /// assert_eq!(Tier::Admin.audit(false), None);
+    /// assert_eq!(Tier::Mentor.audit(true), Some(Action::IgEventApprove));
+    /// assert_eq!(Tier::Mentor.audit(false), Some(Action::IgEventReject));
+    /// assert_eq!(Tier::Campus.audit(true), Some(Action::CampusEventApprove));
+    /// assert_eq!(Tier::Campus.audit(false), Some(Action::CampusEventReject));
+    /// assert_eq!(Tier::Company.audit(true), Some(Action::CompanyEventApprove));
+    /// assert_eq!(Tier::Company.audit(false), Some(Action::CompanyEventReject));
+    /// ```
+    pub fn audit(self, approved: bool) -> Option<Action> {
+        match (self, approved) {
+            (Self::Admin, _) => None,
+            (Self::Mentor, true) => Some(Action::IgEventApprove),
+            (Self::Mentor, false) => Some(Action::IgEventReject),
+            (Self::Campus, true) => Some(Action::CampusEventApprove),
+            (Self::Campus, false) => Some(Action::CampusEventReject),
+            (Self::Company, true) => Some(Action::CompanyEventApprove),
+            (Self::Company, false) => Some(Action::CompanyEventReject),
+        }
+    }
 }
 
 /// `request.data.get('reason', '').strip()`.
@@ -91,17 +122,22 @@ pub fn reason_required(reason: &str) -> ApiResult<()> {
     if reason.is_empty() { Err(ApiError::bad("A rejection reason is required.")) } else { Ok(()) }
 }
 
-/// Refuses an approval by the event's creator.
-pub fn not_own(ev: &EventRow, user_id: &str) -> ApiResult<()> {
-    if ev.created_by == user_id { Err(ApiError::Forbidden(OWN_EVENT.into())) } else { Ok(()) }
+/// The refusal when `user_id` created the event (`created_by`), else
+/// `None`. Django's company tier (`get_failure_response(status_code=403)`)
+/// answers HTTP 400 with `statusCode` 403; every tier gives that answer.
+pub fn own_event(created_by: &str, user_id: &str) -> Option<Response> {
+    let body = json!({"hasError": true, "statusCode": 403, "message": {"general": [OWN_EVENT]}, "response": {}});
+    (created_by == user_id).then(|| (StatusCode::BAD_REQUEST, Json(body)).into_response())
 }
 
-/// Writes the new status, the history row and the audit row; the moment
-/// of the change, for the notices' occurrence.
+/// Writes the new status, the history row and the tier's audit row (none
+/// at the admin tier); the moment of the change, for the notices'
+/// occurrence.
 async fn record(
     conn: &mut MySqlConnection,
     ev: &EventRow,
     actor: &str,
+    tier: Tier,
     to: &str,
     reason: Option<&str>,
 ) -> sqlx::Result<chrono::NaiveDateTime> {
@@ -119,8 +155,9 @@ async fn record(
     };
     let changes = json!({ "Status": change(json!(ev.status), json!(to)) });
     history::write(conn, &ev.id, actor, kind, Some(changes), details).await?;
+    let Some(action) = tier.audit(reason.is_none()) else { return Ok(now) };
     let entry = Entry {
-        action: Action::EventReview,
+        action,
         actor_id: actor,
         subject_id: Some(&ev.created_by),
         ig_id: None,
@@ -146,7 +183,7 @@ pub async fn approve(
     tier: Tier,
     to: &str,
 ) -> sqlx::Result<()> {
-    let now = record(&mut tx, ev, actor, to, None).await?;
+    let now = record(&mut tx, ev, actor, tier, to, None).await?;
     let occurrence = super::occurrence(&ev.id, now);
     let a = About::of(ev, to, &occurrence);
     let mut out = Outbox::new(core);
@@ -167,7 +204,7 @@ pub async fn reject(
     tier: Tier,
     reason: &str,
 ) -> sqlx::Result<()> {
-    let now = record(&mut tx, ev, actor, REJECTED, Some(reason)).await?;
+    let now = record(&mut tx, ev, actor, tier, REJECTED, Some(reason)).await?;
     let occurrence = super::occurrence(&ev.id, now);
     let a = About::of(ev, REJECTED, &occurrence);
     let mut out = Outbox::new(core);
@@ -267,5 +304,21 @@ impl MentorRefusal {
             }
             Self::Unsupported => "Event type not supported for mentor approval.".into(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn own_event_refuses_the_creator_with_django_company_answer() {
+        assert!(own_event("creator", "approver").is_none());
+        let res = own_event("creator", "creator").expect("the creator is refused");
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.expect("body");
+        let body: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+        let want = json!({"hasError": true, "statusCode": 403, "message": {"general": [OWN_EVENT]}, "response": {}});
+        assert_eq!(body, want);
     }
 }

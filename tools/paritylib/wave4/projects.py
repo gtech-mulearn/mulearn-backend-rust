@@ -3,21 +3,23 @@ on the seed's own projects (write phase).
 
 Read phase: lists with every filter and sort, a seed draft listed with `?status=draft` and read by a stranger
 (W4-PRJ-11), an unknown id (a 500 on Django, W4-PRJ-2), and the 8 method/path combinations Django routes but cannot
-answer (W4-PRJ-1: 500, Rust 405). Every user the seed's projects name is missing from `user`; Django then leaves
-the creator, voter, commenter and member keys out.
+answer (W4-PRJ-1: 500, Rust 405). Every user the seed's projects name exists (`tools/parity_seed_fix.py`).
 
 `setup_projects` adds, identically in both copies and with fixed ids (titles `W4A<seed> ...`), projects of `owner`:
 `pub` (published, a link, a skill, a linked member, a vote and two comments), `draft` (with the same member),
-`victim` (edited and deleted by a stranger, W4-PRJ-10), and `del`/`del_admin` to delete. Writes check the seed's
-projects and every child row (`pj`); Django sends no notifications here.
+`victim` (edited and deleted by a stranger, W4-PRJ-10), and `del`/`del_admin` to delete. The create and the edit send
+a logo and images both servers accept (`big_png`: over the 1 KB minimum both set for an image). Writes check the
+seed's projects and every child row (`pj`, with the logo and the image count); Django sends no notifications here.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import struct
+import zlib
 
 from ..core import sql
-from ..wave2.achievements import png
 from .common import NEW, adder, admin, at, both, fixed, learners, mark
 
 P = "/api/v1/dashboard/projects/"
@@ -35,9 +37,22 @@ def form(fields: dict, files: list[tuple]) -> dict:
     return {"body": b"".join(parts) + f"--{b}--\r\n".encode(), "ctype": f"multipart/form-data; boundary={b}"}
 
 
+def big_png(tag: str) -> bytes:
+    """A 32x32 PNG of noise drawn from `tag` (about 3 KB, the same bytes on every run): Django and Rust refuse a
+    project image under 1 KB ("Image must be at least 1 KB"), so the 1x1 PNG of wave 2 never reaches a write."""
+    side = 32
+    noise = b"".join(hashlib.sha256(f"{tag}:{n}".encode()).digest() for n in range(side * side * 3 // 32))
+    raw = b"".join(b"\x00" + noise[row * side * 3:(row + 1) * side * 3] for row in range(side))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
 def project_read_fixtures(db: str, seed: int) -> dict:
-    """Every user a seed project names (creator, voters, commenters, members) is missing from `user`, so the read
-    phase calls as strangers only; the owner's view is in the write phase, on projects of a real owner."""
+    """The read phase calls as learners who own no seed project (strangers to them); the owner's view is in the
+    write phase, on the projects `setup_projects` makes."""
     def pick(query: str) -> str:
         rows = sql(db, query)
         return rows[(seed - 1) % len(rows)][0]
@@ -115,8 +130,8 @@ def project_write_requests(fx: dict, seed: int) -> list[dict]:
     links = json.dumps([{"label": "Repo", "url": "https://github.com/mulearn/new", "position": 0}])
     good = {"title": f"{t} new project", "description": "built in parity", "status": "published", "links_json": links,
             "skill_ids_json": json.dumps([s1, s2])}
-    img = [("logo", f"w4a{seed}-logo.png", "image/png", png()), ("images", f"w4a{seed}-a.png", "image/png", png()),
-           ("images", f"w4a{seed}-b.png", "image/png", png())]
+    img = [(field, f"w4a{seed}-{name}.png", "image/png", big_png(f"w4a{seed}-{name}"))
+           for field, name in (("logo", "logo"), ("images", "a"), ("images", "b"))]
     add("w create", "POST", "", "owner", mask=NEW, **form(good, img))
     add("w create no title", "POST", "", "owner", mask=NEW, **form({"description": f"{t} untitled"}, []))
     add("w create dup skills", "POST", "", "owner", mask=NEW,
@@ -125,9 +140,10 @@ def project_write_requests(fx: dict, seed: int) -> list[dict]:
         **form({**good, "title": f"{t} js link", "links_json": json.dumps([{"label": "x", "url": "javascript:alert(1)"}])},
                []))
     add("w create draft", "POST", "", "owner", mask=NEW, **form({**good, "title": f"{t} new draft", "status": "draft"}, []))
+    docs = json.dumps([{"label": "Docs", "url": "https://docs.mulearn.org"}])
     add("w edit", "PUT", f"{pub}/", "owner", mask=NEW,
-        **form({"title": f"{t} pub edited", "links_json": json.dumps([{"label": "Docs", "url": "https://docs.mulearn.org"}]),
-                "skill_ids_json": json.dumps([s2])}, [("images", f"w4a{seed}-c.png", "image/png", png())]))
+        **form({"title": f"{t} pub edited", "links_json": docs, "skill_ids_json": json.dumps([s2])},
+               [("images", f"w4a{seed}-c.png", "image/png", big_png(f"w4a{seed}-c"))]))
     add("w edit unknown", "PUT", f"{fixed(seed, 'pj', 'nope')}/", "owner", {"title": "x"})
     add("w edit by stranger", "PUT", f"{i['victim']}/", "stranger", {"title": f"{t} defaced"}, mask=NEW)
     add("w delete by stranger", "DELETE", f"{i['victim']}/", "stranger")

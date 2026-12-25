@@ -9,8 +9,10 @@ and the 8 method/path combinations Django routes but cannot answer (W4-CAT-1: 50
 cleanups of the same seed leave them alone until the catalogue's last request): skills `free`, `task` (linked to a
 marked task) and `proj` (linked to a marked project, W4-CAT-4), channels `free` and `used` (a marked task uses it,
 W4-CAT-2), categories `free` and `used` (a marked event uses it, W4-CAT-5), two referral rows, two μCoins in the
-sender's wallet and the `mucoin` task the μCoin invite logs against (mu_parity has none, so Django would 500 after
-sending the mail). The rows check (`ct`) covers all of them, the system settings and the senders' wallets and logs.
+`coins` learner's wallet and the `mucoin` task the μCoin invite logs against (mu_parity has none, so Django would 500
+after sending the mail). The rows check (`ct`) covers all of them, the system settings and the senders' wallets and
+logs. The port allows 5 referral sends an hour per user (W4-CAT-10): `sender` makes 5 Karma sends and a sixth that
+Rust refuses, and the μCoin sends come from `coins` and `poor`, so the throttle never hides a wallet change.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ SETTINGS = ("grit_meter_enabled", "app_android_latest_version", "app_android_min
 KEYS = ("s_free", "s_task", "s_proj", "ch_free", "ch_used", "cat_free", "cat_used", "t_skill", "t_chan", "p_skill",
         "psl", "tsl", "e_cat", "ref1", "ref2")
 MUCOIN = shared("ct-task-mucoin")
+SENDERS = ("sender", "poor", "coins")
 
 
 def cmark(seed: int) -> str:
@@ -79,12 +82,12 @@ def catalog_read_requests(fx: dict, seed: int) -> list[dict]:
 
 
 def catalog_write_fixtures(db: str, seed: int) -> dict:
-    people = learners(db, "ct", seed, 7)[1:]
-    names = ("ref", "r1", "r2", "sender", "poor", "learner")
+    people = learners(db, "ct", seed, 8)[1:]
+    names = ("ref", "r1", "r2", "sender", "poor", "learner", "coins")
     fx = {**dict(zip(names, people)), "admin": admin(db), "ids": {k: fixed(seed, "ct", k) for k in KEYS}}
     fx["r1_email"] = sql(db, "SELECT email FROM user WHERE id = %s", fx["r1"][0])[0][0]
     fx["wallets"] = {u: sql(db, "SELECT coin, IFNULL(CAST(karma_last_updated_at AS CHAR), 'NULL') FROM wallet "
-                                "WHERE user_id = %s", fx[u][0])[0] for u in ("sender", "poor")}
+                                "WHERE user_id = %s", fx[u][0])[0] for u in SENDERS}
     fx["settings"] = sql(db, f"""SELECT `key`, value, CAST(created_at AS CHAR), CAST(updated_at AS CHAR)
                                  FROM system_setting WHERE `key` IN ({', '.join(f"'{k}'" for k in SETTINGS)})""")
     fx["general"] = sql(db, "SELECT id FROM task_type WHERE title = 'General'")[0][0]
@@ -130,7 +133,7 @@ def setup_catalog(args, fx: dict, seed: int) -> None:
         both(args, f"""INSERT INTO user_referral_link (id, user_id, referral_id, is_coin, created_by, updated_by,
                        created_at, updated_at) VALUES (%s, %s, %s, {coin}, %s, %s, '{WHEN}', '{WHEN}')""",
              i[key], fx[who][0], fx["ref"][0], fx[who][0], fx[who][0])
-    both(args, "UPDATE wallet SET coin = 2 WHERE user_id = %s", fx["sender"][0])
+    both(args, "UPDATE wallet SET coin = 2 WHERE user_id = %s", fx["coins"][0])
 
 
 def catalog_write_requests(fx: dict, seed: int) -> list[dict]:
@@ -213,9 +216,11 @@ def catalog_write_requests(fx: dict, seed: int) -> list[dict]:
                             ("registered", "sender", {"email": fx["r1_email"], "invite_type": "Karma"}),
                             ("unknown type", "sender", {"email": f"w4c{seed}-x@example.com", "invite_type": "Gold"}),
                             ("no email", "sender", {"invite_type": "Karma"}),
-                            ("mucoin 1", "sender", {"email": f"w4c{seed}-c1@example.com", "invite_type": "Mucoin"}),
-                            ("mucoin 2", "sender", {"email": f"w4c{seed}-c2@example.com", "invite_type": "Mucoin"}),
-                            ("mucoin spent", "sender", {"email": f"w4c{seed}-c3@example.com", "invite_type": "Mucoin"}),
+                            ("karma again", "sender", {"email": f"w4c{seed}-friend2@example.com", "invite_type": "Karma"}),
+                            ("throttled", "sender", {"email": f"w4c{seed}-friend3@example.com", "invite_type": "Karma"}),
+                            ("mucoin 1", "coins", {"email": f"w4c{seed}-c1@example.com", "invite_type": "Mucoin"}),
+                            ("mucoin 2", "coins", {"email": f"w4c{seed}-c2@example.com", "invite_type": "Mucoin"}),
+                            ("mucoin spent", "coins", {"email": f"w4c{seed}-c3@example.com", "invite_type": "Mucoin"}),
                             ("mucoin poor", "poor", {"email": f"w4c{seed}-c4@example.com", "invite_type": "Mucoin"})):
         add(f"w referral send {name}", "POST", f"{r}send-referral/", who, body)
     reqs[-1]["after"] = lambda args: forget_catalog(args, fx, seed)
@@ -223,11 +228,12 @@ def catalog_write_requests(fx: dict, seed: int) -> list[dict]:
 
 
 def forget_catalog(args, fx: dict, seed: int) -> None:
-    t, i, users = cmark(seed), fx["ids"], (fx["sender"][0], fx["poor"][0])
+    t, i, users = cmark(seed), fx["ids"], [fx[u][0] for u in SENDERS]
+    marks = ", ".join(["%s"] * len(users))
     for db in (args.dj_db, args.rs_db):
-        sql(db, "DELETE FROM mucoin_activity_log WHERE user_id IN (%s, %s)", *users)
-        sql(db, "DELETE FROM mucoin_invite_log WHERE user_id IN (%s, %s)", *users)
-        for u in ("sender", "poor"):
+        sql(db, f"DELETE FROM mucoin_activity_log WHERE user_id IN ({marks})", *users)
+        sql(db, f"DELETE FROM mucoin_invite_log WHERE user_id IN ({marks})", *users)
+        for u in SENDERS:
             coin, stamp = fx["wallets"][u]
             sql(db, f"UPDATE wallet SET coin = %s, karma_last_updated_at = {'NULL' if stamp == 'NULL' else '%s'} "
                     "WHERE user_id = %s", coin, *([] if stamp == "NULL" else [stamp]), fx[u][0])
@@ -271,4 +277,4 @@ def catalog_rows(db: str, check: str, meta: dict) -> list[list[str]]:
     seed, fx = meta["seed"], meta["fx"]
     return sql(db, ROWS.format(t=cmark(seed), h=f"#w4c{seed}-", slug=f"w4c{seed}-",
                                keys=", ".join(f"'{k}'" for k in SETTINGS),
-                               users=", ".join(f"'{fx[u][0]}'" for u in ("sender", "poor"))))
+                               users=", ".join(f"'{fx[u][0]}'" for u in SENDERS)))

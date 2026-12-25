@@ -45,11 +45,13 @@ A bad or expired token is treated as no login.
 | GET, PATCH, DELETE | `manage/{id}/tasks/{task_id}/` | managers | `tasks::event` |
 | GET | `tasks/` | login | `tasks::event::feed` |
 
-Every route of the area is ported; none is left 405. A manager is an Admin, the creator, a co-owner, or the owner, co-admin or company mentor of the organising company. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold and for approving one's own event (every tier, Admins included).
+Every route of the area is ported; none is left 405. A manager is an Admin, the creator, a co-owner, or the owner, co-admin or company mentor of the organising company. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold; approving one's own event (every tier, Admins included) answers as Django's company tier does, HTTP 400 with `statusCode` 403.
 
 ### Writes, logs and notices
 
-- Every write runs in one transaction with the event row locked, writes an `events_log` row in Django's JSON shape (`{action, changes, details}`) and a `system_action_log` row (`EVENT_CREATE`, `EVENT_UPDATE` for edits, cancels, featuring, co-owners and collaborators, `EVENT_REVIEW` for every approve or reject).
+- Every write runs in one transaction with the event row locked and writes an `events_log` row in Django's JSON shape (`{action, changes, details}`).
+- A review decision writes Django's `system_action_log` row, every column as Django sets it (actor, the creator as subject, `events`, `{status}` before and after, the reject reason as remarks): `IG_EVENT_APPROVE` / `IG_EVENT_REJECT` at the mentor tier, `CAMPUS_EVENT_*` at the campus tier, `COMPANY_EVENT_*` at the company tier (an Admin deciding there included), none at the admin tier. A cancel writes none, as Django's does.
+- Creates, edits, publishing, featuring, co-owners and collaborators also write an `EVENT_CREATE` or `EVENT_UPDATE` row, which Django does not (BLUEPRINT A1-1).
 - Notifications go through `notify::dispatch` after the commit, with Django's types and texts: approval stages, rejections, publishing, the pending queues, co-owners added or removed, collaborators invited, accepted, rejected or removed. The actor is never told.
 - Collaborator responders (B-Q7): one rule gives both the people told of an invite and the people who may answer it. An IG invite is answered by the holders of its `{code} IGLead` title; a campus (College or School) by its Campus Leads and Lead Enablers with a verified, non-alumni link; a company by its owner and accepted co-admins; a campus IG by the holders of `{code} CampusIGLead` linked to the event's campus. Admins answer only what the rule gives them. `my-invites/` lists the pending invites the same rule lets the caller answer.
 - Event tasks (B-Q5) are created pending and inactive; an edit of the karma, type or IG of an approved task sends it back to pending; delete is soft and refused while karma logs name the task.
@@ -147,10 +149,11 @@ None: every request reads the database. A list page is 3 queries (count, page, I
 | W4-EVT-24 | |
 | W4-EVT-25 | |
 | W4-EVT-26 | A negative `min_karma` is 400; the column is unsigned, so Django answered 500 |
+| W4-EVT-27 | The calendar orders events with the same start and end by id; Django left their order to the database |
 
 ## Tests
 
 - `crates/events/src/visibility.rs`, `filters.rs`: the rule's property tests; every filter, placeholder counts, date parsing.
 - `crates/server/tests/api/events_public.rs`: lists against SQL for anonymous and member viewers, paging, every filter, sorting, item and detail keys, joining-link rules, collaborators, linked tasks, not-found cases.
-- `crates/server/tests/api/events/`: every dashboard route: access per caller (anonymous, plain user, manager, co-owner, each review tier, Admin), visibility of campus events on every read, create/edit/publish/cancel with their history and audit rows, featuring, self-approval at the admin, campus and company tiers, collaborator responders and their notices, co-owners, covers, interest, event tasks (re-review, soft delete refused while karma logs exist) and the task feed, with exact bodies.
+- `crates/server/tests/api/events/`: every dashboard route: access per caller (anonymous, plain user, manager, co-owner, each review tier, Admin), visibility of campus events on every read, create/edit/publish/cancel with their history and audit rows, featuring, each review tier's decisions with Django's audit row (none at the admin tier), self-approval at the admin, campus and company tiers, collaborator responders and their notices, co-owners, covers, interest, event tasks (re-review, soft delete refused while karma logs exist) and the task feed, with exact bodies.
 - The test database copies dev, whose `events` table keeps a legacy `name` column (not in db-scripts `latest.sql`, not in Django's model) that is NOT NULL with no default; the suite gives it the default `''` a non-strict server gives it, so creates succeed under the local server's strict mode.

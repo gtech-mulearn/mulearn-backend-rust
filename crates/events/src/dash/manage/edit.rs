@@ -14,8 +14,9 @@
 //! gate, scope or organiser a non-Admin changed, is routed as
 //! a fresh publish would be; a new review stage is told to its approvers.
 //!
-//! **Cancel** marks the event cancelled and deleted, logs it, tells the
-//! interested users and unlinks the notifications that pointed at it.
+//! **Cancel** marks the event cancelled and deleted, logs it (no audit row,
+//! as in Django), tells the interested users and unlinks the notifications
+//! that pointed at it.
 
 use axum::extract::{Path, Request, State};
 use axum::response::Response;
@@ -253,19 +254,8 @@ pub async fn cancel(State(st): State<EventsState>, user: AuthUser, Path(id): Pat
         .execute(&mut *tx)
         .await?;
     let changes = json!({ "Status": change(json!(ev.status), json!(CANCELLED)) });
+    // No audit row: Django's cancel writes none.
     history::write(&mut tx, &ev.id, user.id(), action::CANCELLED, Some(changes), None).await?;
-    let entry = Entry {
-        action: Action::EventUpdate,
-        actor_id: user.id(),
-        subject_id: Some(&ev.created_by),
-        ig_id: None,
-        entity_name: "events",
-        entity_id: &ev.id,
-        old_data: Some(json!({ "status": ev.status })),
-        new_data: Some(json!({ "status": CANCELLED })),
-        remarks: None,
-    };
-    audit::record(&mut tx, entry).await?;
     let mut out = Outbox::new(core);
     let d = Dispatch::new(Kind::EventCancelled, Audience::EventInterested(&ev.id), json!({ "event_title": ev.title }))
         .about(&ev.id)
