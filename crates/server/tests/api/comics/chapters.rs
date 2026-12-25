@@ -87,7 +87,7 @@ async fn creators_and_editors_write_chapters() {
         (&json!("draft"), &json!("1.00"), &json!(format!("{m}-one")))
     );
     let id = made["id"].as_str().unwrap().to_owned();
-    let taken = json!({"chapter_number": ["A chapter with this number already exists for this comic."]});
+    let taken = json!({"non_field_errors": ["The fields comic, chapter_number must make a unique set."]});
     field_errors(&c.json("POST", "chapters/", Some(0), &body).await, &taken);
     field_errors(
         &c.json("POST", "chapters/", Some(0), &json!({"comic": comic, "slug": "s"})).await,

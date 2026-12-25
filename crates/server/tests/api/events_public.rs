@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use sqlx::MySqlPool;
 
-use crate::common::{Fixture, TestApp, token};
+use crate::common::{Fixture, TestApp, run_start, token};
 
 const ACTIVE: &str =
     "e.deleted_at IS NULL AND e.status IN ('published', 'ongoing') AND e.end_datetime >= UTC_TIMESTAMP()";
@@ -100,12 +100,24 @@ async fn logged_in_viewers_also_see_their_scoped_events() {
 #[tokio::test]
 async fn filters_and_sorting() {
     let Some(t) = TestApp::start().await else { return };
+    // Only the seed's events are compared: other tests add global events while this one runs.
+    let start = run_start().format("%Y-%m-%d %H:%M:%S").to_string();
+    let seeded: BTreeSet<String> = sqlx::query_scalar("SELECT id FROM events WHERE created_at < ?")
+        .bind(run_start())
+        .fetch_all(&t.pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
     let get = |q: String| {
-        let t = &t;
-        async move { listed(t.get(&format!("public/events/?perPage=1000&{q}"), None).await.ok()) }
+        let (t, seeded) = (&t, &seeded);
+        async move {
+            let all = listed(t.get(&format!("public/events/?perPage=1000&{q}"), None).await.ok());
+            all.into_iter().filter(|id| seeded.contains(id)).collect::<Vec<_>>()
+        }
     };
     let set = |v: Vec<String>| v.into_iter().collect::<BTreeSet<_>>();
-    let g = "e.scope = 'global'";
+    let g = &format!("e.scope = 'global' AND e.created_at < '{start}'");
 
     assert_eq!(
         get("status=upcoming".into()).await,

@@ -181,7 +181,9 @@ struct ContributorLink {
     created_at: NaiveDateTime,
 }
 
-/// The related rows of `rows`: three queries, none for no rows.
+/// The related rows of `rows`: three queries, none for no rows. A comic's
+/// genres and contributors come in link id order, the order Django's
+/// unordered prefetch read them in.
 ///
 /// # Errors
 /// Database errors.
@@ -193,7 +195,7 @@ pub async fn related(conn: &mut MySqlConnection, rows: &[Row]) -> sqlx::Result<R
     let links: Vec<GenreLink> = platform::sql::fetch_in(
         &mut *conn,
         "SELECT gl.comic_id, g.id, g.name, g.slug FROM comic_genre_link gl JOIN genre g ON g.id = gl.genre_id \
-         WHERE g.is_active = 1 AND gl.comic_id IN ({ids}) ORDER BY gl.comic_id, gl.genre_id",
+         WHERE g.is_active = 1 AND gl.comic_id IN ({ids}) ORDER BY gl.comic_id, gl.id",
         &[],
         &ids,
     )
@@ -201,7 +203,7 @@ pub async fn related(conn: &mut MySqlConnection, rows: &[Row]) -> sqlx::Result<R
     let people: Vec<ContributorLink> = platform::sql::fetch_in(
         &mut *conn,
         "SELECT l.comic_id, l.id, l.user_id, CAST(l.contributor_type AS CHAR) AS contributor_type, l.created_at \
-         FROM comic_contributor_link l WHERE l.comic_id IN ({ids}) ORDER BY l.comic_id, l.user_id, l.contributor_type",
+         FROM comic_contributor_link l WHERE l.comic_id IN ({ids}) ORDER BY l.comic_id, l.id",
         &[],
         &ids,
     )

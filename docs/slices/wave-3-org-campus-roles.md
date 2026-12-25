@@ -1,6 +1,6 @@
 # Wave 3: organisations, campus and roles
 
-- Status: **built and verified on 2026-12-25** (mulearn-rs `main`). Discovery and the blueprint were done the same night. The owner asked for the wave to go ahead overnight, so every question was answered with its recommended default; the owner reviews them (see [Decisions](#decisions)). Every route of the scope is served by Rust except those listed under "Stays on Django". Results are under [Verification](#verification).
+- Status: **built and verified on 2026-12-25** (mulearn-rs `main`). Discovery and the blueprint were done the same night. The owner asked for the wave to go ahead overnight, so every question was answered with its recommended default; the owner reviews them (see [Decisions](#decisions)). Every route of the scope is served by Rust; those this wave left on Django (see "Stayed on Django") were ported in wave 4. Results are under [Verification](#verification).
 - Legacy: `mulearnbackend` `dev` at **2e750fe1**. Wave 2 was built against beb30fd0; the 6 commits between them are covered under [Drift](#drift-since-wave-2).
 - Scope: 179 operations: `dashboard/organisation/`, `protected/organisation/`, `dashboard/campus/`, `public/campus-details/` (done in wave 1), `dashboard/zonal/`, `dashboard/district/`, `dashboard/affiliation/`, `dashboard/roles/`, `dashboard/enabler/`, `dashboard/home/` and the new `public/enablers/`.
 
@@ -42,10 +42,12 @@ The kinds that recur:
 | `profile` (exists) | adds the learner home summary and streak |
 | `site` (exists) | adds the public enablers list |
 
-### Stays on Django
+### Stayed on Django
 
-- Role grants (single, bulk and the spreadsheet import) and their template: they also run intern onboarding, mentor scopes and company staff grants, which move in a later wave.
-- Organisation merge, transfer, import and its template, the organisation karma routes, the two protected organisation routes, and organisation route aliases nobody calls.
+Both groups are served since wave 4:
+
+- Role grants (single, bulk and the spreadsheet import) and their template: they also run intern onboarding, mentor scopes and company staff grants, so they moved with those modules (wave 4c).
+- Organisation merge, transfer, import and its template, the organisation karma routes (405, W3-ORG-2), the two protected organisation routes, and organisation route aliases nobody calls (wave 4b).
 
 ## Drift since wave 2
 

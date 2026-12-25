@@ -167,3 +167,42 @@ async fn rows_carry_people_and_active_genres() {
     assert!(item.get("description").is_none() && item.get("updated_by").is_none(), "{item}");
     c.finish().await;
 }
+
+#[tokio::test]
+async fn nested_lists_follow_the_link_order() {
+    // 0, 1, 2 contributors; 0 makes the genres.
+    let Some(c) = Cast::start(&[], &[&[], &[], &[]]).await else { return };
+    let m = mark();
+    let comic = c.comic_with(0, "published", &format!("{m} Links"), None).await;
+    let sorted = |n: usize| {
+        let mut ids: Vec<String> = (0..n).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        ids.sort();
+        ids
+    };
+    // Link ids rise while user ids and contributor types fall, so neither
+    // of those orders matches the link order.
+    let mut users = vec![c.id(0), c.id(1), c.id(2)];
+    users.sort_unstable_by(|a, b| b.cmp(a));
+    let links = sorted(3);
+    let sql = "INSERT INTO comic_contributor_link (id, comic_id, user_id, contributor_type, created_by, created_at) \
+               VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())";
+    for ((link, user), kind) in links.iter().zip(&users).zip(["editor", "writer", "creator"]) {
+        run(&c, sql, &[link, &comic, user, kind, user]).await;
+    }
+    let mut genres = vec![c.genre(0, &format!("{m} g1"), true).await, c.genre(0, &format!("{m} g2"), true).await];
+    genres.sort_unstable_by(|a, b| b.cmp(a));
+    let sql = "INSERT INTO comic_genre_link (id, comic_id, genre_id, created_by, created_at) \
+               VALUES (?, ?, ?, ?, UTC_TIMESTAMP())";
+    for (link, genre) in sorted(2).iter().zip(&genres) {
+        run(&c, sql, &[link, &comic, genre, c.id(0)]).await;
+    }
+    let ids =
+        |v: &Value| v.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let one = c.get(&format!("comics/{comic}/"), None).await;
+    assert_eq!(ids(&one.ok()["contributors"]), links, "contributors by link id");
+    assert_eq!(ids(&one.ok()["genres"]), genres, "genres by link id");
+    let listed = c.get(&format!("comics/?search={m}"), None).await;
+    let item = &listed.ok()["data"][0];
+    assert_eq!((ids(&item["contributors"]), ids(&item["genres"])), (links, genres));
+    c.finish().await;
+}

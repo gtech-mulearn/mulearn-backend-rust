@@ -217,10 +217,10 @@ async fn checked(
         return Err(e);
     }
     let f = read(&body, teams).map_err(Errors::into_response_error)?;
-    sqlx::query("SELECT id FROM intern_teams WHERE name COLLATE utf8mb4_bin = ? FOR UPDATE")
-        .bind(&f.guild)
-        .execute(&mut *conn)
-        .await?;
+    // A plain `name = ?` seeks the name index and locks only that team's
+    // rows; a binary COLLATE here would scan, and lock, every team (W4-INT-31).
+    // The duplicate check below still compares names exactly.
+    sqlx::query("SELECT id FROM intern_teams WHERE name = ? FOR UPDATE").bind(&f.guild).execute(&mut *conn).await?;
     let taken: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM intern_guild_minute WHERE guild COLLATE utf8mb4_bin = ? AND date = ? AND id <> ?)",
     )

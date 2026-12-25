@@ -67,9 +67,9 @@ Other methods answer 405.
 
 ### Numbers, order and slugs
 
-- Chapter numbers are decimals shown as `"1.00"`; page numbers start at 1. A reorder runs in one transaction: every page moves above the chapter's highest number, then takes its final number (W4-MUC-6). A deleted chapter or page that holds a wanted number is moved out of the way in the same transaction, and a register numbers new pages after the highest number of any row (W4-MUC-7).
+- Chapter numbers are decimals shown as `"1.00"`; page numbers start at 1. A number a live chapter of the comic (or page of the chapter) already holds answers DRF's unique-set error, as Django: `{"non_field_errors": ["The fields comic, chapter_number must make a unique set."]}` (`chapter, page_number` for pages). A reorder runs in one transaction: every page moves above the chapter's highest number, then takes its final number (W4-MUC-6). A deleted chapter or page that holds a wanted number is moved out of the way in the same transaction, and a register numbers new pages after the highest number of any row (W4-MUC-7).
 - Slugs follow Django's `slugify`, cut to 70 characters, then `-1`, `-2`, … until free, found with one query; a title with no Latin letters or digits uses the row id's first 8 characters; a clash with a concurrent write is retried once (W4-MUC-8).
-- Lists keep Django's `sortBy` fields; without one (or with an unknown one) they have a fixed order (W4-MUC-14, W4-MUC-17).
+- Lists keep Django's `sortBy` fields; without one (or with an unknown one) they have a fixed order (W4-MUC-14, W4-MUC-17). A comic's `genres` and `contributors` come in link id order, the order Django's unordered prefetch read them in.
 
 ### Comments and the reader
 

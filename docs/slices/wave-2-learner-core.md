@@ -1,6 +1,6 @@
 # Wave 2: learner core
 
-- Status: **built and verified on 2026-12-24** (mulearn-rs `main`). Discovery and blueprint were done on 2026-12-20 and the owner answered the six questions the same day (see [Decisions](#decisions)). Every route of the scope is served by Rust except those listed under "Stays on Django". Results are under [Verification](#verification).
+- Status: **built and verified on 2026-12-24** (mulearn-rs `main`). Discovery and blueprint were done on 2026-12-20 and the owner answered the six questions the same day (see [Decisions](#decisions)). Every route of the scope is served by Rust; the few this wave left on Django (see "Stayed on Django") were ported in wave 4d. Results are under [Verification](#verification).
 - Legacy: `mulearnbackend` `dev` at **beb30fd0**. Waves 0 and 1 were built against 61d7c949; the 21 commits between them are covered under [Drift](#drift-since-waves-0-and-1).
 - Scope: 185 operations: `register/`, `dashboard/user/`, `dashboard/task/`, `dashboard/ig/` (including the new `dashboard/ig/tasks/`), `dashboard/achievement/`, `notification/`, `push/`, and the five profile operations left from wave 0 (account delete as a soft delete, [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md); terms ×2; preferences ×2).
 
@@ -46,7 +46,7 @@ The kinds that recur:
 
 New platform pieces: an audit-log writer (`system_action_log`), a Celery message publisher (the workers stay on Python until wave 5, [ADR 0001](../adr/0001-rust-beside-django-route-by-route.md)), and capability grants for the "Push Notifications" capability.
 
-**Stays on Django in this wave:** push campaign "send now" and the admin test push (they run in Celery and Firebase), task CSV import and export, and the base template download.
+**Stayed on Django in this wave** (all ported in wave 4d): push campaign "send now" and the admin test push (they run in Celery and Firebase), task CSV import and export, and the base template download; also the IG CSV, achievements `bulk-claim/`, five `register/` lookups and the profile preference and terms routes.
 
 **Schema:** `db-scripts` alter 1.99 on the `rust-migration` branch (local, not deployed) adds the task audit actions and the five Cluster IG Lead roles. Today they exist only in a backend-side script. The same alter adds three unique keys the code already assumes, after a duplicate count.
 

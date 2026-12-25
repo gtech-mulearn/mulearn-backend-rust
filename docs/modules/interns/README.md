@@ -144,6 +144,7 @@ Refusals carry Django's text. The `Changed` value that a step returns is synced 
 | W4-INT-28 | Minutes `guild` is the name of an active team, in the caller's scope. Minutes stored under the legacy guild names are seen by Admins only. Renaming a team leaves its old minutes under the old name. |
 | W4-INT-29 | `PATCH timesheets/{id}/` with `task: null` sets the task back to `NOT_STARTED` instead of answering 500. |
 | W4-INT-30 | `POST manage-interns/tasks/` ignores an `id` in the body; Django let the caller pick the new task's id. |
+| W4-INT-31 | A minutes write locks only its own team's row, so it never waits on, or deadlocks with, writes to other teams. |
 
 Bodies that are not a JSON object answer 400 where Django raised a 500.
 

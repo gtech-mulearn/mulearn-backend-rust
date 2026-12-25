@@ -4,7 +4,9 @@ Part 1 lists every route Rust serves today, with its access and the ways roles c
 
 Access words are defined in [README.md](README.md#how-access-is-decided).
 
-## 1. Routes served by Rust (waves 0 to 3)
+## 1. Routes served by Rust (waves 0 to 3, and sub-wave 4d)
+
+Sub-wave 4d ported the routes waves 0 to 3 had left on Django; they sit in their area's table, marked "wave 4d".
 
 ### Identity (4)
 
@@ -15,7 +17,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | POST | `auth/apple-mobile/` | public | No |
 | POST | `auth/refresh-token/` | public | No |
 
-### Leaderboard (9)
+### Leaderboard (7)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -27,7 +29,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `leaderboard/campus-mentor/{id}/` | public | Same, for a campus |
 | GET | `leaderboard/company-mentor/{id}/` | public | Same, for a verified company |
 
-### Profile (21)
+### Profile (30)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -52,6 +54,16 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `dashboard/profile/cover-pic/` | owner | No |
 | POST | `dashboard/profile/cover-pic/` | owner | No |
 | DELETE | `dashboard/profile/cover-pic/` | owner | No |
+| GET | `dashboard/profile/share-user-profile/` | owner | No (wave 4d) |
+| GET | `dashboard/profile/share-user-profile/{uuid}/` | login; someone else's code only for a public profile of an active user | No (wave 4d) |
+| PUT | `dashboard/profile/share-user-profile/{uuid}/` | owner: the caller's own uuid, any other is 403 | No (wave 4d) |
+| GET | `dashboard/profile/qrcode-get/{uuid}/` | public | No (wave 4d) |
+| GET | `dashboard/profile/rank/{muid}/` | public profile | Yes: `role` lists the subject's verified role titles; the rank uses the Mentor or Enabler board, as `user-profile/` (wave 4d) |
+| GET | `dashboard/profile/permute/{muid}/` | public profile | No (wave 4d) |
+| GET, POST | `dashboard/profile/userterm-approved/{muid}/` | owner: the caller's own muid, any other is 403 | No (wave 4d) |
+| GET | `dashboard/profile/user-preferences/` | owner | No (wave 4d); `PATCH` answers 405 (W2-REG-1) |
+
+The terms row is two operations. `cover-pic/` is served but nginx keeps it on Django until covers move to R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)).
 
 ### Catalog (wave 1, 15)
 
@@ -75,7 +87,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 
 `{level}` is `countries`, `states`, `zones` or `districts`, so the five location rows are 20 operations. A caller without the permission gets 403 "You do not have the required role to access this page." before the body is parsed.
 
-### Site (wave 1, 17)
+### Site (wave 1, 18)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -96,6 +108,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `public/list-ig-top100/` | public | No |
 | GET | `public/list/levels/` | public | No |
 | GET | `public/profile-pic/{muid}/` | public | No |
+| GET | `public/beat-test-count/` | public | No (wave 4d) |
 
 ### Events (wave 1, 3)
 
@@ -118,7 +131,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `calendar/company/{id}/events/` | public | Same |
 | GET | `dashboard/calendar/events/` | public; a refused token is 403/1000 | Events as above; sessions only for a verified Mentor or an active mentor scope grant |
 
-### Notify (wave 2, 27)
+### Notify (wave 2, 29)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -151,7 +164,7 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | GET | `push/admin/stats/` | `team_notify.manage` | Same |
 | GET | `push/admin/audience-options/` | `team_notify.manage` | Same; lists private profiles too (W2-NTF-27, kept) |
 
-### Tasks (wave 2, 27)
+### Tasks (wave 2, 30)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -177,10 +190,12 @@ Access words are defined in [README.md](README.md#how-access-is-decided).
 | DELETE | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same |
 | GET | `dashboard/ig/tasks/{id}/history/` | role: `{code} IGLead`, Admins, `{cluster} ClusterIGLead` | Leads of the task's group, Admins, the leads of its cluster |
 | GET | `dashboard/task/list/` | public; a refused token is 403/1000 | A login adds the caller's campus, groups and `completed` |
+| GET | `dashboard/task/csv/`, `base-template/` | role: Admins, Fellow, Associate (`task.manage`) | No (wave 4d) |
+| POST | `dashboard/task/import/` | role: Admins, Fellow, Associate (`task.manage`) | No (wave 4d) |
 
-The reference-list row is five operations and `active/`, `inactive/` two, so the table holds 27. Titles match exactly (W2-TSK-22) and count only through a verified, active, unrevoked link (W2-TSK-23).
+The reference-list row is five operations, `active/`, `inactive/` two and `csv/`, `base-template/` two, so the table holds 30. Titles match exactly (W2-TSK-22) and count only through a verified, active, unrevoked link (W2-TSK-23).
 
-### Groups (wave 2, 21)
+### Groups (wave 2, 22)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -202,10 +217,11 @@ The reference-list row is five operations and `active/`, `inactive/` two, so the
 | POST | `dashboard/ig/{ig_id}/impact-projects/` | role: the group's managers | No; Django refused others with 400 (W2-IGA-4) |
 | PATCH, DELETE | `dashboard/ig/{ig_id}/impact-projects/{project_id}/` | role: the group's managers | No |
 | POST | `dashboard/ig/{ig_id}/impact-projects/{project_id}/image/` | role: the group's managers | No |
+| GET | `dashboard/ig/csv/` | role: Admins (`ig.review`) | No; every group, with emails (wave 4d) |
 
 The activate row is two operations, the edit row two (PUT on one path, PATCH on the other) and the project edit row two. Managers of a group are Admins, IG Lead and its `{code} IGLead`.
 
-### Achievements (wave 2, 23)
+### Achievements (wave 2, 24)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -226,8 +242,9 @@ The activate row is two operations, the edit row two (PUT on one path, PATCH on 
 | GET | `dashboard/achievement/audit/{muid}/`, `issued-log/` | `achievement.manage` | No |
 | POST | `dashboard/achievement/bulk-issue/` | `achievement.manage` | No; rows naming the caller are refused (Q13) |
 | GET | `dashboard/achievement/bulk-issue/template/` | `achievement.manage` | No |
+| POST | `dashboard/achievement/bulk-claim/` | the backend key (`Api-Key` equal to `BACKEND_API_KEY`), not a role | No (wave 4d) |
 
-`achievement.manage` is verified Admins and holders of the `Achievement Management` capability. Rows naming two paths or two methods are two operations each. `bulk-claim/` (wave 4d) takes the backend key (`Api-Key` equal to `BACKEND_API_KEY`), not a role.
+`achievement.manage` is verified Admins and holders of the `Achievement Management` capability. Rows naming two paths or two methods are two operations each.
 
 ### Users (wave 2, 24)
 
@@ -252,7 +269,17 @@ A row with several methods or paths is one operation for each method on each pat
 
 No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (location writes: Admins; community-partner writes: Admins, Associate, IG Lead, and per-IG leads for their own IG's partners) and the shared `platform::permission` check.
 
-### Roles and organisations (wave 3, 35)
+### Register lookups (wave 4d, 5)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| POST | `register/lc/user-validation/` | login; another user's muid needs verified Admins or the LC Reports capability | Yes: Admins and LC Reports holders may look up any active user |
+| POST | `register/email-verification/` | public, 30 an hour per client | No |
+| GET | `register/user-country/`, `user-state/`, `user-zone/` | public | No |
+
+The other `register/` routes (signup, its lists and the onboarding steps, wave 2) are public or act on the caller's own data ([accounts](../modules/accounts/README.md)).
+
+### Roles and organisations (wave 3, 35; wave 4, 19)
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
@@ -509,7 +536,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | dashboard/user | Admin tools: Admins. Org-link verification: Admins, or a Campus Lead for their own college. Self-service needs a login. Search, forgot-password and reset-password are public. |
 | dashboard/roles | Admins. Grants, verification and removal never act on the caller's own links. |
 | dashboard/dynamic_management | Admins. The dropdowns need a login. |
-| dashboard/profile | Own data needs a login. Profile-by-muid reads are public profiles. Ported to Rust except the routes in [ADR 0012](../adr/0012-account-deletion-is-soft-delete.md) and [ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md) and the four preference and terms routes. |
+| dashboard/profile | Own data needs a login. Profile-by-muid reads are public profiles. Ported to Rust: account deletion in wave 2 ([ADR 0012](../adr/0012-account-deletion-is-soft-delete.md)), the share, rank, permute, QR, preference and terms routes in wave 4d ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md); `PATCH user-preferences/` answers 405, W2-REG-1). nginx keeps `cover-pic/` on Django until covers move to R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)). |
 | dashboard/task | CRUD: Admins, Fellow or Associate. Dropdowns add Company and Mentor. Task types and the approval queue: Admins. `list/` is public. |
 | dashboard/task_report | Admins or Fellow. |
 | dashboard/karma_voucher | Admins, Fellow or Associate. |

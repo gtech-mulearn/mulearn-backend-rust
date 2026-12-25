@@ -12,8 +12,10 @@ use sqlx::MySqlConnection;
 /// The serializer's message for a number below 1.
 pub const NOT_POSITIVE: &str = "Page number must be a positive integer starting from 1.";
 
-/// The serializer's message for a number a live page of the chapter holds.
-pub const NUMBER_TAKEN: &str = "A page with this number already exists in this chapter.";
+/// DRF's `UniqueTogetherValidator` message for a number a live page of the
+/// chapter holds. It runs before the serializer's own `validate()`, so
+/// Django never reached that method's text.
+pub const NUMBER_TAKEN: &str = "The fields chapter, page_number must make a unique set.";
 
 /// The unique key on `(chapter_id, page_number)`.
 const NUMBER_KEY: &str = "uq_chapter_page_number";
@@ -47,10 +49,10 @@ pub fn read(value: &Value) -> Result<u32, String> {
     u32::try_from(n).map_err(|_| NOT_POSITIVE.to_owned())
 }
 
-/// The field error for a taken number.
+/// The validator's error for a taken number, under `non_field_errors`.
 pub fn number_taken() -> Errors {
     let mut e = Errors::default();
-    e.add("page_number", NUMBER_TAKEN);
+    e.add("non_field_errors", NUMBER_TAKEN);
     e
 }
 
@@ -138,8 +140,11 @@ mod tests {
     }
 
     #[test]
-    fn taken_names_the_field() {
-        assert_eq!(number_taken().0["page_number"], json!([NUMBER_TAKEN]));
+    fn taken_is_the_unique_set_error() {
+        assert_eq!(
+            Value::Object(number_taken().0),
+            json!({"non_field_errors": ["The fields chapter, page_number must make a unique set."]})
+        );
         assert!(!is_number_clash(&sqlx::Error::RowNotFound));
     }
 

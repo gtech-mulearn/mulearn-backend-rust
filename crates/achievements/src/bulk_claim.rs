@@ -6,7 +6,8 @@
 //!
 //! `date_from` and `date_to` default to yesterday (UTC, as Django's server
 //! clock). Each is read as Python's `datetime.fromisoformat`; the job gets
-//! the date part (W2-IGA-69).
+//! the date part (W2-IGA-69). The body is JSON or a URL-encoded form; any
+//! other type, multipart included, is 415 (W2-IGA-71).
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -108,6 +109,34 @@ pub fn field(value: Option<&Value>, default: NaiveDate) -> Result<NaiveDate, Ran
     }
 }
 
+/// The body as the view reads it: JSON or a URL-encoded form, as DRF's
+/// parsers read them. A body of any other type, multipart included, is 415
+/// with DRF's text (W2-IGA-71: no caller sends one; Django read multipart
+/// and answered [`UNEXPECTED`] to the rest). A body that does not parse,
+/// or JSON that is not an object, is [`UNEXPECTED`], as Django.
+///
+/// ```
+/// use achievements::bulk_claim::read_body;
+/// use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+/// use axum::response::IntoResponse;
+/// let with = |ct: &'static str| HeaderMap::from_iter([(header::CONTENT_TYPE, HeaderValue::from_static(ct))]);
+/// let body = read_body(&with("application/json"), br#"{"date_from": "2026-12-01"}"#).unwrap();
+/// assert_eq!(body.get("date_from"), Some(&serde_json::json!("2026-12-01")));
+/// let refused = read_body(&with("multipart/form-data; boundary=x"), b"--x--\r\n").unwrap_err();
+/// assert_eq!(refused.into_response().status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+/// assert_eq!(read_body(&with("application/json"), b"[1]").unwrap_err().into_response().status(), 400);
+/// ```
+///
+/// # Errors
+/// As above.
+pub fn read_body(headers: &HeaderMap, bytes: &[u8]) -> Result<Body, ApiError> {
+    match Body::parse(headers, bytes) {
+        Ok(body) if body.non_object.is_none() => Ok(body),
+        Err(e @ ApiError::Unsupported(_)) => Err(e),
+        _ => Err(ApiError::bad(UNEXPECTED)),
+    }
+}
+
 /// The range in `body`, defaulting both ends to `yesterday`.
 ///
 /// # Errors
@@ -142,7 +171,7 @@ pub fn task(from: NaiveDate, to: NaiveDate) -> Task {
 /// `POST bulk-claim/`.
 ///
 /// # Errors
-/// 400 with Django's texts; refusals as [`refused`].
+/// 400 with Django's texts; 415 as [`read_body`]; refusals as [`refused`].
 pub async fn bulk_claim(
     State(st): State<AchievementsState>,
     MaybeUser(user): MaybeUser,
@@ -152,10 +181,7 @@ pub async fn bulk_claim(
     if !key_matches(&headers, st.core.settings.backend_api_key.as_ref()) {
         return Ok(refused(user.is_some()));
     }
-    let body = match Body::parse(&headers, &bytes) {
-        Ok(body) if body.non_object.is_none() => body,
-        _ => return Err(ApiError::bad(UNEXPECTED)),
-    };
+    let body = read_body(&headers, &bytes)?;
     let yesterday = chrono::Utc::now().date_naive() - chrono::Duration::days(1);
     let (from, to) = match range(&body, yesterday) {
         Ok(range) => range,
@@ -197,6 +223,36 @@ mod tests {
         );
         assert_eq!(range(&body(json!({"date_from": ""})), day(24)), Err(RangeError::Refused(BAD_DATE)));
         assert_eq!(range(&body(json!({"date_to": null})), day(24)), Err(RangeError::Unexpected));
+    }
+
+    fn typed(ct: &'static str) -> HeaderMap {
+        HeaderMap::from_iter([(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(ct))])
+    }
+
+    /// The status and general message of a refused body.
+    async fn answer(e: ApiError) -> (StatusCode, Value) {
+        let res = e.into_response();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice::<Value>(&bytes).unwrap()["message"]["general"].clone())
+    }
+
+    #[tokio::test]
+    async fn only_json_and_url_encoded_forms_are_read() {
+        let form = read_body(&typed("application/x-www-form-urlencoded"), b"date_from=2026-12-01").unwrap();
+        assert_eq!(form.get("date_from"), Some(&json!("2026-12-01")));
+        assert!(read_body(&HeaderMap::new(), b"").unwrap().get("date_from").is_none(), "no body, no data");
+        let multipart = read_body(&typed("multipart/form-data; boundary=b"), b"--b--\r\n").unwrap_err();
+        assert_eq!(
+            answer(multipart).await,
+            (StatusCode::UNSUPPORTED_MEDIA_TYPE, json!(["Unsupported media type \"multipart/form-data\" in request."]))
+        );
+        let plain = read_body(&typed("text/plain"), b"date_from=2026-12-01").unwrap_err();
+        assert_eq!(answer(plain).await.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        for bad in [&b"{"[..], b"[1]", b"null"] {
+            let e = read_body(&typed("application/json"), bad).unwrap_err();
+            assert_eq!(answer(e).await, (StatusCode::BAD_REQUEST, json!([UNEXPECTED])), "{bad:?}");
+        }
     }
 
     #[test]

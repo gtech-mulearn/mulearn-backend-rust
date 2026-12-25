@@ -67,7 +67,7 @@ The proxies follow Django's `_forward_to_auth` (`mulearnbackend/api/auth/auth_vi
 - Django logs an unreachable authserver through `hidden_error`. Rust logs a `warn` event with the path. Neither puts upstream details in the response.
 - Rust uses the shared connection pool to the authserver. Django opens a new `requests` connection on every call.
 
-Not ported, and still on Django: every other `auth/` route.
+Django's `api/auth/urls.py` has no other route, so nothing under `auth/` stays on Django.
 
 ## Tests
 

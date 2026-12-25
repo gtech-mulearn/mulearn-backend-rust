@@ -87,3 +87,25 @@ async fn leads_write_their_team_and_members_read_theirs() {
     t.get(&format!("{path}{first}/"), Some(cast.tok(1))).await.assert_bad(interns::minutes::NOT_FOUND);
     cast.finish(&t.pool).await;
 }
+
+/// A write locks only its own team's row (W4-INT-31): it goes through while
+/// another team's row is held.
+#[tokio::test]
+async fn a_write_locks_only_its_own_team() {
+    let Some((t, core)) = start().await else { return };
+    let mut cast = Cast::new(&t.pool, "mnl", 1).await;
+    let (t0, t1) = (cast.team(&t.pool, true).await, cast.team(&t.pool, true).await);
+    cast.join(&t.pool, &core, 0, &t0, true).await;
+    let mut held = t.pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM intern_teams WHERE id = ? FOR UPDATE").bind(&t1).execute(&mut *held).await.unwrap();
+
+    let body = minute(&cast.team_name(0), &today().to_string(), "While held");
+    let path = format!("{I}/minutes/");
+    let write = t.json("POST", &path, Some(cast.tok(0)), &body);
+    let res = tokio::time::timeout(std::time::Duration::from_secs(10), write)
+        .await
+        .expect("the write waited on another team");
+    assert_eq!(res.general(), Some("Guild minutes uploaded successfully."));
+    held.rollback().await.unwrap();
+    cast.finish(&t.pool).await;
+}

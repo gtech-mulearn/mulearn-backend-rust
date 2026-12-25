@@ -1,6 +1,6 @@
 # Wave 0: auth proxies, profile and leaderboard
 
-The first slice moved to Rust: the four login and token routes, seven public leaderboards and 21 profile operations. 32 operations in all, on 28 paths. Two more boards (Wadhwani) were ported and then dropped when the programme ended ([ADR 0020](../adr/0020-wadhwani-is-retired.md)). It is done: tested, checked against Django request by request, and benchmarked. Two route groups stay on Django for now (see [Cutover status](#cutover-status)).
+The first slice moved to Rust: the four login and token routes, seven public leaderboards and 21 profile operations. 32 operations in all, on 28 paths. Two more boards (Wadhwani) were ported and then dropped when the programme ended ([ADR 0020](../adr/0020-wadhwani-is-retired.md)). It is done: tested, checked against Django request by request, and benchmarked. The routes it left on Django moved later (account DELETE in wave 2, the share, rank, permute and QR routes in wave 4d); only `cover-pic/` waits, for the R2 media worker (see [Cutover status](#cutover-status)).
 
 ## Scope
 
@@ -10,15 +10,15 @@ The first slice moved to Rust: the four login and token routes, seven public lea
 | leaderboard | 7 | [modules/leaderboard](../modules/leaderboard/README.md) | public |
 | profile | 21 | [modules/profile](../modules/profile/README.md) | 15 login (own data), 6 public |
 
-Every route, its access and how roles change its answer are listed in [permission-matrix.md, part 1](../roles/permission-matrix.md#1-routes-served-by-rust-wave-0).
+Every route, its access and how roles change its answer are listed in [permission-matrix.md, part 1](../roles/permission-matrix.md#1-routes-served-by-rust-waves-0-to-3-and-sub-wave-4d).
 
 Not ported, and why:
 
 | Route | Reason |
 |---|---|
 | `DELETE dashboard/profile/` | Becomes a soft delete in wave 2 ([ADR 0012](../adr/0012-account-deletion-is-soft-delete.md)) |
-| share-profile `GET` ×2 and `PUT` by uuid, `rank/`, `permute/`, `qrcode-get/` | Kept on Django; ported with fixes later ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)) |
-| preferences, terms and the other profile routes | Wave 2 |
+| share-profile `GET` ×2 and `PUT` by uuid, `rank/`, `permute/`, `qrcode-get/` | Kept on Django, then ported with fixes in wave 4d ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)) |
+| preferences, terms and the other profile routes | Wave 2; `user-preferences/` and `userterm-approved/` in wave 4d |
 
 ## What changed from Django
 
@@ -34,7 +34,7 @@ Every difference is a logged bug, fixed in Rust, and classed INTENDED by a parit
 | B6 | Ties reshuffled between requests; suspended mentors were listed | An `id` tiebreak everywhere; suspended users left out |
 | B7 | Search folded accents and case differently per board | One folding function |
 | B8 | Month boundaries used naive local time | UTC half-open month |
-| B9, B10, B11 | Security | Not ported: the routes stay on Django (ADR 0012, ADR 0013) |
+| B9, B10, B11 | Security | Fixed when the routes were ported: B11 in wave 2 (ADR 0012), B9 and B10 in wave 4d (ADR 0013) |
 | B12 | Security | Fixed |
 | B13 | An email or mobile shared with a suspended account gave a 500 | The uniqueness check counts every account |
 | B14 | A cleared mobile was stored as `""` and broke the unique index | Stored as `NULL` |
@@ -99,7 +99,8 @@ That is 141× faster on the workload. Per operation, at 16 concurrent clients, t
 | Identity proxies, leaderboards, profile reads | Ready |
 | Profile PATCH, socials edit, share, ig-edit, change-password | Ready |
 | `cover-pic/` (GET, POST, DELETE) | Stays on Django until covers move to R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)). The dashboard must add the media host to `next.config.ts` `remotePatterns` first. |
-| Account DELETE and the six kept routes | Stay on Django (ADR 0012, ADR 0013) |
+| Account DELETE | Served since wave 2; moves when a client sends the new flow ([accounts/delete.md](../modules/accounts/delete.md#cutover)) |
+| The six kept routes | Served since wave 4d (ADR 0013); ready |
 
 The nginx map, the order and the rollback are in [cutover-and-rollback.md](../operations/cutover-and-rollback.md).
 

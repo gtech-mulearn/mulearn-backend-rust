@@ -2,7 +2,7 @@
 
 The mentors module serves mentor applications and their review, the one grant and the one revoke of mentor scopes, the Admin assignment and deactivation, the mentor profile (private and public), the persona switch, the scope overview, and the company mentor routes. It ports the part of `api/dashboard/mentor/` that lives in `mentor_views.py`, `admin_views.py`, `analytics_views.py` and `persona_views.py`, the public availability read, and `CompanyMentor*` in `api/dashboard/company/company_views.py`, with their serializers.
 
-Part 2 adds mentor sessions, their participants, availability slots, student session requests, task proposals and opportunities (`session_views.py`, `participant_views.py`, `availability_views.py`, `student_requests_views.py`, `task_views.py` and `opportunity_views.py`). The `roles/` routes that grant and remove Mentor are still on Django; when they move (wave 4c) they call `grant::approve` and `revoke::revoke`. The Celery expiry jobs move in wave 5.
+Part 2 adds mentor sessions, their participants, availability slots, student session requests, task proposals and opportunities (`session_views.py`, `participant_views.py`, `availability_views.py`, `student_requests_views.py`, `task_views.py` and `opportunity_views.py`). The `roles/` routes that grant and remove Mentor (served since wave 4c, `crates/roles/src/grant/mentor.rs`) call `grant::approve` and `revoke::revoke_all`. The Celery expiry jobs move in wave 5.
 
 ## Routes
 
@@ -135,7 +135,7 @@ Every part 2 body is checked like Django's serializers: a key the serializer doe
 | W4-MEN-17 | Feedback needs the caller's own MENTEE link |
 | W4-MEN-18 | A slot edit checks the group as a create does |
 | W4-MEN-23 | Fixed (details in the confidential notes) |
-| W4-MEN-24 | Proposal hashtags and karma follow the tasks module's rules; the pending check compares the status in SQL |
+| W4-MEN-24 | Proposal hashtags and karma follow the tasks module's rules; the pending check compares the status in SQL. Without `sortBy`, `tasks/` lists newest first, then by id, as the company task list (W4-COM-22); Django used primary-key order (a uuid, so no order a user can see) |
 | W4-MEN-30 | Session create checks that the entity exists for its kind, that the start is in the future and that `max_participants` is at least 1 |
 | W4-MEN-37 | Overlapping slots of one mentor are refused |
 | W4-MEN-38 | Unknown body keys answer 400 on every part 2 write, as Django's serializer guard does |

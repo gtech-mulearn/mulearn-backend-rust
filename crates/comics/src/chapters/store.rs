@@ -12,16 +12,18 @@ use super::form::Fields;
 use super::number::Number;
 use crate::slug::{self, Table};
 
-/// The serializer's message for a number a live chapter of the comic holds.
-pub const NUMBER_TAKEN: &str = "A chapter with this number already exists for this comic.";
+/// DRF's `UniqueTogetherValidator` message for a number a live chapter of
+/// the comic holds. It runs before the serializer's own `validate()`, so
+/// Django never reached that method's text.
+pub const NUMBER_TAKEN: &str = "The fields comic, chapter_number must make a unique set.";
 
 /// The unique key on `(comic_id, chapter_number)`.
 const NUMBER_KEY: &str = "uq_comic_chapter_number";
 
-/// The field error for a taken number.
+/// The validator's error for a taken number, under `non_field_errors`.
 pub fn number_taken() -> Errors {
     let mut e = Errors::default();
-    e.add("chapter_number", NUMBER_TAKEN);
+    e.add("non_field_errors", NUMBER_TAKEN);
     e
 }
 
@@ -217,8 +219,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_taken_error_names_the_field() {
-        assert_eq!(number_taken().0["chapter_number"], serde_json::json!([NUMBER_TAKEN]));
+    fn the_taken_error_is_the_unique_set_error() {
+        let e = number_taken();
+        assert_eq!(
+            serde_json::Value::Object(e.0),
+            serde_json::json!({"non_field_errors": ["The fields comic, chapter_number must make a unique set."]})
+        );
     }
 
     #[test]

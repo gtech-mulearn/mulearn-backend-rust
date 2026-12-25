@@ -13,9 +13,11 @@ const LOTS: i32 = 1_000_000;
 #[tokio::test]
 async fn the_board_ranks_only_verified_unsuspended_members() {
     let Some((t, core)) = start().await else { return };
-    let mut cast = Cast::new(&t.pool, "lbd", 5).await;
+    // Account 5 ranks fourth, so the first page of three always has a next
+    // page, whatever other tests leave on the board.
+    let mut cast = Cast::new(&t.pool, "lbd", 6).await;
     let team = cast.team(&t.pool, true).await;
-    for i in [0, 1, 3, 4] {
+    for i in [0, 1, 3, 4, 5] {
         cast.join(&t.pool, &core, i, &team, false).await;
     }
     // Account 2 has a membership row but only an unverified Intern link.
@@ -34,7 +36,7 @@ async fn the_board_ranks_only_verified_unsuspended_members() {
     .await
     .unwrap();
     grant(&t.pool, &cast.users[2], "Intern", false, true).await;
-    for (i, extra) in [(0, 3), (1, 2), (2, 1), (3, 0), (4, 0)] {
+    for (i, extra) in [(0, 3), (1, 2), (2, 1), (3, 0), (4, 0), (5, -1)] {
         karma(&t.pool, &cast, i, LOTS + extra, None).await;
     }
     suspended(&t.pool, cast.id(1), true).await;

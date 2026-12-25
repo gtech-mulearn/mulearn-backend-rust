@@ -109,7 +109,7 @@ async fn editors_add_edit_and_delete_pages() {
         "the path's chapter"
     );
     let one = res.ok()["id"].as_str().unwrap().to_owned();
-    let taken = json!({"page_number": ["A page with this number already exists in this chapter."]});
+    let taken = json!({"non_field_errors": ["The fields chapter, page_number must make a unique set."]});
     field_errors(&c.json("POST", &add, Some(0), &body(1, &theirs[0])).await, &taken);
     let two = c.json("POST", &add, Some(0), &body(2, &theirs[0])).await.ok()["id"].as_str().unwrap().to_owned();
     let edit = format!("chapters/pages/{one}/");

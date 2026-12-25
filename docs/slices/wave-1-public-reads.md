@@ -2,7 +2,7 @@
 
 - Status: discovery and blueprint done on 2026-12-17. The owner answered all eleven questions the same day (ADRs 0022, 0023 and 0025–0033; see [Decisions](#decisions)). Built 2026-12-18 to 2026-12-19; verified on 2026-12-19 (tests, parity, benchmarks: see [Verification](#verification)). Ready for cutover route group by route group.
 - Legacy: `mulearnbackend` `dev` at 61d7c949.
-- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) and `public/beat-test-count/` stays on Django ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), so 48 routes and 75 operations are ported.
+- Scope: 58 routes, 85 operations: `public/`, `calendar/`, `top100/`, `app/`, `dashboard/location/`, `dashboard/college/`, `dashboard/community-partner/`, `dashboard/coupon/`. The nine public learning-circle routes are retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)) and `public/beat-test-count/` stayed on Django ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md); ported in wave 4d), so 48 routes and 75 operations are ported.
 
 ## Census
 
@@ -163,7 +163,7 @@ All answered by the owner on 2026-12-17:
 | # | Question | Answer |
 |---|---|---|
 | 1 | Learning-circle family (W1-B1) | Retired ([ADR 0022](../adr/0022-public-learning-circle-routes-retired.md)); `dashboard/learningcircle/…` is not affected |
-| 2 | Retire `beat-test-count`, `gta-sandshore`, `top100/leaderboard`, `verify-coupon` | Kept for now ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)); `beat-test-count` stays on Django |
+| 2 | Retire `beat-test-count`, `gta-sandshore`, `top100/leaderboard`, `verify-coupon` | Kept for now ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)); `beat-test-count` stayed on Django until wave 4d |
 | 3 | `change-college` (W1-B28) | A new college waits for campus approval; campus role holders are refused ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
 | 4 | Public session calendars (W1-B8) | Follow the dashboard calendar ([ADR 0029](../adr/0029-public-session-calendars-follow-the-dashboard.md)) |
 | 5 | Event visibility (W1-B33) | Anonymous: global only; logged in: global plus their own scopes ([ADR 0030](../adr/0030-one-event-visibility-rule.md)) |

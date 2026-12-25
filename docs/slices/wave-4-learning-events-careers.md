@@ -1,6 +1,6 @@
 # Wave 4: learning circles, events, mentors, companies, interns and the rest
 
-- Status: **4a built and checked against Django; 4b and 4c building** (discovery and blueprint done on 2026-12-25; the owner answered the scope questions the same morning, see [Decisions](#decisions)).
+- Status: **4a built and checked against Django; 4b, 4c and 4d built, their parity in progress** (discovery and blueprint done on 2026-12-25; the owner answered the scope questions the same morning, see [Decisions](#decisions)).
 - Legacy: `mulearnbackend` `dev` at **a36b53e6**. Wave 3 was built against 2e750fe1; the 4 commits between them change only the landing stats, and `public/global-count/` now counts active interest groups only (ported in 9fefdaf).
 - Scope: 562 operations: `dashboard/learningcircle/`, `dashboard/events/`, `hackathon/`, `dashboard/mentor/`, `dashboard/company/`, `dashboard/career-lab/`, `dashboard/intern/`, `dashboard/manage-interns/`, `dashboard/projects/`, `dashboard/problem-statements/`, `dashboard/skill/`, `dashboard/category/`, `dashboard/channels/`, `dashboard/feature/`, `dashboard/referral/`, `dashboard/media-content/` and `muComics/`. Wave 4 also ports every route waves 0 to 3 left on Django ([sub-wave 4d](#sub-waves)).
 
@@ -53,9 +53,9 @@ Every other question in the discovery files takes its recommended answer, listed
 | Sub-wave | Domains | Status |
 |---|---|---|
 | 4a | events, learning circles, projects, problem statements, skill, category, channels, feature, referral; the hackathon retirement | Built: tests, mutants and parity done ([results](#sub-wave-4a-results)); benchmark run with 4b's |
-| 4b | mentor, company, career lab; the organisation routes wave 3 left on Django (merge, transfer, import and template, karma routes, the protected routes, aliases) | Building: the organisation routes (b89bf5f) and companies part 1 (159f261) are in; mentors and companies part 2 next |
-| 4c | interns, media content, muComics; the role grants (single, bulk, spreadsheet import and template) | Building: media content and muComics |
-| 4d | the rest of waves 0 to 2: `cover-pic/` ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)), share-profile, `rank/`, `permute/`, `qrcode-get/` ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)), `public/beat-test-count/` ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), push "send now" and the admin test push, the task CSV import, export and template | Planned |
+| 4b | mentor, company, career lab; the organisation routes wave 3 left on Django (merge, transfer, import and template, karma routes, the protected routes, aliases) | Built: the organisation routes (b89bf5f), companies parts 1 and 2 and the career lab (159f261, b6179f8), mentors parts 1 and 2 (01e6301, a014768); parity in progress |
+| 4c | interns, media content, muComics; the role grants (single, bulk, spreadsheet import and template) | Built: media content and muComics (45c97ed), interns parts 1 and 2 and the role grants (18ebf46, a84b82c); parity in progress |
+| 4d | the rest of waves 0 to 2: share-profile, `rank/`, `permute/`, `qrcode-get/` ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)), `user-preferences/` and `userterm-approved/`, the five `register/` lookups (`lc/user-validation/`, `email-verification/`, `user-country/`, `user-state/`, `user-zone/`), `public/beat-test-count/` ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), push "send now" and the admin test push, the task CSV import, export and template, the IG CSV, achievements `bulk-claim/` | Built (f12efb0): 22 operations served, `PATCH user-preferences/` 405 (W2-REG-1); parity in progress. `cover-pic/` is ported but moves with wave 5's media module ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)); `/api/schema/`, `/api/docs/` and `/api/redoc/` wait for the owner |
 
 New shared pieces, built first in 4a: typed notifications (`notify::dispatch`), one karma award and removal helper (`tasks::karma`), and one check for stored media keys (`platform::media`).
 

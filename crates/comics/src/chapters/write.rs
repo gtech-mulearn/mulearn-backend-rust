@@ -32,7 +32,7 @@ pub const COMIC_REQUIRED: &str = "comic is required.";
 /// Django's refusal of a chapter moved to another comic.
 pub const COMIC_FIXED: &str = "Chapter parent comic cannot be modified.";
 
-/// A [`WriteError`] as the answer: the taken number as the serializer's
+/// A [`WriteError`] as the answer: the taken number as DRF's unique-set
 /// error, anything else as a database error.
 fn refused(e: WriteError) -> ApiError {
     match e {
@@ -162,7 +162,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_taken_number_is_the_serializers_error() {
+    fn a_taken_number_is_the_unique_set_error() {
         let text = format!("{:?}", refused(WriteError::Taken));
         assert!(text.contains(store::NUMBER_TAKEN), "{text}");
     }

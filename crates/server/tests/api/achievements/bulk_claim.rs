@@ -106,7 +106,7 @@ async fn the_range_defaults_to_yesterday_and_is_checked() {
 }
 
 #[tokio::test]
-async fn a_form_body_and_a_missing_broker_answer_as_django() {
+async fn a_form_body_a_multipart_body_and_a_missing_broker() {
     let _serial = SERIAL.lock().await;
     let Some(t) = TestApp::start().await else { return };
     let (from, to) = fresh();
@@ -119,6 +119,30 @@ async fn a_form_body_and_a_missing_broker_answer_as_django() {
     );
     assert_eq!(form.await.general(), Some("Bulk sync job scheduled successfully."));
     assert!(job(&from, &to).await.is_some());
+    // W2-IGA-71: no caller sends multipart, so it is refused by its type.
+    let (from, to) = fresh();
+    let parts = format!(
+        "--b\r\nContent-Disposition: form-data; name=\"date_from\"\r\n\r\n{from}\r\n\
+         --b\r\nContent-Disposition: form-data; name=\"date_to\"\r\n\r\n{to}\r\n--b--\r\n"
+    );
+    let multipart = t
+        .call(
+            request("POST", PATH, None)
+                .header("content-type", "multipart/form-data; boundary=b")
+                .header("Api-Key", BACKEND_KEY)
+                .body(Body::from(parts))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(
+        (multipart.status, &multipart.json["statusCode"], multipart.general()),
+        (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            &json!(415),
+            Some("Unsupported media type \"multipart/form-data\" in request.")
+        )
+    );
+    assert_eq!(job(&from, &to).await, None, "nothing queued for a multipart body");
     let Some(pending) = crate::common::Pending::new(&[("MULEARN_RS_CELERY_BROKER", "redis://127.0.0.1:1/4")]).await
     else {
         return;

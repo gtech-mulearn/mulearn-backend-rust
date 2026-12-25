@@ -82,7 +82,7 @@ pub async fn fields(body: &Body, owner: Owner<'_>, current: Option<&PageRow>) ->
     if e.is_empty() { Ok(f) } else { Err(e.into_general_error()) }
 }
 
-/// A write's error as the answer: a number clash is the serializer's error.
+/// A write's error as the answer: a number clash is DRF's unique-set error.
 fn clash(e: sqlx::Error) -> ApiError {
     if is_number_clash(&e) { number_taken().into_general_error() } else { e.into() }
 }
