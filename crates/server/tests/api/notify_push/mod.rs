@@ -9,6 +9,8 @@ mod admin;
 mod campaigns;
 mod devices;
 mod prefs;
+mod sending;
+mod test_push;
 
 use sqlx::MySqlPool;
 use tokio::sync::Mutex;

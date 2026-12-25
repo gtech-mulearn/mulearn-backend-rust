@@ -12,11 +12,12 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 | Public list | `dashboard/task/list/` (GET) | anyone; a login adds the caller's campus, IGs and `completed` | served |
 | Event tasks | `dashboard/events/manage/{id}/tasks/` (GET, POST), `meta/` (GET), `{task_id}/` (GET, PATCH, DELETE) | the event's managers (`events::dash::manage`) | served (`event/`) |
 | Event task feed | `dashboard/events/tasks/` (GET) | login | served (`event/feed.rs`) |
-| Spreadsheets | `dashboard/task/csv/`, `import/`, `base-template/` | | stay on Django (Rust answers 404 so `{id}/` never takes them) |
+| Spreadsheets | `dashboard/task/csv/` (GET), `import/` (POST), `base-template/` (GET) | `task.manage` | served (wave 4d, `sheets/`) |
 
 ## Behaviour
 
 - **Task types.** The list is paged (`pageIndex`, `perPage`, `search` on the title, `sortBy` on title, the two users and the two dates). Without `sortBy` it is in id order. Each row gives the users' names. A create or edit takes `title` (required, at most 75 characters, trimmed). Titles are not unique, as in Django.
+- **Spreadsheets.** `csv/` sends the active tasks as the staff list shows them (its search and `sortBy`, else id order) as the gzip-encoded `Task List.csv`, one column per Django serializer field; more than 10,000 matching tasks answer 400. `import/` takes an `.xlsx` in the multipart field `task_list` (or `file`), the twelve headers in row 1 and at most 5,000 rows holding data ("File not found.", "Empty csv file.", "<header> does not exist in the file.", "File has too many rows (max 5000)."). Each row is checked as the staff form checks a task, then its hashtag, title, channel, type, level, group, organisation and event; the valid rows become active tasks of the caller in one transaction, and the answer is `{Success, Failed}`, each failed row with its cells and `error`. `base-template/` is the import workbook, built in memory: the headers on `Sheet1` and the level, channel, type, group, organisation and event names on `Data Definitions`.
 - **Error shapes.** They stay Django's: a create puts the field errors in `message.general`, an edit puts them in `response`, with an empty `general`.
 - **Deleting a task type** is refused with 400 while a task (deleted ones included) or a company task template uses it: "This task type is in use (tasks: N) and cannot be deleted." The task type row is locked first, so a task cannot be created with it while the delete runs.
 - **Reference lists** come in a fixed order: name or title, then id; levels by `level_order`, then id. `events/` is the constant list `["LearningFest", "Top100"]`.
@@ -56,7 +57,7 @@ let taken = tasks::karma::remove(&mut tx, Some(&mut outbox), &grant, &user_ids).
 
 | Number | Change |
 |---|---|
-| W2-TSK-1 | The four method and path pairs that Django routed but answered with 500 now answer 405. |
+| W2-TSK-1 | The six method and path pairs that Django routed but answered with 500 now answer 405. |
 | W2-TSK-2 | A task type in use cannot be deleted. Django deleted every task of that type, with its karma history, and left wallets unchanged. |
 | W2-TSK-4 | Hashtags are stripped and unique among all tasks, deleted ones included ("A task with this hashtag already exists." / "This hashtag was used by a deleted task."). Django checked them on the IG path only. The unique key from db-scripts alter 1.99 turns a race into the same 400. |
 | W2-TSK-5 | `active=true` on an edit needs an approved task. Django refused it only for IG-lead tasks, so a pending company or mentor task could go live without review. Django's text is kept for IG-lead tasks; other tasks get "Pending or unapproved tasks cannot be activated outside verification." |
@@ -78,6 +79,9 @@ let taken = tasks::karma::remove(&mut tx, Some(&mut outbox), &grant, &user_ids).
 | W2-TSK-26 | `discord_link` must be `http` or `https`. |
 | W2-TSK-29 | A requester's company is read as one row, the first by id: the `company` table has no unique key on its user, and Django's join listed a task once per company row in the review queue and the public list. |
 | W2-TSK-30 | A task form takes at most 100 skill ids (DRF's "Ensure this field has no more than 100 elements."); repeats are dropped in one pass. Django took any number, and a long list overran MySQL's limit on bound values (500). |
+| W2-TSK-31 | The task CSV is in id order without `sortBy`; Django's had no order. |
+| W2-TSK-32 | An import checks each row's fields as the staff form does, and a bad row fails alone with `"<field>: <message>"`; failed rows keep every cell; hashtags compare as MySQL compares them. Django checked the fields for the whole batch, so one bad cell created no task. |
+| W2-TSK-33 | The import template is built in memory. Django opened it from the working directory and answered 500 when the server started elsewhere. |
 | W4-LC-10 | Karma changes are column updates (`karma = karma ± n`) in the action's transaction, under the users' row locks; a missing wallet is created. A removal takes back the rows of its entity and exactly their karma; Django took the user's newest log of the task and subtracted the karma it was asked to. |
 | W4-LC-16 | Addressed together with the circle routes (number only). |
 | Q10 | The task-type list and the five reference lists are open to any logged-in user. Django allowed staff, Company, Mentor and IG or cluster leads. The rule table never grants access on a data role, and these lists are public reference data. |
@@ -85,5 +89,5 @@ let taken = tasks::karma::remove(&mut tx, Some(&mut outbox), &grant, &user_ids).
 ## Tests
 
 - Unit tests: `karma.rs` (the grant, who is named as actor), `access.rs` (role matching), `types.rs` (title rules, the "in use" text), `row.rs`, `snapshot.rs` (Django's keys and formats), `rules.rs` and `skills.rs` (doctests), `staff/form.rs` (HTML input rules, bounds), `staff/write.rs`, `changes.rs`, `notice.rs`, `review/queue.rs` (filters), `review/input.rs` (Django's override and reason rules) `review/act.rs` (the checks' order, the written columns, the texts), `fields.rs`, `ig/*` (body normalising, locked fields, the views' filters, dates) and `public.rs` (the sections' filters).
-- API tests: `crates/server/tests/api/tasks_admin/`; `karma.rs` covers awards, repeats, removals, wallet totals, the notifications, inactive accounts, deleted tasks and the rollback. `one_connection.rs` runs the app on a pool of one connection: the staff form's event check reads on the write's own connection, and the history page lets its connection go before the page is read.
+- API tests: `crates/server/tests/api/tasks_admin/`; `sheets.rs` covers the CSV, the import's limits and row errors and the template; `karma.rs` covers awards, repeats, removals, wallet totals, the notifications, inactive accounts, deleted tasks and the rollback. `one_connection.rs` runs the app on a pool of one connection: the staff form's event check reads on the write's own connection, and the history page lets its connection go before the page is read.
 - Parity: `tools/paritylib/wave2/tasks.py` (fixtures and about 70 requests over every route) and `rules_tasks.py` (the rules for Q10, W2-TSK-2, -10, -19, -20 and write times).

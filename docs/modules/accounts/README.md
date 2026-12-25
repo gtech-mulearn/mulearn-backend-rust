@@ -7,6 +7,8 @@ The accounts module owns the routes under `register/`: signup itself ([signup.md
 | Signup | `register/` (POST) | anyone | served; cutover waits for the dashboard ([signup.md](signup.md#cutover)) |
 | Reference lists | `role/list/`, `colleges/`, `department/list/`, `company/list/`, `country/list/`, `community/list/`, `area-of-interest/list/` (GET); `state/list/`, `district/list/`, `schools/list/`, `college/list/` (POST) | anyone | served |
 | Place search | `location/` (GET) | anyone | served |
+| Place names | `user-country/`, `user-state/`, `user-zone/` (GET) | anyone | served (wave 4d) |
+| Lookups | `lc/user-validation/` (POST, login), `email-verification/` (POST, anyone) | as listed | served (wave 4d) |
 | Onboarding choices | `select-domains/`, `select-endgoals/` (POST) | login | served |
 | Organisation request | `organization/create/` (POST) | login | served |
 | Discord link | `connect-discord/start/` (GET, new), `connect-discord/` (GET) | login | served; cutover waits for the dashboard (below) |
@@ -21,6 +23,10 @@ The lists and the place search are public: a token is not needed, and a bad or e
 - **The POST lists** take their parent from the body (JSON or form): `country` for states, `state` for districts (the districts of the state's zones), `district` for schools. A missing or null parent matches the rows without one, as Django's `filter(x=None)` did; for states and districts that is none.
 - **`college/list/`** lists colleges of `district` (when it is set) whose title contains `search` (case and accents folded), by title, with every department. A search, or a browse without a district, shows at most 20 colleges; a district browse at most 500.
 - **`location/`** splits `q` at commas. A district matches when its name, its state's or its country's contains any term. The answer is a bare list of at most seven `{id, location: "district, state, country"}`, by district name. Empty terms are dropped and the first five count; with no term left the answer is 400 "Query parameter 'q' is required". A client gets 60 searches a minute.
+
+- **`user-country/`** lists every country as `[{country_name}]`, by name, kept 60 seconds. **`user-state/?country=`** lists the states of the named country as `[{state_name}]`, and **`user-zone/?state=`** the zones of the named state as `[{zone_name}]`. The answer is always a list; when nothing matches it is empty and carries Django's message.
+- **`lc/user-validation/`** reads the `muid` header and answers `{id, muid, name, email, phone}` of that active user. A caller sees only themselves unless they are a verified Admin or hold the LC Reports capability; any other muid answers "Invalid muid", as on Django.
+- **`email-verification/`** answers `{value: true}` "This email already exists" when any account has the email, else `{value: false}` "User email not exist". A client may ask 30 times an hour.
 
 - **`select-domains/` and `select-endgoals/`** replace the caller's whole list with the body's `domains` / `endgoals`, which must be a non-empty JSON array ("Domains is required." / "Endgoals is required.", as Django). Each item is read as DRF reads a `CharField` (text or a number, trimmed); blank items and repeats (case and accents folded) are dropped; an item may have 100 characters and a list ten items. The old rows go and the new ones come in one transaction, with time-ordered ids, so `dashboard/user/info/` lists them in the order chosen.
 - **`organization/create/`** stores a request in `unverified_organization` (`created_by` the caller) for an admin to verify. Fields are Django's serializer's: `title` (100 characters) and `org_type` (College, Company, Community or School, else "Invalid organization type") required; `graduation_year` (an integer that fits the column) and `department` (an id) optional and nullable. Refusals are DRF's field map inside `message.general`, fields in the serializer's order. A user may send ten requests an hour.
@@ -60,7 +66,9 @@ The seven GET lists are kept in memory for 60 seconds ([ADR 0016](../../adr/0016
 | W4-CAT-7 | An `invite_type` other than `Karma` or `Mucoin` is 400; Django answered "Invited successfully" and sent nothing. A missing `mucoin` task is 400 before any write. |
 | W4-CAT-10 | Fixed (details in the confidential notes). |
 | W4-CAT-11 | Fixed (details in the confidential notes). |
+| W2-REG-17 | `user-country/`, `user-state/` and `user-zone/` always answer a list (empty when nothing matches). Django answered `{}` for an unknown or empty parent and a list otherwise. |
+| W2-REG-28 | Fixed (details in the confidential notes). |
 
 ## Tests
 
-`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`, `delete.rs`, `referral.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.
+`crates/server/tests/api/accounts/` (`lists.rs`, `lookups.rs`, `onboarding.rs`, `discord.rs`, `delete.rs`, `referral.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.

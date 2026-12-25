@@ -82,6 +82,8 @@ fn spellings_match_django() {
         (Action::InternLeaveRequest, "INTERN_LEAVE_REQUEST"),
         (Action::InternLeaveReview, "INTERN_LEAVE_REVIEW"),
         (Action::OpportunityPost, "OPPORTUNITY_POST"),
+        (Action::PushCampaignSend, "PUSH_CAMPAIGN_SEND"),
+        (Action::PushTestSend, "PUSH_TEST_SEND"),
     ] {
         assert_eq!(a.as_str(), s);
         assert!(s.len() <= 25);

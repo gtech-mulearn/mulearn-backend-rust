@@ -18,12 +18,12 @@
 //! | `dashboard/ig/tasks/{id}/history/` | GET | Admins, cluster leads, the group's leads | [`ig::history`] |
 //! | `dashboard/events/manage/{id}/tasks/`, `…/meta/`, `…/{task_id}/` | GET, POST; GET; GET, PATCH, DELETE | the event's managers | [`event`] |
 //! | `dashboard/events/tasks/` | GET | login | [`event::feed`] |
+//! | `dashboard/task/csv/`, `import/`, `base-template/` | GET; POST; GET | `task.manage` | [`sheets`] |
 //!
 //! [`karma`] is the award and removal helper every karma producer uses.
 //!
-//! `csv/`, `import/` and `base-template/` stay on Django (spreadsheet
-//! files). The four method and path pairs Django routed but could not serve
-//! answer 405 (W2-TSK-1).
+//! The six method and path pairs Django routed but could not serve answer
+//! 405 (W2-TSK-1).
 #![forbid(unsafe_code)]
 
 pub mod access;
@@ -38,15 +38,16 @@ pub mod public;
 pub mod review;
 pub mod row;
 pub mod rules;
+pub mod sheets;
 pub mod skills;
 pub mod snapshot;
 pub mod staff;
 pub mod types;
 
 use axum::Router;
-use axum::routing::{any, get, patch, put};
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{get, patch, post, put};
 use platform::Core;
-use platform::envelope::ApiError;
 
 /// State of the task routes.
 #[derive(Clone)]
@@ -78,7 +79,7 @@ pub fn router(state: TasksState) -> Router {
         .route(&format!("{BASE}/list/"), get(public::list))
         .route(&format!("{BASE}/pending/"), get(review::queue::pending))
         .route(&format!("{BASE}/{{id}}/review/"), patch(review::act::review))
-        .route(&format!("{BASE}/csv/"), any(on_django))
+        .route(&format!("{BASE}/csv/"), get(sheets::export::csv))
         .route(&format!("{IG}/"), get(ig::list::list).post(ig::write::create))
         .route(
             &format!("{IG}/{{id}}/"),
@@ -92,13 +93,10 @@ pub fn router(state: TasksState) -> Router {
             get(event::detail).patch(event::write::patch).delete(event::write::remove),
         )
         .route(&format!("{EVENTS}/tasks/"), get(event::feed::feed))
-        .route(&format!("{BASE}/import/"), any(on_django))
-        .route(&format!("{BASE}/base-template/"), any(on_django))
+        .route(
+            &format!("{BASE}/import/"),
+            post(sheets::import::import).layer(DefaultBodyLimit::max(sheets::import::BODY_LIMIT)),
+        )
+        .route(&format!("{BASE}/base-template/"), get(sheets::base_template))
         .with_state(state)
-}
-
-/// The spreadsheet routes Django keeps: named here so `{id}` never takes
-/// them, answered as routes Rust does not serve.
-async fn on_django() -> ApiError {
-    ApiError::NotFound
 }

@@ -30,6 +30,8 @@ pub mod kind {
     pub const ACHIEVEMENT_MANAGEMENT: &str = "Achievement Management";
     /// `ManagementType.MANAGE_ORGANIZATION`: organisation transfers.
     pub const MANAGE_ORGANIZATION: &str = "Manage Organization";
+    /// `ManagementType.LC_REPORTS`: learning circle reports and contacts.
+    pub const LC_REPORTS: &str = "LC Reports";
 }
 
 /// Django's `_DYNAMIC_ACCESS_VERSION_KEY` (stored under [`DjangoCache::key`]).

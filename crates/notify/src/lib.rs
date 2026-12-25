@@ -26,9 +26,7 @@
 //! | `push/admin/campaigns/{id}/{action}/` | POST | team | [`push::campaigns`] |
 //! | `push/admin/stats/` | GET | team | [`push::stats`] |
 //! | `push/admin/audience-options/` | GET | team | [`push::options`] |
-//!
-//! `push/admin/test/` and the campaign `send` action stay on Django until
-//! wave 5 ([`push`]).
+//! | `push/admin/test/` | POST | team | [`push::test_push`] |
 //!
 //! The feed merges a user's own `notification` rows with the
 //! `broadcast_notification` rows their memberships reach ([`audience`]).
@@ -66,16 +64,20 @@ pub struct NotifyState {
     pub device_registrations: Limiter,
     /// Push stats answers per `days` (W2-NTF-16).
     pub push_stats: push::stats::StatsCache,
+    /// FCM, for test pushes.
+    pub fcm: std::sync::Arc<platform::fcm::Fcm>,
 }
 
 impl NotifyState {
     /// Fresh limits and caches.
     pub fn new(core: Core) -> Self {
         let rate = push::devices::REGISTER_RATE.times(core.settings.throttle_factor);
+        let fcm = std::sync::Arc::new(platform::fcm::Fcm::new(&core.settings, core.http.clone()));
         Self {
             core,
             device_registrations: Limiter::new("push_device_register", rate),
             push_stats: push::stats::cache(),
+            fcm,
         }
     }
 }
@@ -85,7 +87,7 @@ platform::auth_from_core!(NotifyState);
 /// Every notification route.
 pub fn router(state: NotifyState) -> Router {
     use feed::{badge, list, receipts};
-    use push::{campaigns, config, devices, options, prefs, stats};
+    use push::{campaigns, config, devices, options, prefs, stats, test_push};
     use team::{activity, delete as remove, list as team_list, send, write};
     Router::new()
         .route("/api/v1/notification/", get(list::list))
@@ -111,5 +113,6 @@ pub fn router(state: NotifyState) -> Router {
         .route("/api/v1/push/admin/campaigns/{id}/{action}/", post(campaigns::action))
         .route("/api/v1/push/admin/stats/", get(stats::stats))
         .route("/api/v1/push/admin/audience-options/", get(options::audience_options))
+        .route("/api/v1/push/admin/test/", post(test_push::send))
         .with_state(state)
 }

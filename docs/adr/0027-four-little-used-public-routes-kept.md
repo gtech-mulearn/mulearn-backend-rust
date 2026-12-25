@@ -1,6 +1,7 @@
 # 0027. Four little-used public routes are kept for now
 
 - Status: Accepted (owner, 2026-12-17)
+- Amended 2026-12-25: ported in wave 4d (owner). `beat-test-count` is served by `crates/site` (`beat.rs`), reading Django's cache key through the shared Django cache connection; it goes when the beat probe goes.
 - Date: 2026-12-17
 - Deciders: product owner
 

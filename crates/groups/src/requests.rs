@@ -1,6 +1,6 @@
 //! Requests for new interest groups (`InterestGroupRequestAPI`): the list,
-//! the Admin's review and the cancel. Submitting a request stays on Django
-//! with the other group writes for now.
+//! the Admin's review and the cancel. Submitting a request
+//! (`POST ig/request/`) is [`crate::write::create::request`].
 //!
 //! A request is a group in status `requested`, created by its requester.
 //! The review moves it to `active`, `rejected` or `cancelled` and nothing

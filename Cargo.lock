@@ -33,6 +33,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -2015,6 +2016,7 @@ name = "platform"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "axum",
  "base64 0.22.1",
  "bytes",
@@ -2116,6 +2118,7 @@ dependencies = [
  "tasks",
  "tokio",
  "tracing",
+ "users",
  "uuid",
 ]
 
@@ -2724,6 +2727,7 @@ dependencies = [
  "accounts",
  "achievements",
  "anyhow",
+ "aws-lc-rs",
  "axum",
  "base64 0.22.1",
  "bytes",

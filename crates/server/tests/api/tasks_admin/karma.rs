@@ -228,7 +228,12 @@ async fn inactive_accounts_and_missing_tasks_change_nothing() {
     assert!(k.award(&k.grant(approver).about("w4p-after"), &[a]).await.is_empty(), "a deleted task awards nothing");
     crate::common::suspended(pool, approver, true).await;
     assert!(k.remove(&k.grant(approver), &[a]).await.is_empty(), "an inactive approver removes nothing");
+    sqlx::query("DELETE FROM wallet WHERE user_id = ?").bind(a).execute(pool).await.unwrap();
     assert_eq!(k.remove(&k.grant(by), &[a]).await.len(), 1, "a deleted task's karma can still be taken back");
-    assert_eq!((wallet(pool, a).await.unwrap().0, logs(pool, &k.hashtag, a).await.len()), (0, 0));
+    assert_eq!(
+        (wallet(pool, a).await, logs(pool, &k.hashtag, a).await.len()),
+        (None, 0),
+        "a removal creates no wallet"
+    );
     k.finish().await;
 }

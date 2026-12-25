@@ -2,11 +2,11 @@
 
 The app registers its FCM token here and keeps each learner's push settings. The dashboard's Push tab uses the admin routes to change the push engine's settings, write campaigns, and read the delivery numbers.
 
-Rust keeps the rows. Python still sends every push until wave 5, through Celery and FCM:
+Rust keeps the rows, starts campaigns and sends the test push (wave 4d). Python's Celery workers still send campaign pushes, and its beat task starts scheduled campaigns:
 
-- The proxy sends `push/admin/test/` and `push/admin/campaigns/{id}/send/` to Django.
-- The Python beat task starts scheduled campaigns.
-- Rust never reads the Firebase credentials. It only needs to know whether they are set: `configured` is true when `PUSH_ENABLED` is on (default) and `FIREBASE_CREDENTIALS` is not empty, as in Django.
+- `POST push/admin/campaigns/{id}/send/` marks the campaign `sending` and queues Django's first chunk task, as Django does.
+- `POST push/admin/test/` sends at once through FCM's HTTP v1 API (`platform::fcm`), as Django does.
+- `configured` is true when `PUSH_ENABLED` is on (default) and `FIREBASE_CREDENTIALS` is not empty, as in Django. Rust reads the service account (the JSON itself or a file path) only when a test push is sent, and never logs it. `MULEARN_RS_FCM_BASE_URL` (default `https://fcm.googleapis.com`) points the sends elsewhere; the tests use a local fake.
 
 ## Routes
 
@@ -18,7 +18,8 @@ Rust keeps the rows. Python still sends every push until wave 5, through Celery 
 | GET | `push/admin/config/` | team | `AdminConfigAPI` | `config/` |
 | PATCH | `push/admin/config/` | verified Admin | `AdminConfigAPI` | `config/` |
 | GET, POST | `push/admin/campaigns/` | team | `AdminCampaignAPI` | `campaigns/` |
-| POST | `push/admin/campaigns/{id}/cancel/` | team | `AdminCampaignActionAPI` | `campaigns/` |
+| POST | `push/admin/campaigns/{id}/cancel/`, `{id}/send/` | team | `AdminCampaignActionAPI` | `campaigns/` |
+| POST | `push/admin/test/` | team | `AdminTestAPI` | `test_push.rs`, `sender.rs` |
 | GET | `push/admin/stats/` | team | `AdminStatsAPI` | `stats.rs` |
 | GET | `push/admin/audience-options/` | team | `AdminAudienceOptionsAPI` | `options.rs` |
 
@@ -69,6 +70,12 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 
 `POST push/admin/campaigns/{id}/cancel/` cancels a draft, scheduled or sending campaign and logs `PUSH_CAMPAIGN_CANCEL`. A finished campaign answers 400 "This campaign is already {status}.". An unknown campaign or action answers 404 with statusCode 400, as in Django.
 
+`POST push/admin/campaigns/{id}/send/` starts a draft or scheduled campaign: it becomes `sending`, `PUSH_CAMPAIGN_SEND` is logged, and after the commit Django's `mu_celery.push_tasks.send_campaign_chunk(id, None)` is queued. Other states answer 400 "This campaign is already {status}."; a server without push answers 400 "Push is not configured on this server (FIREBASE_CREDENTIALS).". When the queue cannot take the task, the campaign goes back to the state it had and the answer is 500.
+
+## Test push
+
+`POST push/admin/test/` sends `title` (default "Test push", 100 characters), `body` (default "Push notifications work on this device.", 240 characters) and `route` (an app path) to the caller's own active devices, at once, as Django's `sender.deliver` does: the kill switch and having no device are the only checks; the tokens take their share of the per-minute budget in Django's cache (`push:rate:<minute>`, shared with the Python workers; over it nothing is sent and the wait is reported); a dead token is retired and any other failure counts towards retiring it at ten; one `push_delivery_log` row (source `test`, kind `TEST`) records the try. Every try is logged as `PUSH_TEST_SEND` with its outcome. Nothing delivered answers 400 with Django's reason and outcome.
+
 ## Stats and the audience picker
 
 `GET push/admin/stats/?days=N` covers the last N days (1 to 90, default 14). It answers:
@@ -86,7 +93,7 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 | W2-NTF-22 | Any text of up to 255 characters registered as a token, an account could hold any number of active devices, and registration had no limit | Only FCM-shaped tokens (32 to 255 characters of letters, digits, `_`, `-` and `:`) register: anything else is 400 "This is not a device token.". An account keeps 10 active devices; registering an 11th stops the one seen longest ago. An account registers at most 30 times an hour (429) |
 | W2-NTF-23 | A token moved to whoever registered it | Kept for shared phones. Each move to another account is logged |
 | W2-NTF-13 | A campaign's `target_count` counted suspended accounts, unverified or inactive role links and former IG members | Only active, unsuspended accounts with an active device, through verified active roles, active IG links and verified colleges. The picker does not offer suspended accounts. The Python sender follows in wave 5 |
-| W2-NTF-10 | A value of the wrong JSON type gave 500: a token, key or version that is not text, a timezone that is not text, a `days` that is not a number | 400 with the field's message ("A device token is required.", "dedupe_key is required.", "app_version must be text.", "timezone must be an IANA name like Asia/Kolkata.", "days must be a whole number.") |
+| W2-NTF-10 | A value of the wrong JSON type gave 500: a token, key or version that is not text, a timezone that is not text, a `days` that is not a number | 400 with the field's message ("A device token is required.", "dedupe_key is required.", "app_version must be text.", "timezone must be an IANA name like Asia/Kolkata.", "days must be a whole number."); the test push's `title`, `body` and `route` answer "<field> must be text." |
 | W2-NTF-11 | Python truthiness was taken as data: `true` saved as hour 1 or cap 1, and the text `"false"` as `respect_quiet_hours` true | Hours and caps must be numbers, switches JSON booleans: "quiet_start must be an hour from 0 to 23.", "respect_quiet_hours must be true or false." |
 | W2-NTF-12 | Settings were read, merged and written without a lock, so two admins saving the same section lost one change. Any `types` key was stored | Each section is saved under a row lock. A `types` key that cannot push is 400 "{type} is not a notification type that can push." |
 | W2-NTF-37 | (Rust, before release) A first save of a section had no row to lock, so two at once each started from the defaults and the later dropped the other's keys | Each section gets its row before it is locked; a section that had none and stays empty keeps none |
@@ -94,6 +101,7 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 | W2-NTF-34 | Two preference saves at once lost one change | A save holds the account's row first and reads the other's change |
 | W2-NTF-36 | A campaign's role audience counted links that were revoked but still marked verified and active | A revoked link counts for nothing, as in the permission checks |
 | W2-NTF-38 | Only a muid list had a cap (Rust also deduplicated in quadratic time before release) | Every list holds at most 5000 ids ("at most 5000 ids"; muids keep "at most 5000 muids"); repeats are dropped in one pass |
+| W2-NTF-39 | A campaign whose first chunk could not be queued stayed `sending` for ever | It goes back to the state it had, and the send answers 500 |
 | W2-NTF-16 | Each stats visit scanned up to 90 days of deliveries | One answer per `days` is kept for a minute |
 | W2-NTF-17 | The people search matched any part of every user's muid and name | A muid matches from its start (the unique index), a name from 3 characters |
 

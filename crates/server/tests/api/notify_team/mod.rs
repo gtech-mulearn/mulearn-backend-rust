@@ -43,8 +43,13 @@ impl Team {
     /// The Admin, the `offset`-th teamless user as capability holder and
     /// the next one as a user without access; every team row cleaned.
     pub async fn start(offset: u32) -> Option<Self> {
+        Self::start_with(offset, &[]).await
+    }
+
+    /// [`Team::start`] with these app settings.
+    pub async fn start_with(offset: u32, overrides: &[(&str, &str)]) -> Option<Self> {
         let global = GLOBAL.write().await;
-        let p = Pending::new(&[]).await?;
+        let p = Pending::new(overrides).await?;
         let core = p.core().await;
         let t = p.start().await;
         let admin = admin(&t.pool).await;

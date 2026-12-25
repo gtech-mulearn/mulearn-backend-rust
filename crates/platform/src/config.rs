@@ -85,6 +85,10 @@ pub struct Settings {
     /// under `protected/organisation/` (`ORG_PARTNER_API_KEY`, Rust only;
     /// never `PROTECTED_API_KEY`). Unset, those lists refuse every caller.
     pub org_partner_api_key: Option<Secret>,
+    /// The key services send as `Api-Key` to the backend's service routes
+    /// (`BACKEND_API_KEY`, Django's setting). Unset, those routes refuse
+    /// every caller.
+    pub backend_api_key: Option<Secret>,
     /// Directory that holds `user/profile/<id>.png` and `user/cover/<id>.png`.
     pub media_root: PathBuf,
     /// Discord webhook for profile change events (none: events are dropped and counted).
@@ -112,6 +116,12 @@ pub struct Settings {
     /// non-empty `FIREBASE_CREDENTIALS`. Only whether the credentials are set
     /// is kept, never their value.
     pub push_configured: bool,
+    /// `FIREBASE_CREDENTIALS` itself (the service-account JSON or its path),
+    /// read by [`crate::fcm`] on the first send only, never logged.
+    pub firebase_credentials: Option<Secret>,
+    /// FCM's origin (`MULEARN_RS_FCM_BASE_URL`, default
+    /// `https://fcm.googleapis.com`; tests name a local fake).
+    pub fcm_base_url: String,
     /// The credential issuer (`QSEVERSE_BASE_URL`): `issue-vc` keeps only
     /// links on its host. Unset, no link is kept.
     pub qseverse_base_url: Option<String>,
@@ -219,6 +229,7 @@ impl Settings {
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
             protected_api_key: v.non_empty("PROTECTED_API_KEY").map(Secret),
             org_partner_api_key: v.non_empty("ORG_PARTNER_API_KEY").map(Secret),
+            backend_api_key: v.non_empty("BACKEND_API_KEY").map(Secret),
             media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),
             discord_webhook: v.non_empty("DISCORD_WEBHOOK_LINK").map(Secret),
             django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or_else(|| redis_db(1)),
@@ -230,6 +241,8 @@ impl Settings {
             gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
             push_configured: v.decouple_bool("PUSH_ENABLED", true)?
                 && (v.0)("FIREBASE_CREDENTIALS").is_some_and(|c| !c.trim().is_empty()),
+            firebase_credentials: v.non_empty("FIREBASE_CREDENTIALS").map(Secret),
+            fcm_base_url: v.var_or("MULEARN_RS_FCM_BASE_URL", "https://fcm.googleapis.com"),
             qseverse_base_url: v.non_empty("QSEVERSE_BASE_URL"),
             system_admin_id: v.non_empty("SYSTEM_ADMIN_ID"),
             discord_app: v
@@ -330,6 +343,15 @@ mod tests {
     }
 
     #[test]
+    fn the_backend_key_is_its_own_optional_secret() {
+        assert!(settings(&[("BACKEND_API_KEY", "")]).unwrap().backend_api_key.is_none());
+        assert!(settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap().backend_api_key.is_none());
+        let s = settings(&[("BACKEND_API_KEY", "bk-3")]).unwrap();
+        assert!(s.backend_api_key.as_ref().is_some_and(|k| k.matches("bk-3")));
+        assert!(!format!("{s:?}").contains("bk-3"), "the key is redacted");
+    }
+
+    #[test]
     fn push_is_configured_like_django() {
         assert!(!settings(&[]).unwrap().push_configured);
         assert!(!settings(&[("FIREBASE_CREDENTIALS", "  ")]).unwrap().push_configured);
@@ -338,6 +360,13 @@ mod tests {
         assert!(!settings(&off).unwrap().push_configured);
         let bad = [("FIREBASE_CREDENTIALS", "/x.json"), ("PUSH_ENABLED", "maybe")];
         assert!(settings(&bad).unwrap_err().to_string().contains("PUSH_ENABLED"));
+        let s = settings(&[("FIREBASE_CREDENTIALS", "/x.json")]).unwrap();
+        assert_eq!(s.firebase_credentials.as_ref().map(Secret::expose), Some("/x.json"));
+        assert!(!format!("{s:?}").contains("/x.json"), "the credentials are redacted");
+        assert_eq!(s.fcm_base_url, "https://fcm.googleapis.com");
+        assert!(settings(&[]).unwrap().firebase_credentials.is_none());
+        let fake = settings(&[("MULEARN_RS_FCM_BASE_URL", "http://127.0.0.1:1/fcm")]).unwrap();
+        assert_eq!(fake.fcm_base_url, "http://127.0.0.1:1/fcm");
     }
 
     #[test]

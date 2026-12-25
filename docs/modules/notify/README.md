@@ -8,7 +8,7 @@ Wave 2 ports it in three parts plus that library. This page lists what is served
 |---|---|---|---|
 | Feed | `notification/`, `unread-count/`, `read-all/`, `read/`, `delete/all/`, `{id}/read/`, `{id}/archive/`, `{id}/` | served | [feed.md](feed.md) |
 | Team | `notification/admin/broadcast/`, `broadcast/list/all/`, `broadcast/create/`, `broadcast/update/id/{id}/`, `broadcast/delete/id/{id}/`, `broadcast/delete/all/`, `activity-log/` | served | [team.md](team.md) |
-| Push | `push/devices/`, `opened/`, `preferences/`, `admin/config/`, `admin/campaigns/`, `admin/campaigns/{id}/cancel/`, `admin/stats/`, `admin/audience-options/` | served; `admin/test/` and campaign `send` stay on Django until wave 5 | [push.md](push.md) |
+| Push | `push/devices/`, `opened/`, `preferences/`, `admin/config/`, `admin/campaigns/`, `admin/campaigns/{id}/cancel/`, `{id}/send/`, `admin/test/`, `admin/stats/`, `admin/audience-options/` | served | [push.md](push.md) |
 
 ## Shared pieces
 

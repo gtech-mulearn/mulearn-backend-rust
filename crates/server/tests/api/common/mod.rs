@@ -4,6 +4,7 @@
 //! limiter burst checks (`burst`).
 
 mod burst;
+mod fake_fcm;
 mod fixtures;
 mod queue;
 mod roles;
@@ -16,6 +17,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 pub use burst::assert_burst;
+pub use fake_fcm::FakeFcm;
 pub use fixtures::*;
 use http_body_util::BodyExt as _;
 use platform::Core;
@@ -27,6 +29,9 @@ use sqlx::MySqlPool;
 use tokio::task::JoinHandle;
 use tower::ServiceExt as _;
 pub use upstream::{DISCORD_CLIENT, PROTECTION_KEY, Upstream};
+
+/// The `Api-Key` every test app accepts (`BACKEND_API_KEY`).
+pub const BACKEND_KEY: &str = "test-backend-key";
 
 /// What a request returned.
 #[derive(Debug)]
@@ -118,6 +123,11 @@ impl Pending {
         set(&mut vars, "AUTH_DOMAIN", &upstream.url);
         // Never the real key: the fake authserver checks for the test one.
         set(&mut vars, "PROTECTED_API_KEY", PROTECTION_KEY);
+        // Never the real backend key or Firebase account: push stays
+        // "configured", but a send can only reach a test's own fake FCM.
+        set(&mut vars, "BACKEND_API_KEY", BACKEND_KEY);
+        set(&mut vars, "FIREBASE_CREDENTIALS", "/nonexistent/mulearn-rs-test-firebase.json");
+        set(&mut vars, "MULEARN_RS_FCM_BASE_URL", "http://127.0.0.1:9");
         set(&mut vars, "DISCORD_WEBHOOK_LINK", &format!("{}/webhook", upstream.url));
         set(&mut vars, "MULEARN_RS_GTA_RANK_URL", &format!("{}/rank", upstream.url));
         set(&mut vars, "MULEARN_RS_MEDIA_ROOT", media.to_str().unwrap());

@@ -8,6 +8,7 @@
 //! with neither act; the learners are picked by offset.
 
 mod bulk;
+mod bulk_claim;
 mod catalog;
 mod claims;
 mod holders;

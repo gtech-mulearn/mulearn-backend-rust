@@ -67,6 +67,8 @@ interns = { path = "crates/interns" }
 
 anyhow = "1.0.105"
 arc-swap = "1"
+# Already built for rustls; used directly only to sign FCM token requests (RS256).
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "macros", "multipart", "matched-path", "original-uri"] }
 base64 = "0.22"
 bytes = "1.12"

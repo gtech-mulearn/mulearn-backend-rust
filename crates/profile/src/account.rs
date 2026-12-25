@@ -1,8 +1,7 @@
 //! `""` (GET, PATCH), `change-password/` (POST) and `share-user-profile/` (PUT).
 //!
-//! Account deletion (`DELETE ""`) stays on Django: the user row is referenced
-//! by 63 foreign keys whose actions Django applies in Python, so a SQL delete
-//! would fail for anyone who ever created a row.
+//! Account deletion (`DELETE ""`) is the `accounts` crate's
+//! (`accounts::delete`).
 
 use axum::extract::State;
 use axum::http::HeaderMap;

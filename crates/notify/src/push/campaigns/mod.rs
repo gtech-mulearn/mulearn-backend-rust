@@ -2,11 +2,12 @@
 //! `POST push/admin/campaigns/{id}/{action}/`: the team's push campaigns.
 //!
 //! A campaign is saved as a draft, or as scheduled when it has a time; the
-//! Python beat task starts a scheduled one. **Sending** (`{id}/send/`)
-//! needs the Celery queue and FCM, so it stays on Django until wave 5: the
-//! proxy sends that path to Django. Rust serves `cancel`.
+//! Python beat task starts a scheduled one. `send` starts one now: it is
+//! marked `sending` and its first chunk is queued for Django's workers
+//! (`send_campaign_chunk`), which talk to FCM. `cancel` stops one.
 
 pub mod audience;
+pub mod step;
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -23,6 +24,7 @@ use platform::time::{drf_aware, drf_datetime, now_micros, py_isoformat_offset};
 use serde_json::{Map, Value, json};
 
 use self::audience::Audience;
+use self::step::{NOT_CONFIGURED, Step};
 use crate::NotifyState;
 use crate::team::audit::{Spec, record};
 use crate::team::require;
@@ -226,12 +228,13 @@ pub async fn create(
     Ok(ok_with(&Message::general("Campaign saved."), &campaign))
 }
 
-/// `POST push/admin/campaigns/{id}/{action}/`: `cancel` stops a draft,
-/// scheduled or sending campaign.
+/// `POST push/admin/campaigns/{id}/{action}/`: `send` starts a draft or
+/// scheduled campaign, `cancel` stops a draft, scheduled or sending one.
 ///
 /// # Errors
 /// No access, an unknown campaign or action (404 with statusCode 400, as
-/// Django), a finished campaign, or the database fails.
+/// Django), push not configured, a campaign past that step, or the database
+/// or queue fails.
 pub async fn action(
     State(st): State<NotifyState>,
     user: AuthUser,
@@ -245,24 +248,16 @@ pub async fn action(
             .fetch_optional(&mut *tx)
             .await?;
     let Some((status, target, title)) = found else { return Err(ApiError::Missing("Campaign not found.".into())) };
-    match action.as_str() {
-        "cancel" => {}
-        "send" => {
-            tracing::error!(campaign = %campaign_id, "campaign send reached Rust: the proxy must send it to Django");
-            return Err(ApiError::bad("Sending is not available on this server yet. Try again in a minute."));
-        }
-        _ => return Err(ApiError::Missing("Unknown action.".into())),
+    let step = Step::of(&action).ok_or_else(|| ApiError::Missing("Unknown action.".into()))?;
+    if step == Step::Send && !st.core.settings.push_configured {
+        return Err(ApiError::bad(NOT_CONFIGURED));
     }
-    if !matches!(status.as_str(), "draft" | "scheduled" | "sending") {
+    if !step.apply(&mut tx, &campaign_id).await? {
         return Err(ApiError::bad(format!("This campaign is already {status}.")));
     }
-    sqlx::query("UPDATE push_campaign SET status = 'cancelled' WHERE id = ?")
-        .bind(&campaign_id)
-        .execute(&mut *tx)
-        .await?;
     let roles = st.core.permissions.roles(user.id()).await?;
     let spec = Spec {
-        action: Action::PushCampaignCancel,
+        action: step.logged(),
         actor_id: user.id(),
         roles: &roles,
         new_data: None,
@@ -273,7 +268,11 @@ pub async fn action(
     };
     record(&mut tx, spec, ENTITY, &campaign_id).await?;
     tx.commit().await?;
-    Ok(ok_with(&Message::general("Campaign cancelled."), &json!({"status": "cancelled"})))
+    if step == Step::Send {
+        step::queue_first_chunk(&st, &campaign_id, &status).await?;
+    }
+    let (text, now) = step.done();
+    Ok(ok_with(&Message::general(text), &json!({"status": now})))
 }
 
 #[cfg(test)]

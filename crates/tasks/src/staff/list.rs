@@ -27,7 +27,7 @@ use crate::TasksState;
 use crate::row::{COMPANY_TASK, IG_LEAD_LOG, IG_LEAD_TASK};
 use crate::skills::{self, Linked};
 
-const FROM: &str = "FROM task_list t
+pub(crate) const FROM: &str = "FROM task_list t
     LEFT JOIN channel c ON c.id = t.channel_id
     JOIN task_type ty ON ty.id = t.type_id
     LEFT JOIN level l ON l.id = t.level_id
@@ -36,14 +36,14 @@ const FROM: &str = "FROM task_list t
     LEFT JOIN user uu ON uu.id = t.updated_by
     LEFT JOIN user cu ON cu.id = t.created_by";
 
-const SELECT: &str =
+pub(crate) const SELECT: &str =
     "SELECT t.id, t.hashtag, t.title, t.description, t.karma, c.name AS channel, ty.title AS type_title,
     t.active <> 0 AS active, t.variable_karma <> 0 AS variable_karma, t.usage_count, l.name AS level, o.title AS org,
     g.name AS ig, t.event, t.event_id, t.updated_at, uu.full_name AS updated_by, cu.full_name AS created_by,
     t.created_at, t.bonus_time, t.bonus_karma";
 
 /// `TASK_SEARCH_FIELDS`.
-const SEARCHED: [&str; 17] = [
+pub(crate) const SEARCHED: [&str; 17] = [
     "t.hashtag",
     "t.title",
     "t.description",
@@ -64,7 +64,7 @@ const SEARCHED: [&str; 17] = [
 ];
 
 /// `TASK_SORT_FIELDS`.
-const SORT: SortMap = SortMap(&[
+pub(crate) const SORT: SortMap = SortMap(&[
     ("hashtag", &["t.hashtag"]),
     ("title", &["t.title"]),
     ("description", &["t.description"]),
@@ -124,8 +124,9 @@ fn source(w: &mut Where, task_source: Option<&str>) {
 }
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    id: String,
+pub(crate) struct Row {
+    /// The task's id.
+    pub(crate) id: String,
     hashtag: String,
     title: String,
     description: Option<String>,
@@ -150,7 +151,7 @@ struct Row {
 
 /// A row as `TaskListSerializer` writes it.
 #[derive(Serialize)]
-struct Item<'a> {
+pub(crate) struct Item<'a> {
     id: &'a str,
     hashtag: &'a str,
     title: &'a str,
@@ -177,7 +178,7 @@ struct Item<'a> {
 }
 
 /// The page's gainer counts and skills, one query each.
-async fn extras(st: &TasksState, ids: &[&str]) -> sqlx::Result<(HashMap<String, i64>, Vec<Linked>)> {
+pub(crate) async fn extras(st: &TasksState, ids: &[&str]) -> sqlx::Result<(HashMap<String, i64>, Vec<Linked>)> {
     let counts: Vec<(String, i64)> = fetch_in(
         &st.core.pool,
         &format!(
@@ -189,6 +190,35 @@ async fn extras(st: &TasksState, ids: &[&str]) -> sqlx::Result<(HashMap<String, 
     )
     .await?;
     Ok((counts.into_iter().collect(), skills::of_tasks(&st.core.pool, ids).await?))
+}
+
+/// A row as `TaskListSerializer` writes it, with its gainer count and skills.
+pub(crate) fn item<'a>(r: &'a Row, counts: &HashMap<String, i64>, linked: &'a [Linked]) -> Item<'a> {
+    Item {
+        id: &r.id,
+        hashtag: &r.hashtag,
+        title: &r.title,
+        description: r.description.as_deref(),
+        karma: r.karma,
+        total_karma_gainers: counts.get(&r.id).copied().unwrap_or(0),
+        channel: r.channel.as_deref(),
+        r#type: &r.type_title,
+        active: r.active,
+        variable_karma: r.variable_karma,
+        usage_count: r.usage_count,
+        level: r.level.as_deref(),
+        org: r.org.as_deref(),
+        ig: r.ig.as_deref(),
+        event: r.event.as_deref(),
+        event_id: r.event_id.as_deref(),
+        updated_at: drf_datetime(r.updated_at),
+        updated_by: r.updated_by.as_deref(),
+        created_by: r.created_by.as_deref(),
+        created_at: drf_datetime(r.created_at),
+        bonus_time: r.bonus_time.map(drf_datetime),
+        bonus_karma: r.bonus_karma,
+        skills: skills::of(linked, &r.id),
+    }
 }
 
 async fn respond(st: &TasksState, user: &AuthUser, raw: Option<&str>, which: Which) -> ApiResult<Response> {
@@ -217,35 +247,7 @@ async fn respond(st: &TasksState, user: &AuthUser, raw: Option<&str>, which: Whi
     let page = list.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
     let ids: Vec<&str> = page.rows.iter().map(|r| r.id.as_str()).collect();
     let (counts, linked) = extras(st, &ids).await?;
-    let items: Vec<Item<'_>> = page
-        .rows
-        .iter()
-        .map(|r| Item {
-            id: &r.id,
-            hashtag: &r.hashtag,
-            title: &r.title,
-            description: r.description.as_deref(),
-            karma: r.karma,
-            total_karma_gainers: counts.get(&r.id).copied().unwrap_or(0),
-            channel: r.channel.as_deref(),
-            r#type: &r.type_title,
-            active: r.active,
-            variable_karma: r.variable_karma,
-            usage_count: r.usage_count,
-            level: r.level.as_deref(),
-            org: r.org.as_deref(),
-            ig: r.ig.as_deref(),
-            event: r.event.as_deref(),
-            event_id: r.event_id.as_deref(),
-            updated_at: drf_datetime(r.updated_at),
-            updated_by: r.updated_by.as_deref(),
-            created_by: r.created_by.as_deref(),
-            created_at: drf_datetime(r.created_at),
-            bonus_time: r.bonus_time.map(drf_datetime),
-            bonus_karma: r.bonus_karma,
-            skills: skills::of(&linked, &r.id),
-        })
-        .collect();
+    let items: Vec<Item<'_>> = page.rows.iter().map(|r| item(r, &counts, &linked)).collect();
     Ok(paged::respond(&items, &page.pagination))
 }
 

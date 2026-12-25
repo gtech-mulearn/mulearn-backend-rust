@@ -13,9 +13,9 @@
 //!   skipped;
 //! - a removal takes back the rows of that entity only, and exactly their
 //!   karma, never the user's newest log of the task nor karma never given;
-//! - wallets change by `karma = karma ± n` in the action's transaction,
-//!   after the users' rows are locked in id order, and a missing wallet is
-//!   created first.
+//! - wallets change by `karma = karma ± n` in the action's transaction
+//!   ([`platform::wallet`]), after the users' rows are locked in id order;
+//!   an award creates a missing wallet first, a removal leaves it missing.
 //!
 //! As in Django, nothing is written when the task is missing (an award
 //! also needs it live), when a user or the approver is not an active
@@ -25,8 +25,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use notify::dispatch::{Audience, Dispatch, Kind, Outbox};
 use platform::active_user;
-use platform::sql::{Arg, expand_ids, fetch_in, repeat_row};
+use platform::sql::{Arg, fetch_in, repeat_row};
 use platform::time::now_micros;
+use platform::wallet::{self, Missing};
 use serde_json::json;
 use sqlx::{AssertSqlSafe, MySql, Transaction};
 
@@ -116,29 +117,6 @@ async fn logs(
     fetch_in(&mut **tx, sql, &before, users).await
 }
 
-/// Adds `karma` to each user's wallet, creating the missing ones.
-async fn wallets(tx: &mut Transaction<'_, MySql>, users: &[&str], karma: i64, by: &str) -> sqlx::Result<()> {
-    if users.is_empty() {
-        return Ok(());
-    }
-    let now = now_micros();
-    let sql = format!(
-        "INSERT INTO wallet (id, user_id, karma, coin, created_by, updated_by, created_at, updated_at) VALUES {} \
-         ON DUPLICATE KEY UPDATE user_id = user_id",
-        repeat_row("(?, ?, 0, 0, ?, ?, ?, ?)", users.len())
-    );
-    let q = users.iter().fold(sqlx::query(AssertSqlSafe(sql)), |q, u| {
-        q.bind(uuid::Uuid::new_v4().to_string()).bind(*u).bind(by).bind(by).bind(now).bind(now)
-    });
-    q.execute(&mut **tx).await?;
-    let sql = expand_ids(
-        "UPDATE wallet SET karma = karma + ?, karma_last_updated_at = ?, updated_at = ? WHERE user_id IN ({ids})",
-        users.len(),
-    );
-    let q = sqlx::query(AssertSqlSafe(sql)).bind(karma).bind(now).bind(now);
-    users.iter().fold(q, |q, u| q.bind(*u)).execute(&mut **tx).await.map(drop)
-}
-
 /// The notification of each log row.
 fn notices<'a>(kind: Kind, logs: &'a [Logged], reason: &str, by: &'a str) -> Vec<Dispatch<'a>> {
     logs.iter()
@@ -196,7 +174,7 @@ pub async fn award(
     });
     q.execute(&mut **tx).await?;
     let ids: Vec<&str> = new.iter().map(|l| l.user_id.as_str()).collect();
-    wallets(tx, &ids, karma, grant.by).await?;
+    wallet::add_karma(tx, &ids, karma, Missing::Create(grant.by)).await?;
     if let Some(out) = out {
         out.dispatch_all(tx, &notices(Kind::KarmaAwarded, &new, &task.title, grant.by)).await?;
     }
@@ -234,12 +212,8 @@ pub async fn remove(
     for (user, karma) in taken {
         by_amount.entry(karma).or_default().push(user);
     }
-    let now = now_micros();
     for (karma, users) in by_amount {
-        let sql =
-            "UPDATE wallet SET karma = karma - ?, karma_last_updated_at = ?, updated_at = ? WHERE user_id IN ({ids})";
-        let before = [Arg::Int(karma), Arg::Time(now), Arg::Time(now)];
-        platform::sql::query_in(sql, &before, &users).execute(&mut **tx).await?;
+        wallet::add_karma(tx, &users, -karma, Missing::Leave).await?;
     }
     if let Some(out) = out {
         out.dispatch_all(tx, &notices(Kind::KarmaRemoved, &gone, &task.title, grant.by)).await?;

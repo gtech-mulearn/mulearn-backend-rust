@@ -17,16 +17,17 @@
 //! | `dashboard/ig/request/` | POST | `ig.request` (Admins, Company) | [`write::create`] |
 //! | `dashboard/ig/{pk}/`, `dashboard/ig/get/{pk}/` | PUT, PATCH | the group's managers; its `{code} IGLead` content only | [`write::edit`] |
 //! | `dashboard/ig/{pk}/` | DELETE | `ig.delete` (Admins) | [`write::remove`] |
+//! | `dashboard/ig/csv/` | GET | `ig.review` (Admins) | [`export`] |
 //! | `dashboard/ig/impact-projects/public/`, `dashboard/ig/{pk}/impact-projects/…` | see [`projects`] | | [`projects`] |
 //!
-//! The group's people's emails go to its managers only (W2-IGA-49). `csv/`
-//! stays on Django (a spreadsheet file, as the task exports). The method and path pairs Django
+//! The group's people's emails go to its managers only (W2-IGA-49). The method and path pairs Django
 //! answered with a crash (W2-IGA-1) and the crossed join and leave pairs
 //! (W2-IGA-14) answer 405.
 #![forbid(unsafe_code)]
 
 pub mod access;
 pub mod card;
+pub mod export;
 pub mod lifecycle;
 pub mod members;
 pub mod projects;
@@ -39,11 +40,10 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{any, delete, get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use bytes::Bytes;
 use moka::future::Cache;
 use platform::Core;
-use platform::envelope::ApiError;
 
 /// State of the group routes.
 #[derive(Clone)]
@@ -77,7 +77,7 @@ pub fn router(state: GroupsState) -> Router {
         .route(&format!("{IG}/request/{{pk}}/"), patch(requests::review).delete(requests::cancel))
         .route(&format!("{IG}/{{pk}}/activate/"), post(lifecycle::activate))
         .route(&format!("{IG}/{{pk}}/deactivate/"), post(lifecycle::deactivate))
-        .route(&format!("{IG}/csv/"), any(on_django))
+        .route(&format!("{IG}/csv/"), get(export::csv))
         .route(&format!("{IG}/impact-projects/public/"), get(projects::read::public))
         .route(&format!("{IG}/{{pk}}/impact-projects/"), get(projects::read::list).post(projects::write::create))
         .route(
@@ -89,10 +89,4 @@ pub fn router(state: GroupsState) -> Router {
             post(projects::image::upload).layer(DefaultBodyLimit::max(projects::image::BODY_LIMIT)),
         )
         .with_state(state)
-}
-
-/// Routes Django keeps: named here so `{pk}` never takes them, answered as
-/// routes Rust does not serve.
-async fn on_django() -> ApiError {
-    ApiError::NotFound
 }

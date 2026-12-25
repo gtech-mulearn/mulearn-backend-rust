@@ -18,7 +18,7 @@ The groups module owns interest groups: the admin list, one group's page, the li
 | Public projects | `dashboard/ig/impact-projects/public/` (GET) | anyone: projects of active groups | served |
 | A group's projects | `dashboard/ig/{pk}/impact-projects/` (GET) | login: groups the caller sees in the admin list | served |
 | Project writes | `dashboard/ig/{pk}/impact-projects/` (POST), `…/{project}/` (PATCH, DELETE), `…/{project}/image/` (POST) | the group's managers | served |
-| Spreadsheet | `dashboard/ig/csv/` | | stays on Django |
+| Spreadsheet | `dashboard/ig/csv/` (GET) | Admins (`ig.review`) | served (wave 4d, `export.rs`) |
 
 ## Behaviour
 
@@ -28,6 +28,7 @@ The groups module owns interest groups: the admin list, one group's page, the li
 - **The lead summary** lists the active groups the caller leads, by name, in Django's nine summary fields. A caller with no lead title is refused (403); one whose groups are all inactive gets an empty page. Any other `scope` is a 400.
 - **A group's page** shows a group of any status. An unknown id is a 400 ("Interest Group Does Not Exist").
 - **Emails** of a group's leads, mentors and think tank are shown to its managers only.
+- **The CSV** (`csv/`) is every group's admin card with emails, in id order, as the gzip-encoded `Interest Group.csv`: one column per card field in Django's order, lists and objects written as Python writes them.
 - **The active list** holds every active group, by name and then id, without emails. It is kept for 10 minutes under Django's list version in Redis (`ig:list:version`), which every membership change, group write and impact project write moves on. Without Redis it is built for each request.
 - **Joining** needs an active group ("Interest Group not found or inactive"). A learner may hold 3 groups, or 6 from level 5 ("Cannot join more than N interest groups"). A rejoin reactivates the old link. The first join to a group starts the learner at level 1 in it. The caller's user row is locked around the count and the write, so two joins at once never pass the limit; alter 1.99's unique key on `(user_id, ig_id, assignment_type)` backs it.
 - **Leaving** works on a group of any status. The link stays, inactive, with `unassigned_at` stamped to the whole second. Join and leave move the list version on.
@@ -82,6 +83,7 @@ The groups module owns interest groups: the admin list, one group's page, the li
 | W2-IGA-62 | `leads`, `mentors` and `thinktank` name at most 100 people each, and a repeated μID is looked up once. Django took any number (Rust, before release). |
 | W2-IGA-63 | A create or edit locks the rows of the people it links, then the group's row, and checks the mentors under those locks. Before, a lead suspended meanwhile could get the lead role, a mentor whose application was withdrawn meanwhile was still appointed, and two writes naming the same people could deadlock (Rust, before release). |
 | W2-IGA-64 | Sensitive: see the confidential list. |
+| W2-IGA-70 | The groups CSV is in id order; Django's had no order. |
 | Q3 | The lead of a cluster (`"{cluster} ClusterIGLead"`) opens the pages of its category's groups, without emails. Django refused them. |
 | Q15 | The active list shows no emails, to anyone. Django showed them to anyone logged in. |
 
@@ -91,5 +93,5 @@ The groups module owns interest groups: the admin list, one group's page, the li
 - Unit tests: `roles.rs` (the three roles, fixed and label titles), `lifecycle.rs` and `requests.rs` (refusal texts, notices, requester fields).
 - Unit tests: `write/fields_tests.rs` (people lists, choices, the two forms' fields, error shapes), `write/staff.rs`, `write/mentors.rs`, `write/titles.rs`, `write/edit.rs` and `write/mod.rs`; `platform::py_json` (Python's `json.dumps`), `platform::in_use`, `platform::media_attach`, `platform::media` (raster check, upload reader, replace and remove) and `platform::form` (`Body::remove`).
 - Unit tests: `projects/form_tests.rs` (fields, team, links), `projects/read.rs` (sorting) and `projects/image.rs` (refusals).
-- API tests: `crates/server/tests/api/groups/` (who sees which groups, the page's viewers, the active list, join and leave, two joins at once; requests, reviews, cancels, activating and deactivating, the roles and notices they leave; creating, requesting, editing and deleting, renames, leads, mentors, images, and the keys a delete must count; impact projects: lists, writes, team, links, the announcement, the image, delete and the active list after each; `people_locks.rs`: the people a write links are locked before the group and the mentors checked under the locks, and the 100-people cap).
+- API tests: `crates/server/tests/api/groups/` (`export.rs`: the CSV; who sees which groups, the page's viewers, the active list, join and leave, two joins at once; requests, reviews, cancels, activating and deactivating, the roles and notices they leave; creating, requesting, editing and deleting, renames, leads, mentors, images, and the keys a delete must count; impact projects: lists, writes, team, links, the announcement, the image, delete and the active list after each; `people_locks.rs`: the people a write links are locked before the group and the mentors checked under the locks, and the 100-people cap).
 - Parity: `tools/paritylib/wave2/groups.py` (fixtures and about 60 requests over every served route), `rules_groups.py` (W2-IGA-4, -14, -49, -51, Q3 and Q15) `rules_requests.py` (W2-IGA-10, -11 and the request list's emails), `ig_writes.py` (about 25 writes on groups of each seed's own) and `rules_ig_writes.py` (W2-IGA-1, -2, -3, -6, -43, -44, Q5 and Q6).

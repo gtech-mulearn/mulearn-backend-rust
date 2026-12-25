@@ -1,0 +1,225 @@
+//! `POST dashboard/achievement/bulk-claim/`: Django's
+//! `BulkClaimTaskAchievementAPIView`. A service holding the backend key
+//! (`Api-Key` header, `BACKEND_API_KEY`) queues the Celery job that checks
+//! and issues every achievement for the users active in a date range
+//! (`bulk_check_and_issue_achievements`, run by Django's workers).
+//!
+//! `date_from` and `date_to` default to yesterday (UTC, as Django's server
+//! clock). Each is read as Python's `datetime.fromisoformat`; the job gets
+//! the date part (W2-IGA-69).
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::header::WWW_AUTHENTICATE;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use chrono::NaiveDate;
+use platform::auth::MaybeUser;
+use platform::celery::Task;
+use platform::config::Secret;
+use platform::envelope::{self, ApiError, ApiResult};
+use platform::form::Body;
+use serde_json::{Map, Value, json};
+
+use crate::AchievementsState;
+
+/// The Celery task Django's `.delay()` names.
+pub const TASK: &str = "mu_celery.achievement_tasks.bulk_check_and_issue_achievements";
+/// The header the key comes in (Django's `BackendApiKeyPermission`).
+pub const KEY_HEADER: &str = "Api-Key";
+/// Queued.
+pub const SCHEDULED: &str = "Bulk sync job scheduled successfully.";
+/// `date_from` after `date_to`.
+pub const BAD_RANGE: &str = "Invalid date range: date_from cannot be after date_to.";
+/// A date Python cannot read.
+pub const BAD_DATE: &str = "Invalid date format. Use ISO format (YYYY-MM-DD).";
+/// Anything else (a body that is not an object, a date that is not text, the
+/// broker down): Django's `except Exception`.
+pub const UNEXPECTED: &str = "An unexpected error occurred.";
+/// DRF's `PermissionDenied`, for a logged-in caller without the key.
+pub const DENIED: &str = "You do not have permission to perform this action.";
+/// DRF's `NotAuthenticated`, for an anonymous caller without the key.
+pub const NO_LOGIN: &str = "Authentication credentials were not provided.";
+
+/// Whether the request carries the backend key. No key configured refuses
+/// every caller.
+///
+/// ```
+/// use achievements::bulk_claim::key_matches;
+/// use axum::http::HeaderMap;
+/// use platform::config::Secret;
+/// let mut h = HeaderMap::new();
+/// let key = Secret::new("k-1");
+/// assert!(!key_matches(&h, Some(&key)));
+/// h.insert("Api-Key", "k-1".parse().unwrap());
+/// assert!(key_matches(&h, Some(&key)));
+/// assert!(!key_matches(&h, None));
+/// ```
+pub fn key_matches(headers: &HeaderMap, key: Option<&Secret>) -> bool {
+    let sent = headers.get(KEY_HEADER).and_then(|v| v.to_str().ok());
+    matches!((key, sent), (Some(key), Some(sent)) if key.matches(sent))
+}
+
+/// DRF's answer to a caller without the key: 401 with a `WWW-Authenticate`
+/// challenge when nobody is logged in (Django's default authentication names
+/// one), 403 otherwise.
+fn refused(logged_in: bool) -> Response {
+    if logged_in {
+        return ApiError::Forbidden(DENIED.to_owned()).into_response();
+    }
+    let body = json!({"hasError": true, "statusCode": 401, "message": {"general": [NO_LOGIN]}, "response": {}});
+    let mut res = envelope::json_bytes(StatusCode::UNAUTHORIZED, Bytes::from(body.to_string()));
+    res.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer realm=\"api\""));
+    res
+}
+
+/// Why a range was not read.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RangeError {
+    /// A value Python's `fromisoformat` rejects, or `date_from > date_to`.
+    Refused(&'static str),
+    /// A value that is not text (Python's `TypeError`).
+    Unexpected,
+}
+
+/// One date field: absent is `default`; text is read as Python 3.10's
+/// `datetime.fromisoformat` and keeps its wall date.
+///
+/// ```
+/// use achievements::bulk_claim::{RangeError, field};
+/// use serde_json::json;
+/// let d = chrono::NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+/// assert_eq!(field(None, d), Ok(d));
+/// assert_eq!(field(Some(&json!("2026-12-01T23:30:00+05:30")), d).unwrap().to_string(), "2026-12-01");
+/// assert!(matches!(field(Some(&json!("2026-12-1")), d), Err(RangeError::Refused(_))));
+/// assert_eq!(field(Some(&json!(20261201)), d), Err(RangeError::Unexpected));
+/// ```
+///
+/// # Errors
+/// [`RangeError::Refused`] for unreadable text, [`RangeError::Unexpected`]
+/// for a value that is not text.
+pub fn field(value: Option<&Value>, default: NaiveDate) -> Result<NaiveDate, RangeError> {
+    match value {
+        None => Ok(default),
+        Some(Value::String(text)) => {
+            platform::dateparse::fromisoformat(text).map(|(t, _)| t.date()).ok_or(RangeError::Refused(BAD_DATE))
+        }
+        Some(_) => Err(RangeError::Unexpected),
+    }
+}
+
+/// The range in `body`, defaulting both ends to `yesterday`.
+///
+/// # Errors
+/// As [`field`]; [`BAD_RANGE`] when `date_from` is after `date_to`.
+pub fn range(body: &Body, yesterday: NaiveDate) -> Result<(NaiveDate, NaiveDate), RangeError> {
+    let from = field(body.get("date_from"), yesterday)?;
+    let to = field(body.get("date_to"), yesterday)?;
+    if from > to {
+        return Err(RangeError::Refused(BAD_RANGE));
+    }
+    Ok((from, to))
+}
+
+/// The job for `from..=to`, with Django's keyword arguments.
+///
+/// ```
+/// let d = chrono::NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+/// let t = achievements::bulk_claim::task(d, d);
+/// assert!(t.args.is_empty());
+/// assert_eq!(serde_json::Value::Object(t.kwargs).to_string(),
+///     r#"{"date_from_str":"2026-12-24","date_to_str":"2026-12-24","performed_by_id":null}"#);
+/// ```
+#[must_use]
+pub fn task(from: NaiveDate, to: NaiveDate) -> Task {
+    let mut kwargs = Map::new();
+    kwargs.insert("date_from_str".into(), json!(from.to_string()));
+    kwargs.insert("date_to_str".into(), json!(to.to_string()));
+    kwargs.insert("performed_by_id".into(), Value::Null);
+    Task { kwargs, ..Task::new(TASK, Vec::new()) }
+}
+
+/// `POST bulk-claim/`.
+///
+/// # Errors
+/// 400 with Django's texts; refusals as [`refused`].
+pub async fn bulk_claim(
+    State(st): State<AchievementsState>,
+    MaybeUser(user): MaybeUser,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> ApiResult<Response> {
+    if !key_matches(&headers, st.core.settings.backend_api_key.as_ref()) {
+        return Ok(refused(user.is_some()));
+    }
+    let body = match Body::parse(&headers, &bytes) {
+        Ok(body) if body.non_object.is_none() => body,
+        _ => return Err(ApiError::bad(UNEXPECTED)),
+    };
+    let yesterday = chrono::Utc::now().date_naive() - chrono::Duration::days(1);
+    let (from, to) = match range(&body, yesterday) {
+        Ok(range) => range,
+        Err(RangeError::Refused(text)) => return Err(ApiError::bad(text)),
+        Err(RangeError::Unexpected) => return Err(ApiError::bad(UNEXPECTED)),
+    };
+    if let Err(err) = st.core.celery.send(&task(from, to)).await {
+        tracing::error!(error = %err, "bulk-claim: the job was not queued");
+        return Err(ApiError::bad(UNEXPECTED));
+    }
+    Ok(envelope::ok_message(SCHEDULED))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, d).unwrap()
+    }
+
+    fn body(v: Value) -> Body {
+        let Value::Object(data) = v else { panic!("an object") };
+        Body::from_json(data)
+    }
+
+    #[test]
+    fn the_range_defaults_and_checks_its_order() {
+        assert_eq!(range(&body(json!({})), day(24)), Ok((day(24), day(24))));
+        assert_eq!(range(&body(json!({"date_from": "2026-12-01"})), day(24)), Ok((day(1), day(24))));
+        assert_eq!(range(&body(json!({"date_to": "2026-12-25"})), day(24)), Ok((day(24), day(25))));
+        assert_eq!(
+            range(&body(json!({"date_from": "2026-12-05", "date_to": "2026-12-05"})), day(24)),
+            Ok((day(5), day(5)))
+        );
+        assert_eq!(
+            range(&body(json!({"date_from": "2026-12-06", "date_to": "2026-12-05"})), day(24)),
+            Err(RangeError::Refused(BAD_RANGE))
+        );
+        assert_eq!(range(&body(json!({"date_from": ""})), day(24)), Err(RangeError::Refused(BAD_DATE)));
+        assert_eq!(range(&body(json!({"date_to": null})), day(24)), Err(RangeError::Unexpected));
+    }
+
+    #[test]
+    fn a_refusal_names_the_challenge_only_without_a_login() {
+        let anon = refused(false);
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(anon.headers()[WWW_AUTHENTICATE], "Bearer realm=\"api\"");
+        let known = refused(true);
+        assert_eq!(known.status(), StatusCode::FORBIDDEN);
+        assert!(known.headers().get(WWW_AUTHENTICATE).is_none());
+    }
+
+    #[test]
+    fn the_key_must_match_exactly() {
+        let key = Secret::new("k-1");
+        for sent in ["", "k-", "k-1 ", "K-1"] {
+            let mut h = HeaderMap::new();
+            h.insert(KEY_HEADER, sent.parse().unwrap());
+            assert!(!key_matches(&h, Some(&key)), "{sent:?}");
+        }
+        let mut h = HeaderMap::new();
+        h.insert(KEY_HEADER, "k-1".parse().unwrap());
+        assert!(key_matches(&h, Some(&key)));
+        assert!(!key_matches(&h, None), "no key configured refuses every call");
+    }
+}

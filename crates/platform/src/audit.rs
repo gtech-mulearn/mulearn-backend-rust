@@ -177,6 +177,10 @@ pub enum Action {
     InternLeaveReview,
     /// A mentor opportunity created or published.
     OpportunityPost,
+    /// A push campaign started sending.
+    PushCampaignSend,
+    /// A test push sent to the sender's own devices.
+    PushTestSend,
 }
 
 impl Action {
@@ -259,6 +263,8 @@ impl Action {
             Self::InternLeaveRequest => "INTERN_LEAVE_REQUEST",
             Self::InternLeaveReview => "INTERN_LEAVE_REVIEW",
             Self::OpportunityPost => "OPPORTUNITY_POST",
+            Self::PushCampaignSend => "PUSH_CAMPAIGN_SEND",
+            Self::PushTestSend => "PUSH_TEST_SEND",
         }
     }
 }

@@ -6,7 +6,7 @@
 
 use chrono::NaiveDateTime;
 use notify::dispatch::{Audience, Dispatch, Kind, Outbox};
-use platform::time::now_micros;
+use platform::wallet::Missing;
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -66,29 +66,9 @@ pub async fn log(conn: &mut MySqlConnection, a: Activity<'_>) -> sqlx::Result<St
 }
 
 /// `change_wallet_karma`: adds `karma` (negative takes it off) to the
-/// user's wallet, creating a missing one.
+/// user's wallet ([`platform::wallet`]), creating a missing one.
 async fn wallet(conn: &mut MySqlConnection, user_id: &str, karma: i64, actor: &str) -> sqlx::Result<()> {
-    let now = now_micros();
-    sqlx::query(
-        "INSERT INTO wallet (id, user_id, karma, coin, created_by, updated_by, created_at, updated_at) \
-         VALUES (?, ?, 0, 0, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE user_id = user_id",
-    )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(user_id)
-    .bind(actor)
-    .bind(actor)
-    .bind(now)
-    .bind(now)
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query("UPDATE wallet SET karma = karma + ?, karma_last_updated_at = ?, updated_at = ? WHERE user_id = ?")
-        .bind(karma)
-        .bind(now)
-        .bind(now)
-        .bind(user_id)
-        .execute(conn)
-        .await
-        .map(drop)
+    platform::wallet::add_karma(conn, &[user_id], karma, Missing::Create(actor)).await
 }
 
 /// `notify_karma_change`: the actor is named only when it is someone else.

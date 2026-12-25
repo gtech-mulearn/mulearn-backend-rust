@@ -10,6 +10,9 @@
 //! | `select-domains/`, `select-endgoals/` | POST | login | [`choices`] |
 //! | `organization/create/` | POST | login | [`org_request`] |
 //! | `connect-discord/start/`, `connect-discord/` | GET | login | [`discord`] |
+//! | `user-country/`, `user-state/`, `user-zone/` | GET | anyone | [`places`] |
+//! | `lc/user-validation/` | POST | login | [`lookups`] |
+//! | `email-verification/` | POST | anyone (throttled) | [`lookups`] |
 //!
 //! And the account's own erasure, beside the profile routes:
 //!
@@ -31,7 +34,9 @@ pub mod delete;
 pub mod discord;
 pub mod lists;
 pub mod location;
+pub mod lookups;
 pub mod org_request;
+pub mod places;
 pub mod referral;
 pub mod register;
 
@@ -67,6 +72,10 @@ pub struct AccountsState {
     pub delete: Limiter,
     /// Referral invites per user.
     pub referrals: Limiter,
+    /// Email checks per client.
+    pub email_checks: Limiter,
+    /// The `user-country/` answer, kept 60 s.
+    pub countries: moka::future::Cache<(), bytes::Bytes>,
 }
 
 platform::auth_from_core!(AccountsState);
@@ -83,6 +92,8 @@ impl AccountsState {
             register: register::limiter(factor),
             delete: delete::limiter(factor),
             referrals: referral::limiter(factor),
+            email_checks: lookups::email_limiter(factor),
+            countries: places::country_cache(),
             core,
         }
     }
@@ -110,6 +121,11 @@ pub fn router(state: AccountsState) -> Router {
         .route(&format!("{p}/organization/create/"), post(org_request::create))
         .route(&format!("{p}/connect-discord/start/"), get(discord::start))
         .route(&format!("{p}/connect-discord/"), get(discord::connect))
+        .route(&format!("{p}/user-country/"), get(places::countries))
+        .route(&format!("{p}/user-state/"), get(places::states))
+        .route(&format!("{p}/user-zone/"), get(places::zones))
+        .route(&format!("{p}/lc/user-validation/"), post(lookups::lc_user))
+        .route(&format!("{p}/email-verification/"), post(lookups::email_taken))
         .route(&format!("{PROFILE}/"), axum::routing::delete(delete::delete))
         .route(&format!("{PROFILE}/delete-code/"), post(delete::send))
         .route(&format!("{}/", referral::PREFIX), get(referral::list))

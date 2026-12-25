@@ -1,6 +1,7 @@
 # 0013. Keep the share-profile, rank, permute and QR routes; port them with fixes later
 
 - Status: Accepted (product owner, 2026-12-17: "no, keep it for now")
+- Amended 2026-12-25: ported in wave 4d (owner). The six operations are served by `crates/profile` (`share.rs`, `card.rs`) as the Decision below plans them; see [modules/profile](../modules/profile/README.md#sharing-cards-and-terms-wave-4d).
 - Date: 2026-12-17
 - Deciders: product owner
 

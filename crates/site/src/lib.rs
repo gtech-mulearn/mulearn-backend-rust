@@ -5,6 +5,7 @@
 //! | `app/version/` | GET | public | [`appver`] |
 //! | `top100/leaderboard/` | GET | public | [`boards::programme`] |
 //! | `dashboard/coupon/verify-coupon/` | POST | public, 10 a minute per client and per code | [`coupon`] |
+//! | `public/beat-test-count/` | GET | public | [`beat`] |
 //! | `public/campus-details/{college_code}/` | GET | public, 60 a minute per client | [`campus`] |
 //! | `public/career-lab/ongoing/` | GET | public | [`careers`] |
 //! | `public/career-lab/previous/` | GET | public | [`careers`] |
@@ -24,6 +25,7 @@
 #![forbid(unsafe_code)]
 
 pub mod appver;
+pub mod beat;
 pub mod boards;
 pub mod campus;
 pub mod careers;
@@ -111,6 +113,7 @@ pub fn router(state: SiteState) -> Router {
         .route("/api/v1/top100/leaderboard/", get(boards::programme::leaderboard))
         .route("/api/v1/dashboard/coupon/verify-coupon/", post(coupon::verify))
         .route("/api/v1/dashboard/company/jobs/all/", get(jobs::list))
+        .route(&format!("{P}/beat-test-count/"), get(beat::count))
         .route(&format!("{P}/campus-details/{{college_code}}/"), get(campus::details))
         .route(&format!("{P}/career-lab/ongoing/"), get(careers::ongoing))
         .route(&format!("{P}/career-lab/previous/"), get(careers::previous))

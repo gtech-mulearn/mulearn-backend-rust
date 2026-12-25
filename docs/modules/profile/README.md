@@ -1,6 +1,6 @@
 # Profile (`crates/profile`)
 
-The profile module serves the profile area of the dashboard and the app: a user's own profile and its edit form, public profiles by muid, karma logs, levels, social links, learner interest groups, the karma feed and the cover picture. It ports 21 of the 32 operations under Django's `api/dashboard/profile/urls.py`, and since wave 3 the two learner home operations of `api/dashboard/home/urls.py`, which show the profile's rank.
+The profile module serves the profile area of the dashboard and the app: a user's own profile and its edit form, public profiles by muid, karma logs, levels, social links, learner interest groups, the karma feed and the cover picture. It ports every working operation under Django's `api/dashboard/profile/urls.py` (31 of 32; `PATCH user-preferences/` failed on every call and answers 405), and since wave 3 the two learner home operations of `api/dashboard/home/urls.py`, which show the profile's rank.
 
 Routes are relative to `/api/v1/`. The access words (public, login, owner, public profile, role rule) are defined in [modules/README.md](../README.md#access-words-used-everywhere).
 
@@ -31,6 +31,15 @@ Routes are relative to `/api/v1/`. The access words (public, login, owner, publi
 | 21 | DELETE | `dashboard/profile/cover-pic/` | owner | [cover.md](cover.md) |
 | 22 | GET | `dashboard/home/learner/summary/` | owner (wave 3) | [home.md](home.md) |
 | 23 | GET | `dashboard/home/learner/streak/` | owner (wave 3) | [home.md](home.md) |
+| 24 | GET | `dashboard/profile/share-user-profile/` | login (wave 4d) | `share.rs` |
+| 25 | GET | `dashboard/profile/share-user-profile/{uuid}/` | login (wave 4d) | `share.rs` |
+| 26 | PUT | `dashboard/profile/share-user-profile/{uuid}/` | owner (wave 4d) | `share.rs` |
+| 27 | GET | `dashboard/profile/qrcode-get/{uuid}/` | public (wave 4d) | `share.rs` |
+| 28 | GET | `dashboard/profile/rank/{muid}/` | public profile (wave 4d) | `card.rs` |
+| 29 | GET | `dashboard/profile/permute/{muid}/` | public profile (wave 4d) | `card.rs` |
+| 30 | GET | `dashboard/profile/userterm-approved/{muid}/` | owner (wave 4d) | `terms.rs` |
+| 31 | POST | `dashboard/profile/userterm-approved/{muid}/` | owner (wave 4d) | `terms.rs` |
+| 32 | GET | `dashboard/profile/user-preferences/` | login (wave 4d) | `terms.rs` |
 
 The rank, percentile and karma breakdown on profiles are built by `karma.rs`, which has no routes of its own: see [karma.md](karma.md).
 
@@ -38,24 +47,14 @@ The three `cover-pic/` operations are ported and tested, but nginx keeps sending
 
 No route is gated by a role. Roles change the content of some answers only (profiles, rank, the karma breakdown), and `PATCH ig-edit/` writes role links. Each page has a **Roles** section. The role catalogue is in [roles/](../../roles/README.md).
 
-## Not ported
+## Sharing, cards and terms (wave 4d)
 
-These Django operations stay on Django. nginx keeps sending them there.
+Ported as [ADR 0013](../../adr/0013-keep-share-rank-permute-qrcode-routes.md) plans them.
 
-| Method | Path | Django view | Why |
-|---|---|---|---|
-| GET | `dashboard/profile/share-user-profile/` | `ShareUserProfileAPI.get` | Kept on Django and ported with fixes in a late wave ([ADR 0013](../../adr/0013-keep-share-rank-permute-qrcode-routes.md)). |
-| GET | `dashboard/profile/share-user-profile/{uuid}/` | `ShareUserProfileAPI.get` | ADR 0013. Latent bug B9. |
-| PUT | `dashboard/profile/share-user-profile/{uuid}/` | `ShareUserProfileAPI.put` | ADR 0013. |
-| GET | `dashboard/profile/rank/{muid}/` | `UserRankAPI` | ADR 0013. Latent bug B10. |
-| GET | `dashboard/profile/permute/{muid}/` | `UserPermuteAPI` | ADR 0013. Latent bug B10. |
-| GET | `dashboard/profile/qrcode-get/{uuid}/` | `QrcodeRetrieveAPI` | ADR 0013. |
-| GET | `dashboard/profile/user-preferences/` | `UserPreferencesAPI.get` | Wave 2 (learner core). |
-| PATCH | `dashboard/profile/user-preferences/` | `UserPreferencesAPI.patch` | Wave 2. |
-| GET | `dashboard/profile/userterm-approved/{muid}/` | `UsertermAPI.get` | Wave 2. |
-| POST | `dashboard/profile/userterm-approved/{muid}/` | `UsertermAPI.post` | Wave 2. |
-
-`PUT share-user-profile/` (no uuid), the privacy toggle, is a different route and is ported ([account.md](account.md)).
+- `GET share-user-profile/` answers the caller's `{is_public, profile_url}`. `GET share-user-profile/{uuid}/` answers the profile's QR code as a PNG drawn in memory (`platform::qr`, `platform::png`); the code holds `{FR_DOMAIN_NAME}/profile/{muid}`. The caller's own code is always shown; anyone else's only for a public profile of an active user. `PUT share-user-profile/{uuid}/` is the privacy toggle for the caller's own uuid only (403 "You can only change your own profile's sharing."). `qrcode-get/{uuid}/` answers `{profile_pic}`.
+- `rank/{muid}/` answers `{full_name, role, rank, karma, interest_groups}` and `permute/{muid}/` answers `{full_name, user_domains, college_name}`, both for a public profile of an active user ("Invalid muid", "Private Profile"; `permute/` keeps "No user data available" for an unknown muid). The rank is the leaderboard snapshot's, as on profiles.
+- `userterm-approved/{muid}/` takes the caller's own muid only (403 "You can only manage your own user terms."). POST sets the one terms column; GET says whether the terms are approved.
+- `user-preferences/` answers Django's `{domains, endgoals, orgs: [{id, name}]}`. `PATCH` answers 405.
 
 ## Source files
 
@@ -75,6 +74,9 @@ All in `crates/profile/src/`.
 | `interests.rs` | `GET ig-edit/` and `PATCH ig-edit/`: learner interest groups and the role links named after them. |
 | `feed.rs` | `GET karma-feed/`: last month's top user and top college. |
 | `cover.rs` | `GET`, `POST`, `DELETE cover-pic/`: the cover file on disk. |
+| `share.rs` | `GET share-user-profile/`, `GET` and `PUT share-user-profile/{uuid}/`, `GET qrcode-get/{uuid}/`. |
+| `card.rs` | `GET rank/{muid}/` and `GET permute/{muid}/`. |
+| `terms.rs` | `GET` and `POST userterm-approved/{muid}/`, `GET user-preferences/`. |
 | `home/mod.rs` | The learner home and its 401 for an account gone meanwhile. |
 | `home/summary.rs` | `GET dashboard/home/learner/summary/`. |
 | `home/streak.rs` | `GET dashboard/home/learner/streak/` and the streak rule. |
@@ -114,6 +116,10 @@ Each page lists its own changes. The wave 3 and 4 ones, by number:
 | W3-ENH-12 | The learner home's rank is the profile rank ([home.md](home.md)). |
 | W3-ENH-13 | The learner home's job count counts the postings `public/jobs/` lists ([home.md](home.md)). |
 | W4-LC-10 | Social-link karma goes through the shared karma helper `tasks::karma` ([socials.md](socials.md)). |
+| B9 | The share QR code holds the profile's link, is drawn in memory and is the answer, shown only for the caller's own or a public profile. Django encoded the caller's id, fetched a logo over the network, wrote the image to the media folder and 500ed on a missing settings row. |
+| B10 | `rank/` and `permute/` check `is_public`; `rank/` answers for a user with no wallet (karma 0, rank `null`) and lists verified role titles and active learner groups; `permute/` takes the oldest College link. |
+| W2-REG-1 | `PATCH user-preferences/` answers 405; Django's crashed on every call. |
+| W2-REG-11 | `POST userterm-approved/` sets the one terms column (Django saved the whole settings row, losing other columns written meanwhile); `GET` answers 200 whether or not the terms are approved. |
 
 ## Depends on
 
@@ -121,6 +127,6 @@ Each page lists its own changes. The wave 3 and 4 ones, by number:
 
 ## Tests
 
-- Integration tests on the local test database: `crates/server/tests/api/profile_read.rs` (4 tests), `profile_home.rs` (4), `profile_write/` (10: `account.rs`, `interest_groups.rs`, `socials_and_covers.rs`), `concurrency.rs` (3). Each page lists the ones that pin its behaviour.
+- Integration tests on the local test database: `crates/server/tests/api/profile_read.rs` (4 tests), `profile_home.rs` (4), `profile_write/` (10: `account.rs`, `interest_groups.rs`, `socials_and_covers.rs`), `concurrency.rs` (3), `profile_share.rs` (3). Each page lists the ones that pin its behaviour.
 - Unit tests and doc-tests inside the crate.
 - Parity requests and rules for every operation in `tools/parity.py` ([ADR 0009](../../adr/0009-ab-parity-harness.md)).

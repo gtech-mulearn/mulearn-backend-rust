@@ -31,6 +31,17 @@ pub trait Pages: Send + 'static {
     fn next(&mut self) -> impl Future<Output = sqlx::Result<Option<Page>>> + Send;
 }
 
+/// Rows read before the download starts, sent as one page (a source whose
+/// size is already bounded).
+#[derive(Debug, Default)]
+pub struct Ready(pub Option<Page>);
+
+impl Pages for Ready {
+    fn next(&mut self) -> impl Future<Output = sqlx::Result<Option<Page>>> + Send {
+        std::future::ready(Ok(self.0.take()))
+    }
+}
+
 /// One field as the excel dialect writes it.
 ///
 /// ```
@@ -239,6 +250,14 @@ mod tests {
         assert_eq!(h[CONTENT_TYPE], "text/csv");
         assert_eq!(h[CONTENT_ENCODING], "gzip");
         assert_eq!(h[CONTENT_DISPOSITION], "attachment; filename=\"User.csv\"");
+    }
+
+    #[tokio::test]
+    async fn ready_rows_are_one_page() {
+        let (_, text) = unzip(download("T", &["a"], Ready(Some(vec![vec!["1".into()], vec!["2".into()]])))).await;
+        assert_eq!(text, "a\r\n1\r\n2\r\n");
+        let (_, text) = unzip(download("T", &["a"], Ready(Some(Vec::new())))).await;
+        assert_eq!(text, "", "no rows, no header");
     }
 
     #[tokio::test]

@@ -5,6 +5,7 @@
 mod delete;
 mod discord;
 mod lists;
+mod lookups;
 mod onboarding;
 mod referral;
 mod register;

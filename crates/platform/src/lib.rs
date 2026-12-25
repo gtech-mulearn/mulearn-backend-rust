@@ -13,8 +13,12 @@
 //! * [`form`]: request bodies and DRF's field rules; [`user_fields`]: the checks of a user's editable columns; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
 //! * [`sheet`]: `.xlsx` uploads read one cell at a time, and small workbooks written in memory.
+//! * [`sheet_rows`]: import workbooks read as header-keyed rows within limits.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
 //!   Django password hashes, Discord sync queue, datetime text; [`dateparse`]: Django's ISO date filters.
+//! * [`qr`] and [`png`]: QR codes drawn as PNG images in memory.
+//! * [`fcm`]: Firebase Cloud Messaging sends (HTTP v1), credentials read on first use.
+//! * [`wallet`]: the one writer of wallet karma, in the caller's transaction.
 //! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
 //!   deadlines, metrics, health probes, logs.
 #![forbid(unsafe_code)]
@@ -31,6 +35,7 @@ pub mod dateparse;
 pub mod db;
 pub mod django_cache;
 pub mod envelope;
+pub mod fcm;
 pub mod form;
 pub mod http;
 pub mod ig_limits;
@@ -45,10 +50,13 @@ pub mod paged;
 pub mod pagination;
 pub mod password;
 pub mod permission;
+pub mod png;
 pub mod py;
+pub mod qr;
 pub mod request_id;
 pub mod search;
 pub mod sheet;
+pub mod sheet_rows;
 pub mod signed;
 pub mod slug;
 pub mod sql;
@@ -58,6 +66,7 @@ pub mod throttle;
 pub mod time;
 pub mod token;
 pub mod user_fields;
+pub mod wallet;
 pub mod webhook;
 
 pub use envelope::{ApiError, ApiResult};

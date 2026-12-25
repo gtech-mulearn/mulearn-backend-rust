@@ -1,4 +1,5 @@
-//! Team campaigns: saving, counting the audience, listing and cancelling.
+//! Team campaigns: saving, counting the audience, listing and cancelling
+//! (sending: `sending.rs`).
 
 use axum::http::StatusCode;
 use chrono::{Duration, NaiveDateTime, Timelike, Utc};
@@ -149,7 +150,7 @@ async fn campaigns_are_checked_counted_listed_and_cancelled() {
     assert_eq!(missing.general(), Some("Campaign not found."));
     let id = d["id"].as_str().unwrap();
     assert_eq!(act(id, "pause").await.general(), Some("Unknown action."));
-    assert_eq!(act(id, "send").await.status, StatusCode::BAD_REQUEST, "send stays on Django");
+    assert_eq!(act(id, "send").await.general(), Some("Sending started."), "sending ones cancel too");
     let cancel = act(id, "cancel").await;
     assert_eq!((cancel.ok(), cancel.general()), (&json!({"status": "cancelled"}), Some("Campaign cancelled.")));
     act(id, "cancel").await.assert_bad("This campaign is already cancelled.");

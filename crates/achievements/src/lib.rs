@@ -14,17 +14,18 @@
 //! | `rules/`, `rules/create/`, `rules/{id}/`, `rules/{id}/activate/`, `deactivate/` | GET, POST, PATCH | `achievement.manage` | [`rules`] |
 //! | `manual-issue/`, `revoke/`, `audit/{muid}/`, `issued-log/` | POST, GET | `achievement.manage` | [`admin`] |
 //! | `bulk-issue/`, `bulk-issue/template/` | POST, GET | `achievement.manage` | [`bulk`] |
+//! | `bulk-claim/` | POST | the backend key (`Api-Key`) | [`bulk_claim`] |
 //!
 //! `achievement.manage` is verified Admins and holders of the
 //! "Achievement Management" capability, as Django's
-//! `capability_required(ACHIEVEMENT_MANAGEMENT)`. `bulk-claim/` (an
-//! Api-Key route that queues a Celery job nobody calls) stays on Django.
+//! `capability_required(ACHIEVEMENT_MANAGEMENT)`.
 #![forbid(unsafe_code)]
 
 pub mod achievement;
 pub mod admin;
 pub mod board;
 pub mod bulk;
+pub mod bulk_claim;
 pub mod claim;
 pub mod conditions;
 pub mod engine;
@@ -35,9 +36,8 @@ pub mod rules;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{any, delete, get, post, put};
+use axum::routing::{delete, get, post, put};
 use platform::Core;
-use platform::envelope::ApiError;
 
 /// State of the achievement routes.
 #[derive(Clone)]
@@ -82,11 +82,6 @@ pub fn router(state: AchievementsState) -> Router {
         .route(&format!("{A}/issued-log/"), get(admin::issued_log))
         .route(&format!("{A}/bulk-issue/"), post(bulk::bulk_issue).layer(upload()))
         .route(&format!("{A}/bulk-issue/template/"), get(bulk::template))
-        .route(&format!("{A}/bulk-claim/"), any(on_django))
+        .route(&format!("{A}/bulk-claim/"), post(bulk_claim::bulk_claim))
         .with_state(state)
-}
-
-/// Routes Django keeps, answered as routes Rust does not serve.
-async fn on_django() -> ApiError {
-    ApiError::NotFound
 }

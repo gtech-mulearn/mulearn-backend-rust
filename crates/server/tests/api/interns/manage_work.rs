@@ -125,6 +125,15 @@ async fn verify_revert_and_delete(t: &TestApp, cast: &Cast, (team, id): (&str, &
     .await
     .unwrap();
     assert_eq!(karma, 50);
+    let assignee = cast.id(1);
+    let wallet = || async {
+        sqlx::query_as::<_, (i64, String)>("SELECT karma, created_by FROM wallet WHERE user_id = ?")
+            .bind(assignee)
+            .fetch_optional(&t.pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(wallet().await, Some((50, cast.id(0).to_owned())), "the missing wallet is created, then credited");
     verify(id, json!(50)).await.assert_bad("Task is already verified.");
     let res = t.json("DELETE", &format!("{MI}/tasks/{id}/"), Some(&lead), &json!({})).await;
     res.assert_bad("Cannot delete a verified task. Revoke verification first.");
@@ -135,6 +144,7 @@ async fn verify_revert_and_delete(t: &TestApp, cast: &Cast, (team, id): (&str, &
     );
     send(t, "PATCH", &lead, &format!("tasks/{id}/"), json!({"status": "IN_PROGRESS"})).await.ok();
     assert_eq!(state().await, (false, Some(0)), "a status change takes the verification back");
+    assert_eq!(wallet().await.map(|w| w.0), Some(0), "and its karma");
     let res = t.json("DELETE", &format!("{MI}/tasks/{id}/"), Some(&lead), &json!({})).await;
     assert_eq!(res.general(), Some("Task deleted successfully."));
     t.get(&format!("{MI}/tasks/{id}/"), Some(&lead)).await.assert_bad("Task not found.");

@@ -11,6 +11,7 @@ mod karma;
 mod one_connection;
 mod public;
 mod review;
+mod sheets;
 mod staff;
 mod types;
 

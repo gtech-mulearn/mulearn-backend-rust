@@ -13,7 +13,10 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Paging and search | `pagination.rs`, `search.rs` | [pagination-and-search.md](pagination-and-search.md) |
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
 | Pictures and uploaded files | `media/` | [media.md](media.md) |
-| Spreadsheet uploads and downloads | `sheet.rs` | [media.md](media.md#spreadsheets-sheetrs) |
+| Spreadsheet uploads and downloads | `sheet.rs`, `sheet_rows.rs` (import rows under row 1's headers, within limits), `csv_export.rs` | [media.md](media.md#spreadsheets-sheetrs) |
+| QR codes as PNG images, drawn in memory | `qr.rs`, `qr/`, `png.rs` | module docs |
+| Push sends through FCM's HTTP v1 API (service account read on first send, never logged; `MULEARN_RS_FCM_BASE_URL`) | `fcm.rs` | module docs |
+| Wallet karma, the one writer (column updates in the caller's transaction) | `wallet.rs` | module docs |
 | Discord sync messages | `webhook.rs` | [webhooks.md](webhooks.md) |
 | Audit rows, Celery hand-off | `audit.rs`, `celery.rs` | [audit-and-celery.md](audit-and-celery.md) |
 | Configuration, database, shared state, bind values, listed job postings | `config.rs`, `db.rs`, `state.rs`, `sql.rs`, `jobs.rs` | [database-and-state.md](database-and-state.md) |
@@ -29,4 +32,4 @@ The token's `roles` claim is parsed but never used for access ([ADR 0005](../../
 
 ## Depends on
 
-tokio, axum, tower-http, sqlx, moka, reqwest (rustls), redis (one Django cache key), serde_json (with `preserve_order`, and `float_roundtrip` so a parsed float is the exact double Python would read), tracing, metrics, pbkdf2/hmac/sha2, memchr, unicode-normalization.
+tokio, axum, tower-http, sqlx, moka, reqwest (rustls), redis (one Django cache key), serde_json (with `preserve_order`, and `float_roundtrip` so a parsed float is the exact double Python would read), tracing, metrics, pbkdf2/hmac/sha2, memchr, unicode-normalization, aws-lc-rs (RS256 signing of the FCM token request; already rustls's crypto).

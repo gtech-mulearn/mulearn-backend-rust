@@ -25,6 +25,7 @@ The site module serves the reads behind the public μLearn website and the mobil
 | GET | `public/list-ig-top100/` | public | `common_views.py::ListTopIgUsersAPI` | `[{userid, muid, full_name, ig_karma, igs}]` |
 | GET | `public/list/levels/` | public | `ListAllLevelInfo` | `[{name, tasks}]`, every level with its open tasks |
 | GET | `public/profile-pic/{muid}/` | public | `UserProfilePicAPI` | `{image}`: the picture URL, or `null` |
+| GET | `public/beat-test-count/` | public | `common_views.py::BeatTestCountAPI` | `{count}`: the beat probe's counter (wave 4d) |
 
 ## Behaviour
 
@@ -230,6 +231,10 @@ A task with no group or channel has `null` in each of that object's fields. `com
 
 Finds the user by μID (the first by id, as Django's `.first()`). An unknown μID is 400 `User not found`. The answer is the profile picture URL when the file exists, otherwise `null`. The picture is shown for private profiles too ([ADR 0033](../../adr/0033-private-profiles-on-public-reads.md)).
 
+### `public/beat-test-count/`
+
+Reads the counter Django's Celery beat adds 1 to every minute (`beat_test_count` in Django's cache). A missing counter, or a cache that cannot be read, answers `{count: 0}`. Ported in wave 4d ([ADR 0027](../../adr/0027-four-little-used-public-routes-kept.md), amended).
+
 ## Roles
 
 None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link. `campus-details` shows members' Campus Lead and execom role links. `enablers/` lists holders of a verified, active `Enabler` link.
@@ -288,6 +293,8 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B31 | `enablers/` (wave 3) takes 60 requests a minute per client; Django's had no limit |
 
 ## Tests
+
+`crates/server/tests/api/site_beat.rs`: the counter read from Django's cache, and 0 without it.
 
 `crates/server/tests/api/site_reads.rs`: app version keys and case, counts against SQL and the cache, active IG names, levels against SQL (W1-B36), pictures present, absent and unknown μID, GTA Sandshore through the fake upstream. `gta.rs` unit tests drive a fake site: a fresh answer, the last good one while the site fails, recovery, no answer before the first good one, and one fetch for many requests.
 
