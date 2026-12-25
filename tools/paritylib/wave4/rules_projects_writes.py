@@ -10,6 +10,8 @@ changes (`pj`) and the fixtures:
 - `W4-PRJ-5` the project's owner deleting a comment on it: Rust removes exactly that comment where Django refused;
   a comment edit naming another project keeps the comment where it was, so the author's later delete removes it
   there;
+- `W4-PRJ-14` an edit sending only an image: Rust stores it in place of the project's one image (same count, so the
+  later delete matches) where Django refused the field;
 - `W4-PRJ-2` a create repeating a skill: Rust's project with the skill once, the same rows as Django's 500 left;
 - `lists` the owner's and the member's lists afterwards: Django's, without what Rust refused to make (`W4-PRJ-7`,
   `W4-PRJ-13`) or lets the viewer see (`W4-PRJ-11`) or what the member left (`W4-PRJ-6`), each project without the
@@ -104,7 +106,8 @@ def dj_rows(diffs: list[dict], kind: str) -> tuple[list, list]:
 
 
 def project_title(req: dict, key: str) -> str:
-    return f"{mark_of(req)} {key} project"
+    """A setup project's title in the write phase: `pub` is renamed by `w edit`, the phase's first write on it."""
+    return f"{mark_of(req)} pub edited" if key == "pub" else f"{mark_of(req)} {key} project"
 
 
 # name -> (bug, Rust's status, Rust's message, the request is what the rule says, Django's change is the one named)
@@ -288,6 +291,18 @@ def r_lists(req, dj, rs, diffs, ctx):
     return reason({"W4-PRJ-5-6-7-10-11-13"} | why, "the list after the writes Rust refused or allowed")
 
 
+def r_edit_images(req, dj, rs, diffs, ctx):
+    if req["name"] != "pj:w edit images":
+        return None
+    fx, got = fx_of(req), (ok(rs) or {}).get("Project") or {}
+    images = [i.get("image", "") for i in got.get("images", [])]
+    fine = (caller(req) == uid(fx, "owner") and fx["ids"]["del"] in req["path"] and form_has(req, b'name="images"')
+            and says(dj, 400, {"images": ["Unknown field."]}) and rs["status"] == 200
+            and got.get("title") == project_title(req, "del") and len(images) == 1 and SERVER_NAMED.match(images[0])
+            and delta(diffs, "pj") is None)
+    return "W4-PRJ-14: Rust takes the edit's image in place of the old one; Django refused the field" if fine else None
+
+
 def r_files(req, dj, rs, diffs, ctx):
     if not req["name"].startswith("pj:w ") or dj["status"] != 200 or rs["status"] != 200:
         return None
@@ -297,4 +312,4 @@ def r_files(req, dj, rs, diffs, ctx):
 
 
 RULES = (("refused", r_refused), ("W4-PRJ-6", r_member_leaves), ("W4-PRJ-5", r_comments),
-         ("W4-PRJ-2-dup", r_dup_skills), ("lists", r_lists), ("files", r_files))
+         ("W4-PRJ-2-dup", r_dup_skills), ("W4-PRJ-14", r_edit_images), ("lists", r_lists), ("files", r_files))

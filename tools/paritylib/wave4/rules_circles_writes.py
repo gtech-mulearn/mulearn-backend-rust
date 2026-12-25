@@ -20,7 +20,9 @@ checked in the copy.
 - `W4-LC-8, 17, 18` a circle's `next_meetup` names its creator and shows the join code to the meeting's creator
   only; `meet_link` is null for anyone outside the circle.
 - `W4-LC-1` the invitee's own invitation by link (Django: 500).
-- `W4-LC-20` the circle's page after Django stored a 2 000 000 000-hour meeting (Django: 500).
+- `W4-LC-20` the circle's page after Django stored a 2 000 000 000-hour meeting (Django: 500); when Django's page
+  still answers (the huge meeting is not its `next_meetup`), Django's page with two members fewer (`W4-LC-19`) and
+  the next meeting as Rust shows it to a member (`W4-LC-8, 17, 18`).
 """
 
 from __future__ import annotations
@@ -338,10 +340,21 @@ def r_page_after_huge(req, dj, rs, diffs, ctx):
     if req["name"] != "lc:w info after":
         return None
     fx, got = fx_of(req), ok(rs)
-    if got is None or not django_failed(dj):
+    if got is None:
         return None
     db = ctx["args"].rs_db
     creator = sql(db, "SELECT id, full_name, muid FROM user WHERE id = %s", fx["creator"][0])[0]
+    theirs = ok(dj)
+    if theirs is not None:
+        nxt = theirs.get("next_meetup")
+        if not nxt or caller(req) != fx["member"][0]:
+            return None
+        want = {**theirs, "total_members": theirs["total_members"] - 2,
+                "next_meetup": {**strip_link(nxt, member=True, maker=False), "created_by": creator[1]}}
+        fine = unmasked(got) == unmasked(want) and nxt.get("meet_code")
+        return "W4-LC-8, 17, 18, 19: the page as Rust shows it to a member" if fine else None
+    if not django_failed(dj):
+        return None
     org = sql(db, "SELECT title FROM organization WHERE id = %s", fx["college"])[0][0]
     nxt = got.get("next_meetup") or {}
     fine = (got["title"] == f"{mark_of(req)} main circle" and got["org"] == org

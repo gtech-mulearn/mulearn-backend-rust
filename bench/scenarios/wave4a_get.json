@@ -1,0 +1,226 @@
+{
+ "about": "Wave 4a (events, learning circles, projects, problem statements, catalogue) GET workload on a copy of mu_parity (the dev clone: mu_bench has no events, circles or projects). 13 cheap routes x1,000 requests, 14 lists and calendars x160. The learner is a member of the largest circle, the admin the oldest verified Admin. Writes, the report export and the routes that mail or call out are left out. BENCH_SOURCE_DB=mu_parity scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave4a_get.json",
+ "concurrency": 16,
+ "ids": {
+  "learner": [
+   "user",
+   "c7733119-ba9b-4d84-992c-5fd8bc0a10e7"
+  ],
+  "admin": [
+   "user",
+   "68815fda-88b7-4c6b-99c6-1aa86e671698"
+  ],
+  "event": [
+   "events",
+   "5fca2d95-b152-4966-a8ee-758eee385ac4"
+  ],
+  "circle": [
+   "learning_circle",
+   "1687c8ed-4fd5-4e2f-b22f-e90115be9c19"
+  ],
+  "ig": [
+   "interest_group",
+   "a17a4340-f9c0-4fef-ba1b-1bf13879399b"
+  ],
+  "project": [
+   "projects",
+   "6b87af08-076d-4d7c-a62c-5fb924044d9f"
+  ],
+  "statement": [
+   "problem_statement",
+   "030157e3-580b-44ca-bbec-00182289fb41"
+  ],
+  "skill": [
+   "skill",
+   "1e39eec8-4e76-4f6c-be69-98a610c3830a"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "public_events",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/public/events/"
+  },
+  {
+   "name": "public_events_featured",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/public/events/featured/"
+  },
+  {
+   "name": "public_event",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/public/events/{event}/"
+  },
+  {
+   "name": "event_categories",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/events/meta/categories/",
+   "auth": "learner"
+  },
+  {
+   "name": "event_detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/events/{event}/",
+   "auth": "learner"
+  },
+  {
+   "name": "circle_info",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/learningcircle/info/{circle}/",
+   "auth": "learner"
+  },
+  {
+   "name": "circle_members",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/learningcircle/members/{circle}/",
+   "auth": "learner"
+  },
+  {
+   "name": "project_detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/projects/{project}/",
+   "auth": "learner"
+  },
+  {
+   "name": "statement_detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/problem-statements/{statement}/",
+   "auth": "learner"
+  },
+  {
+   "name": "skill_dropdown",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/skill/dropdown/",
+   "auth": "learner"
+  },
+  {
+   "name": "skill_detail",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/skill/{skill}/",
+   "auth": "learner"
+  },
+  {
+   "name": "categories",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/category/",
+   "auth": "learner"
+  },
+  {
+   "name": "channels",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/channels/",
+   "auth": "admin"
+  },
+  {
+   "name": "events_calendar",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/events/calendar/",
+   "auth": "learner"
+  },
+  {
+   "name": "events_featured",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/events/featured/",
+   "auth": "learner"
+  },
+  {
+   "name": "events_ig",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/events/ig/{ig}/",
+   "auth": "learner"
+  },
+  {
+   "name": "events_admin",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/events/admin/",
+   "auth": "admin"
+  },
+  {
+   "name": "events_manage",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/events/manage/",
+   "auth": "admin"
+  },
+  {
+   "name": "circles_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/learningcircle/list/",
+   "auth": "learner"
+  },
+  {
+   "name": "circles_mine",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/learningcircle/user-circles/",
+   "auth": "learner"
+  },
+  {
+   "name": "meetings_public",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/learningcircle/meeting/list-public/",
+   "auth": "learner"
+  },
+  {
+   "name": "meetings_mine",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/learningcircle/meeting/list/",
+   "auth": "learner"
+  },
+  {
+   "name": "projects_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/projects/",
+   "auth": "learner"
+  },
+  {
+   "name": "statements_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/problem-statements/",
+   "auth": "learner"
+  },
+  {
+   "name": "statements_admin",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/problem-statements/admin/",
+   "auth": "admin"
+  },
+  {
+   "name": "skills_list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/skill/",
+   "auth": "admin"
+  },
+  {
+   "name": "skill_tasks",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/skill/{skill}/tasks/",
+   "auth": "learner"
+  }
+ ]
+}

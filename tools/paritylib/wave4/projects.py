@@ -7,8 +7,10 @@ answer (W4-PRJ-1: 500, Rust 405). Every user the seed's projects name exists (`t
 
 `setup_projects` adds, identically in both copies and with fixed ids (titles `W4A<seed> ...`), projects of `owner`:
 `pub` (published, a link, a skill, a linked member, a vote and two comments), `draft` (with the same member),
-`victim` (edited and deleted by a stranger, W4-PRJ-10), and `del`/`del_admin` to delete. The create and the edit send
-a logo and images both servers accept (`big_png`: over the 1 KB minimum both set for an image). Writes check the
+`victim` (edited and deleted by a stranger, W4-PRJ-10), and `del`/`del_admin` to delete (`del` with an image). The
+create sends a logo and images both servers accept (`big_png`: over the 1 KB minimum both set for an image). The edit
+sends none; `w edit images` sends `del` an image just before its delete (Django refuses images on an edit, W4-PRJ-14),
+so no later request depends on it. Writes check the
 seed's projects and every child row (`pj`, with the logo and the image count); Django sends no notifications here.
 """
 
@@ -24,7 +26,7 @@ from .common import NEW, adder, admin, at, both, fixed, learners, mark
 
 P = "/api/v1/dashboard/projects/"
 KEYS = ("pub", "draft", "victim", "del", "del_admin", "link", "skill", "m_member", "v_voter2", "c_commenter",
-        "c_commenter2", "image")
+        "c_commenter2", "image", "del_image")
 
 
 def form(fields: dict, files: list[tuple]) -> dict:
@@ -109,6 +111,8 @@ def setup_projects(args, fx: dict, seed: int) -> None:
                    '{at(days=-3)}')""", ids["skill"], pub, fx["skills"][0])
     both(args, f"""INSERT INTO project_images (id, project_id, image, created_at) VALUES (%s, %s,
                    'projects/images/w4a-parity.png', '{at(days=-3)}')""", ids["image"], pub)
+    both(args, f"""INSERT INTO project_images (id, project_id, image, created_at) VALUES (%s, %s,
+                   'projects/images/w4a-parity.png', '{at(days=-3)}')""", ids["del_image"], ids["del"])
     for key, project in (("m_member", pub), ("m_member_draft", ids["draft"])):
         both(args, f"""INSERT INTO project_members (id, project_id, user_id, role, created_by, created_at)
                        VALUES (%s, %s, %s, 'dev', %s, '{at(days=-3)}')""", fixed(seed, "pj", key), project,
@@ -142,11 +146,12 @@ def project_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w create draft", "POST", "", "owner", mask=NEW, **form({**good, "title": f"{t} new draft", "status": "draft"}, []))
     docs = json.dumps([{"label": "Docs", "url": "https://docs.mulearn.org"}])
     add("w edit", "PUT", f"{pub}/", "owner", mask=NEW,
-        **form({"title": f"{t} pub edited", "links_json": docs, "skill_ids_json": json.dumps([s2])},
-               [("images", f"w4a{seed}-c.png", "image/png", big_png(f"w4a{seed}-c"))]))
+        **form({"title": f"{t} pub edited", "links_json": docs, "skill_ids_json": json.dumps([s2])}, []))
     add("w edit unknown", "PUT", f"{fixed(seed, 'pj', 'nope')}/", "owner", {"title": "x"})
     add("w edit by stranger", "PUT", f"{i['victim']}/", "stranger", {"title": f"{t} defaced"}, mask=NEW)
     add("w delete by stranger", "DELETE", f"{i['victim']}/", "stranger")
+    add("w edit images", "PUT", f"{i['del']}/", "owner", mask=NEW,
+        **form({}, [("images", f"w4a{seed}-d.png", "image/png", big_png(f"w4a{seed}-d"))]))
     add("w delete", "DELETE", f"{i['del']}/", "owner")
     add("w delete by admin", "DELETE", f"{i['del_admin']}/", "admin")
     add("w delete unknown", "DELETE", f"{fixed(seed, 'pj', 'nope')}/", "owner")
@@ -154,7 +159,7 @@ def project_write_requests(fx: dict, seed: int) -> list[dict]:
                               ("bad status", "owner", "Published"), ("by member", "member", "draft")):
         add(f"w status {name}", "PATCH", f"{pub}/status/", who, {"status": status}, mask=NEW)
     for key, who in (("draft", "owner"), ("draft", "member"), ("draft", "stranger"), ("pub", "stranger")):
-        add(f"w detail {key} {who}", "GET", f"{i[key]}/", who)
+        add(f"w detail {key} {who}", "GET", f"{i[key]}/", who, mask=NEW)  # the edit's links have new ids
     m = f"{pub}/members/"
     for name, who, data in (("add", "owner", {"muid": fx["newbie"][1], "role": "designer"}),
                             ("add again", "owner", {"muid": fx["newbie"][1]}),

@@ -1,6 +1,6 @@
 # Wave 4: learning circles, events, mentors, companies, interns and the rest
 
-- Status: **building, sub-wave 4a** (discovery and blueprint done on 2026-12-25; the owner answered the scope questions the same morning, see [Decisions](#decisions)).
+- Status: **4a built and checked against Django; 4b and 4c building** (discovery and blueprint done on 2026-12-25; the owner answered the scope questions the same morning, see [Decisions](#decisions)).
 - Legacy: `mulearnbackend` `dev` at **a36b53e6**. Wave 3 was built against 2e750fe1; the 4 commits between them change only the landing stats, and `public/global-count/` now counts active interest groups only (ported in 9fefdaf).
 - Scope: 562 operations: `dashboard/learningcircle/`, `dashboard/events/`, `hackathon/`, `dashboard/mentor/`, `dashboard/company/`, `dashboard/career-lab/`, `dashboard/intern/`, `dashboard/manage-interns/`, `dashboard/projects/`, `dashboard/problem-statements/`, `dashboard/skill/`, `dashboard/category/`, `dashboard/channels/`, `dashboard/feature/`, `dashboard/referral/`, `dashboard/media-content/` and `muComics/`. Wave 4 also ports every route waves 0 to 3 left on Django ([sub-wave 4d](#sub-waves)).
 
@@ -52,9 +52,9 @@ Every other question in the discovery files takes its recommended answer, listed
 
 | Sub-wave | Domains | Status |
 |---|---|---|
-| 4a | events, learning circles, projects, problem statements, skill, category, channels, feature, referral; the hackathon retirement | Building |
-| 4b | mentor, company, career lab; the organisation routes wave 3 left on Django (merge, transfer, import and template, karma routes, the protected routes, aliases) | Planned |
-| 4c | interns, media content, muComics; the role grants (single, bulk, spreadsheet import and template) | Planned |
+| 4a | events, learning circles, projects, problem statements, skill, category, channels, feature, referral; the hackathon retirement | Built: tests, mutants and parity done ([results](#sub-wave-4a-results)); benchmark run with 4b's |
+| 4b | mentor, company, career lab; the organisation routes wave 3 left on Django (merge, transfer, import and template, karma routes, the protected routes, aliases) | Building: the organisation routes (b89bf5f) and companies part 1 (159f261) are in; mentors and companies part 2 next |
+| 4c | interns, media content, muComics; the role grants (single, bulk, spreadsheet import and template) | Building: media content and muComics |
 | 4d | the rest of waves 0 to 2: `cover-pic/` ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)), share-profile, `rank/`, `permute/`, `qrcode-get/` ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)), `public/beat-test-count/` ([ADR 0027](../adr/0027-four-little-used-public-routes-kept.md)), push "send now" and the admin test push, the task CSV import, export and template | Planned |
 
 New shared pieces, built first in 4a: typed notifications (`notify::dispatch`), one karma award and removal helper (`tasks::karma`), and one check for stored media keys (`platform::media`).
@@ -62,3 +62,13 @@ New shared pieces, built first in 4a: typed notifications (`notify::dispatch`), 
 ## Verification
 
 Each sub-wave, like waves 1 to 3: unit, property and API tests for every function; hand mutants; A/B parity against Django on local database copies (seeds 1 and 2), with one INTENDED rule per numbered bug; the per-route benchmark with its seed layer. The PGO rebuild runs once, after 4d.
+
+### Sub-wave 4a results
+
+Run on 2026-12-25, at commit bde206e (the last route of 4a), 95ff792 (its triage fixes and parity rules) and the parity-harness fixes after it.
+
+- **Built:** `events` (44 dashboard operations, plus 7 event-task operations in `tasks` and the public reads), `circles` (50 ported, 11 left 405), `projects` (39 ported, 8 left 405), `catalog` (skill, category, channels, feature, referral), the hackathon retirement, and the shared pieces: typed notifications (`notify::dispatch`), `tasks::karma`, the `platform::media` key guard.
+- **Tests:** 1,550 in the workspace at bde206e, all passing (468 of them API tests on `mu_test`); clippy with warnings denied, rustfmt, no source file over 400 lines. Hand mutants over 4a: 213 of 213 killed (shared pieces 58, events 39, circles 40, projects 40, catalogue 25, the global count 1, the triage fixes 10).
+- **Parity:** Django and Rust on two copies of the parity database, seeds 1 and 2, reads then writes. The first run (234 regressions a seed) found the parity database's dangling references (users and companies the dev clone's rows name but no longer has; `tools/parity_seed_fix.py` repairs the copy) and three Rust defects, fixed in 95ff792: an unknown skill's 404 text, the HTTP status of an event creator's own approval (400 with body status 403, as Django), and the review audit rows (Django's typed row per tier). The confirming run: 1,472 requests, 1,055 identical, 383 different only where a numbered bug was fixed, and 34 left. All 34 were the harness: a project edit that sent images, which Django refuses and Rust takes (W4-PRJ-14), so every later write on that project differed; and the circle page, whose rule expected the Django failure W4-LC-20 fixes. With the edit split and the rule widened, the project writes ran again (166 requests: 72 identical, 94 intended, 0 regressions) and the circle page was classified again from the saved answers (2 intended).
+- **Benchmarks:** the 4a GET workload (`bench/scenarios/wave4a_get.json`, 27 routes on a copy of the dev clone, because `mu_bench` has no events, circles or projects) runs with 4b's, when no build shares the machine.
+- **Before cutover:** db-scripts alter 2.03 (rust-migration branch); `events.name` on the dev clone is NOT NULL without a default (a pre-1.80 column production does not have), so event inserts fail there until it is reconciled.
