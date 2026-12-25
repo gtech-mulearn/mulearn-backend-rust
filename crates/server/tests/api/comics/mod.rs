@@ -18,6 +18,7 @@ mod uploads;
 mod comments;
 mod moderation;
 mod reader;
+mod sql;
 
 use axum::body::Body;
 use axum::http::header;
@@ -26,6 +27,7 @@ use sqlx::MySqlPool;
 use tokio::sync::{MutexGuard, RwLockReadGuard};
 
 use crate::common::{Fixture, Pending, Res, TestApp, adding_accounts, drop_account, grant, request, throwaway, token};
+use sql::{delete_in, ids_in};
 
 /// The routes' prefix under `/api/v1/`.
 pub const MC: &str = "muComics";
@@ -54,32 +56,6 @@ async fn comic_admin_role(pool: &MySqlPool) {
     .execute(pool)
     .await
     .unwrap();
-}
-
-/// Runs `sql` over `ids` ([`platform::sql::query_in`]), again after a
-/// deadlock: parallel tests' cleanups lock neighbouring index ranges.
-async fn delete_in(pool: &MySqlPool, sql: &str, ids: &[impl AsRef<str>]) {
-    if ids.is_empty() {
-        return;
-    }
-    for attempt in 1.. {
-        match platform::sql::query_in(sql, &[], ids).execute(pool).await {
-            Ok(_) => return,
-            Err(e)
-                if attempt < 5
-                    && e.as_database_error().and_then(sqlx::error::DatabaseError::code).as_deref() == Some("40001") =>
-            {
-                tokio::time::sleep(std::time::Duration::from_millis(50 * attempt)).await;
-            }
-            Err(e) => panic!("{sql}: {e}"),
-        }
-    }
-}
-
-/// The ids `sql` (one `{ids}` list) selects.
-async fn ids_in(pool: &MySqlPool, sql: &str, ids: &[impl AsRef<str>]) -> Vec<String> {
-    let rows: Vec<(String,)> = platform::sql::fetch_in(pool, sql, &[], ids).await.unwrap();
-    rows.into_iter().map(|(id,)| id).collect()
 }
 
 /// A fresh mark: `w4c<8 hex>`.

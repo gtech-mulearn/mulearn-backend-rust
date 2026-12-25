@@ -38,6 +38,10 @@ pub const COMPANY: &str = "Company";
 pub const MENTOR: &str = "Mentor";
 /// `RoleType.COMIC_ADMIN`: muComics comment moderation.
 pub const COMIC_ADMIN: &str = "Comic Admin";
+/// `RoleType.INTERN`: held while a user is on an intern team.
+pub const INTERN: &str = "Intern";
+/// `RoleType.INTERN_LEAD`: held with [`INTERN`] by a team's leads.
+pub const INTERN_LEAD: &str = "Intern Lead";
 /// `RoleType.STUDENT`: given with a college membership.
 pub const STUDENT: &str = "Student";
 /// The fixed role titles (`RoleType`). None of them is ever an

@@ -34,6 +34,8 @@ Counts are operations that list this role. The role may be one of several roles 
 
 ## In the Rust service
 
-Monthly student board: intern karma (`intern_karma_activity_log`) counts toward a student's monthly total ([ADR 0011](../adr/0011-monthly-board-counts-approved-karma.md)). No wave 0 route checks the role.
+Monthly student board: intern karma (`intern_karma_activity_log`) counts toward a student's monthly total ([ADR 0011](../adr/0011-monthly-board-counts-approved-karma.md)).
+
+Wave 4: `crates/interns` serves the `dashboard/intern/` self-service routes with `intern.self`, the intern leaderboard and team list with `intern.board`, and guild minutes reads with `intern.minutes_read`. Only a verified link counts, and the routes also need a working membership row ([interns/](../modules/interns/README.md)).
 
 See [How access is decided](README.md#how-access-is-decided).

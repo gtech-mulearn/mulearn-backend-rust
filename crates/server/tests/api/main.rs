@@ -37,6 +37,7 @@ mod extractors;
 mod gone;
 mod groups;
 mod identity;
+mod interns;
 mod leaderboard;
 mod media_content;
 mod mentors;

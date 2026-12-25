@@ -1,7 +1,31 @@
-//! The permission table ([`super::RULES`]), one rule per [`Permission`].
+//! The permission table ([`super::RULES`]), one [`Rule`] per [`Permission`].
 
-use super::{Permission, Rule, role};
+use super::{PERMISSION_REQUIRED_MESSAGE, Permission, ROLE_REQUIRED_MESSAGE, role};
 use crate::capability;
+
+/// What grants one permission today.
+#[derive(Debug)]
+pub struct Rule {
+    /// The permission.
+    pub permission: Permission,
+    /// Stable name, `module.action`.
+    pub name: &'static str,
+    /// Role titles that grant it everywhere.
+    pub everywhere: &'static [&'static str],
+    /// Whether `"{code} IGLead"` grants it inside that one interest group.
+    pub per_ig_lead: bool,
+    /// A dynamic management type ([`crate::capability::kind`]) whose holders have it everywhere.
+    pub capability: Option<&'static str>,
+    /// The Django check it copies (backend `dev`).
+    pub django: &'static str,
+}
+
+impl Rule {
+    /// Django's 403 text when the caller lacks it.
+    pub fn refusal(&self) -> &'static str {
+        if self.capability.is_some() { PERMISSION_REQUIRED_MESSAGE } else { ROLE_REQUIRED_MESSAGE }
+    }
+}
 
 /// The permission table. Position `i` holds the rule of `Permission::ALL[i]`.
 pub const RULES: &[Rule] = &[
@@ -307,5 +331,45 @@ pub const RULES: &[Rule] = &[
         per_ig_lead: false,
         capability: None,
         django: "api/muComics/comment/admin_views.py `role_required([\"Comic Admin\"])`; Admins added (owner default H-Q4)",
+    },
+    Rule {
+        permission: Permission::InternSelf,
+        name: "intern.self",
+        everywhere: &[role::INTERN],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership",
+    },
+    Rule {
+        permission: Permission::InternBoard,
+        name: "intern.board",
+        everywhere: &[role::INTERN, role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])`",
+    },
+    Rule {
+        permission: Permission::InternMinutesRead,
+        name: "intern.minutes_read",
+        everywhere: &[role::INTERN, role::INTERN_LEAD, role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4)",
+    },
+    Rule {
+        permission: Permission::InternManage,
+        name: "intern.manage",
+        everywhere: &[role::ADMINS, role::INTERN_LEAD],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`)",
+    },
+    Rule {
+        permission: Permission::InternAdmin,
+        name: "intern.admin",
+        everywhere: &[role::ADMINS],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches",
     },
 ];

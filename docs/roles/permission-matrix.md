@@ -363,6 +363,11 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `media_content.announce` | Admins (everywhere), `{code} IGLead` (that IG only), holders of the `Push Notifications` capability (everywhere) | api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3) |
 | `comic.manage` | Admins (everywhere) | api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8) |
 | `comic.moderate` | Comic Admin (everywhere), Admins (everywhere) | api/muComics/comment/admin_views.py `role_required(["Comic Admin"])`; Admins added (owner default H-Q4) |
+| `intern.self` | Intern (everywhere) | api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership |
+| `intern.board` | Intern (everywhere), Admins (everywhere) | api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])` |
+| `intern.minutes_read` | Intern (everywhere), Intern Lead (everywhere), Admins (everywhere) | api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4) |
+| `intern.manage` | Admins (everywhere), Intern Lead (everywhere) | api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`) |
+| `intern.admin` | Admins (everywhere) | api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
@@ -455,7 +460,7 @@ A count is the number of non-public operations that list the role, alone or amon
 | dashboard/events | 32 | | | | | 4 | 4 | 7 | 3 | 3 | 1 | 4 | 4 | 4 | 4 | | |
 | dashboard/feature | 2 | | | | | | | | | | | | | | | | |
 | dashboard/ig | 23 | | | | | | | | | | 14 | 6 | | | 6 | | |
-| dashboard/intern | 56 | | | | | | | | | | | | | | | 42 | 46 |
+| dashboard/intern | 56 | | | | | | | | | | | | | | | 42 | 47 |
 | dashboard/karma_voucher | 18 | 18 | 18 | | | | | | | | | | | | | | |
 | dashboard/location | 32 | | | | | | | | | | | | | | | | |
 | dashboard/media_content | 14 | | 14 | | | 14 | 14 | | | | 14 | | | | | | |
@@ -475,7 +480,7 @@ A count is the number of non-public operations that list the role, alone or amon
 | push | 8 | | | | | | | | | | | | | | | | |
 | register | 1 | | | | | | | | | | | | | | | | |
 | url_shortener | 17 | 17 | 17 | | | | | | | | | | | | | | |
-| **Total** | **537** | **64** | **74** | **9** | **2** | **25** | **25** | **57** | **55** | **31** | **33** | **13** | **4** | **53** | **26** | **42** | **46** |
+| **Total** | **537** | **64** | **74** | **9** | **2** | **25** | **25** | **57** | **55** | **31** | **33** | **13** | **4** | **53** | **26** | **42** | **47** |
 
 No other role reaches any operation by role ([learners-and-labels.md](learners-and-labels.md)).
 
@@ -510,7 +515,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | dashboard/affiliation | Reads need a login; writes need Admins. |
 | dashboard/ig | Create, edit, delete, activate: Admins or IG Lead. Per-IG edit: also that IG's `{code} IGLead`. Requests: Admins or Company. Join and leave need a login. |
 | dashboard/learningcircle | No platform roles. Creator, lead or member checks. Several lists are public. |
-| dashboard/intern | Self-service: Intern, on their own records, with a working membership. Manage-interns: Admins or Intern Lead (own team). |
+| dashboard/intern | Self-service: Intern, on their own records, with a working membership. Manage-interns: Admins or Intern Lead (own team). Rust (`crates/interns`, part 1) serves the `intern/` routes; manage-interns stays on Django. |
 | dashboard/mentor | Mentor side: the Mentor role and an active mentor record. Admin side: Admins. Verification depends on the tier. |
 | dashboard/company | Admin endpoints: Admins. The rest: company owner, co-admins or company mentors, in three tiers. |
 | dashboard/problem_statement | Company side: the Company role and company ownership. Admin side: Admins. Lists are public. |

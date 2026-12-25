@@ -30,10 +30,10 @@ Counts are operations that list this role. The role may be one of several roles 
 
 | Module | Operations |
 |---|---|
-| dashboard/intern | 46 (manage-interns for their team) |
+| dashboard/intern | 47 (guild minutes writes and manage-interns, for their team) |
 
 ## In the Rust service
 
-No wave 0 route checks this role. It does not change any answer Rust gives today.
+Wave 4: `crates/interns` checks a verified link for guild minutes. Reads use `intern.minutes_read`, and writes use `intern.manage` for the Lead's own team only. `is_lead` in the team member list also reads a verified link ([interns/](../modules/interns/README.md)). Manage-interns is part 2 and still runs on Django.
 
 See [How access is decided](README.md#how-access-is-decided).

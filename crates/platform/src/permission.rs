@@ -137,6 +137,16 @@ pub enum Permission {
     ComicManage,
     /// muComics comment moderation: list every comment and remove any.
     ComicModerate,
+    /// The intern self-service routes, on the caller's own records.
+    InternSelf,
+    /// The intern leaderboard and the team list.
+    InternBoard,
+    /// Read the guild minutes of the caller's own team (Admins: every team).
+    InternMinutesRead,
+    /// Manage interns; a Lead acts on their own team only, checked in the handler.
+    InternManage,
+    /// Intern administration: every team, and the Admin-only steps.
+    InternAdmin,
 }
 
 impl Permission {
@@ -178,6 +188,11 @@ impl Permission {
         Self::MediaContentAnnounce,
         Self::ComicManage,
         Self::ComicModerate,
+        Self::InternSelf,
+        Self::InternBoard,
+        Self::InternMinutesRead,
+        Self::InternManage,
+        Self::InternAdmin,
     ];
 
     /// The rule that grants it.
@@ -191,33 +206,9 @@ impl Permission {
     }
 }
 
-/// What grants one permission today.
-#[derive(Debug)]
-pub struct Rule {
-    /// The permission.
-    pub permission: Permission,
-    /// Stable name, `module.action`.
-    pub name: &'static str,
-    /// Role titles that grant it everywhere.
-    pub everywhere: &'static [&'static str],
-    /// Whether `"{code} IGLead"` grants it inside that one interest group.
-    pub per_ig_lead: bool,
-    /// A dynamic management type ([`crate::capability::kind`]) whose holders have it everywhere.
-    pub capability: Option<&'static str>,
-    /// The Django check it copies (backend `dev`).
-    pub django: &'static str,
-}
-
 #[path = "permission_rules.rs"]
 mod rules;
-pub use rules::RULES;
-
-impl Rule {
-    /// Django's 403 text when the caller lacks it.
-    pub fn refusal(&self) -> &'static str {
-        if self.capability.is_some() { PERMISSION_REQUIRED_MESSAGE } else { ROLE_REQUIRED_MESSAGE }
-    }
-}
+pub use rules::{RULES, Rule};
 
 /// Where a caller holds a permission.
 #[derive(Debug, Clone, PartialEq, Eq)]
