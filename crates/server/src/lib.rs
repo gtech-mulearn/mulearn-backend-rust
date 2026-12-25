@@ -43,6 +43,7 @@ pub fn api(core: &Core) -> Router {
         .merge(media_content::router(media_content::MediaState::new(core.clone())))
         .merge(comics::router(comics::ComicsState::new(core.clone())))
         .merge(interns::router(interns::InternsState::new(core.clone())))
+        .merge(career_lab::router(career_lab::CareerLabState { core: core.clone() }))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

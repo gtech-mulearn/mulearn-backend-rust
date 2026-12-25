@@ -147,6 +147,9 @@ pub enum Permission {
     InternManage,
     /// Intern administration: every team, and the Admin-only steps.
     InternAdmin,
+    /// The career lab's hiring posts: list, create, edit, delete, export and
+    /// import.
+    CareerLabManage,
 }
 
 impl Permission {
@@ -193,6 +196,7 @@ impl Permission {
         Self::InternMinutesRead,
         Self::InternManage,
         Self::InternAdmin,
+        Self::CareerLabManage,
     ];
 
     /// The rule that grants it.

@@ -39,6 +39,7 @@ orgs.workspace = true
 circles.workspace = true
 projects.workspace = true
 companies.workspace = true
+career_lab.workspace = true
 mentors.workspace = true
 media_content.workspace = true
 comics.workspace = true

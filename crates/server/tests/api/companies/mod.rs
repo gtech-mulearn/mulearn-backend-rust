@@ -1,21 +1,33 @@
-//! Wave 4b companies, part 1 (`crates/companies`).
+//! Wave 4b companies, parts 1 and 2 (`crates/companies`), and the career
+//! lab (`crates/career_lab`).
 //!
 //! Every test makes its own accounts ([`Crew`]) and rows, named with a fresh
 //! [`mark`], and [`Crew::drop`] removes them: the companies the accounts own
-//! (their jobs, rules and applications go with them), organisations, links,
-//! mentor grants, notifications and audit rows, then the accounts.
+//! (their jobs, rules, applications, shortlists, feedback, templates and
+//! tasks go with them), organisations, links, mentor grants, notifications,
+//! hiring posts and audit rows, then the accounts.
 
 mod admin;
+mod analytics;
 mod applications;
 mod apply;
+mod career_lab;
+mod collab;
 mod deactivation;
 mod delegates;
+mod feedback;
 mod jobs;
 mod jobs_review;
+mod kit;
+mod paths;
 mod profile;
 mod public;
 mod register;
 mod roles;
+mod sponsor;
+mod talent;
+mod tasks;
+mod templates;
 mod views;
 
 use axum::http::StatusCode;
@@ -80,6 +92,15 @@ impl Crew {
                     "DELETE FROM company_collaboration WHERE company_id IN ({ids})",
                     "DELETE FROM company_admin_link WHERE company_id IN ({ids})",
                     "UPDATE interest_group SET sponsor_company_id = NULL WHERE sponsor_company_id IN ({ids})",
+                    "DELETE FROM company_talent_shortlist WHERE company_id IN ({ids})",
+                    "DELETE FROM company_feedback WHERE company_id IN ({ids})",
+                    "DELETE FROM company_event_template WHERE company_id IN ({ids})",
+                    "DELETE FROM company_task_template WHERE company_id IN ({ids})",
+                    "DELETE k FROM task_skill_link k JOIN task_list t ON t.id = k.task_id
+                      WHERE t.submitted_by_company_id IN ({ids})",
+                    "DELETE k FROM karma_activity_log k JOIN task_list t ON t.id = k.task_id
+                      WHERE t.submitted_by_company_id IN ({ids})",
+                    "DELETE FROM task_list WHERE submitted_by_company_id IN ({ids})",
                     "DELETE FROM company WHERE id IN ({ids})",
                 ] {
                     platform::sql::query_in(sql, &[], &ids).execute(pool).await.unwrap();
@@ -103,6 +124,17 @@ impl Crew {
             ] {
                 sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&u.id).bind(&u.id).bind(&u.id).execute(pool).await.unwrap();
             }
+        }
+        for u in &self.users {
+            for sql in [
+                "DELETE FROM company_talent_shortlist WHERE user_id = ? OR created_by = ?",
+                "DELETE FROM company_feedback WHERE submitted_by = ? OR submitted_by = ?",
+                "DELETE FROM events_connection WHERE created_by = ? OR updated_by = ?",
+                "DELETE FROM hiring WHERE created_by_id = ? OR updated_by_id = ?",
+            ] {
+                sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&u.id).bind(&u.id).execute(pool).await.unwrap();
+            }
+            crate::common::reset(pool, u).await;
         }
         for u in &self.users {
             drop_account(pool, u).await;
@@ -304,6 +336,13 @@ pub fn coded(res: &Res, code: u16, text: &str) {
     assert_eq!(res.json["statusCode"], code, "{}", res.json);
     assert_eq!(res.json["hasError"], true, "{}", res.json);
     assert_eq!(res.general(), Some(text), "{}", res.json);
+}
+
+/// Asserts the refusal of a request without a token.
+#[track_caller]
+pub fn anonymous(res: &Res) {
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.json);
+    assert_eq!(res.json["statusCode"], 1000, "{}", res.json);
 }
 
 /// Asserts a 400 whose message is DRF's field errors `errors` (an object).

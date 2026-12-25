@@ -26,9 +26,13 @@
 
 pub mod actor;
 pub mod admin;
+pub mod analytics;
 pub mod applications;
+pub mod collab;
+pub mod company_tasks;
 pub mod deactivation;
 pub mod delegates;
+pub mod feedback;
 pub mod form;
 pub mod impact;
 pub mod jobs;
@@ -36,8 +40,13 @@ pub mod lifecycle;
 pub mod profile;
 pub mod public;
 pub mod register;
+pub mod report;
 pub mod rows;
 pub mod slug;
+pub mod sponsor;
+pub mod staff;
+pub mod talent;
+pub mod templates;
 
 use axum::Router;
 use axum::routing::{delete, get, patch, post};
@@ -84,6 +93,49 @@ pub(crate) fn test_body(v: serde_json::Value) -> platform::form::Body {
     }
 }
 
+/// The part 2 routes. Their one-segment paths (`mulearners/`, `feedback/`,
+/// `tasks/`, ...) are literal, so they win over `{company_id}/`.
+fn part_two() -> Router<CompaniesState> {
+    const C: &str = "/api/v1/dashboard/company";
+    let r = |path: &str| format!("{C}/{path}");
+    Router::new()
+        .route(&r("mulearners/"), get(talent::directory::list))
+        .route(&r("mulearners/shortlist/"), get(talent::shortlist::list).post(talent::shortlist::add))
+        .route(&r("mulearners/shortlist/{user_id}/"), delete(talent::shortlist::remove))
+        .route(&r("home-summary/"), get(analytics::home::summary))
+        .route(&r("analytics/gigs/"), get(analytics::work::gigs))
+        .route(&r("analytics/tasks/"), get(analytics::work::tasks))
+        .route(&r("talent-pool/analytics/"), get(analytics::pool::analytics))
+        .route(&r("talent-pool/insights/"), get(analytics::pool::insights))
+        .route(&r("analytics/campus/"), get(analytics::campus::breakdown))
+        .route(&r("analytics/campus/trend/"), get(analytics::trend::trend))
+        .route(&r("feedback/"), post(feedback::submit))
+        .route(&r("feedback/list/"), get(report::list))
+        .route(&r("impact-report/"), get(report::impact_report))
+        .route(&r("impact-report/publish/"), patch(report::publish))
+        .route(&r("collaborations/"), get(collab::own::list).post(collab::own::create))
+        .route(&r("collaborations/discover/"), get(collab::answer::discover))
+        .route(&r("collaborations/incoming/"), get(collab::answer::incoming))
+        .route(&r("collaborations/{collaboration_id}/respond/"), post(collab::answer::respond))
+        .route(&r("collaborations/{collaboration_id}/"), delete(collab::own::withdraw))
+        .route(&r("ig-sponsorship/pending/"), get(sponsor::pending))
+        .route(&r("ig-sponsorship/{ig_id}/"), post(sponsor::request))
+        .route(&r("ig-sponsorship/{ig_id}/review/"), patch(sponsor::review))
+        .route(&r("ig-sponsorship/{ig_id}/metrics/"), get(sponsor::metrics))
+        .route(&r("events/templates/"), get(templates::events).post(templates::save_event))
+        .route(&r("events/templates/{template_id}/"), delete(templates::delete_event))
+        .route(&r("tasks/templates/"), get(templates::tasks).post(templates::save_task))
+        .route(&r("tasks/templates/{template_id}/"), delete(templates::delete_task))
+        .route(&r("tasks/"), get(company_tasks::list).post(company_tasks::write::create))
+        .route(
+            &r("tasks/{task_id}/"),
+            get(company_tasks::detail)
+                .put(company_tasks::write::put)
+                .patch(company_tasks::write::patch)
+                .delete(company_tasks::write::remove),
+        )
+}
+
 /// Every company route.
 pub fn router(state: CompaniesState) -> Router {
     const C: &str = "/api/v1/dashboard/company";
@@ -124,5 +176,6 @@ pub fn router(state: CompaniesState) -> Router {
         .route(&r("applications/{app_id}/status/"), patch(applications::manage::status))
         .route(&r("applications/{app_id}/withdraw/"), delete(applications::mine::withdraw))
         .route(&r("applications/{app_id}/resubmit/"), patch(applications::mine::resubmit))
+        .merge(part_two())
         .with_state(state)
 }

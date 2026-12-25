@@ -202,6 +202,24 @@ impl Actor {
     }
 }
 
+/// The actor of an owner-or-co-admin route: `refusal` (body code 403) for
+/// anyone else, an inactive mentor included (Django's
+/// `is_company_owner_or_admin` text).
+///
+/// # Errors
+/// The refusal, or a failed query.
+pub async fn manager(
+    conn: &mut MySqlConnection,
+    user_id: &str,
+    wanted: Option<&str>,
+    refusal: &str,
+) -> ApiResult<Actor> {
+    match resolve(conn, user_id, wanted).await? {
+        Some(a) if a.manages() => Ok(a),
+        _ => Err(ApiError::coded(403, refusal)),
+    }
+}
+
 /// [`resolve`] with the `company_id` of `raw_query`.
 ///
 /// # Errors

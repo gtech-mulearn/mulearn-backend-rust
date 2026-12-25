@@ -368,6 +368,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `intern.minutes_read` | Intern (everywhere), Intern Lead (everywhere), Admins (everywhere) | api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4) |
 | `intern.manage` | Admins (everywhere), Intern Lead (everywhere) | api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`) |
 | `intern.admin` | Admins (everywhere) | api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches |
+| `career_lab.manage` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

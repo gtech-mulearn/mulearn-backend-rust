@@ -22,7 +22,7 @@ use chrono::NaiveDateTime;
 use notify::dispatch::{Audience, Dispatch, Kind, Outbox};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok, ok_message};
-use platform::form::{Body, Errors, boolean_field};
+use platform::form::{Body, Errors};
 use platform::time::{drf_datetime, now_micros, py_isoformat_utc};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -243,22 +243,13 @@ pub async fn invitations(State(st): State<CompaniesState>, user: AuthUser) -> Ap
     Ok(ok(&data))
 }
 
-/// `accept`: true when absent; a boolean in JSON, a boolean text in a form.
+/// `accept`: true when absent; a boolean in JSON, a boolean text in a form
+/// ([`crate::form::checks::flag`]).
 ///
 /// # Errors
 /// DRF's boolean error under `accept`.
 pub fn accept(body: &Body) -> Result<bool, Errors> {
-    let wrong = || {
-        let mut e = Errors::default();
-        e.add("accept", "Must be a valid boolean.");
-        e
-    };
-    match body.get("accept") {
-        None => Ok(true),
-        Some(Value::Bool(b)) => Ok(*b),
-        Some(v) if body.is_form() => boolean_field(v, false).ok().flatten().ok_or_else(wrong),
-        Some(_) => Err(wrong()),
-    }
+    crate::form::checks::flag(body, "accept")
 }
 
 /// `POST admin-link/{link_id}/respond/`.

@@ -26,6 +26,7 @@ members = [
     "crates/media_content",
     "crates/comics",
     "crates/interns",
+    "crates/career_lab",
     "crates/server",
 ]
 
@@ -58,6 +59,7 @@ orgs = { path = "crates/orgs" }
 circles = { path = "crates/circles" }
 projects = { path = "crates/projects" }
 companies = { path = "crates/companies" }
+career_lab = { path = "crates/career_lab" }
 mentors = { path = "crates/mentors" }
 media_content = { path = "crates/media_content" }
 comics = { path = "crates/comics" }

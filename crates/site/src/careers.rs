@@ -16,6 +16,9 @@
 //! `created_by` and `updated_by` are full names. A post with no creator (or
 //! editor) leaves that key out, as DRF's `ReadOnlyField` does.
 //!
+//! The career lab's staff list (`crates/career_lab`) reads the same rows
+//! with [`Period::All`]: no period rule, and every `HiringSerializer` field.
+//!
 //! [ADR 0026]: ../../../docs/adr/0026-days-and-months-stay-utc.md
 
 use axum::extract::{RawQuery, State};
@@ -48,38 +51,44 @@ pub enum Period {
     Ongoing,
     /// Last date before today.
     Previous,
+    /// Every post, with every field (`HiringSerializer`).
+    All,
 }
 
-#[derive(sqlx::FromRow)]
-struct HiringRow {
-    id: String,
-    posted_date: Option<NaiveDate>,
-    role: String,
-    organization: String,
-    title: Option<String>,
-    location: Option<String>,
-    lastdate: NaiveDate,
-    applylink: Option<String>,
-    jdlink: Option<String>,
-    duration: Option<String>,
-    remuneration: Option<String>,
-    vacancies: Option<u32>,
-    extracontent: Option<String>,
-    created_by_id: Option<String>,
-    created_by: Option<String>,
-    created_at: NaiveDateTime,
-    updated_by_id: Option<String>,
-    updated_by: Option<String>,
-    updated_at: NaiveDateTime,
+/// A hiring post with its creator's and editor's names.
+#[derive(Debug, sqlx::FromRow)]
+#[allow(missing_docs)]
+pub struct HiringRow {
+    pub id: String,
+    pub posted_date: Option<NaiveDate>,
+    pub role: String,
+    pub organization: String,
+    pub title: Option<String>,
+    pub location: Option<String>,
+    pub lastdate: NaiveDate,
+    pub applylink: Option<String>,
+    pub jdlink: Option<String>,
+    pub duration: Option<String>,
+    pub remuneration: Option<String>,
+    pub vacancies: Option<u32>,
+    pub extracontent: Option<String>,
+    pub created_by_id: Option<String>,
+    pub created_by: Option<String>,
+    pub created_at: NaiveDateTime,
+    pub updated_by_id: Option<String>,
+    pub updated_by: Option<String>,
+    pub updated_at: NaiveDateTime,
 }
 
-const SELECT: &str = "SELECT h.id, h.posted_date, h.role, h.organization, h.title, h.location, h.lastdate, h.applylink,
+/// The columns of a [`HiringRow`] and their joins.
+pub const SELECT: &str =
+    "SELECT h.id, h.posted_date, h.role, h.organization, h.title, h.location, h.lastdate, h.applylink,
     h.jdlink, h.duration, h.remuneration, h.vacancies, h.extracontent, h.created_by_id, cu.full_name AS created_by,
     h.created_at, h.updated_by_id, uu.full_name AS updated_by, h.updated_at
 FROM hiring h LEFT JOIN `user` cu ON cu.id = h.created_by_id LEFT JOIN `user` uu ON uu.id = h.updated_by_id";
 
 /// The paged list over `hiring`; newest posting first without `sortBy`.
-const LIST: List<'static> = List {
+pub const LIST: List<'static> = List {
     count_from: "FROM hiring h",
     select: SELECT,
     sort: SORT,
@@ -87,14 +96,25 @@ const LIST: List<'static> = List {
     default_order: "h.posted_date DESC, h.id ASC",
 };
 
-/// The `WHERE` clause for a list on `today`.
+/// The `WHERE` clause for a list on `today`: [`filters`] and `search`.
 pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate) -> Where {
+    let mut w = filters(period, raw, today);
+    w.search(&["h.role", "h.organization", "h.title", "h.location"], PageQuery::parse(raw).search.as_deref());
+    w
+}
+
+/// `_apply_filters` and the period's rule on `today`, without `search`
+/// (the career lab's export reads these alone).
+pub fn filters(period: Period, raw: Option<&str>, today: NaiveDate) -> Where {
     let mut w = Where::default();
     let rule = match period {
-        Period::Ongoing => "h.lastdate >= ?",
-        Period::Previous => "h.lastdate < ?",
+        Period::Ongoing => Some("h.lastdate >= ?"),
+        Period::Previous => Some("h.lastdate < ?"),
+        Period::All => None,
     };
-    w.and(rule, [Arg::Date(today)]);
+    if let Some(rule) = rule {
+        w.and(rule, [Arg::Date(today)]);
+    }
     match query_last(raw, "status").as_deref() {
         Some("ongoing") => {
             w.and("h.lastdate >= ?", [Arg::Date(today)]);
@@ -125,7 +145,6 @@ pub fn conditions(period: Period, raw: Option<&str>, today: NaiveDate) -> Where 
             w.and(sql, [Arg::Date(d)]);
         }
     }
-    w.search(&["h.role", "h.organization", "h.title", "h.location"], PageQuery::parse(raw).search.as_deref());
     w
 }
 
@@ -133,13 +152,15 @@ fn date(d: Option<NaiveDate>) -> Value {
     d.map_or(Value::Null, |d| Value::from(d.to_string()))
 }
 
-fn item(h: &HiringRow, period: Period) -> Value {
+/// `h` as the serializer of `period` writes it.
+pub fn item(h: &HiringRow, period: Period) -> Value {
     let mut m = Map::new();
     let mut put = |k: &str, v: Value| {
         m.insert(k.to_owned(), v);
     };
+    let full = period != Period::Previous;
     put("id", json!(h.id));
-    if period == Period::Ongoing {
+    if full {
         put("posted_date", date(h.posted_date));
     }
     put("role", json!(h.role));
@@ -147,12 +168,15 @@ fn item(h: &HiringRow, period: Period) -> Value {
     put("title", json!(h.title));
     put("location", json!(h.location));
     put("lastdate", date(Some(h.lastdate)));
-    if period == Period::Ongoing {
+    if full {
         put("applylink", json!(h.applylink));
         put("jdlink", json!(h.jdlink));
         put("duration", json!(h.duration));
         put("remuneration", json!(h.remuneration));
         put("vacancies", json!(h.vacancies));
+        if period == Period::All {
+            put("extracontent", json!(h.extracontent));
+        }
     } else {
         put("remuneration", json!(h.remuneration));
         put("vacancies", json!(h.vacancies));
@@ -216,6 +240,74 @@ mod tests {
         assert_eq!(args[3], Arg::Int(2));
         assert_eq!(args[5], Arg::Str("%a\\%b%".into()));
         assert_eq!(terms.join(" ").matches('?').count(), args.len());
+    }
+
+    fn row(created_by: Option<&str>) -> HiringRow {
+        let at = NaiveDateTime::default();
+        HiringRow {
+            id: "h1".into(),
+            posted_date: Some(day()),
+            role: "Dev".into(),
+            organization: "Org".into(),
+            title: None,
+            location: None,
+            lastdate: day(),
+            applylink: None,
+            jdlink: None,
+            duration: None,
+            remuneration: None,
+            vacancies: Some(2),
+            extracontent: Some("x".into()),
+            created_by_id: created_by.map(|_| "u1".into()),
+            created_by: created_by.map(Into::into),
+            created_at: at,
+            updated_by_id: None,
+            updated_by: None,
+            updated_at: at,
+        }
+    }
+
+    #[test]
+    fn every_post_has_every_field_in_the_serializers_order() {
+        let v = item(&row(Some("Asha")), Period::All);
+        let keys: Vec<&str> = v.as_object().map(|m| m.keys().map(String::as_str).collect()).unwrap_or_default();
+        assert_eq!(
+            keys,
+            [
+                "id",
+                "posted_date",
+                "role",
+                "organization",
+                "title",
+                "location",
+                "lastdate",
+                "applylink",
+                "jdlink",
+                "duration",
+                "remuneration",
+                "vacancies",
+                "extracontent",
+                "created_by",
+                "created_at",
+                "updated_at",
+            ]
+        );
+        let ongoing = item(&row(None), Period::Ongoing);
+        assert!(ongoing.get("extracontent").is_none() && ongoing.get("created_by").is_none());
+        let previous = item(&row(None), Period::Previous);
+        assert!(previous.get("posted_date").is_none() && previous.get("extracontent").is_some());
+    }
+
+    #[test]
+    fn filters_leave_out_the_search() {
+        let w = filters(Period::All, Some("search=x&role=y"), day());
+        assert_eq!(w.terms(), ["h.role LIKE ?"]);
+    }
+
+    #[test]
+    fn every_post_has_no_period_rule() {
+        assert_eq!(conditions(Period::All, None, day()).terms(), Vec::<String>::new());
+        assert_eq!(conditions(Period::All, Some("status=ongoing"), day()).terms(), ["h.lastdate >= ?"]);
     }
 
     proptest! {

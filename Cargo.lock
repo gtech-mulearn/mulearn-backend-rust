@@ -394,6 +394,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "career_lab"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "platform",
+ "proptest",
+ "serde_json",
+ "site",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "catalog"
 version = "0.1.0"
 dependencies = [
@@ -561,6 +576,7 @@ dependencies = [
  "axum",
  "bytes",
  "chrono",
+ "events",
  "moka",
  "notify",
  "platform",
@@ -569,8 +585,10 @@ dependencies = [
  "serde_json",
  "site",
  "sqlx",
+ "tasks",
  "tokio",
  "tracing",
+ "users",
  "uuid",
 ]
 
@@ -2704,6 +2722,7 @@ dependencies = [
  "calamine",
  "calendar",
  "campus",
+ "career_lab",
  "catalog",
  "chrono",
  "circles",

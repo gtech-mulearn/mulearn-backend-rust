@@ -1,0 +1,24 @@
+[package]
+name = "career_lab"
+description = "μLearn career lab: the staff side of the hiring posts (list, edit, export and import)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+platform.workspace = true
+serde_json.workspace = true
+site.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

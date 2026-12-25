@@ -2,7 +2,7 @@
 //! `CompanyRegisterSerializer` and `CompanyUpdateSerializer`), with the
 //! size caps (W4-COM-12) and the link rule (W4-COM-28).
 
-use platform::form::{INVALID_URL, http_url_ok};
+use platform::form::{Body, Errors, INVALID_URL, boolean_field, http_url_ok};
 use serde_json::Value;
 
 /// Bytes a link field may hold (W4-COM-12).
@@ -31,6 +31,36 @@ pub fn url(value: &str) -> Result<(), String> {
         return Err(format!("Ensure this field has no more than {URL_MAX} characters."));
     }
     if http_url_ok(value) { Ok(()) } else { Err(INVALID_URL.to_owned()) }
+}
+
+/// A strict boolean flag (W4-COM-11): true when absent; a JSON boolean, or
+/// a boolean text in a form body. Django's `bool(...)` took the text
+/// `"false"` as true.
+///
+/// ```
+/// use companies::form::checks::flag;
+/// use platform::form::Body;
+/// use serde_json::json;
+/// let body = |v: serde_json::Value| Body::from_json(v.as_object().cloned().unwrap_or_default());
+/// assert_eq!(flag(&body(json!({})), "publish"), Ok(true));
+/// assert_eq!(flag(&body(json!({"publish": false})), "publish"), Ok(false));
+/// assert!(flag(&body(json!({"publish": "false"})), "publish").is_err());
+/// ```
+///
+/// # Errors
+/// DRF's boolean error under `key`.
+pub fn flag(body: &Body, key: &str) -> Result<bool, Errors> {
+    let wrong = || {
+        let mut e = Errors::default();
+        e.add(key, "Must be a valid boolean.");
+        e
+    };
+    match body.get(key) {
+        None => Ok(true),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(v) if body.is_form() => boolean_field(v, false).ok().flatten().ok_or_else(wrong),
+        Some(_) => Err(wrong()),
+    }
 }
 
 /// Python's `len(value.split())`.

@@ -372,4 +372,12 @@ pub const RULES: &[Rule] = &[
         capability: None,
         django: "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches",
     },
+    Rule {
+        permission: Permission::CareerLabManage,
+        name: "career_lab.manage",
+        everywhere: &[role::ADMINS, role::ASSOCIATE],
+        per_ig_lead: false,
+        capability: None,
+        django: "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`",
+    },
 ];
