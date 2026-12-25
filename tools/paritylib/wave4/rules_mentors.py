@@ -29,8 +29,9 @@ The write rules are in `rules_mentors_writes` (the 400-line limit):
 - `W4-MEN-26` a persona switch stamps `last_persona_switched_at` and writes PERSONA_SWITCH.
 - `W4-MEN-4-D-Q2` a revoke writes MENTOR_REVOKE per revoked application (BLUEPRINT C4-2) and syncs Discord; the
   revoke of the persona's scope resets it to learner (W4-MEN-26).
-- `D-Q2` an assignment syncs each user's Discord roles; rows match.
+- `D-Q2` an assignment, and a company owner's approval, syncs each user's Discord roles; rows match.
 - `W4-MEN-3`, `W4-MEN-2`, `W4-MEN-8-D-Q2` (by number only).
+The `mx:` rules (mentors part 2) are in `rules_mentors_more`.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from ..core import sql
 from .b_common import fixed, mark
 from .mentors_apps import quoted
 from .rules_answers import NOT_ALLOWED, body, django_failed, envelope_only, ok, says, unchanged
+from .rules_mentors_more import RULES as MORE_RULES
 from .rules_mentors_writes import (HELD, NOT_AUTH, NOT_FOUND, NOT_SCOPED, WRITE_RULES, fx, ig_name, name_of, nm,
                                    one, paths, refused, same_plus, sal)
 
@@ -275,4 +277,4 @@ def r_status_many(req, dj, rs, diffs, ctx):
 
 RULES = (("W4-MEN-1", r_405), ("W4-MEN-31", r_unknown_app), ("W4-MEN-20", r_no_org), ("W4-MEN-9-19", r_overview),
          ("W4-MEN-8", r_overview_campus), ("W4-MEN-10", r_inactive_profile), ("W4-MEN-26", r_persona_after),
-         ("W4-MEN-2-26", r_persona_fallback), ("W4-MEN-2-12-20", r_status_many)) + WRITE_RULES
+         ("W4-MEN-2-26", r_persona_fallback), ("W4-MEN-2-12-20", r_status_many)) + WRITE_RULES + MORE_RULES

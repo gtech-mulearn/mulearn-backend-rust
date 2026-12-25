@@ -13,7 +13,7 @@ request checks `in`; the last one removes what the seed made.
 
 from __future__ import annotations
 
-from .c_common import adder, broken, chain, day, mark, nth
+from .c_common import NEW, adder, broken, chain, day, mark, nth
 from .interns_self import P, in_read_after
 from .interns_setup import forget_world
 
@@ -46,7 +46,7 @@ def in_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w ts create no task", "POST", "timesheets/", "b", plain)
     for who in ("soon", "away", "off", "norole", "plain"):
         add(f"w ts create {who}", "POST", "timesheets/", who, plain)
-    add("w ts today after", "GET", "timesheets/today/", "a")
+    add("w ts today after", "GET", "timesheets/today/", "a", mask=NEW)  # the sheet "w ts create" made
     # timesheets: edit
     edit = {"description": f"{text} and the docs", "hours": 7.25, "edit_reason": f"{m} wrong hours",
             "task": [{"task_id": t["a2"], "status": "COMPLETED", "remark": f"{m} done"}]}

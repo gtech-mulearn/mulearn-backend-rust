@@ -16,6 +16,8 @@ from .interns_manage import M, im_reads_after
 from .interns_setup import forget_world, hashtag, titled
 
 NEW_ID = ("\\.response(.*\\.)?(id|created_at|updated_at|user_id|link_id)",)
+# A review's answer also carries the times of the review each server wrote.
+REVIEWED = ("\\.response\\.(reviewed_at|updated_at)",)
 
 
 def im_write_requests(fx: dict, seed: int) -> list[dict]:
@@ -77,9 +79,10 @@ def im_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w ts review other team", "PATCH", tr("b1"), "lead", {"review_note": f"{m} x"})
     add("w ts review get", "GET", tr("a1"), "lead")
     mv = lambda k: f"reviews/monthly/{mr[k]}/review/"  # noqa: E731
-    add("w mr approve", "PATCH", mv("a1"), "lead", {"action": "approve", "review_note": f"{m} great month"})
-    add("w mr reject", "PATCH", mv("a2"), "lead", {"action": "reject", "review_note": f"{m} add detail"})
-    add("w mr reject no note", "PATCH", mv("b1"), "admin", {"action": "reject"})
+    add("w mr approve", "PATCH", mv("a1"), "lead", {"action": "approve", "review_note": f"{m} great month"},
+        mask=REVIEWED)
+    add("w mr reject", "PATCH", mv("a2"), "lead", {"action": "reject", "review_note": f"{m} add detail"}, mask=REVIEWED)
+    add("w mr reject no note", "PATCH", mv("b1"), "admin", {"action": "reject"}, mask=REVIEWED)
     add("w mr bad action", "PATCH", mv("b1"), "admin", {"action": "close"})
     add("w mr already approved", "PATCH", mv("a3"), "lead", {"action": "approve"})
     add("w mr other team", "PATCH", mv("b1"), "lead", {"action": "approve"})
@@ -154,7 +157,7 @@ def im_write_requests(fx: dict, seed: int) -> list[dict]:
     made = {"name": f"{m} im new", "code": f"{code['a'][:-1]}N", "description": f"{m} a new team"}
     add("w team create", "POST", "teams/", "admin", made, mask=NEW_ID)
     add("w team create same code", "POST", "teams/", "admin", {**made, "name": f"{m} im new twice"})
-    add("w team create bad code", "POST", "teams/", "admin", {**made, "code": "w4"})
+    add("w team create bad code", "POST", "teams/", "admin", {**made, "code": "w-4"})  # not 2-10 letters or digits
     add("w team create lower code", "POST", "teams/", "admin", {**made, "code": f"{code['a'][:-1]}l".lower(),
                                                                 "name": f"{m} im lower"}, mask=NEW_ID)
     add("w team create by lead", "POST", "teams/", "lead", {**made, "code": f"{code['a'][:-1]}Q"})
@@ -171,7 +174,7 @@ def im_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w team activate", "POST", f"teams/{tm['x']}/activate/", "admin")
     add("w team activate again", "POST", f"teams/{tm['x']}/activate/", "admin")
     add("w team activate unknown", "POST", f"teams/{fx['nope']}/activate/", "admin")
-    add("w teams after", "GET", "teams/?include_inactive=true", "admin", mask=NEW_ID)
+    add("w teams after", "GET", "teams/?include_inactive=true&sortBy=code", "admin", mask=NEW_ID)  # names repeat
     # always failed on Django (400 or 500): Rust answers 405
     i, k = fx["a1"][0], t["a1"]
     broken(add, (("POST", f"interns/{i}/", "interns/{id}/"), ("PATCH", "interns/", "interns/"),

@@ -3,9 +3,10 @@
 - Reader: likes and bookmarks (a repeat answers 409; the counters move, never below 0, W4-MUC-12), the status, the
   dashboard lists and reading progress (bad chapters and pages, a list body W4-MUC-19).
 - Comments: lists of a draft, an archived chapter and a deleted comic (W4-MUC-2, W4-MUC-9, W4-MUC-18), replies
-  and their refusals, edits and deletes by the author, a burst of eleven from one account (W4-MUC-4; every other
-  account stays under Rust's ten creates a minute, so only the burst meets the limit), and
-  moderation by the Comic Admin and by an Admin (W4-MUC-5).
+  and their refusals, edits and deletes by the author, a burst of eleven creates from one account in one request
+  (`comics_even.flood` sends the first ten; W4-MUC-4; every other account stays under Rust's ten creates a minute,
+  so only the burst meets the limit), and moderation by the Comic Admin and by an Admin (W4-MUC-5). Each comment
+  both servers make waits a second first (`comics_even.spaced`), so no two share a `created_at` second.
 - Uploads (`chapters/upload-url/`, a PNG stored by each server in its local media folder): each target, a missing
   target (W4-MUC-3), refusals. Keys a request needs come from the `uploaded` hook, so each server gets one of its
   own; a free relative key or an outside URL is W4-MUC-3.
@@ -17,6 +18,7 @@
 from __future__ import annotations
 
 from .c_common import UPLOAD, mark, multipart, nth, png
+from .comics_even import flood, spaced, unburst
 
 PDF = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
 
@@ -80,8 +82,8 @@ def comment_requests(add, fx: dict, seed: int) -> None:
     add("w comments sort", "GET", f"comments/comic/{p}/list/?sortBy=-created_at", "reader")
     add("w comments unknown", "GET", f"comments/comic/{nope}/list/", "reader")
     on, onc = f"comments/comic/{p}/create/", f"comments/chapter/{ch['p1']}/create/"
-    add("w comment create", "POST", on, "reader", say(nth(("hello", "namaskaram"), seed)))
-    add("w comment reply", "POST", on, "creator", {**say("a reply"), "parent_id": o["c1"]})
+    spaced(add("w comment create", "POST", on, "reader", say(nth(("hello", "namaskaram"), seed))))
+    spaced(add("w comment reply", "POST", on, "creator", {**say("a reply"), "parent_id": o["c1"]}))
     add("w comment reply to reply", "POST", on, "reader", {**say("deeper"), "parent_id": o["c2"]})
     add("w comment reply other comic", "POST", on, "writer", {**say("elsewhere"), "parent_id": o["c5"]})
     add("w comment reply deleted", "POST", on, "writer", {**say("to a ghost"), "parent_id": o["c4"]})
@@ -93,15 +95,15 @@ def comment_requests(add, fx: dict, seed: int) -> None:
     add("w comment on draft", "POST", f"comments/comic/{c['d']}/create/", "stranger", say("on a draft"))
     add("w comment on archived", "POST", f"comments/comic/{c['a']}/create/", "stranger", say("on an archive"))
     add("w comment on deleted", "POST", f"comments/comic/{c['x']}/create/", "author2", say("on a deleted comic"))
-    add("w comment chapter", "POST", onc, "reader2", say("on chapter one"))
-    add("w comment chapter reply", "POST", onc, "reader", {**say("chapter reply"), "parent_id": o["c3"]})
+    spaced(add("w comment chapter", "POST", onc, "reader2", say("on chapter one")))
+    spaced(add("w comment chapter reply", "POST", onc, "reader", {**say("chapter reply"), "parent_id": o["c3"]}))
     add("w comment chapter reply comic comment", "POST", onc, "reader", {**say("mixed"), "parent_id": o["c1"]})
     add("w comment archived chapter", "POST", f"comments/chapter/{ch['p3']}/create/", "stranger", say("archived"))
     add("w comment draft chapter", "POST", f"comments/chapter/{ch['p2']}/create/", "stranger", say("draft"))
     add("w comment deleted comic chapter", "POST", f"comments/chapter/{ch['x1']}/create/", "author2", say("ghost"))
     add("w comment deleted chapter", "POST", f"comments/chapter/{ch['p4']}/create/", "author2", say("deleted"))
-    for i in range(11):
-        add(f"w comment burst {i + 1}", "POST", on, "newbie", say(f"burst {i + 1}"))
+    burst = add("w comment burst", "POST", on, "newbie", say("burst"))
+    burst["before"], burst["after"] = flood(fx, burst, 10), lambda args: unburst(args, p, fx["newbie"][0])
     add("w comment edit", "PATCH", f"comments/{o['c1']}/", "reader", say("edited"))
     add("w comment edit not author", "PATCH", f"comments/{o['c1']}/", "creator", say("not mine"))
     add("w comment edit deleted", "PATCH", f"comments/{o['c4']}/", "reader2", say("revive"))
@@ -165,7 +167,7 @@ def chapter_requests(add, up, fx: dict, seed: int) -> None:
         add(f"w chapter draft {tag}", "GET", f"chapters/{ch['p2']}/", who)
         add(f"w pages draft {tag}", "GET", f"chapters/{ch['p2']}/pages/", who)
     for tag, q in (("draft", "&status=draft"), ("bad status", "&status=bad"), ("search", f"&search=chapter p{seed}"),
-                   ("sort", "&sortBy=-chapter_number"), ("page 2", "&perPage=2&pageIndex=2")):
+                   ("sort", "&sortBy=-chapter_number"), ("page 2", "&perPage=2&pageIndex=2&sortBy=chapter_number")):
         add(f"w chapters {tag}", "GET", lst + q, "editor")
     add("w chapters no comic", "GET", "chapters/", "editor")
     add("w chapters unknown comic", "GET", f"chapters/?comic_id={nope}", "editor")

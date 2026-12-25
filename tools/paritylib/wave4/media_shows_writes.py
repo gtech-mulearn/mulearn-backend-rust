@@ -7,17 +7,22 @@ the local fake upstream, handed to the poster worker), the CSV import and the ex
 Numbered cases sent: W4-MED-4 (repeated interest group ids, links replaced or kept by an edit), -5 (a poster URL),
 -6 (an upload that is not an image), -7 (a short CSV row, a `file` field that is not a file), -8 (a group name
 with an accent left off), -9 (list order). No poster URL leaves the machine: they name the parity fake upstream.
-Every request checks `md`; the last one removes what the seed made.
+After a write only one server takes or makes differently (`MD_KEEP`), `comics_even.mirror` copies Rust's rows of
+the seed over Django's, so later requests start alike. Every request checks `md`; the last one removes what the
+seed made.
 """
 
 from __future__ import annotations
 
 from ..core import UPSTREAM_PORT
 from .c_common import NEW, adder, chain, csv_bytes, day, dmy, mark, multipart, nth, png
-from .media_shows import D, forget_md
+from .comics_even import mirror
+from .media_shows import D, forget_md, md_tables
 
 POSTER = f"http://127.0.0.1:{UPSTREAM_PORT}/w4c/poster.png"  # the parity fake upstream answers it
 MASK = NEW + (r"\.response(.*\.)?(poster_thumbnail|poster|poster_url)",)
+MD_KEEP = ("w oh create repeated group", "w oh create poster ftp", "w oh edit poster url", "w oh edit other poster key",
+           "w import")
 
 
 def md_write_requests(fx: dict, seed: int) -> list[dict]:
@@ -122,5 +127,9 @@ def md_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w import by plain", "POST", "bulk/import/", "plain", **sheet(csv_bytes([head, rows[0]])))
     add("w export after", "GET", "bulk/export/office_hours/", "assoc", mask=MASK)
     add("w export by plain", "GET", "bulk/export/office_hours/", "plain")
+    tables = md_tables(seed)
+    for req in reqs:
+        if req["name"].removeprefix("md:") in MD_KEEP:
+            req["after"] = chain(req.get("after"), lambda args: mirror(args, "rs", tables))
     reqs[-1]["after"] = chain(reqs[-1].get("after"), lambda args: forget_md(args, fx, seed))
     return reqs

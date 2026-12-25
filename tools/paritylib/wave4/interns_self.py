@@ -24,6 +24,24 @@ from .interns_setup import (code_of, hashtag, leave, member, minute, quest, revi
 P = "/api/v1/dashboard/intern/"
 NAMES = ("a", "b", "lead", "glead", "c", "off", "soon", "away", "rev", "plain", "norole")
 GUILDS = ("Frontend Guild", "Backend Guild", "Design Guild", "Mobile Guild")
+# The setup's rows the rules recompute answers from (the last request removes them).
+# Memberships: (key, user, team, `member` options).
+MEMBERS = (("a-old", "a", "b", {"status": "INACTIVE", "current": 0, "join": -120, "end": -61}),
+           ("a", "a", "a", {"end": 150}), ("b", "b", "a", {"join": -30}), ("lead", "lead", "a", {"lead": True}),
+           ("glead", "glead", "g", {"lead": True}), ("c", "c", "b", {}), ("off", "off", "a", {"status": "INACTIVE"}),
+           ("soon", "soon", "a", {"join": 5, "end": 90}), ("away", "away", "a", {"status": "ON_LEAVE"}),
+           ("rev", "rev", "a", {}), ("norole", "norole", "a", {"roles": False}))
+# Tasks: (key, assignee, team or None, maker, `task` options).
+TASKS = (("a1", "a", "a", "lead", {"deadline": 3}),
+         ("a2", "a", "a", "lead", {"status": "IN_PROGRESS", "complexity": "MEDIUM"}),
+         ("a3", "a", "a", "lead", {"status": "COMPLETED", "verified": 1, "karma": 10, "deadline": -5}),
+         ("old", "a", "b", "admin", {"status": "COMPLETED", "deadline": -70}),
+         ("none", "a", None, "admin", {"status": "IN_PROGRESS"}), ("c1", "c", "b", "admin", {}),
+         ("r1", "rev", "a", "lead", {}))
+# Leave of team A: (key, user, type, first and last day from today, status; reviewed by `lead` unless PENDING).
+LEAVES = (("pend", "a", "CASUAL", 10, 11, "PENDING"), ("appr", "a", "SICK", -20, -19, "APPROVED"),
+          ("rej", "a", "EMERGENCY", -15, -15, "REJECTED"), ("wfh", "a", "WFH", -10, -9, "APPROVED"),
+          ("b", "b", "CASUAL", 20, 20, "PENDING"))
 
 
 def in_read_fixtures(db: str, seed: int) -> dict:
@@ -70,35 +88,18 @@ def setup_in(args, fx: dict, seed: int) -> None:
     by, lead = fx["admin"][0], fx["lead"][0]
     ta, tb = team(args, seed, "in", "a", by), team(args, seed, "in", "b", by)
     tg = team(args, seed, "in", "g", by, name=fx["guild"])
-    u = {k: fx[k][0] for k in NAMES}
-    member(args, seed, "in", "a-old", u["a"], tb["id"], by, status="INACTIVE", current=0, join=-120, end=-61)
-    member(args, seed, "in", "a", u["a"], ta["id"], by, end=150)
-    member(args, seed, "in", "b", u["b"], ta["id"], by, join=-30)
-    member(args, seed, "in", "lead", lead, ta["id"], by, lead=True)
-    member(args, seed, "in", "glead", u["glead"], tg["id"], by, lead=True)
-    member(args, seed, "in", "c", u["c"], tb["id"], by)
-    member(args, seed, "in", "off", u["off"], ta["id"], by, status="INACTIVE")
-    member(args, seed, "in", "soon", u["soon"], ta["id"], by, join=5, end=90)
-    member(args, seed, "in", "away", u["away"], ta["id"], by, status="ON_LEAVE")
-    member(args, seed, "in", "rev", u["rev"], ta["id"], by)
-    member(args, seed, "in", "norole", u["norole"], ta["id"], by, roles=False)
+    u, teams = {**{k: fx[k][0] for k in NAMES}, "admin": by}, {"a": ta, "b": tb, "g": tg, None: None}
+    for key, who, tk, opts in MEMBERS:
+        member(args, seed, "in", key, u[who], teams[tk]["id"], by, **opts)
     t = fx["task"]
-    task(args, seed, "in", "a1", u["a"], ta, lead, deadline=3)
-    task(args, seed, "in", "a2", u["a"], ta, lead, status="IN_PROGRESS", complexity="MEDIUM")
-    task(args, seed, "in", "a3", u["a"], ta, lead, status="COMPLETED", verified=1, karma=10, deadline=-5)
-    task(args, seed, "in", "old", u["a"], tb, by, status="COMPLETED", deadline=-70)
-    task(args, seed, "in", "none", u["a"], None, by, status="IN_PROGRESS")
-    task(args, seed, "in", "c1", u["c"], tb, by)
-    task(args, seed, "in", "r1", u["rev"], ta, lead)
+    for key, who, tk, maker, opts in TASKS:
+        task(args, seed, "in", key, u[who], teams[tk], u[maker], **opts)
     entry = json.dumps([{"task_id": t["a2"], "status": "IN_PROGRESS", "remark": f"W4C{seed} half way"}])
     timesheet(args, seed, "in", "a", u["a"], ta["id"], day(-1, ist=True), tasks=entry)
     timesheet(args, seed, "in", "old", u["a"], tb["id"], day(-70))
     timesheet(args, seed, "in", "b", u["b"], ta["id"], day(-1, ist=True))
-    leave(args, seed, "in", "pend", u["a"], ta["id"], "CASUAL", 10, 11)
-    leave(args, seed, "in", "appr", u["a"], ta["id"], "SICK", -20, -19, "APPROVED", lead)
-    leave(args, seed, "in", "rej", u["a"], ta["id"], "EMERGENCY", -15, -15, "REJECTED", lead)
-    leave(args, seed, "in", "wfh", u["a"], ta["id"], "WFH", -10, -9, "APPROVED", lead)
-    leave(args, seed, "in", "b", u["b"], ta["id"], "CASUAL", 20, 20)
+    for key, who, kind, start, end, status in LEAVES:
+        leave(args, seed, "in", key, u[who], ta["id"], kind, start, end, status, lead if status != "PENDING" else None)
     year, month = last_month()
     review(args, seed, "in", "a", u["a"], ta["id"], year, month, "APPROVED", lead)
     review(args, seed, "in", "rev", u["rev"], ta["id"], year, month, "REJECTED", lead)

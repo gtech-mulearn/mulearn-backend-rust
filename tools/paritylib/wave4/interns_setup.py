@@ -10,11 +10,19 @@ allows), team names `W4C<seed> <area> <key>`; titles, reasons and notes start wi
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 
 from ..core import sql
 from .c_common import WHEN, both, day, fixed, forget, insert, mark, quoted, role
 
 INTERN, LEAD = "Intern", "Intern Lead"
+_TICK = itertools.count(1)
+
+
+def stamp() -> str:
+    """`WHEN` plus one more second for every row built, so a list ordered by `created_at` has no ties (Django breaks
+    them in index order, Rust by id)."""
+    return (dt.datetime.fromisoformat(WHEN) + dt.timedelta(seconds=next(_TICK))).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def code_of(seed: int, area: str) -> str:
@@ -46,7 +54,7 @@ def member(args, seed: int, area: str, key: str, user_id: str, team_id: str, by:
         "id": lid, "user_id": user_id, "team_id": team_id, "intern_status": status, "previous_intern_status":
         "ACTIVE" if status == "ON_LEAVE" else None, "status_reason": f"{mark(seed)} {status.lower()}"
         if status == "AT_RISK" else None, "exit_reason": None if current else f"{mark(seed)} moved on",
-        "is_current": current, "join_date": day(join), "end_date": day(end), "created_by": by, "created_at": WHEN,
+        "is_current": current, "join_date": day(join), "end_date": day(end), "created_by": by, "created_at": stamp(),
         "updated_by": by, "updated_at": WHEN})
     if roles and current:
         role(args, seed, area, f"intern-{key}", user_id, INTERN)
@@ -68,7 +76,7 @@ def task(args, seed: int, area: str, key: str, user_id: str, t: dict | None, by:
         "assigned_to": user_id, "team_id": t["id"] if t else None, "category": "Frontend",
         "hashtag": hashtag(t["code"], f"{key}-screen") if t else None, "status": status, "complexity": complexity,
         "deadline": when, "iso_week": str(dt.date.fromisoformat(when).isocalendar()[1]),
-        "is_archived": 0, "created_by": by, "created_at": WHEN, "updated_by": by, "updated_at": WHEN,
+        "is_archived": 0, "created_by": by, "created_at": stamp(), "updated_by": by, "updated_at": WHEN,
         "karma_awarded": karma, "output_link": "https://github.com/w4c/parity" if status != "NOT_STARTED" else None,
         "is_verified": verified, "verified_by_id": by if verified else None, "remark": None})
     return tid
@@ -82,7 +90,7 @@ def timesheet(args, seed: int, area: str, key: str, user_id: str, team_id: str, 
         "description": f"{mark(seed)} worked on the login screen and fixed the form checks today", "hours": "6.50",
         "task": tasks, "blockers": None, "end_of_day_note": f"{mark(seed)} done", "edit_reason": None,
         "reviewed_by": by, "reviewed_at": WHEN if by else None, "review_note": f"{mark(seed)} fine" if by else None,
-        "created_by": user_id, "created_at": WHEN, "updated_by": user_id, "updated_at": WHEN})
+        "created_by": user_id, "created_at": stamp(), "updated_by": user_id, "updated_at": WHEN})
     return tid
 
 
@@ -94,7 +102,7 @@ def leave(args, seed: int, area: str, key: str, user_id: str, team_id: str, kind
         "end_date": day(end), "duration_days": end - start + 1, "reason": f"{mark(seed)} {kind.lower()} leave",
         "status": status, "reviewed_by": by if status in ("APPROVED", "REJECTED") else None,
         "reviewed_at": WHEN if status in ("APPROVED", "REJECTED") else None, "review_note": None,
-        "created_at": WHEN, "updated_at": WHEN, "created_by": user_id, "updated_by": user_id})
+        "created_at": stamp(), "updated_at": WHEN, "created_by": user_id, "updated_by": user_id})
     return lid
 
 
@@ -109,7 +117,7 @@ def review(args, seed: int, area: str, key: str, user_id: str, team_id: str, yea
         "blockers": None, "suggestions": None, "status": status, "reviewed_by": by if status != "PENDING" else None,
         "reviewed_at": WHEN if status != "PENDING" else None,
         "review_note": f"{mark(seed)} redo it" if status == "REJECTED" else None,
-        "created_by": user_id, "created_at": WHEN, "updated_by": user_id, "updated_at": WHEN})
+        "created_by": user_id, "created_at": stamp(), "updated_by": user_id, "updated_at": WHEN})
     return rid
 
 
@@ -117,7 +125,7 @@ def minute(args, seed: int, area: str, key: str, guild: str, date: str, by: str)
     mid = fixed(seed, area, f"min-{key}")
     insert(args, "intern_guild_minute", {
         "id": mid, "guild": guild, "date": date, "title": f"{titled(seed, area)} sync {key}",
-        "minutes": f"{mark(seed)} we planned the sprint", "created_by": by, "created_at": WHEN,
+        "minutes": f"{mark(seed)} we planned the sprint", "created_by": by, "created_at": stamp(),
         "updated_by": by, "updated_at": WHEN})
     return mid
 
@@ -127,7 +135,7 @@ def quest(args, seed: int, area: str, key: str, user_id: str, karma: int, source
     insert(args, "intern_karma_activity_log", {
         "id": fixed(seed, area, f"kl-{key}"), "user_id": user_id, "karma": karma, "task_id": task_id,
         "hashtag": tag, "source": source, "team_id": team_id, "awarded_by": by if karma else None,
-        "created_by": by, "created_at": WHEN, "updated_by": by, "updated_at": WHEN})
+        "created_by": by, "created_at": stamp(), "updated_by": by, "updated_at": WHEN})
 
 
 def wallets(db: str, ids: list[str]) -> list[list[str]]:

@@ -146,7 +146,9 @@ def r_summary(req, dj, rs, diffs, ctx):
     name = short(req)
     if name not in ("r summary admin", "w summary") or ok(dj) is None or ok(rs) is None:
         return None
-    gone = int(sql(seed_db(ctx), "SELECT COUNT(*) FROM company_jobs WHERE is_deleted = 1")[0][0])
+    setup = list((req["meta"]["fx"].get("jobs") or {}).values()) if name == "w summary" else []
+    others = f" AND id NOT IN ({', '.join(['%s'] * len(setup))})" if setup else ""  # a run's copy holds the setup's
+    gone = int(sql(seed_db(ctx), "SELECT COUNT(*) FROM company_jobs WHERE is_deleted = 1" + others, *setup)[0][0])
     if name == "w summary":  # the setup's deleted job; no job is deleted before the summary
         gone += sum(1 for v in JOBS.values() if v[4])
     rest = {k: v for k, v in ok(dj).items() if k != "total_jobs"} == {k: v for k, v in ok(rs).items()

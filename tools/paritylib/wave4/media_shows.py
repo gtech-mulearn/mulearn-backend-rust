@@ -24,6 +24,7 @@ SHOWS = {"office-hours": "office_hours", "salt-mango-tree": "salt_mango_tree",
          "inspiration-station": "inspiration_station", "grab-your-superpowers": "grab_your_superpowers"}
 NAMES = ("assoc", "iglead", "plain")
 KEYS = ("oh", "smt", "is", "gys", "del")
+LEAD = "AI"  # the group whose `<IG> IGLead` role `iglead` holds
 
 
 def md_read_fixtures(db: str, seed: int) -> dict:
@@ -77,7 +78,7 @@ def setup_md(args, fx: dict, seed: int) -> None:
     m, by, ig = mark(seed), fx["admin"][0], fx["ig"]
     role(args, seed, "md", "assoc", fx["assoc"][0], "Associate")
     role(args, seed, "md", "iglead", fx["iglead"][0], "IG Lead")
-    role(args, seed, "md", "iglead-ai", fx["iglead"][0], "AI IGLead")
+    role(args, seed, "md", "iglead-ai", fx["iglead"][0], f"{LEAD} IGLead")
     rows = {"oh": ("office_hours", 5, [ig["HW"]], None), "smt": ("salt_mango_tree", 6, [], "NORTH"),
             "is": ("inspiration_station", 7, [], "SOUTH"), "gys": ("grab_your_superpowers", 8, [], None),
             "del": ("office_hours", 9, [ig["HW"]], None)}
@@ -100,6 +101,14 @@ def setup_md(args, fx: dict, seed: int) -> None:
 
 def _records(seed: int) -> str:
     return f"SELECT id FROM media_content WHERE title LIKE '{mark(seed)} md%'"
+
+
+def md_tables(seed: int) -> list[tuple[str, str]]:
+    """The seed's records and the rows naming them, children first (`comics_even.mirror`)."""
+    m = f"{mark(seed)} md"
+    recs = f"t.{{col}} IN (SELECT c.id FROM {{{{db}}}}.media_content c WHERE c.title LIKE '{m}%')"
+    return [("notification", recs.format(col="entity_id")), ("broadcast_notification", recs.format(col="entity_id")),
+            ("ig_media_content_link", recs.format(col="media_content_id")), ("media_content", f"t.title LIKE '{m}%'")]
 
 
 ROWS = """SELECT 'rec', c.title, CONCAT_WS('|', c.content_type, c.date, IFNULL(c.time, '-'), IFNULL(c.performer, '-'),

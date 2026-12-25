@@ -34,7 +34,8 @@ def mx_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w create duplicate", "POST", c, "ig_m", sess("created"), mask=MASK)
     add("w create recurring", "POST", c, "ig_m",
         sess("weekly", starts_at=iso(days=11), ends_at=iso(days=11, hours=1), is_recurring=True,
-             recurrence_type="WEEKLY", recurrence_interval=1, recurrence_end_date=at(days=32)[:10]), mask=MASK)
+             recurrence_type="WEEKLY", recurrence_interval=1, recurrence_end_date=at(days=32)[:10]),
+        mask=MASK + (r"\.response\.child_session_ids\[\d+\]",))  # each server's new ids
     for name, who, body in (
             ("recurring no type", "ig_m", sess("bad series", is_recurring=True, recurrence_interval=1,
                                                recurrence_end_date=at(days=32)[:10])),
@@ -78,8 +79,8 @@ def mx_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w admin bad status", "PATCH", v("s_sched"), "boss", {"status": "COMPLETED"})
     add("w admin by mentor", "PATCH", v("s_pa2"), "ig_m", {"status": "SCHEDULED"})
     add("w admin unknown", "PATCH", f"session/admin/verify/{nope}/", "boss", {"status": "SCHEDULED"})
-    add("w admin list", "GET", f"session/admin/list/?search={t}&sortBy=starts_at", "boss", mask=MASK)
-    add("w list own", "GET", f"session/list/?search={t}&sortBy=starts_at", "ig_m", mask=MASK)
+    add("w admin list", "GET", f"session/admin/list/?search={t}&sortBy=starts_at&perPage=50", "boss", mask=MASK)
+    add("w list own", "GET", f"session/list/?search={t}&sortBy=starts_at&perPage=50", "ig_m", mask=MASK)
     add("w detail own", "GET", f"session/list/{i['s_sched']}/", "ig_m", mask=MASK)
     # 3.6 participants
     j = lambda key: f"session/participation/join/{i[key]}/"  # noqa: E731
@@ -112,10 +113,10 @@ def mx_write_requests(fx: dict, seed: int) -> list[dict]:
     add("w feedback by mentor", "PATCH", fb, "ig_m", {"feedback": f"{t} my own", "rating": 5}, mask=MASK)
     add("w feedback not attended", "PATCH", f"session/participant/feedback/{i['s_sched']}/", "mentee1", {"rating": 4})
     add("w feedback stranger", "PATCH", fb, "stranger", {"rating": 3})
-    add("w history", "GET", "session/participant/history/", "mentee1", mask=MASK)
-    add("w available", "GET", f"session/available/?search={t}", "mentee1", mask=MASK)
+    add("w history", "GET", "session/participant/history/?sortBy=created_at", "mentee1", mask=MASK)
+    add("w available", "GET", f"session/available/?search={t}&perPage=50", "mentee1", mask=MASK)
     add("w delete completed", "DELETE", u("s_done"), "ig_m", mask=MASK)
-    add("w history after delete", "GET", "session/participant/history/", "mentee1", mask=MASK)
+    add("w history after delete", "GET", "session/participant/history/?sortBy=created_at", "mentee1", mask=MASK)
     add("w participants after delete", "GET", f"session/participant/list/{i['s_done']}/", "ig_m", mask=MASK)
     add("w analytics after delete", "GET", "analytics/personal/", "ig_m", mask=MASK)
     # 3.7 availability
@@ -150,9 +151,10 @@ def mx_write_requests(fx: dict, seed: int) -> list[dict]:
                                                 "entity_id": o["col"]}),
                             (" anon", None, {**ask, "title": f"{t} anon ask"})):
         add(f"w request{name}", "POST", "session/student/request/", who, body, mask=MASK)
-    add("w my requests", "GET", "session/student/my-requests/?status=REQUESTED", "req", mask=MASK)
-    add("w student requests", "GET", f"session/student-requests/?search={t}", "ig_m", mask=MASK)
-    add("w student requests global", "GET", f"session/student-requests/?search={t}", "g_m", mask=MASK)
+    add("w my requests", "GET", "session/student/my-requests/?status=REQUESTED&sortBy=starts_at", "req", mask=MASK)
+    add("w student requests", "GET", f"session/student-requests/?search={t}&sortBy=starts_at", "ig_m", mask=MASK)
+    add("w student requests global", "GET", f"session/student-requests/?search={t}&sortBy=starts_at", "g_m",
+        mask=MASK)
     sv = lambda key: f"session/student-requests/{i[key]}/verify/"  # noqa: E731
     add("w approve request", "PATCH", sv("s_req"), "ig_m",
         {"status": "APPROVED", "meeting_link": "https://meet.parity.example/req"}, mask=MASK)
@@ -174,8 +176,8 @@ def mx_write_requests(fx: dict, seed: int) -> list[dict]:
                             (" deactivated", "off_m", {**task, "hashtag": f"{h}off"}),
                             (" learner", "stranger", {**task, "hashtag": f"{h}learner"})):
         add(f"w task{name}", "POST", "tasks/", who, body, mask=MASK)
-    add("w tasks", "GET", "tasks/", "ig_m", mask=MASK)
-    add("w tasks pending", "GET", "tasks/?approval_status=pending", "ig_m", mask=MASK)
+    add("w tasks", "GET", "tasks/?sortBy=hashtag", "ig_m", mask=MASK)  # Django's lists define no order
+    add("w tasks pending", "GET", "tasks/?approval_status=pending&sortBy=hashtag", "ig_m", mask=MASK)
     tp, ta = f"tasks/{i['t_pend']}/", f"tasks/{i['t_appr']}/"
     add("w task get", "GET", tp, "ig_m", mask=MASK)
     add("w task delete approved", "DELETE", ta, "ig_m")

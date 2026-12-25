@@ -49,7 +49,8 @@ from .orgs_left import og_read_fixtures, og_read_requests, og_rows, og_write_fix
 from .orgs_left_writes import og_write_requests
 from .problems import (problem_read_fixtures, problem_read_requests, problem_rows, problem_write_fixtures,
                        problem_write_requests, setup_problems)
-from . import rules_catalog, rules_circles, rules_companies, rules_events, rules_mentors, rules_orgs, rules_projects
+from . import (rules_catalog, rules_circles, rules_comics, rules_companies, rules_events, rules_interns,
+               rules_interns_manage, rules_media, rules_mentors, rules_orgs, rules_projects, rules_role_grants)
 from .projects import (project_read_fixtures, project_read_requests, project_rows, project_write_fixtures,
                        project_write_requests, setup_projects)
 from .role_grants import rg_read_fixtures, rg_read_requests, rg_rows, rg_write_fixtures, setup_rg
@@ -67,7 +68,9 @@ def scoped(prefixes: tuple[str, ...], rules) -> tuple:
 
 RULES = (rules_events.RULES + rules_circles.RULES + rules_projects.RULES + rules_catalog.RULES
          + scoped(("og:",), rules_orgs.RULES) + scoped(("co:", "cx:", "cl:"), rules_companies.RULES)
-         + scoped(("mn:", "mx:"), rules_mentors.RULES))
+         + scoped(("mn:", "mx:"), rules_mentors.RULES) + scoped(("in:",), rules_interns.RULES)
+         + scoped(("im:",), rules_interns_manage.RULES) + scoped(("rg:",), rules_role_grants.RULES)
+         + scoped(("md:",), rules_media.RULES) + scoped(("mc:",), rules_comics.RULES))
 assert all(isinstance(r, tuple) and len(r) == 2 for r in RULES), "every rule is (code, rule)"
 ROWS = "delta"
 

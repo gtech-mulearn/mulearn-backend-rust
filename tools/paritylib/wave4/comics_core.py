@@ -9,7 +9,8 @@ and g2 (inactive); comics P (published), D (draft), A (archived), X (published, 
 (published) by `author2`; contributors (`editor` an editor and `writer` a writer of P, `editor` an editor of D);
 genre links; chapters of P numbered 1 (published), 2 (draft), 3 (archived) and 4 (deleted), D's draft, X's and
 Q's published ones; pages (P1 has 1-3 and a deleted 4, P2 has 1 and a deleted 2); comments (replies, a deleted
-one, one on the draft and one on the deleted comic); a like, a bookmark and reading progress of `reader2`.
+one, one on the draft and one on the deleted comic; each its own minute, `SAID`); a like, a bookmark and reading
+progress of `reader2`.
 Titles start `W4C<seed> mc`, slugs `w4c<seed>-mc-`. Writes check `mc`: every row of the seed's comics and genres
 (uploaded file keys read as `<upload>`, since each server names its own files), audit rows and the write users'
 role links.
@@ -20,6 +21,7 @@ from __future__ import annotations
 from ..core import sql
 from .c_common import (WHEN, adder, admin, cast, drop_links, drop_role, fixed, forget, insert, mark, people, quoted,
                        role, scrub, servers, shared, shared_role, slug)
+from .comics_even import ours
 
 C = "/api/v1/muComics/"
 NAMES = ("creator", "editor", "writer", "reader", "reader2", "stranger", "cadmin", "newbie", "author2")
@@ -35,6 +37,9 @@ PAGES = {"pg1": ("p1", 1, 0), "pg2": ("p1", 2, 0), "pg3": ("p1", 3, 0), "pg4": (
 COMMENTS = {"c1": ("p", None, None, "reader", 0), "c2": ("p", None, "c1", "creator", 0),
             "c3": ("p", "p1", None, "reader2", 0), "c4": ("p", None, None, "reader2", 1),
             "c5": ("d", None, None, "editor", 0), "c6": ("x", None, None, "reader", 0)}
+# each comment's created_at: one minute apart, c6 (on the deleted comic X) the oldest, so lists newest first
+# have one order on both servers and c6 comes last
+SAID = {k: f"2026-12-05 09:{n:02d}:00" for n, k in enumerate(("c6", "c1", "c2", "c3", "c4", "c5"))}
 GENRES = {"g1": ("Action", 1), "g2": ("Noir", 0), "g3": ("Drama", 1)}
 LINKS = {"p-creator": ("p", "creator", "creator"), "p-editor": ("p", "editor", "editor"),
          "p-writer": ("p", "writer", "writer"), "d-creator": ("d", "creator", "creator"),
@@ -122,7 +127,8 @@ def setup_mc(args, fx: dict, seed: int) -> None:
                                        "chapter_id": fx["chapter"][chapter] if chapter else None,
                                        "parent_id": fx["comment"][parent] if parent else None, "user_id": u[who],
                                        "message": f"{m} mc comment {k}", "deleted_at": WHEN if gone else None,
-                                       "deleted_by": u[who] if gone else None, **stamp(u[who])})
+                                       "deleted_by": u[who] if gone else None, **stamp(u[who]),
+                                       "created_at": SAID[k], "updated_at": SAID[k]})
     r2, p = u["reader2"], fx["comic"]["p"]
     for table in ("comic_like_link", "comic_bookmark_link"):
         insert(args, table, {"id": fixed(seed, "mc", table), "comic_id": p, "user_id": r2, "created_by": r2,
@@ -132,14 +138,8 @@ def setup_mc(args, fx: dict, seed: int) -> None:
                                             "updated_at": WHEN, "created_at": WHEN})
 
 
-def _ours(m: str, c: str = "c") -> str:
-    """The seed's comics: the title, or for a title without the mark (a Malayalam one) the description, starts
-    with the mark."""
-    return f"({c}.title LIKE '{m}%' OR {c}.description LIKE '{m}%')"
-
-
 def _comics(seed: int) -> str:
-    return f"SELECT c.id FROM comic c WHERE {_ours(f'{mark(seed)} mc')}"
+    return f"SELECT c.id FROM comic c WHERE {ours(f'{mark(seed)} mc')}"
 
 
 ROWS = """SELECT 'genre', g.name, CONCAT_WS('|', g.slug, g.is_active, g.updated_by) FROM genre g
@@ -180,7 +180,7 @@ ROWS = """SELECT 'genre', g.name, CONCAT_WS('|', g.slug, g.is_active, g.updated_
 def mc_rows(db: str, check: str, meta: dict) -> list[list[str]]:
     users = meta["fx"]["users"] + [meta["fx"]["admin"][0]]
     m = f"{mark(meta['seed'])} mc"
-    return scrub(sql(db, (ROWS + " ORDER BY 1, 2, 3").format(m=m, c=_ours(m), u=quoted(users))))
+    return scrub(sql(db, (ROWS + " ORDER BY 1, 2, 3").format(m=m, c=ours(m), u=quoted(users))))
 
 
 def forget_mc(args, fx: dict, seed: int) -> None:
@@ -197,7 +197,7 @@ def forget_mc(args, fx: dict, seed: int) -> None:
            f"DELETE FROM chapter WHERE comic_id IN ({c})",
            f"DELETE FROM comic_genre_link WHERE comic_id IN ({c})",
            f"DELETE FROM comic_contributor_link WHERE comic_id IN ({c})",
-           f"DELETE c FROM comic c WHERE {_ours(f'{mark(seed)} mc')}",
+           f"DELETE c FROM comic c WHERE {ours(f'{mark(seed)} mc')}",
            f"DELETE FROM comic_genre_link WHERE genre_id IN (SELECT id FROM genre WHERE name LIKE '{mark(seed)} mc%')",
            f"DELETE FROM genre WHERE name LIKE '{mark(seed)} mc%'",
            drop_links(fx["users"]), drop_role(COMIC_ADMIN))

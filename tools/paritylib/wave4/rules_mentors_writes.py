@@ -367,6 +367,15 @@ def r_assign_campus(req, dj, rs, diffs, ctx):
     return None
 
 
+def r_verify_sync(req, dj, rs, diffs, ctx):
+    f = fx(req)
+    if nm(req) == "w verify company" and req["meta"]["user"] == f["owner"][0] and req["path"] == f"{P}verify/" \
+            f"{f['app']['p_co']}/" and says(dj, 200, UPDATED.format("APPROVED")) and says(
+            rs, 200, UPDATED.format("APPROVED")) and paths(diffs) == {"<discord>"} and discord(diffs, [f["p_co"][0]]):
+        return f"the owner's approval made the same rows; {DQ2}"
+    return None
+
+
 def r_assign(req, dj, rs, diffs, ctx):
     if nm(req) != "w assign campus" and assigned(req, dj, rs, diffs) and delta(diffs, "mn") is None:
         return DQ2
@@ -377,4 +386,4 @@ WRITE_RULES = (("W4-MEN-33", r_long_linkedin), ("W4-MEN-36", r_notices), ("W4-ME
                ("W4-MEN-22", r_resubmit), ("W4-MEN-22", r_reject_after_resubmit), ("W4-MEN-12", r_change_company),
                ("W4-MEN-3", r_unverified_lead), ("W4-MEN-2", r_reapprove), ("W4-MEN-9", r_pending_scope),
                ("W4-MEN-26", r_persona_switch), ("W4-MEN-4-D-Q2", r_revoke), ("W4-MEN-8-D-Q2", r_assign_campus),
-               ("D-Q2", r_assign))
+               ("D-Q2", r_assign), ("D-Q2", r_verify_sync))

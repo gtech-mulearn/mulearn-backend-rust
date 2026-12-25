@@ -3,8 +3,9 @@ deactivate, reinstate; W4-MUC-13 on the create refusals), comics (create by an A
 covers W4-MUC-3, edits by the creator and an editor, reads by each kind of caller W4-MUC-2), contributors and genre
 links, then `comics_chapters` (the reader, comments and moderation, uploads, chapters, pages), then the lifecycle
 steps: publish, archive, unarchive and delete by the creator and by an Admin (W4-MUC-11), and what a deleted comic
-still shows (W4-MUC-9). A step that only one server takes changes that comic for the rest of the seed, so those
-come last or touch a comic nothing later reads. Every request checks `mc`; the last one removes what the seed made.
+still shows (W4-MUC-9). After a step that only one server takes, `comics_even.even_mc` copies the other copy's
+rows over (the Admin's chain of steps on Q only after its last one), so later requests start alike. Every
+request checks `mc`; the last one removes what the seed made.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 from .c_common import NEW, UPLOAD, adder, chain, mark, nth, uploaded
 from .comics_chapters import chapter_requests, comment_requests, reader_requests
 from .comics_core import C, forget_mc
+from .comics_even import even_mc
 
 MASK = NEW + (r"\.response(.*\.)?(upload_url|image_key|cover_image_key)",)
 UPLOAD_PATH = C + "chapters/upload-url/"
@@ -33,6 +35,7 @@ def mc_write_requests(fx: dict, seed: int) -> list[dict]:
     comment_requests(add, fx, seed)
     chapter_requests(add, up, fx, seed)
     lifecycle_requests(add, fx, seed)
+    even_mc(reqs, seed)
     reqs[-1]["after"] = chain(reqs[-1].get("after"), lambda args: forget_mc(args, fx, seed))
     return reqs
 
@@ -64,7 +67,7 @@ def genre_requests(add, fx: dict, seed: int) -> None:
     add("w genre list anon", "GET", "comics/genres/", None)
     add("w genre list search", "GET", f"comics/genres/?search={new}", "admin")
     add("w genre list sort", "GET", "comics/genres/?sortBy=-name", "admin")
-    add("w genre list page 2", "GET", "comics/genres/?perPage=2&pageIndex=2", "admin")
+    add("w genre list page 2", "GET", "comics/genres/?perPage=2&pageIndex=2&sortBy=name", "admin")
 
 
 def comic_requests(add, up, fx: dict, seed: int) -> None:
@@ -115,7 +118,7 @@ def comic_requests(add, up, fx: dict, seed: int) -> None:
     add("w comic list genres", "GET", f"comics/?genre={fx['gslug']['g1']},{fx['gslug']['g3']}", "admin")
     add("w comic list inactive genre", "GET", f"comics/?genre={fx['gslug']['g2']}", "admin")
     add("w comic list search", "GET", f"comics/?search={name}", "admin")
-    add("w comic list sort", "GET", "comics/?sortBy=-title", "admin")
+    add("w comic list sort", "GET", "comics/?sortBy=-title&search=comic", "admin")  # no two titles alike
     add("w comic list page 2", "GET", "comics/?perPage=2&pageIndex=2&sortBy=title", "admin")
 
 

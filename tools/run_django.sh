@@ -29,6 +29,8 @@ export FROM_MAIL=bench@example.test
 export EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
 export MEDIA_GRANT_KEY_ID=bench MEDIA_GRANT_PRIVATE_KEY=bench MEDIA_PUBLIC_BASE_URL=http://media.invalid
 export MEDIA_SERVICE_SECRET=bench MEDIA_WORKER_URL=http://media-worker.invalid
+# No push leaves this machine: with empty credentials Django answers "Push is not configured".
+export FIREBASE_CREDENTIALS=""
 export R2_PUBLIC_BASE_URL=http://r2.invalid
 
 # DJANGO_DIR picks another checkout of the backend (a worktree at a later baseline); it needs
