@@ -120,6 +120,22 @@ Where the time goes:
 - **One route is slower:** the organisation verification queue (×0.59, 74 ms against 42 ms at the median). Rust leaves out suspended accounts, which Django lists, so its count looks up the account of each of the 4,328 pending links (about 14 ms of MySQL); Django's count reads the link table alone (8 ms).
 - **Fixed while measuring:** the first run had the admin user list level with Django, its search and the organisation queue slower. MySQL answered "not suspended" through the `suspended_by` index (a NULL for nearly every account) and so fetched every active row one by one: 102 ms for the count of active users. Written as one `COALESCE` the same test is a 15 ms scan ([database and state](../modules/platform/database-and-state.md)), and the admin list went to ×11. The searched user count also dropped a wallet join it never read (×0.8 → ×1.4).
 
+## Wave 3 results
+
+Measured on 2026-12-25 with `scripts/bench_wave1.sh` and `bench/scenarios/wave3_get.json`: 25 GET routes of organisations, campus and roles (12 cheap ones ×1,000 requests, 13 dashboards and lists ×160), on a fresh copy of mu_bench with the wave 3 layer (`bench/scenarios/wave3_layer.sql`: the busiest Campus Lead also holds the Zonal and District Campus Lead roles, and one Enabler gets five colleges), at concurrency 16. Writes, the CSV exports and the routes that mail or call out are left out. Every request answered 2xx on both servers. Results: `bench/results/wave3_*.json`.
+
+| Build | Django | Rust | Geometric mean gain | Memory, Django → Rust (idle / peak) |
+|---|---|---|---|---|
+| release | 218.4 s | 38.8 s | ×5.6 | 1,327 / 1,845 → 117 / 158 MB |
+| PGO + fat LTO | 214.8 s | 38.1 s | ×5.7 | 1,329 / 1,846 → 108 / 158 MB |
+
+The PGO build (`scripts/pgo_build.sh`, now trained on the wave 0 to 3 mixes, the wave 3 layer included) serves the same routes 5.4 % faster than the release build on the geometric mean (8.3 % on the 12 cheap routes) and idles 8 MB lower. Its total time is 0.7 s shorter; the heavy routes wait on MySQL.
+
+Where the time goes:
+- **The largest gains** are the campus level chart (×320: Django's count joins every level link of the platform to its users' organisation links and filters inside the count, 2.2 s a request; Rust counts the college's members per level, 7 ms), the zonal and district details (×84 and ×30, see below), the college and affiliation lists (×15–16), the enabler's campuses and the learner home (×11–12).
+- **The smallest gains** are the routes whose time is MySQL's on both servers: the role list (×1.1; it counts each role's links on both servers, 42,634 of them for Student), the zonal student list (×1.2, about 1 s a request on both: each of the zone's 6,355 members is ranked against the others), the public enabler list (×1.4; 1,365 Enabler links, each checked for a public profile) and the district student list (×1.5). Going further needs a schema change (a kept count, an index), left to the owner.
+- **Fixed while measuring:** the first run (ace49c1) had the zonal details slower than Django (×0.62) and the district details level (×0.98). Each request summed the region's members, wallets and month of karma logs in one aggregate: 146 ms of MySQL for a zone of 6,355 members, where Django counted log rows in a month window that is empty every December (W3-ZD-1). The figures are now kept 60 seconds per region, as the region ranking already was (`RANKS_TTL`), and built once for callers who arrive together: ×84 and ×30.
+
 ## Rebuilding the page
 
 ```sh

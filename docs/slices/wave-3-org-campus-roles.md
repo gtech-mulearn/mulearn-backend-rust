@@ -1,6 +1,6 @@
 # Wave 3: organisations, campus and roles
 
-- Status: **in progress** (started 2026-12-25). Discovery and the blueprint were done on 2026-12-25. The owner asked for the wave to go ahead overnight, so every question was answered with its recommended default; the owner reviews them (see [Decisions](#decisions)).
+- Status: **built and verified on 2026-12-25** (mulearn-rs `main`). Discovery and the blueprint were done the same night. The owner asked for the wave to go ahead overnight, so every question was answered with its recommended default; the owner reviews them (see [Decisions](#decisions)). Every route of the scope is served by Rust except those listed under "Stays on Django". Results are under [Verification](#verification).
 - Legacy: `mulearnbackend` `dev` at **2e750fe1**. Wave 2 was built against beb30fd0; the 6 commits between them are covered under [Drift](#drift-since-wave-2).
 - Scope: 179 operations: `dashboard/organisation/`, `protected/organisation/`, `dashboard/campus/`, `public/campus-details/` (done in wave 1), `dashboard/zonal/`, `dashboard/district/`, `dashboard/affiliation/`, `dashboard/roles/`, `dashboard/enabler/`, `dashboard/home/` and the new `public/enablers/`.
 
@@ -50,6 +50,21 @@ The kinds that recur:
 ## Drift since wave 2
 
 Six commits in `api/common`: the new paginated `public/enablers/` list (ported in this wave) and a hiring count on the landing-stats websocket, which stays on Django. `public/global-count/` did not change.
+
+## Verification
+
+Run on 2026-12-25, at commit ace49c1 (the last route of the wave), 28098a0 (its last parity rules) and 6410358 (the figures cache the benchmark called for).
+
+- **Tests:** 1,195 in the workspace (818 unit, property and integration tests, 397 of them API tests on `mu_test`, and 377 doc tests), all passing; clippy with warnings denied, rustfmt, no source file over 400 lines. Hand mutants over the wave: 389 of 389 killed (organisations 53, campus pages 55, campus activity 58, campus role writes 39, zonal and district 46, enabler 43, home 36, roles 33, affiliations 14, the campus staff gate 7, the region figures cache 5).
+- **Two lanes, one gate:** the wave was built in two lanes at once. Both wrote a campus staff check; the merge kept one (`campus::staff`), which the college pages, the role writes and the chapter routes now share, with Django's two spellings of "no organization" kept per route.
+- **Parity:** Django and Rust ran side by side on two copies of the parity database (wave 3, seeds 1 and 2, reads then writes): 652 requests, 333 identical and 300 different only where a numbered bug was fixed, each difference checked by its own rule against the Rust copy. The 19 left were the campus activity reads, added last, whose rules were not written yet; with them the same reads ran again (48 requests): 0 regressions. The PGO binary of 6410358 then ran the seed 1 reads (104 requests) and the zonal and district cases of both seeds (112 requests, the figures cache live across them): 0 regressions. Parity found no defect in the Rust code this wave; the differences it raised needed rules, and one Django write the port refuses needed the harness to undo it after each seed.
+- **Benchmarks:** the wave 3 GET workload on mu_bench (25 routes, 16 connections, [performance](../performance/README.md#wave-3-results)). Django takes 218.4 s and Rust 38.8 s on the release build; the geometric mean speed-up over the 25 routes is ×5.6, and no route is slower than Django. Idle memory is 1.3 GB for Django's workers and 117 MB for Rust. The PGO build ([`scripts/pgo_build.sh`](../../scripts/pgo_build.sh), now trained on the wave 0 to 3 mixes) is 5.4 % faster than the release build on the same routes (8.3 % on the cheap ones), at 108 MB idle and 158 MB peak. The first release run had the zonal details slower than Django (×0.62): each request summed the zone's 6,355 members, wallets and month of logs (146 ms of MySQL). The figures are now kept a minute per region, as the region ranking was (6410358): ×84 for the zone, ×30 for the district.
+- **Found while verifying:**
+  - The zonal and district details were slower than, or level with, Django on the first benchmark run (see Benchmarks); fixed in 6410358.
+  - A rate-limit test (`accounts::lists::the_place_search_is_limited_per_client`) fails when the machine is loaded, because its requests then span two rate windows. It passes alone; it predates this wave.
+  - The API tests skip without a word when `MULEARN_RS_TEST_ENV_FILE` is unset; every suite of this wave set it.
+- **Slow on both:** the zonal student list (about 1 s a request: each member ranked against the zone's others), the role list (each role's links counted, 42,634 for Student) and the public enabler list. A kept count or an index would take them further; that is a schema change, left to the owner.
+- **Before cutover:** db-scripts alters 2.00 to 2.02 (rust-migration branch) must run; the dashboard's zonal and district pages must stop requiring `user_id` and `lead_number` (C-Q5) and drop Admin from their role lists (C-Q6); three read-only counts run on a fresh clone first (unverified College links held by leads, holders per system role, organisations per affiliation).
 
 ## Decisions
 
