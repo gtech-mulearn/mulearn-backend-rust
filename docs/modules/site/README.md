@@ -69,7 +69,7 @@ Two queries per request (count and page). Nothing is cached, so a profile made p
 | `members` | every user who is not suspended (Django's `User.objects` leaves suspended users out) |
 | `org_type_counts` | `[{org_type, org_count}]` for College, Company and Community, by `org_type` |
 | `enablers_mentors_count` | `[{role__title, role_count}]`: Mentor and Enabler role links, verified or not, by title |
-| `ig_count` | every interest group |
+| `ig_count` | the active interest groups (Django counts only these since a36b53e6) |
 | `learning_circle_count` | every learning circle |
 
 The five counts run at the same time.

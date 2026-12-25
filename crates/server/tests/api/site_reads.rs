@@ -92,7 +92,7 @@ async fn global_count_matches_the_tables() {
         "members": count(pool, "SELECT COUNT(*) FROM `user` WHERE suspended_at IS NULL AND suspended_by IS NULL").await,
         "org_type_counts": orgs.iter().map(|(o, n)| json!({"org_type": o, "org_count": n})).collect::<Vec<_>>(),
         "enablers_mentors_count": roles.iter().map(|(r, n)| json!({"role__title": r, "role_count": n})).collect::<Vec<_>>(),
-        "ig_count": count(pool, "SELECT COUNT(*) FROM interest_group").await,
+        "ig_count": count(pool, "SELECT COUNT(*) FROM interest_group WHERE status = 'active'").await,
         "learning_circle_count": count(pool, "SELECT COUNT(*) FROM learning_circle").await,
     });
     assert!(want["members"].as_i64().unwrap() > 0 && !orgs.is_empty());
@@ -100,6 +100,8 @@ async fn global_count_matches_the_tables() {
     assert!(
         count(pool, "SELECT COUNT(*) FROM `user` WHERE suspended_at IS NOT NULL OR suspended_by IS NOT NULL").await > 0
     );
+    // Requested, rejected and inactive groups are not counted: the seed must have some.
+    assert!(count(pool, "SELECT COUNT(*) FROM interest_group WHERE status <> 'active'").await > 0);
     let res = t.get("public/global-count/", Some("not-a-token")).await;
     assert_eq!(res.ok(), &want);
     let body = std::str::from_utf8(&res.bytes).unwrap();

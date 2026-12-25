@@ -6,7 +6,7 @@
 //! | `members` | every user not suspended (`User.objects` is `ActiveUserManager`) |
 //! | `org_type_counts` | `[{org_type, org_count}]` for College, Company and Community |
 //! | `enablers_mentors_count` | `[{role__title, role_count}]`: Mentor and Enabler links, verified or not |
-//! | `ig_count` | every interest group |
+//! | `ig_count` | the active interest groups (Django since a36b53e6, the groups `public/list-ig/` shows) |
 //! | `learning_circle_count` | every learning circle |
 //!
 //! Built once per 5 minutes, all five counts together, the waiting requests
@@ -70,7 +70,7 @@ async fn build(pool: MySqlPool) -> Result<Bytes, ApiError> {
         count(&pool, concat!("SELECT COUNT(*) FROM `user` u WHERE ", platform::active_user!())),
         orgs,
         roles,
-        count(&pool, "SELECT COUNT(*) FROM interest_group"),
+        count(&pool, "SELECT COUNT(*) FROM interest_group WHERE status = 'active'"),
         count(&pool, "SELECT COUNT(*) FROM learning_circle"),
     )?;
     let landing = Landing { members, org_type_counts, enablers_mentors_count, ig_count, learning_circle_count };
