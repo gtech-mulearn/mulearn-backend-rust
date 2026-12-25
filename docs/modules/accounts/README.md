@@ -1,6 +1,6 @@
 # Accounts (`crates/accounts`)
 
-The accounts module owns the routes under `register/`: signup itself ([signup.md](signup.md)), the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). The signup codes are in [email_verification/](../email_verification/README.md). It also serves the account's own erasure, beside the profile routes ([delete.md](delete.md)).
+The accounts module owns the routes under `register/`: signup itself ([signup.md](signup.md)), the signup form's reference lists and its place search, and the onboarding steps after signup (chosen domains and end goals, a request for a missing organisation, the Discord link). The signup codes are in [email_verification/](../email_verification/README.md). It also serves the account's own erasure, beside the profile routes ([delete.md](delete.md)), and the referral routes under `dashboard/referral/`.
 
 | Part | Routes (`register/…`) | Access | Status |
 |---|---|---|---|
@@ -11,6 +11,7 @@ The accounts module owns the routes under `register/`: signup itself ([signup.md
 | Organisation request | `organization/create/` (POST) | login | served |
 | Discord link | `connect-discord/start/` (GET, new), `connect-discord/` (GET) | login | served; cutover waits for the dashboard (below) |
 | Own erasure | `dashboard/profile/` (DELETE), `dashboard/profile/delete-code/` (POST, new) | login | served; no client calls it yet ([delete.md](delete.md#cutover)) |
+| Referrals | `dashboard/referral/` (GET), `dashboard/referral/send-referral/` (POST) | login | served; no client calls them (`referral_view.py`) |
 
 The lists and the place search are public: a token is not needed, and a bad or expired one is ignored. The other routes answer 403 with `statusCode` 1000 without a valid login, as Django's.
 
@@ -26,13 +27,17 @@ The lists and the place search are public: a token is not needed, and a bad or e
 - **`connect-discord/start/`** answers `{url}`: Discord's authorize page for this app (`identify guilds.join`), with a `state` signed for the caller and valid ten minutes, and `{FR_DOMAIN_NAME}/dashboard/connect-discord` as the way back.
 - **`connect-discord/?code=…&state=…`** needs the code ("Invalid or no token given") and the caller's own unexpired state. It exchanges the code at Discord as Django did ("Discord is temporarily unavailable. Please try again." when Discord does not answer, "Failed to get access token" for a refusal) and queues Django's `mu_celery.task.onboard_user(access_token, user_id)`, which joins the user to the guild and saves their Discord id; "You will be added to the discord server soon". A user may try ten codes an hour. When the Discord app is not configured, or the queue cannot take the task, the answer is 503 with the unavailable text.
 
+- **`dashboard/referral/`** lists the accounts that signed up with the caller's referral (the `user_referral_link` rows signup writes), oldest first, then by id: `[{id, full_name, muid, karma, level}]`, `karma` 0 without a wallet and `level` null without a level. Suspended and deleted accounts are listed too, as Django listed them. It is not paged, as Django's.
+- **`send-referral/`** takes `{email, invite_type}` (JSON or a form). An address that is not a valid email is 400 with Django's sentence; `invite_type` must be `Karma` or `Mucoin`, else 400 "invite_type must be Karma or Mucoin." (W4-CAT-7). The answer is "Invited successfully" whether or not an account has the address; only an address no account has is mailed. The mail is Django's `mu_celery.task.send_email` with Django's subject and template, queued after any write commits. A user may send five an hour; the sixth gets 429.
+- **A μCoin invite** needs the `mucoin` task (else 400 "Mucoin invites are not available." before anything is written) and a coin (else 400 "You Don't have enough mucoins"). In one transaction it takes one coin with `UPDATE wallet SET coin = coin - 1 WHERE user_id = ? AND coin >= 1` (the rest of the wallet row is not rewritten), writes the invite (`mucoin_invite_log`, the code signup's `invite_code` looks up) and the debit (`mucoin_activity_log`); the mail carries the code. An invite to a registered address takes the coin too, and sends no mail.
+
 ## Cutover: the Discord link
 
 The dashboard opens a fixed `NEXT_PUBLIC_DISCORD_AUTH_URL` and sends back only `code`. Before `connect-discord/` moves to Rust, the dashboard must take the URL from `connect-discord/start/` and pass `state` with `code`. Rust reads `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` and `FR_DOMAIN_NAME` from the same `.env` as Django; `MULEARN_RS_DISCORD_API` points the exchange elsewhere (tests and parity use a local fake).
 
 ## Data
 
-Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the Discord id is written by the Celery task. Signup writes the account's rows ([signup.md](signup.md#steps)); the erasure updates them ([delete.md](delete.md#steps)).
+Reads `role`, `organization`, `department`, `country`, `state`, `zone`, `district` and `interest_group`. Writes `user_domains`, `user_endgoals` and `unverified_organization`; the referral routes read `user_referral_link`, `user`, `wallet`, `user_lvl_link` and `level`, and a μCoin invite writes `wallet.coin`, `mucoin_invite_log` and `mucoin_activity_log`; the Discord id is written by the Celery task. Signup writes the account's rows ([signup.md](signup.md#steps)); the erasure updates them ([delete.md](delete.md#steps)).
 
 ## Caching and freshness
 
@@ -52,7 +57,10 @@ The seven GET lists are kept in memory for 60 seconds ([ADR 0016](../../adr/0016
 | W2-REG-27 | In part: the queued task's `argsrepr` hides the Discord token from Celery's logs. The token is still a task argument until the task does the exchange itself. |
 | W2-REG-34 | A graduation year outside the column's range is a field error (Django: 500), and a user may send ten organisation requests an hour (Django: no limit). |
 | W2-REG-35 | A user may try ten Discord codes an hour (each is a call to Discord), and a queue that cannot take the task answers 503 (Django: 500). |
+| W4-CAT-7 | An `invite_type` other than `Karma` or `Mucoin` is 400; Django answered "Invited successfully" and sent nothing. A missing `mucoin` task is 400 before any write. |
+| W4-CAT-10 | Fixed (details in the confidential notes). |
+| W4-CAT-11 | Fixed (details in the confidential notes). |
 
 ## Tests
 
-`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`, `delete.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.
+`crates/server/tests/api/accounts/` (`lists.rs`, `onboarding.rs`, `discord.rs`, `delete.rs`, `referral.rs`, and `register/` for signup); unit and doc tests in `crates/accounts/src/` and, for the signed state, `crates/platform/src/signed.rs`.

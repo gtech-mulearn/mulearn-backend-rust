@@ -1,4 +1,5 @@
-//! Reference data: location lists, colleges and community partners.
+//! Reference data: location lists, colleges, community partners, skills,
+//! categories, task channels and feature settings.
 //!
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
@@ -8,13 +9,22 @@
 //! | `dashboard/college/change-college/` | PATCH | login | [`college_change`] |
 //! | `dashboard/location/{countries,states,zones,districts}/`, `.../{id}/` | GET, POST, PATCH, DELETE | `location.read`, `location.write` | [`locations`] |
 //! | `dashboard/community-partner/`, `.../{id}/` | GET; POST, PATCH, DELETE | public; `community_partner.write` | [`partners`] |
+//! | `dashboard/skill/…` | GET; POST, PUT, DELETE | login; `catalog.manage` | [`skills`] |
+//! | `dashboard/category/`, `.../{id}/` | GET; POST, PUT, PATCH, DELETE | login; `catalog.manage` | [`categories`] |
+//! | `dashboard/channels/`, `.../{id}/` | GET; POST, PUT, DELETE | login; `catalog.manage` | [`channels`] |
+//! | `dashboard/feature/{grit-meter,app-version}/` | GET; POST | login; `settings.manage` | [`settings`] |
 #![forbid(unsafe_code)]
 
+pub mod categories;
+pub mod channels;
 pub mod college_change;
 pub mod colleges;
 pub mod lists;
 pub mod locations;
 pub mod partners;
+pub mod settings;
+pub mod skills;
+pub mod trail;
 
 use axum::Router;
 use axum::routing::{get, patch};
@@ -56,5 +66,9 @@ pub fn router(state: CatalogState) -> Router {
         .route(&format!("{C}/{{id}}/"), get(colleges::one))
         .merge(locations::router())
         .merge(partners::router())
+        .merge(skills::router())
+        .merge(categories::router())
+        .merge(channels::router())
+        .merge(settings::router())
         .with_state(state)
 }

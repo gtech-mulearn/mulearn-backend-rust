@@ -13,9 +13,11 @@
 //! missing filter id keeps Django's answer: `field IS NULL`, so no rows; the
 //! public lists have no caller in the workspace (team decision).
 //!
-//! The dropdowns are cached for 60 s ([ADR 0016](../../../docs/adr/0016-sixty-second-freshness.md));
-//! a location write through this instance drops them at once. Django keeps
-//! its own copy for 10 minutes and clears it on its own writes.
+//! The dropdowns, and the skill dropdown of [`crate::skills`], are cached
+//! for 60 s ([ADR 0016](../../../docs/adr/0016-sixty-second-freshness.md));
+//! a location or skill write through this instance drops them at once.
+//! Django keeps its own location copies for 10 minutes and clears them on
+//! its own writes.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,7 +37,7 @@ use sqlx::MySqlPool;
 
 use crate::CatalogState;
 
-/// One of the three location dropdowns.
+/// One of the cached dropdowns: the three location lists and the skills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Dropdown {
     /// `countries/list/`.
@@ -44,6 +46,8 @@ pub enum Dropdown {
     States,
     /// `zones/list/`.
     Zones,
+    /// `dashboard/skill/dropdown/`: the active skills.
+    Skills,
 }
 
 impl Dropdown {
@@ -53,6 +57,7 @@ impl Dropdown {
             Self::Countries => "country dropdown",
             Self::States => "state dropdown",
             Self::Zones => "zone dropdown",
+            Self::Skills => "skill dropdown",
         }
     }
 
@@ -61,6 +66,7 @@ impl Dropdown {
             Self::Countries => "SELECT id, name FROM country ORDER BY name, id",
             Self::States => "SELECT id, name FROM state ORDER BY name, id",
             Self::Zones => "SELECT id, name FROM zone ORDER BY name, id",
+            Self::Skills => crate::skills::DROPDOWN_SQL,
         }
     }
 }
@@ -79,12 +85,19 @@ pub(crate) struct Titled {
     pub(crate) title: String,
 }
 
+/// The envelope bytes of `kind`, read now.
 async fn load_dropdown(pool: &MySqlPool, kind: Dropdown) -> Result<Bytes, ApiError> {
-    let rows: Vec<Named> = sqlx::query_as(kind.sql()).fetch_all(pool).await?;
-    envelope::success_bytes(&rows).map_err(ApiError::internal)
+    let bytes = if kind == Dropdown::Skills {
+        let rows: Vec<crate::skills::Choice> = sqlx::query_as(kind.sql()).fetch_all(pool).await?;
+        envelope::success_bytes(&rows)
+    } else {
+        let rows: Vec<Named> = sqlx::query_as(kind.sql()).fetch_all(pool).await?;
+        envelope::success_bytes(&rows)
+    };
+    bytes.map_err(ApiError::internal)
 }
 
-/// The three dropdowns as ready envelope bytes, kept 60 s and built once
+/// The dropdowns as ready envelope bytes, kept 60 s and built once
 /// when many requests ask together. Entries are keyed by a generation that
 /// [`Self::invalidate`] moves on, so a build that read the rows before a
 /// write lands under a key no later request asks for: moka's
@@ -104,7 +117,7 @@ impl Default for Dropdowns {
 impl Dropdowns {
     /// Empty dropdowns.
     pub fn new() -> Self {
-        let cache = Cache::builder().max_capacity(6).time_to_live(Duration::from_mins(1)).build();
+        let cache = Cache::builder().max_capacity(8).time_to_live(Duration::from_mins(1)).build();
         Self { cache, generation: Arc::default() }
     }
 
@@ -125,7 +138,8 @@ impl Dropdowns {
     }
 }
 
-async fn dropdown(st: &CatalogState, kind: Dropdown) -> ApiResult<Response> {
+/// The 200 answer of dropdown `kind`, from the cache or read now.
+pub(crate) async fn dropdown(st: &CatalogState, kind: Dropdown) -> ApiResult<Response> {
     let pool = st.core.pool.clone();
     let bytes = st.dropdowns.get_with(kind, async move { load_dropdown(&pool, kind).await }).await?;
     Ok(envelope::json_bytes(StatusCode::OK, bytes))

@@ -1,6 +1,6 @@
 [package]
 name = "catalog"
-description = "μLearn reference data: location lists and writes, colleges, community partners."
+description = "μLearn reference data: locations, colleges, community partners, skills, categories, task channels, feature settings."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

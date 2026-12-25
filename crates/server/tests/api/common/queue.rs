@@ -26,7 +26,7 @@ pub async fn wait_for_task(task: &str, args: &Value) {
 
 /// The arguments of every queued `task`, newest first; the messages stay
 /// on the queue.
-async fn queued(task: &str) -> Vec<Value> {
+pub async fn queued(task: &str) -> Vec<Value> {
     bodies(task).await.into_iter().map(|b| b[0].clone()).collect()
 }
 

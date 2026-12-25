@@ -17,6 +17,13 @@
 //! |---|---|---|---|
 //! | `` (the prefix itself) | DELETE | login | [`delete`] |
 //! | `delete-code/` | POST | login | [`delete`] |
+//!
+//! And the referrals (wave 4):
+//!
+//! | Route (`dashboard/referral/…`) | Methods | Access | Module |
+//! |---|---|---|---|
+//! | `` (the prefix itself) | GET | login | [`referral`] |
+//! | `send-referral/` | POST | login | [`referral`] |
 #![forbid(unsafe_code)]
 
 pub mod choices;
@@ -25,6 +32,7 @@ pub mod discord;
 pub mod lists;
 pub mod location;
 pub mod org_request;
+pub mod referral;
 pub mod register;
 
 use axum::Router;
@@ -57,6 +65,8 @@ pub struct AccountsState {
     pub register: Limiter,
     /// Erasures and their codes per user.
     pub delete: Limiter,
+    /// Referral invites per user.
+    pub referrals: Limiter,
 }
 
 platform::auth_from_core!(AccountsState);
@@ -72,6 +82,7 @@ impl AccountsState {
             discord: discord::limiter(factor),
             register: register::limiter(factor),
             delete: delete::limiter(factor),
+            referrals: referral::limiter(factor),
             core,
         }
     }
@@ -101,5 +112,7 @@ pub fn router(state: AccountsState) -> Router {
         .route(&format!("{p}/connect-discord/"), get(discord::connect))
         .route(&format!("{PROFILE}/"), axum::routing::delete(delete::delete))
         .route(&format!("{PROFILE}/delete-code/"), post(delete::send))
+        .route(&format!("{}/", referral::PREFIX), get(referral::list))
+        .route(&format!("{}/send-referral/", referral::PREFIX), post(referral::send))
         .with_state(state)
 }

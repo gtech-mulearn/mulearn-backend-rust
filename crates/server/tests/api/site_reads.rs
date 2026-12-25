@@ -32,6 +32,7 @@ async fn app_versions(pool: &MySqlPool) -> Value {
 
 #[tokio::test]
 async fn app_version_reads_exact_keys() {
+    let _settings = crate::catalog::settings_lock().await;
     let Some(t) = TestApp::start().await else { return };
     let res = t.get("app/version/", None).await;
     assert_eq!(res.ok(), &app_versions(&t.pool).await);

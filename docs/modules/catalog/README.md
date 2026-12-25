@@ -1,6 +1,6 @@
 # Catalog: reference data (`crates/catalog`)
 
-The catalog module serves the reference lists the dashboard and the public site use to fill dropdowns (countries, states, zones, districts, colleges and departments), the college list with its figures, and the route a user calls to change their college. It also serves the location admin pages and the community partners shown on the interest-group pages.
+The catalog module serves the reference lists the dashboard and the public site use to fill dropdowns (countries, states, zones, districts, colleges and departments), the college list with its figures, and the route a user calls to change their college. It also serves the location admin pages, the community partners shown on the interest-group pages, the skills, event categories and task channels admins keep, and two feature settings (the grit meter flag and the mobile app versions).
 
 ## Routes
 
@@ -26,8 +26,28 @@ The catalog module serves the reference lists the dashboard and the public site 
 | POST | `dashboard/community-partner/` | `community_partner.write` | `CommunityPartnerListCreateAPI` | `partner` |
 | PATCH | `dashboard/community-partner/{id}/` | `community_partner.write` | `CommunityPartnerDetailAPI` | `partner` |
 | DELETE | `dashboard/community-partner/{id}/` | `community_partner.write` (a per-IG lead on a shared partner: its links to their groups only) | `CommunityPartnerDetailAPI` | `{}` |
+| GET | `dashboard/skill/` | login | `skill_views.py::SkillListAPI` | `{skills: [skill], pagination: {totalRecords, currentPage, perPage, totalPages}}` |
+| POST | `dashboard/skill/create/` | `catalog.manage` | `SkillCreateAPI` | `skill`, message "Skill created successfully" |
+| GET | `dashboard/skill/dropdown/` | login | `SkillDropdownAPI` | `[{id, name, code}]` of active skills |
+| GET | `dashboard/skill/{id}/` | login | `SkillDetailAPI` | `skill` with `task_count` |
+| PUT | `dashboard/skill/{id}/` | `catalog.manage` | `SkillDetailAPI` | `skill`, message "Skill updated successfully" |
+| DELETE | `dashboard/skill/{id}/` | `catalog.manage` | `SkillDetailAPI` | `{}`, message "Skill '{name}' deleted successfully" |
+| GET | `dashboard/skill/{id}/tasks/` | login | `SkillTasksAPI` | `[{id, title, hashtag, karma, active}]` |
+| GET | `dashboard/category/` | login | `category_views.py::CategoryAPI` | `{data: [category], pagination}` |
+| POST | `dashboard/category/` | `catalog.manage` | `CategoryAPI` | the saved fields |
+| GET | `dashboard/category/{id}/` | login | `CategoryAPI` | `category` |
+| PUT, PATCH | `dashboard/category/{id}/` | `catalog.manage` | `CategoryAPI` | the saved fields |
+| DELETE | `dashboard/category/{id}/` | `catalog.manage` | `CategoryAPI` | `{}`, message "Category deleted successfully" |
+| GET | `dashboard/channels/` | login | `channel_views.py::ChannelCRUDAPI` | `{data: [channel], pagination}` |
+| POST | `dashboard/channels/` | `catalog.manage` | `ChannelCRUDAPI` | `{name, discord_id}`, message "{name} Channel created successfully" |
+| PUT | `dashboard/channels/{id}/` | `catalog.manage` | `ChannelCRUDAPI` | `{}`, message "{name} Edited Successfully" |
+| DELETE | `dashboard/channels/{id}/` | `catalog.manage` | `ChannelCRUDAPI` | `{}`, message "{name} Deleted Successfully" |
+| GET | `dashboard/feature/grit-meter/` | login | `feature_views.py::GritMeterToggleAPI` | `{enabled}` |
+| POST | `dashboard/feature/grit-meter/` | `settings.manage` | `GritMeterToggleAPI` | `{enabled}` |
+| GET | `dashboard/feature/app-version/` | login | `AppVersionSettingsAPI` | `{android: {...}, ios: {...}}` |
+| POST | `dashboard/feature/app-version/` | `settings.manage` | `AppVersionSettingsAPI` | the six settings, message "Mobile app versions saved." |
 
-`{level}` is `countries`, `states`, `zones` or `districts`. Other methods answer 405 `Method "X" not allowed.`, as Django. That includes the 12 pairs Django routed but could not serve: PATCH and DELETE without an id, POST with one (W1-B2).
+`{level}` is `countries`, `states`, `zones` or `districts`. Other methods answer 405 `Method "X" not allowed.`, as Django. That includes the 12 pairs Django routed but could not serve: PATCH and DELETE without an id, POST with one (W1-B2), and the 8 category and channel pairs (W4-CAT-1): PUT, PATCH and DELETE on `category/`, POST on `category/{id}/`, PUT and DELETE on `channels/`, GET and POST on `channels/{id}/`.
 
 ## Behaviour
 
@@ -82,19 +102,55 @@ The catalog module serves the reference lists the dashboard and the public site 
 - `created_by` is the caller on POST; `updated_by` and `updated_at` change on every edit. A delete takes the links with it.
 - After a write commits, Django's IG-list version (`ig:list:version`) is bumped, best effort, because Django's dashboard IG list embeds each group's partners.
 
+### Skills
+
+- A skill is `{id, name, code, description, icon, is_active, created_at, updated_at}`; the detail adds `task_count`, the tasks linked to it.
+- The list keeps Django's parameters and answer. `search` matches the name; `activeOnly=true` keeps active skills. `sortBy` takes `name` (the default), `code`, `created_at`, `updated_at` or `is_active`, with a leading `-` or `isAsc` other than `true` for descending; another key sorts by name. Ties go by id. `pageIndex` and `perPage` (1 to 1000, default 10) page as every list does; a page past the end is empty.
+- The dropdown lists the active skills by name, then id.
+- `{id}/tasks/` lists the skill's tasks by title, then id.
+- An unknown id is 404 "No Skill matches the given query.", as Django's `get_object_or_404`.
+- POST and PUT take JSON or a form. `name` (75 characters) and `code` (20) are required, trimmed; `description` and `icon` (100) may be blank; `is_active` is DRF's boolean (true when a create leaves it out; a form edit without it saves false, as DRF reads a missing checkbox). The code is stored upper-case. A name or code another skill has is Django's sentence. Errors answer 400 with the general line "Validation error" and the field errors in `response`.
+- A delete is refused while tasks, projects, job rules or achievement rules use the skill: 400 "This skill is in use (tasks: 3, projects: 1) and cannot be deleted. Deactivate it instead." (W4-CAT-4).
+- Each write runs in one transaction with its audit row; an edit or delete locks the skill first. A name or code taken by a write running at the same moment is the same 400 (W4-CAT-6). After the commit this instance's dropdown is dropped.
+
+### Categories
+
+- A category is `{id, created_by, updated_by, name, description, entity_id, entity_type, updated_at, created_at}`, users as full names in the list and detail.
+- The list is by id; `search` matches the name; `pageIndex` and `perPage` page as every list does. An unknown id is 400 "Invalid Category id".
+- POST, PUT and PATCH take JSON or a form. `name` (255) and `entity_id` (36) are required on POST and PUT, `entity_type` must be `event` (DRF's "is not a valid choice."), `description` may be blank or null. PATCH changes only the fields sent. Errors answer 400 with the serializer's field map as the general message. The answer is the saved fields.
+- A delete is refused while an event uses the category (W4-CAT-5). `entity_id` is stored as sent and read by nothing, as in Django; names are not unique.
+- Each write runs in one transaction with its audit row; an edit or delete locks the row first.
+
+### Channels
+
+- A channel is `{id, created_by, updated_by, name, discord_id, updated_at, created_at}`, users as full names. The list is by id; `search` matches the id, the name and the Discord id; `pageIndex` and `perPage` page as every list does.
+- POST and PUT take JSON or a form. `name` (unique) and `discord_id` are required on POST; PUT changes only the fields sent. `discord_id` must be a Discord channel id, 17 to 20 digits: "Must be a Discord channel id: 17 to 20 digits." (W4-CAT-3). A taken name is "channel with this name already exists.", also when two creates race. Create errors are in `message.general`, edit errors in `message`, as Django. An unknown id is 400 "Invalid channels id".
+- A delete is refused while a task uses the channel, with the count (W4-CAT-2).
+- Each write runs in one transaction with its audit row; an edit or delete locks the row first. The Discord bot inserts channel rows too; nothing here caches them.
+
+### Feature settings
+
+- The grit meter is on when `grit_meter_enabled` has no row, or its value is `true` in any case. POST takes JSON `{enabled}` with a boolean, else 400 "Invalid request body. 'enabled' (boolean) is required."; the value is stored exactly `true` or `false`, and the message says "Grit Meter system has been successfully enabled." or "… disabled.".
+- The app versions are six `system_setting` rows, `app_{android,ios}_{latest_version,min_version,store_url}`; a missing row or an unset value is `""`. POST takes `{android: {...}, ios: {...}}` with any of the three fields per platform and checks them as Django's `validate_update` does: versions are dotted numbers, the minimum may not pass the latest (including the stored values), a store URL is an `http` or `https` link as Django's `URLValidator` reads one (without its punycode retry). Refusals keep Django's general line and per-field map.
+- Each save gives its keys a row, locks them in key order and checks again against what they hold, writes the values with `INSERT … ON DUPLICATE KEY UPDATE`, and commits one audit row per changed value, old and new (W4-CAT-8). After an app version save commits, Django's `app:version:generation` key is deleted, so Django's cached public answer is rebuilt on its next read (Django sets a new generation; a missing one is minted on read, the same effect). Rust's public read (`site::appver`) is not cached, so it shows the new values at once.
+
 ## Roles
 
 The location admin routes need `location.read` (GET) or `location.write` (POST, PATCH, DELETE), both granted to Admins; anyone else gets 403 "You do not have the required role to access this page." before the body is parsed. The other lists are public; a token, good or bad, is not looked at. `change-college` needs a login, and holders of a verified, active campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead` or `{code} CampusIGCoLead`) get 400 "Your campus role belongs to your current college. Ask an Admin to change it." unless they keep a membership they already have and lose no verified one at another college. They may change their department, or cancel a pending transfer; they cannot move, complete a transfer, or pick a first college.
 
 Community-partner reads are public. Writes need `community_partner.write`, checked before the body is read: Admins, Associate and "IG Lead" write any partner. A per-IG lead ("{code} IGLead") writes a partner only when every group it is linked to, before and after the change, is one they lead, and it stays linked to at least one. When a per-IG lead deletes a partner that is also linked to groups they do not lead, it is taken off their groups only: 200 "Community partner removed from your interest groups.", and the partner and its other links stay (owner, 2026-12-19). Anything else answers 400 "You can change only partners linked to interest groups you lead. Ask an Admin to make this change." ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md), W1-B29). The rule is in `partners/access.rs`. Campus chapter leads of an IG get no partner rights.
 
+Skill, category and channel writes need `catalog.manage`; feature saves need `settings.manage`; both are granted to Admins, as Django's `[Admin]` checks. The check comes before the body is read: anyone else gets 403 "You do not have the required role to access this page.". Their reads need a login.
+
 ## Data
 
-Reads `country`, `state`, `zone`, `district`, `organization`, `department`, `college`, `user_organization_link`, `user_role_link`, `role`, `learning_circle` and `karma_activity_log`; a location delete also counts `user`, `hackathon`, `user_partner` and `company`. The partner routes read `community_partner`, `ig_community_partner_link` and `interest_group`. `change-college` writes `user_organization_link`; the location admin routes write `country`, `state`, `zone` and `district`; the partner routes write `community_partner` and `ig_community_partner_link`.
+Reads `country`, `state`, `zone`, `district`, `organization`, `department`, `college`, `user_organization_link`, `user_role_link`, `role`, `learning_circle` and `karma_activity_log`; a location delete also counts `user`, `hackathon`, `user_partner` and `company`. The partner routes read `community_partner`, `ig_community_partner_link` and `interest_group`. Skill routes read `skill`, `task_list` and `task_skill_link`, and a skill delete counts `project_skill_link`, `company_job_rules` and `achievement_rule`; a category delete counts `events`, a channel delete `task_list`. `change-college` writes `user_organization_link`; the location admin routes write `country`, `state`, `zone` and `district`; the partner routes write `community_partner` and `ig_community_partner_link`; the skill, category and channel routes write `skill`, `categories` and `channel`; the feature routes write `system_setting`. Every one of these writes adds an `audit_log` row.
 
 ## Caching and freshness
 
 The three dropdowns are cached for 60 s as ready envelope bytes, one build at a time ([ADR 0016](../../adr/0016-sixty-second-freshness.md)). A location write through Rust drops them at once on the instance that served it, and in Django's cache; other Rust instances refresh within 60 s. Django keeps its copy for 10 minutes and clears it on its own writes, so while Django still serves some location writes, Rust's answer can be up to 60 s old after one of them. The public lists, the admin lists and the partners are read on every request. A partner write bumps Django's IG-list version, so Django's IG list shows the change on its next read.
+
+The skill dropdown is cached the same way, 60 s, and a skill write through Rust drops it on that instance; other instances, and writes through Django, show within 60 s. The skill list, categories, channels and feature settings are read on every request. An app version save deletes Django's `app:version:generation` key after the commit, best effort.
 
 ## Changes from Django
 
@@ -116,6 +172,14 @@ The three dropdowns are cached for 60 s as ready envelope bytes, one build at a 
 | W1-B29 | Per-IG leads write their own groups' partners ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
 | W1-B30 | Partner links must be `http` or `https` links |
 | W1-B48 | Partners of the same name keep one order: name, then id |
+| W4-CAT-1 | The 8 category and channel method/path pairs Django could not serve answer 405, not 500 |
+| W4-CAT-2 | A channel a task uses is not deleted; Django's cascade deleted its tasks and their logs |
+| W4-CAT-3 | A channel's `discord_id` must be 17 to 20 digits |
+| W4-CAT-4 | A skill used by tasks, projects, job rules or achievement rules is not deleted; the refusal suggests deactivating it |
+| W4-CAT-5 | A category an event uses is not deleted; Django set the events' category to null |
+| W4-CAT-6 | Two skill writes taking one name or code at once give the duplicate sentence, not a 500 |
+| W4-CAT-8 | Feature saves lock, upsert and audit each changed value |
+| W4-CAT-9 | Fixed (details in the confidential notes) |
 
 ## Tests
 
@@ -140,3 +204,5 @@ The three dropdowns are cached for 60 s as ready envelope bytes, one build at a 
 - `crates/catalog/src/lists.rs` unit test: a dropdown build running across a write is not kept.
 - `crates/catalog/src/locations/mod.rs` unit test: each level's SQL follows the tree.
 - `crates/catalog/src/college_change.rs` unit tests: which membership is kept, and the campus role rule, without a database.
+- `crates/server/tests/api/catalog/` (`skills.rs`, `categories.rs`, `channels.rs`, `settings.rs`; locks and fixtures in `mod.rs`): each read against SQL with key order, sorts, search and paging; access (login for reads, 403 for writes); every field error; writes with their audit rows; the skill dropdown dropped by a write; each in-use refusal (with a hidden draft task or event of the test's own); two skill creates at once; the grit flag stored exactly; app version errors, a save, the audit rows and Django's generation key deleted (in the test's Redis database); the 405 pairs. Test rows are named `w4c…`; channel and setting tests hold a lock other tests share.
+- Unit and doc tests in `crates/catalog/src/skills/`, `categories.rs`, `channels.rs`, `settings/` (the version rules and the URL check, with property tests) and `trail.rs`.

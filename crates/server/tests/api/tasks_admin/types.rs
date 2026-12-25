@@ -86,6 +86,7 @@ async fn task_types_are_listed_written_and_kept_while_in_use() {
 
 #[tokio::test]
 async fn reference_lists_need_a_login_and_come_sorted() {
+    let _channels = crate::catalog::channel_lock().await;
     let Some(s) = Staff::start(1).await else { return };
     let plain = Some(s.plain_token.as_str());
     let cases = [

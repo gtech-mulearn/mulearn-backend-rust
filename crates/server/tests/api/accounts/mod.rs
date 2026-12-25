@@ -6,6 +6,7 @@ mod delete;
 mod discord;
 mod lists;
 mod onboarding;
+mod referral;
 mod register;
 
 /// The routes' prefix (under `/api/v1/`).
