@@ -51,7 +51,7 @@ A profile card for other websites, found by `?muid=` (the last value).
 The card's keys are `full_name, muid, interest_groups, organizations, profile_pic, karma`:
 - `interest_groups` are `[{id, name}]` of the groups the user is in now (W1-B42);
 - `organizations` are `[{id, title, code, org_type}]` of every organisation link;
-- both lists are in the order the links were made;
+- both lists are ordered by the link's id (Django set no order, so it followed MySQL's index);
 - `karma` is the wallet's, `null` without one;
 - `profile_pic` is the picture URL, or `null`.
 
@@ -201,7 +201,7 @@ Ongoing posts have the keys `id, posted_date, role, organization, title, locatio
 
 ### `public/leaderboard/top-100/`
 
-The 100 users with the most wallet karma. Suspended users are left out, and so is anyone with a Mentor or Enabler role link, verified or not. A user without a wallet has `karma: null` and comes last. Ties are broken by user id (W1-B17). `organizations` are the titles of all the user's organisation links; `interest_groups` the groups the user is in now (W1-B42). Both are in the order the links were made.
+The 100 users with the most wallet karma. Suspended users are left out, and so is anyone with a Mentor or Enabler role link, verified or not. A user without a wallet has `karma: null` and comes last. Ties are broken by user id (W1-B17). `organizations` are the titles of all the user's organisation links; `interest_groups` the groups the user is in now (W1-B42). Both are ordered by the link's id.
 
 ### `public/list-ig-top100/`
 

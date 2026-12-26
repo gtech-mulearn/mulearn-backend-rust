@@ -9,7 +9,7 @@
 //!   ([ADR 0033](../../../docs/adr/0033-private-profiles-on-public-reads.md)).
 //! - `interest_groups` are `[{id, name}]` of the groups the user is in now
 //!   (W1-B42), `organizations` `[{id, title, code, org_type}]` of every
-//!   organisation link, both in the order the links were made.
+//!   organisation link, both ordered by the link's id (Django set no order).
 //! - `karma` is the wallet's, `null` without one.
 //!
 //! 100 requests a minute per client, every answer counted, with Django's
