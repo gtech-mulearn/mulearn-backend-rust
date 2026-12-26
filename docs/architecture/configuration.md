@@ -18,6 +18,12 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_A
 | `PROTECTED_API_KEY` | no | unset | Key of the authserver's internal routes (Google signup's session and tokens by id). Without it a Google signup answers "Auth service is temporarily unavailable". |
 | `BE_DOMAIN_NAME` | no | empty | Prefix of picture URLs (`{BE_DOMAIN_NAME}/muback-media/...`). |
 | `MEDIA_PUBLIC_BASE_URL` | no (Django: yes) | empty | Prefix of media-asset image links (`<base>/v1/media/<media_id>`), served by the media worker. |
+| `MEDIA_GRANT_PRIVATE_KEY` | no | unset | P-256 private key (PEM, `\n` escapes allowed) that signs upload grants (ES256). Held as a secret. |
+| `MEDIA_GRANT_KEY_ID` | no | unset | The grant's `kid`; the worker picks its public key by it. |
+| `MEDIA_WORKER_URL` | no | unset | Media worker base URL; https (http only on 127.0.0.1, for tests). |
+| `MEDIA_SERVICE_SECRET` | no | unset | Shared secret: the worker's `X-Media-Service-Key` and the storage-key encryption (AES-256-GCM). Held as a secret. |
+
+The four settings above and `MEDIA_PUBLIC_BASE_URL` go together: all five set turns the media worker on (the `media/` routes, covers on R2); none set leaves it off (covers on disk); any other mix stops startup with the missing names (never values).
 | `LOGGER_DIR_PATH` | no (Django: yes) | unset | Folder of Django's `error.log`, `request.log` and `root.log`, which the error log viewer reads, patches and clears. Unset or empty: every log file is missing. |
 | `FR_DOMAIN_NAME` | no | empty | Dashboard base URL, used in links the API builds. |
 | `DISCORD_WEBHOOK_LINK` | no | unset | Bot sync webhook. Unset or empty means no messages are sent. |

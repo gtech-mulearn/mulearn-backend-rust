@@ -1,4 +1,4 @@
-//! Public site reads.
+//! Public site reads, and the media routes.
 //!
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
@@ -22,6 +22,8 @@
 //! | `public/list-ig-top100/` | GET | public | [`boards::ig_top`] |
 //! | `public/list/levels/` | GET | public | [`levels`] |
 //! | `public/profile-pic/{muid}/` | GET | public | [`people`] |
+//! | `media/uploads/`, `media/internal/...` | POST, GET | see [`media`] (only with the `MEDIA_*` settings) | [`media`] |
+//! | `/muback-media/{*path}` | GET | public | [`media::file`] |
 #![forbid(unsafe_code)]
 
 pub mod appver;
@@ -37,6 +39,7 @@ pub mod gta;
 pub mod igs;
 pub mod jobs;
 pub mod levels;
+pub mod media;
 pub mod people;
 
 use std::sync::Arc;
@@ -129,5 +132,6 @@ pub fn router(state: SiteState) -> Router {
         .route(&format!("{P}/list-ig-top100/"), get(boards::ig_top::list))
         .route(&format!("{P}/list/levels/"), get(levels::list))
         .route(&format!("{P}/profile-pic/{{muid}}/"), get(people::profile_pic))
+        .merge(media::routes(state.core.media_worker.is_some()))
         .with_state(state)
 }

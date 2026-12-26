@@ -96,7 +96,7 @@ async fn interest_groups_only_touch_member_label_roles() {
         }
     };
 
-    let redis = redis::Client::open("redis://127.0.0.1:6390/1")
+    let redis = redis::Client::open(crate::common::cache())
         .unwrap()
         .get_multiplexed_async_connection()
         .await

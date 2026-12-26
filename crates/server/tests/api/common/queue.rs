@@ -60,8 +60,16 @@ fn body_of(raw: &str, task: &str) -> Option<Value> {
     serde_json::from_slice(&body).ok()
 }
 
-/// The Redis database of Django's cache in every test app.
-pub const CACHE: &str = "redis://127.0.0.1:6390/1";
+/// The Redis database of Django's cache in every test app:
+/// `MULEARN_RS_TEST_CACHE_REDIS`, else database 1. Runs on different test
+/// databases at once each name their own, or one run's cached roles reach
+/// the other's users (the seeded ids are the same).
+pub fn cache() -> &'static str {
+    static URL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        std::env::var("MULEARN_RS_TEST_CACHE_REDIS").unwrap_or_else(|_| "redis://127.0.0.1:6390/1".to_owned())
+    });
+    &URL
+}
 
 /// Waits up to 5 s for the newest `send_email` to `email` rendered with the
 /// mail template `template` (the last part of its path), and answers its

@@ -22,7 +22,7 @@ pub use fixtures::*;
 use http_body_util::BodyExt as _;
 use platform::Core;
 use platform::config::Settings;
-pub use queue::{BROKER, CACHE, bodies, queued, wait_for_body, wait_for_mail, wait_for_task};
+pub use queue::{BROKER, bodies, cache, queued, wait_for_body, wait_for_mail, wait_for_task};
 pub use queue::{wait_for_worker_job, worker_bodies};
 pub use roles::{PLAIN, grant, reset};
 use serde_json::Value;
@@ -136,7 +136,7 @@ impl Pending {
         set(&mut vars, "DATABASE_NAME", &db);
         set(&mut vars, "SECRET_KEY", SECRET);
         set(&mut vars, "BE_DOMAIN_NAME", "http://media.test");
-        set(&mut vars, "MEDIA_PUBLIC_BASE_URL", "http://img.test/");
+        vars.extend(crate::media::harness::settings().map(|(k, v)| (k.to_owned(), v)));
         set(&mut vars, "AUTH_DOMAIN", &upstream.url);
         // Never the real key: the fake authserver checks for the test one.
         set(&mut vars, "PROTECTED_API_KEY", PROTECTION_KEY);
@@ -156,7 +156,7 @@ impl Pending {
         // REDIS_HOST/PORT may name another program's Redis.
         set(&mut vars, "REDIS_HOST", "127.0.0.1");
         set(&mut vars, "REDIS_PORT", "6390");
-        set(&mut vars, "MULEARN_RS_DJANGO_CACHE_REDIS", "redis://127.0.0.1:6390/1");
+        set(&mut vars, "MULEARN_RS_DJANGO_CACHE_REDIS", cache());
         set(&mut vars, "MULEARN_RS_CELERY_BROKER", BROKER);
         // Never the real Discord app: a test one, exchanged at the fake.
         set(&mut vars, "DISCORD_CLIENT_ID", DISCORD_CLIENT);

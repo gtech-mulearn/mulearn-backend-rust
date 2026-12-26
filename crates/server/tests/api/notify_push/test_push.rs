@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use serde_json::json;
 
 use super::{PUSH, fcm, forget, forget_tokens};
-use crate::common::{CACHE, FakeFcm};
+use crate::common::{FakeFcm, cache};
 use crate::notify_team::Team;
 
 const PATH: &str = "push/admin/test/";
@@ -192,7 +192,7 @@ async fn kill_switch_budget_and_a_failed_call_send_nothing() {
     sqlx::query("DELETE FROM push_config").execute(&team.t.pool).await.unwrap();
 
     // This minute's budget is spent (Django's cache, shared with its workers).
-    let mut cache = redis::Client::open(CACHE).unwrap().get_multiplexed_async_connection().await.unwrap();
+    let mut cache = redis::Client::open(cache()).unwrap().get_multiplexed_async_connection().await.unwrap();
     let minute = chrono::Utc::now().timestamp() / 60;
     let spent: Vec<String> = (minute..minute + 3).map(|m| format!(":1:push:rate:{m}")).collect();
     for k in &spent {

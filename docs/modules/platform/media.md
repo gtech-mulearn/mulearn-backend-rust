@@ -58,13 +58,31 @@ Tests: `key_tests.rs` (unit and `proptest` cases for the parser), `files_tests.r
 |---|---|
 | Leaderboard snapshot | `profile_pic` on student boards |
 | Profile routes | `profile_pic` and `cover_pic` on profiles |
-| Cover routes | read, upload and delete the cover file |
+| Cover routes | read, upload and delete the cover: R2 first when the worker is set, else the file |
+| Media routes (site crate) | `media/uploads/`, the worker's `complete/` and `resolve/`, `/muback-media/` |
 | Public events | event cover and banner URLs; organiser, scope, collaborator and task IG images |
 | Site profile picture | `public/profile-pic/{muid}/` |
 
-## Planned change
+## Uploads through the media worker (`media_grants.rs`, `media_worker.rs`, `media_attach.rs`)
 
-Covers move to the R2 media worker that dev already uses for other media ([ADR 0015](../../adr/0015-covers-move-to-r2-media-worker.md)). `MediaStore` will get a second backend for covers; the response fields stay URLs. Profile pictures stay as they are until their own routes move.
+The media worker stores images in R2 ([ADR 0015](../../adr/0015-covers-move-to-r2-media-worker.md)). The API never handles the bytes of a direct upload: it writes a `PENDING` `media_asset` row and signs a grant, the browser sends the bytes to the worker, the worker reports them stored (`READY`), and a record write attaches them (`ATTACHED`).
+
+- **Settings** (`config_media.rs`): `MEDIA_GRANT_PRIVATE_KEY`, `MEDIA_GRANT_KEY_ID`, `MEDIA_WORKER_URL`, `MEDIA_PUBLIC_BASE_URL`, `MEDIA_SERVICE_SECRET`, Django's names. All five set turns the worker on (`Core::media_worker`); none leaves it off with one warning at startup; any other mix stops the server, naming the missing settings only. The key and the secret are `Secret`s. `MEDIA_WORKER_URL` must be https (a `127.0.0.1` URL is allowed for local fakes).
+- **Grants** (`media_grants.rs`, Django `utils/media_grants.py`): ids are `med_`/`upl_` and 22 ASCII letters or digits; keys `<folder>/<uuid4>.webp`. A grant is an ES256 JWT (`iss` `mulearn-api`, `aud` `media-worker`, 300 s; claims `sub, jti, media_id, purpose, storage_key_enc, max_bytes, max_dim, iat, exp` in that order), header and claims written as Python's `json.dumps(..., separators=(",", ":"))`. `storage_key_enc` is AES-256-GCM under SHA-256(`media-grant-key-v1:` + secret), a random 12-byte nonce, the upload id as additional data. Crypto is `aws-lc-rs`. `verify` reads a grant as the worker's `verifyGrant` does (tests and fakes only). Tests run against the vector Django and the worker share: the sealed key matches byte for byte, the vector token verifies, and Rust-signed grants verify.
+- **Purposes** (`media_attach.rs`, Django `utils/media_purposes.py`): `Purpose` holds the folder, `max_bytes`, `max_dimension`, `max_count` and the upload rule. `ig_cover` (2000 px) and `ig_icon` (512 px) are Django's; `user_cover` (`user/cover`, target `user`, role `cover`, 5 MiB, 2000 px, one, owner only) is ADR 0015's.
+- **Worker link** (`media_worker.rs`): `check_files` (Django `_check_file` texts), `create_uploads` (locks the owner's row, applies the quota of 20 unexpired `PENDING` or `READY` uploads, W5-MDA-5, writes the rows and signs every grant in one transaction), `put` (sends bytes as a browser would: no redirects, 25 s), `service_key_ok` (constant time; an empty secret refuses everyone).
+- **Slots**: `clear_slot` detaches one slot (the user cover); `first_images` reads the first image of a slot for many records in one query.
+
+## Serving files (`media/serve.rs`, `media/mime.rs`)
+
+`MediaStore::serve` answers `GET /muback-media/<path>` (Django `static.serve` behind `utils/media_serving.py`, W5-MDA-1):
+- the type comes from the file name (`guess_type`, Python's `mimetypes` table for common extensions, `application/octet-stream` otherwise), with `Content-Length`, `Last-Modified` and Django's `Content-Disposition: inline; filename="..."`;
+- every answer has `X-Content-Type-Options: nosniff`, and a sandboxing `Content-Security-Policy` unless it is a PDF; anything but an image or a PDF, and anything compressed, is `attachment`;
+- `If-Modified-Since` (any of the three HTTP date forms) gets `304` when the file is not newer, its policy taken from the requested name;
+- the path must name a file inside the root after links are resolved: no `..` part, absolute path, NUL or backslash, no directory. Each of these is the API's JSON `404`, the same as a missing file;
+- the bytes are streamed in 64 KiB chunks.
+
+Tests: `media_grants_tests.rs`, `media_worker_tests.rs` (a local fake worker), `media_attach_tests.rs`, `config_media.rs`, `media/serve_tests.rs` (header matrix, `304`, links out of the root, a 200 KB stream), `media/mime.rs`.
 
 ## Spreadsheets (`sheet.rs`)
 

@@ -19,12 +19,16 @@ use std::sync::Arc;
 pub mod fetch;
 mod files;
 mod key;
+mod mime;
+mod serve;
 mod upload;
 
 pub use fetch::{Fetch, FetchError, Fetched, Resolver, public_ip};
 pub use files::{SaveError, Saved, check};
 pub use key::{Format, Key, MAX_IMAGE, MAX_PDF, Purpose, Refused, Stored, Urls, parse};
-pub use upload::{PictureTexts, Upload, check_picture, picture_upload, uploaded_file};
+pub use mime::guess_type;
+pub use serve::{INLINE_TYPES, SANDBOX_CSP, http_date, inline_disposition, parse_http_date, relative_path};
+pub use upload::{PictureTexts, Upload, check_picture, check_worker_picture, picture_upload, uploaded_file};
 
 /// Which picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,11 +87,29 @@ pub const MAX_PICTURE: usize = 5 * 1024 * 1024;
 /// assert!(!is_image(b"<svg xmlns=") && !is_image(b""));
 /// ```
 pub fn is_image(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
-        || bytes.starts_with(b"GIF87a")
-        || bytes.starts_with(b"GIF89a")
-        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+    worker_image_type(bytes).is_some() || bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")
+}
+
+/// The type of an image the media worker takes (JPEG, PNG or WebP, by its
+/// first bytes, as the worker's `sniff` reads them).
+///
+/// ```
+/// use platform::media::worker_image_type;
+/// assert_eq!(worker_image_type(b"\xFF\xD8\xFF\xE0"), Some("image/jpeg"));
+/// assert_eq!(worker_image_type(b"\x89PNG\r\n\x1a\n.."), Some("image/png"));
+/// assert_eq!(worker_image_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+/// assert_eq!(worker_image_type(b"GIF89a.."), None);
+/// ```
+pub fn worker_image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
 }
 
 /// Resolves picture URLs against the media directory.

@@ -37,13 +37,14 @@ Refusals have the email verification shape: `{"hasError": true, "statusCode": s,
       - `suspended_at` and `deleted_at` are set to now;
       - `suspended_by` and `deleted_by` point at the account;
       - `user_settings.is_public` becomes 0 and `discord_id` becomes NULL;
+      - the account's cover on R2, if any, becomes private (it stays attached for a restore);
       - the account's push devices, password-reset links and login OTPs are deleted.
    4. Write a `USER_DELETE` audit row with the person as actor and subject.
 4. After the commit:
    - this process refuses the person's tokens at once; other Rust processes and Django follow within 60 seconds ([ADR 0005](../../adr/0005-deny-by-default-auth-extractor.md));
    - Django's and Rust's cached roles go stale;
    - the account's waiting codes for verification, email change and deletion are dropped;
-   - the profile and cover pictures move out of public reach.
+   - the profile and cover pictures on disk move out of public reach.
 
 ## Changes from Django
 

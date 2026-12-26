@@ -8,7 +8,7 @@ use serde_json::Value;
 
 #[path = "py_json.rs"]
 mod json;
-pub use json::{dumps, float_repr};
+pub use json::{dumps, dumps_compact, float_repr};
 
 /// Python's `str.isspace()` for one character: Unicode white space plus the
 /// four separators `\x1c`–`\x1f`.

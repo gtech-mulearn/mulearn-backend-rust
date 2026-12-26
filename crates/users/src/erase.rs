@@ -4,8 +4,9 @@
 //!
 //! In the caller's transaction: the account is suspended and marked
 //! deleted (both pointing at the account itself, whose foreign keys cascade),
-//! its profile turns private, its Discord id is freed, and its push devices,
-//! pending reset links and login OTPs go. After the commit ([`after`]) its
+//! its profile turns private, its Discord id is freed, its cover on R2
+//! turns private, and its push devices, pending reset links and login OTPs
+//! go. After the commit ([`after`]) its
 //! tokens are refused, its cached roles go stale, its pending codes go and
 //! its pictures are hidden. A purge job anonymises the row after the 30-day
 //! grace period.
@@ -15,6 +16,7 @@ use email_verification::codes::Codes;
 use email_verification::proof;
 use platform::Core;
 use platform::media::{MediaStore, Picture};
+use platform::media_attach::{self, USER_COVER};
 use sqlx::MySqlConnection;
 
 /// Erases `user_id` at `now`; whether an active account was there.
@@ -38,6 +40,7 @@ pub async fn erase(conn: &mut MySqlConnection, user_id: &str, now: NaiveDateTime
     }
     sqlx::query("UPDATE user_settings SET is_public = 0 WHERE user_id = ?").bind(user_id).execute(&mut *conn).await?;
     sqlx::query("DELETE FROM user_push_device WHERE user_id = ?").bind(user_id).execute(&mut *conn).await?;
+    media_attach::hide_slot(conn, &USER_COVER, user_id, user_id).await?;
     proof::forget_access(conn, user_id).await?;
     Ok(true)
 }

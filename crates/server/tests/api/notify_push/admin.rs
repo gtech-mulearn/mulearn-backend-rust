@@ -40,7 +40,7 @@ async fn settings_are_read_by_the_team_and_changed_by_admins() {
         .assert_bad("daily_cap must be a whole number from 0 to 50.");
     assert!(config_rows(pool).await.is_empty(), "a refused change writes nothing (W2-NTF-12)");
 
-    let cache = DjangoCache::connect(Some("redis://127.0.0.1:6390/1")).await.unwrap();
+    let cache = DjangoCache::connect(Some(crate::common::cache())).await.unwrap();
     cache.set_int("test", CACHE_KEY, 1, 60).await;
     let res = team.admin("PATCH", path, &change).await;
     let cfg = res.ok();

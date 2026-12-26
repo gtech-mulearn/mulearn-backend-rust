@@ -44,6 +44,7 @@ mod integrations;
 mod interns;
 mod leaderboard;
 mod links;
+mod media;
 mod media_content;
 mod mentors;
 mod notify_feed;

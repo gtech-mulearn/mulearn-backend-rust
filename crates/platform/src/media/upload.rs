@@ -1,7 +1,7 @@
 //! Picture uploads: the file of a multipart field, checked as Django's
 //! picture routes check it.
 
-use super::{MAX_PICTURE, is_image};
+use super::{MAX_PICTURE, is_image, worker_image_type};
 
 /// A file sent in a multipart body.
 #[derive(Debug)]
@@ -61,14 +61,43 @@ pub struct PictureTexts {
 /// # Errors
 /// 400 with the matching text of `texts`.
 pub fn check_picture(upload: Option<Upload>, texts: &PictureTexts) -> Result<bytes::Bytes, crate::ApiError> {
+    checked(upload, texts, |b| is_image(b).then_some(())).map(|(bytes, ())| bytes)
+}
+
+/// [`check_picture`] for a picture sent on to the media worker: a JPEG,
+/// PNG or WebP image (no GIF); the bytes and their type.
+///
+/// ```
+/// use platform::media::{PictureTexts, Upload, check_worker_picture};
+/// let t = PictureTexts { missing: "none", not_image: "bad", too_big: "big" };
+/// let up = |b: &[u8]| Some(Upload { content_type: "image/png".into(), bytes: bytes::Bytes::copy_from_slice(b) });
+/// assert_eq!(check_worker_picture(up(b"\x89PNG\r\n\x1a\n"), &t).unwrap().1, "image/png");
+/// assert!(check_worker_picture(up(b"GIF89a.."), &t).is_err());
+/// ```
+///
+/// # Errors
+/// 400 with the matching text of `texts`.
+pub fn check_worker_picture(
+    upload: Option<Upload>,
+    texts: &PictureTexts,
+) -> Result<(bytes::Bytes, &'static str), crate::ApiError> {
+    checked(upload, texts, worker_image_type)
+}
+
+/// The checks of both: present, an `image/` type whose bytes `sniff`
+/// reads, then not too big.
+fn checked<T>(
+    upload: Option<Upload>,
+    texts: &PictureTexts,
+    sniff: impl Fn(&[u8]) -> Option<T>,
+) -> Result<(bytes::Bytes, T), crate::ApiError> {
     let Some(Upload { content_type, bytes }) = upload else { return Err(crate::ApiError::bad(texts.missing)) };
-    if !content_type.starts_with("image/") || !is_image(&bytes) {
-        return Err(crate::ApiError::bad(texts.not_image));
-    }
+    let kind = sniff(&bytes).filter(|_| content_type.starts_with("image/"));
+    let Some(kind) = kind else { return Err(crate::ApiError::bad(texts.not_image)) };
     if bytes.len() > MAX_PICTURE {
         return Err(crate::ApiError::bad(texts.too_big));
     }
-    Ok(bytes)
+    Ok((bytes, kind))
 }
 
 /// [`check_picture`] over the file in multipart field `name`.

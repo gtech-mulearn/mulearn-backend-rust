@@ -1,6 +1,6 @@
 # Site: public site reads (`crates/site`)
 
-The site module serves the reads behind the public μLearn website and the mobile app's start-up check: counters, interest groups, jobs, the career lab and the public boards, plus the coupon check. Every route is public.
+The site module serves the reads behind the public μLearn website and the mobile app's start-up check: counters, interest groups, jobs, the career lab and the public boards, plus the coupon check. Every route is public. Since wave 5 it also holds the media routes: upload grants for the R2 media worker, the worker's two calls, and the media file route.
 
 ## Routes
 
@@ -26,6 +26,10 @@ The site module serves the reads behind the public μLearn website and the mobil
 | GET | `public/list/levels/` | public | `ListAllLevelInfo` | `[{name, tasks}]`, every level with its open tasks |
 | GET | `public/profile-pic/{muid}/` | public | `UserProfilePicAPI` | `{image}`: the picture URL, or `null` |
 | GET | `public/beat-test-count/` | public | `common_views.py::BeatTestCountAPI` | `{count}`: the beat probe's counter (wave 4d) |
+| POST | `media/uploads/` | login, then the purpose's upload rule; media worker set | `media/views.py::MediaUploadRequestAPI` | `{uploads: [{media_id, upload_id, upload_url, upload_token, expires_in, max_bytes}]}` (wave 5) |
+| POST | `media/internal/uploads/{upload_id}/complete/` | `X-Media-Service-Key`; media worker set | `MediaUploadCompleteAPI` | `{media_id, status}` |
+| GET | `media/internal/{media_id}/resolve/` | `X-Media-Service-Key`; media worker set | `MediaResolveAPI` | `{media_id, storage_key, status, visibility, mime_type}` |
+| GET, HEAD | `/muback-media/{*path}` (outside `/api/v1`) | public | `utils/media_serving.py::serve_media` | the file under `MULEARN_RS_MEDIA_ROOT` |
 
 ## Behaviour
 
@@ -235,13 +239,27 @@ Finds the user by μID (the first by id, as Django's `.first()`). An unknown μI
 
 Reads the counter Django's Celery beat adds 1 to every minute (`beat_test_count` in Django's cache). A missing counter, or a cache that cannot be read, answers `{count: 0}`. Ported in wave 4d ([ADR 0027](../../adr/0027-four-little-used-public-routes-kept.md), amended).
 
+### Media uploads (`media/`, wave 5)
+
+The three `media/` routes exist only when the five `MEDIA_*` settings are set ([configuration](../../architecture/configuration.md)); otherwise they are the API's JSON `404` and the server logs one warning at startup. Code: `crates/site/src/media/`, on `platform::media_grants` (ids, storage keys, grants) and `platform::media_worker` (quota, the worker's PUT).
+
+- **`uploads/`.** Body `{purpose, target_id?, content_type, size_bytes}` or `{purpose, target_id?, files: [...]}`, JSON or form. The purposes are `ig_cover`, `ig_icon` and `user_cover` (`platform::media_attach::PURPOSES`). Django's texts: `Unknown purpose`, `Invalid target_id`, `You do not have permission to upload this image` (403), `At least one file is required`, too many files, the allowed types, the size limit (`File 1: larger than 5.0 MB`). Then, in one transaction: lock the caller's row, check the quota (W5-MDA-5), write one `PENDING` `media_asset` per file (expires in 15 minutes) and sign each grant (ES256, 5 minutes). A one-file body also gets the first upload's fields at the top level, as Django's.
+- **`internal/uploads/{upload_id}/complete/`.** The worker reports a stored image. The body must match the upload (`media_id`, `storage_key`), be `image/webp`, fit the purpose's size and dimensions, and arrive before the upload expires (W5-MDA-3, -4). The row is locked by `upload_id` and moves to `READY` (24 hours to attach). A repeat for a `READY` or `ATTACHED` upload changes nothing. Refusals are 409 with Django's texts; unknown is 404; a wrong key is DRF's 403.
+- **`internal/{media_id}/resolve/`.** An `ATTACHED`, public asset's storage details, for the worker's public image route; anything else is 404.
+
+### `/muback-media/{*path}`
+
+Serves files under `MULEARN_RS_MEDIA_ROOT` with dev's headers (`utils/media_serving.py`): `X-Content-Type-Options: nosniff`; the sandbox CSP except on PDFs; `Content-Disposition: attachment` for types that are neither an image nor a PDF (an inline name otherwise); Content-Type guessed from the name (Python's `mimetypes` table); Last-Modified, Content-Length, Content-Encoding; `If-Modified-Since` answers 304 under the name-based policy. The file is streamed. Only regular files inside the media root are served (W5-MDA-1); everything else is the JSON `404` `Not found`. Code: `platform::media::serve`.
+
 ## Roles
 
 None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link. `campus-details` shows members' Campus Lead and execom role links. `enablers/` lists holders of a verified, active `Enabler` link.
 
+`media/uploads/` needs a login. An IG image with a target needs the groups crate's editor check for that group (`IgRoles::manages`); without a target, `ig.manage` or `ig.request` everywhere (Admins, IG Leads, Company). `user_cover` is the caller's own: no target, or the caller's id. The `media/internal/` routes take the worker's key instead of a login; an empty key setting refuses everyone.
+
 ## Data
 
-Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card and the enablers list `user_settings`; for the coupon check `user_coupon_link`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. Writes nothing.
+Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `interest_group`, `learning_circle`, `level`, `task_list` and `channel`; for the IG pages also `user_ig_link`, `socials`, `mentor_application`, `user_organization_link`, `impact_project`, `impact_project_user_link`, `impact_project_link`, `media_attachment`, `media_asset`, `ig_media_content_link`, `media_content`, `ig_community_partner_link`, `community_partner` and `company`; for jobs `company_jobs`, `company_job_rules`, `wallet`, `user_lvl_link`, `user_skill_progress` and `skill`; for the career lab `hiring`; for the external card and the enablers list `user_settings`; for the coupon check `user_coupon_link`; for the campus page `campus_social_link`, `campus_ig_chapter`, `user_circle_link`, `district` and `zone`; for the boards `karma_activity_log`, `district`, `zone` and `state`; and the media directory. `gta-sandshore` calls one outside URL. The media routes read and write `media_asset` (`uploads/` inserts `PENDING` rows; `complete/` sets `READY`) and lock the caller's `user` row; `resolve/` reads `media_asset` and `media_attachment`. Nothing else writes.
 
 ## Caching and freshness
 
@@ -291,6 +309,13 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 | W1-B45 | The campus page leaves out revoked Campus Lead and execom role links |
 | W1-B43 | `list-ig-top100/` is cached for 60 s |
 | W1-B31 | `enablers/` (wave 3) takes 60 requests a minute per client; Django's had no limit |
+| W5-MDA-1 | Security fix on the media file route: only regular files inside the media root are served, anything else is the JSON `404` |
+| W5-MDA-2 | A `media/` body that is not a JSON object reads as an empty one (Django answered 500) |
+| W5-MDA-3 | `complete/` refuses an expired `PENDING` upload |
+| W5-MDA-4 | `complete/` refuses a `size_bytes` beyond the column like any bad size |
+| W5-MDA-5 | `uploads/` allows at most 20 unexpired `PENDING` or `READY` uploads per user, counted under the user's row lock; the refusal is `Too many unfinished uploads. Please wait a few minutes and try again` |
+
+Other wave 5 differences, not bugs: without the media settings the `media/` routes are a JSON `404` (Django had no such state); the file route's `404` is JSON, not Django's HTML page; it answers GET and HEAD only; `..` is always refused (Django's `normpath` resolved it inside the root). The `user_cover` purpose is new (ADR 0015); its 2000-pixel limit matches the IG cover.
 
 ## Tests
 
@@ -313,3 +338,5 @@ Reads `system_setting`, `user`, `organization`, `user_role_link`, `role`, `inter
 `crates/server/tests/api/site_enablers.rs`: the seeded list against SQL written apart from the route's (order, count, keys, paging, the default page size); for throwaway accounts the exact body (picture and `null`), unverified, revoked, private, settings-less, suspended, Lead Enabler and Mentor accounts left out, a doubled link listed once, search by name and μID (a private μID not revealed), every sort, the id tie-break, paging, and a profile made private leaving at once; the 61st request from one client and another client counted apart.
 
 `crates/server/tests/api/site_jobs.rs`: listed postings against SQL (expired ones left out), key order, paging, search, every sort, and for an added posting the full eligibility answer (karma met and not met, a non-integer level rule, a missing skill by name, an other rule), anonymous and refused-token viewers. `jobs/eligibility.rs` has unit tests and property tests (eligible exactly when every rule is met; non-integer values never met).
+
+`crates/server/tests/api/media/`: `uploads.rs` (grants verified against the generated test key, key order, every refusal text, the upload rules per purpose, the quota, the user lock and a suspended caller), `internal.rs` (complete once and again, every 403, 404 and 409, expired, oversized and non-object bodies, `DELETING`; resolve with exact ids), `files.rs` (the header matrix, 304, HEAD, and traversal: `..`, `%2e%2e`, absolute, a symlink out, a directory, a missing file, `%00`), `covers.rs` (covers through a fake worker), `off.rs` (the `media/` routes absent without the settings). Unit tests: `site/src/media/internal_tests.rs`, `platform/src/media_grants_tests.rs` (the worker's own test vector, byte for byte), `media_worker_tests.rs`, `media/serve_tests.rs`, `media_attach_tests.rs`, `config_media.rs`.

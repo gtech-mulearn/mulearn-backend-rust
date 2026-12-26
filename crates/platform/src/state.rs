@@ -10,6 +10,7 @@ use crate::celery::Broker;
 use crate::config::Settings;
 use crate::django_cache::DjangoCache;
 use crate::media::MediaStore;
+use crate::media_worker::MediaWorker;
 use crate::permission::Permissions;
 use crate::token::TokenVerifier;
 use crate::webhook::Webhooks;
@@ -25,6 +26,8 @@ pub struct Core {
     pub auth: AuthService,
     /// Picture URLs.
     pub media: MediaStore,
+    /// The media worker, when all five `MEDIA_*` settings are set.
+    pub media_worker: Option<Arc<MediaWorker>>,
     /// Outbound HTTP client (connection pooling, timeouts).
     pub http: reqwest::Client,
     /// Discord sync queue.
@@ -59,6 +62,7 @@ impl Core {
             media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name)
                 .with_public_base(&settings.media_public_base_url),
             webhooks: Webhooks::start(settings.discord_webhook.clone(), http.clone()),
+            media_worker: settings.media.as_ref().map(MediaWorker::new).transpose()?.map(Arc::new),
             settings: Arc::new(settings),
             pool,
             http,

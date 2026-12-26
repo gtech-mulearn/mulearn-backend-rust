@@ -17,14 +17,14 @@ const CAMPUS_ROLE: &str = "Your campus role belongs to your current college. Ask
 const CAMPUS_ROLES: &str = "(r.title IN ('Campus Lead', 'Lead Enabler', 'Enabler') OR r.title LIKE '% CampusIGLead'
     OR r.title LIKE '% CampusIGCoLead' OR r.title LIKE '% CampusLead')";
 
-/// A user the seed gave no college membership and no campus role. Rows these
+/// A user the seed gave no organisation link and no campus role. Rows these
 /// tests write are created by the user, and the seed has none, so they never
 /// shift which user an offset names.
 async fn newcomer(pool: &MySqlPool, offset: u32) -> Fixture {
     let filter = format!(
         "u.suspended_at IS NULL AND u.suspended_by IS NULL
          AND NOT EXISTS (SELECT 1 FROM user_organization_link l JOIN organization o ON o.id = l.org_id
-                         WHERE l.user_id = u.id AND o.org_type = 'College' AND l.created_by <> u.id)
+                         WHERE l.user_id = u.id AND (o.org_type <> 'College' OR l.created_by <> u.id))
          AND NOT EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
                          WHERE rl.user_id = u.id AND rl.created_by <> u.id AND {CAMPUS_ROLES})"
     );

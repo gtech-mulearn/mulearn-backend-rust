@@ -202,14 +202,16 @@ fn dedup_titles(links: &[RoleLink]) -> Vec<&str> {
 async fn render(st: &ProfileState, u: UserCore) -> ApiResult<Response> {
     let pool = &st.core.pool;
     let media = &st.core.media;
-    let (links, orgs, igs, distribution, snap, (profile_pic, cover_pic)) = tokio::try_join!(
+    let (links, orgs, igs, distribution, snap, (profile_pic, disk_cover), mut r2_cover) = tokio::try_join!(
         async { users::role_links(pool, &u.id).await.map_err(platform::ApiError::from) },
         async { org_links(pool, &u.id).await.map_err(platform::ApiError::from) },
         async { interest_groups(pool, &u.id).await.map_err(platform::ApiError::from) },
         async { karma::distribution(pool, &u.id).await.map_err(platform::ApiError::from) },
         st.boards.get(),
         async { Ok(media.profile_and_cover(&u.id).await) },
+        crate::cover::r2_covers(&st.core, std::slice::from_ref(&u.id)),
     )?;
+    let cover_pic = r2_cover.remove(&u.id).or(disk_cover);
     let college = orgs.iter().find(|o| o.org_type == "College");
     let company = orgs.iter().find(|o| o.org_type == "Company");
     let wallet = karma::wallet_key(u.karma, u.wallet_updated, u.wallet_created);

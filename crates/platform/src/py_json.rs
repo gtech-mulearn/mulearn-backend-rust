@@ -1,6 +1,7 @@
 //! Python's `json.dumps` with its defaults, for text Django stored that
 //! way: `", "` and `": "` between items, every character outside printable
-//! ASCII escaped (`ensure_ascii`), floats as Python's `repr`.
+//! ASCII escaped (`ensure_ascii`), floats as Python's `repr`; and with
+//! `separators=(",", ":")` ([`dumps_compact`]), as signed JWT parts are.
 
 use std::fmt::Write as _;
 
@@ -16,11 +17,27 @@ use serde_json::{Number, Value};
 /// ```
 pub fn dumps(v: &Value) -> String {
     let mut out = String::new();
-    write_value(&mut out, v);
+    write_value(&mut out, v, PYTHON);
     out
 }
 
-fn write_value(out: &mut String, v: &Value) {
+/// `json.dumps(v, separators=(",", ":"))`: no spaces, still `ensure_ascii`.
+///
+/// ```
+/// use platform::py::dumps_compact;
+/// use serde_json::json;
+/// assert_eq!(dumps_compact(&json!({"kid": "k\u{e9}", "n": [1, 2]})), r#"{"kid":"k\u00e9","n":[1,2]}"#);
+/// ```
+pub fn dumps_compact(v: &Value) -> String {
+    let mut out = String::new();
+    write_value(&mut out, v, (",", ":"));
+    out
+}
+
+/// Python's default separators: between items, and after a key.
+const PYTHON: (&str, &str) = (", ", ": ");
+
+fn write_value(out: &mut String, v: &Value, seps: (&str, &str)) {
     match v {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -30,9 +47,9 @@ fn write_value(out: &mut String, v: &Value) {
             out.push('[');
             for (i, x) in items.iter().enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    out.push_str(seps.0);
                 }
-                write_value(out, x);
+                write_value(out, x, seps);
             }
             out.push(']');
         }
@@ -40,11 +57,11 @@ fn write_value(out: &mut String, v: &Value) {
             out.push('{');
             for (i, (k, x)) in map.iter().enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    out.push_str(seps.0);
                 }
                 write_str(out, k);
-                out.push_str(": ");
-                write_value(out, x);
+                out.push_str(seps.1);
+                write_value(out, x, seps);
             }
             out.push('}');
         }

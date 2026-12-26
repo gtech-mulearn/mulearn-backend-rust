@@ -14,6 +14,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
+#[path = "config_media.rs"]
+mod media;
+pub use media::{MediaSettings, worker_url_ok};
+
 /// A value that must not be printed.
 #[derive(Clone)]
 pub struct Secret(String);
@@ -77,6 +81,8 @@ pub struct Settings {
     /// Base of media-asset image links, `<base>/v1/media/<media_id>`
     /// (`MEDIA_PUBLIC_BASE_URL`, Django's setting of the same name; default empty).
     pub media_public_base_url: String,
+    /// The media worker (all five `MEDIA_*` settings); `None` when none is set.
+    pub media: Option<MediaSettings>,
     /// Public origin of the dashboard.
     pub fr_domain_name: String,
     /// Authserver origin for the login proxies.
@@ -238,6 +244,7 @@ impl Settings {
             secret_key: Secret(secret_key),
             be_domain_name: v.var_or("BE_DOMAIN_NAME", ""),
             media_public_base_url: v.var_or("MEDIA_PUBLIC_BASE_URL", ""),
+            media: media::read(&v)?,
             fr_domain_name: v.var_or("FR_DOMAIN_NAME", ""),
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
             protected_api_key: v.non_empty("PROTECTED_API_KEY").map(Secret),

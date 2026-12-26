@@ -63,7 +63,7 @@ Sub-wave 4d ported the routes waves 0 to 3 had left on Django; they sit in their
 | GET, POST | `dashboard/profile/userterm-approved/{muid}/` | owner: the caller's own muid, any other is 403 | No (wave 4d) |
 | GET | `dashboard/profile/user-preferences/` | owner | No (wave 4d); `PATCH` answers 405 (W2-REG-1) |
 
-The terms row is two operations. `cover-pic/` is served but nginx keeps it on Django until covers move to R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)).
+The terms row is two operations. `cover-pic/` is served, and with the media worker set it stores covers in R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md), wave 5); nginx keeps it on Django until the owner switches it.
 
 ### Catalog (wave 1, 15)
 
@@ -581,7 +581,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | hackathon | Admins. Organiser links only filter lists. |
 | notification, push | Own data needs a login. Broadcasts, campaigns and the activity log need the Push Notifications capability; push config needs Admins. |
 | muComics | Reading needs a login. Genre and comic create: Admins. Edit: the creator or an editor contributor. Delete, publish and archive: the creator. Comment moderation: Comic Admin. Ported to Rust ([comics](../modules/comics/README.md)): Admins also pass the creator-only steps and moderate (H-Q4, H-Q5). |
-| media | Upload grants follow the upload purpose's rule. The internal endpoints need the media service key. |
+| media | Upload grants follow the upload purpose's rule: an IG image needs the IG editor check for its group, or `ig.manage`/`ig.request` everywhere without a target; `user_cover` is the caller's own. The internal endpoints need the media service key. Ported in wave 5 (`crates/site/src/media/`). |
 | dashboard/user | Admin tools: Admins. Org-link verification: Admins, or a Campus Lead for their own college. Self-service needs a login. Search, forgot-password and reset-password are public. |
 | dashboard/roles | Admins. Grants, verification and removal never act on the caller's own links. |
 | dashboard/dynamic_management | Admins. The dropdowns need a login. |

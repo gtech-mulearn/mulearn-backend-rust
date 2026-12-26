@@ -22,26 +22,87 @@ use sqlx::MySqlConnection;
 use crate::sql::{Arg, query_as_in, query_in};
 use crate::time::now_micros;
 
-/// What a slot holds (Django `utils/media_purposes.py`).
+/// Who may upload for a purpose (Django `Purpose.can_upload`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UploadRule {
+    /// An interest group's editors; for a new group, whoever may create or
+    /// request one (Django `_can_upload_ig_image`).
+    IgImage,
+    /// The signed-in user, for their own record only.
+    Owner,
+}
+
+/// What can be uploaded for a slot and what the slot holds (Django
+/// `utils/media_purposes.py`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Purpose {
     /// The purpose an upload was made for.
     pub name: &'static str,
+    /// Storage folder; objects are `<folder>/<uuid>.webp`.
+    pub folder: &'static str,
     /// `media_attachment.target_type` of the records.
     pub target_type: &'static str,
     /// `media_attachment.role` of the slot.
     pub role: &'static str,
     /// 1 for a single image; more for an ordered list.
     pub max_count: usize,
+    /// The largest original file the worker takes.
+    pub max_bytes: u64,
+    /// The stored image is scaled down to fit this many pixels a side.
+    pub max_dimension: u32,
+    /// Who may upload.
+    pub rule: UploadRule,
 }
 
-/// An interest group's cover.
-pub const IG_COVER: Purpose = Purpose { name: "ig_cover", target_type: "interest_group", role: "cover", max_count: 1 };
-/// An interest group's icon.
-pub const IG_ICON: Purpose = Purpose { name: "ig_icon", target_type: "interest_group", role: "icon", max_count: 1 };
+const MIB: u64 = 1024 * 1024;
 
-const PREFIX: &str = "med_";
-const ID_LENGTH: usize = 22;
+/// An interest group's cover.
+pub const IG_COVER: Purpose = Purpose {
+    name: "ig_cover",
+    folder: "interest_group/cover",
+    target_type: "interest_group",
+    role: "cover",
+    max_count: 1,
+    max_bytes: 5 * MIB,
+    max_dimension: 2000,
+    rule: UploadRule::IgImage,
+};
+/// An interest group's icon.
+pub const IG_ICON: Purpose = Purpose {
+    name: "ig_icon",
+    folder: "interest_group/icon",
+    target_type: "interest_group",
+    role: "icon",
+    max_count: 1,
+    max_bytes: 5 * MIB,
+    max_dimension: 512,
+    rule: UploadRule::IgImage,
+};
+/// A user's profile cover (ADR 0015).
+pub const USER_COVER: Purpose = Purpose {
+    name: "user_cover",
+    folder: "user/cover",
+    target_type: "user",
+    role: "cover",
+    max_count: 1,
+    max_bytes: 5 * MIB,
+    max_dimension: 2000,
+    rule: UploadRule::Owner,
+};
+
+/// Every purpose.
+pub static PURPOSES: [Purpose; 3] = [IG_COVER, IG_ICON, USER_COVER];
+
+/// The purpose called `name` (Django `get_purpose`).
+///
+/// ```
+/// use platform::media_attach::{USER_COVER, purpose};
+/// assert_eq!(purpose("user_cover"), Some(&USER_COVER));
+/// assert_eq!(purpose("User_cover"), None);
+/// ```
+pub fn purpose(name: &str) -> Option<&'static Purpose> {
+    PURPOSES.iter().find(|p| p.name == name)
+}
 
 /// Whether `value` is a media id: `med_` and 22 ASCII letters or digits.
 ///
@@ -52,9 +113,7 @@ const ID_LENGTH: usize = 22;
 /// assert!(!is_media_id("med_lm2WnBuLafi7hcm0OZW6Q-") && !is_media_id("med_lm2WnBuLafi7hcm0OZW6Qé"));
 /// ```
 pub fn is_media_id(value: &str) -> bool {
-    value
-        .strip_prefix(PREFIX)
-        .is_some_and(|rest| rest.len() == ID_LENGTH && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
+    crate::media_grants::is_id(value, crate::media_grants::MEDIA_ID_PREFIX)
 }
 
 /// The media ids a client sent for one slot, checked for shape: a single
@@ -162,12 +221,9 @@ pub async fn set(
             return Err(AttachError::Refused(why.to_owned()));
         }
     }
-    let removed: Vec<&(i64, String, i32)> = current.iter().filter(|(_, m, _)| !ids.contains(m)).collect();
-    if !removed.is_empty() {
-        let rows: Vec<String> = removed.iter().map(|(id, _, _)| id.to_string()).collect();
-        query_in("DELETE FROM media_attachment WHERE id IN ({ids})", &[], &rows).execute(&mut *conn).await?;
-        release_unused(conn, removed.iter().map(|(_, m, _)| m.as_str()).collect(), user_id, now).await?;
-    }
+    let removed: Vec<(i64, String)> =
+        current.iter().filter(|(_, m, _)| !ids.contains(m)).map(|(id, m, _)| (*id, m.clone())).collect();
+    detach(conn, &removed, user_id, now).await?;
     for (order, id) in (0_i32..).zip(&ids) {
         if let Some(&(row, was)) = held.get(id.as_str()) {
             if was != order {
@@ -211,15 +267,84 @@ pub async fn clear(conn: &mut MySqlConnection, target_type: &str, target_id: &st
             .bind(target_id)
             .fetch_all(&mut *conn)
             .await?;
+    detach(conn, &rows, user_id, now_micros()).await.map(|_| ())
+}
+
+/// Detaches the images of one slot of a record; whether it held any.
+pub async fn clear_slot(
+    conn: &mut MySqlConnection,
+    purpose: &Purpose,
+    target_id: &str,
+    user_id: &str,
+) -> sqlx::Result<bool> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, media_id FROM media_attachment WHERE target_type = ? AND target_id = ? AND role = ? FOR UPDATE",
+    )
+    .bind(purpose.target_type)
+    .bind(target_id)
+    .bind(purpose.role)
+    .fetch_all(&mut *conn)
+    .await?;
+    detach(conn, &rows, user_id, now_micros()).await
+}
+
+/// Turns the images of one slot of a record private, so `resolve/` stops
+/// naming them; they stay attached, so support can bring them back
+/// (ADR 0012). How many were public.
+pub async fn hide_slot(
+    conn: &mut MySqlConnection,
+    purpose: &Purpose,
+    target_id: &str,
+    user_id: &str,
+) -> sqlx::Result<u64> {
+    let done = sqlx::query(
+        "UPDATE media_asset a JOIN media_attachment t ON t.media_id = a.id
+            SET a.visibility = 'PRIVATE', a.updated_by = ?, a.updated_at = ?
+          WHERE t.target_type = ? AND t.target_id = ? AND t.role = ? AND a.visibility = 'PUBLIC'",
+    )
+    .bind(user_id)
+    .bind(now_micros())
+    .bind(purpose.target_type)
+    .bind(target_id)
+    .bind(purpose.role)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// The first image of the slot of `purpose` on each of `target_ids`
+/// (target id to media id), in one query.
+pub async fn first_images<'c, E>(
+    executor: E,
+    purpose: &Purpose,
+    target_ids: &[String],
+) -> sqlx::Result<HashMap<String, String>>
+where
+    E: sqlx::Executor<'c, Database = sqlx::MySql>,
+{
+    let sql = "SELECT target_id, media_id FROM media_attachment
+               WHERE target_type = ? AND role = ? AND target_id IN ({ids}) ORDER BY sort_order DESC, id DESC";
+    let before = [Arg::Str(purpose.target_type.to_owned()), Arg::Str(purpose.role.to_owned())];
+    let rows: Vec<(String, String)> = crate::sql::fetch_in(executor, sql, &before, target_ids).await?;
+    // Rows come last image first; collecting keeps the last row per target.
+    Ok(rows.into_iter().collect())
+}
+
+/// Removes the attachment rows `rows` (id, media id) and releases the
+/// assets nothing uses any more; whether there were any.
+async fn detach(
+    conn: &mut MySqlConnection,
+    rows: &[(i64, String)],
+    user_id: &str,
+    now: NaiveDateTime,
+) -> sqlx::Result<bool> {
     if rows.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
-    sqlx::query("DELETE FROM media_attachment WHERE target_type = ? AND target_id = ?")
-        .bind(target_type)
-        .bind(target_id)
-        .execute(&mut *conn)
-        .await?;
-    release_unused(conn, rows.iter().map(|(_, m)| m.as_str()).collect(), user_id, now_micros()).await
+    let ids: Vec<String> = rows.iter().map(|(id, _)| id.to_string()).collect();
+    query_in("DELETE FROM media_attachment WHERE id IN ({ids})", &[], &ids).execute(&mut *conn).await?;
+    release_unused(conn, rows.iter().map(|(_, m)| m.as_str()).collect(), user_id, now).await?;
+    Ok(true)
 }
 
 /// The assets of `ids`, locked, by id.
@@ -248,69 +373,5 @@ async fn release_unused(
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    const ID: &str = "med_lm2WnBuLafi7hcm0OZW6Qt";
-    const LIST: Purpose = Purpose { name: "gallery", target_type: "t", role: "r", max_count: 2 };
-
-    fn asset(purpose: &str, owner: &str, status: &str, expires: Option<NaiveDateTime>) -> Asset {
-        Asset {
-            id: ID.into(),
-            purpose: purpose.into(),
-            owner_id: Some(owner.into()),
-            status: status.into(),
-            expires_at: expires,
-        }
-    }
-
-    #[test]
-    fn list_slots_take_lists_up_to_their_size() {
-        let other = "med_AAAAAAAAAAAAAAAAAAAAAA";
-        assert_eq!(parse_media_ids(&json!([ID, other]), &LIST), Ok(vec![ID.to_owned(), other.to_owned()]));
-        assert_eq!(parse_media_ids(&json!([]), &LIST), Ok(vec![]));
-        assert_eq!(parse_media_ids(&json!(ID), &LIST), Err("Expected a list of media ids for gallery".into()));
-        assert_eq!(
-            parse_media_ids(&json!([ID, other, ID]), &LIST),
-            Err("At most 2 image(s) allowed for gallery".into())
-        );
-        assert_eq!(parse_media_ids(&json!([ID, ID]), &LIST), Err("The same image is listed twice".into()));
-        assert_eq!(parse_media_ids(&json!([ID, 5]), &LIST), Err("Invalid media id".into()));
-        assert_eq!(
-            parse_media_ids(&json!([ID]), &IG_ICON),
-            Err("Invalid media id".into()),
-            "a single slot takes no list"
-        );
-    }
-
-    #[test]
-    fn new_images_must_be_the_callers_finished_uploads() {
-        let now = now_micros();
-        let later = now + chrono::Duration::hours(1);
-        let check = |a: Option<&Asset>| refusal(a, &IG_COVER, "u-1", now);
-        assert_eq!(check(None), Some("Image not found. Please upload it again"));
-        assert_eq!(
-            check(Some(&asset("ig_icon", "u-1", "READY", None))),
-            Some("Image not found. Please upload it again")
-        );
-        assert_eq!(
-            check(Some(&asset("ig_cover", "u-2", "READY", None))),
-            Some("This image was uploaded by another user")
-        );
-        assert_eq!(
-            check(Some(&asset("ig_cover", "u-1", "PENDING", None))),
-            Some("This image has not finished uploading")
-        );
-        assert_eq!(
-            check(Some(&asset("ig_cover", "u-1", "ATTACHED", None))),
-            Some("This image is already used elsewhere. Please upload it again")
-        );
-        let expired = Some("This upload has expired. Please upload the image again");
-        assert_eq!(check(Some(&asset("ig_cover", "u-1", "READY", Some(now)))), expired);
-        assert_eq!(check(Some(&asset("ig_cover", "u-1", "DELETING", None))), expired);
-        assert_eq!(check(Some(&asset("ig_cover", "u-1", "READY", Some(later)))), None);
-        assert_eq!(check(Some(&asset("ig_cover", "u-1", "READY", None))), None);
-    }
-}
+#[path = "media_attach_tests.rs"]
+mod tests;

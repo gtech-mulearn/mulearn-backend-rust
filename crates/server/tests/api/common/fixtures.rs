@@ -68,8 +68,9 @@ pub fn run_start() -> chrono::NaiveDateTime {
     *START
 }
 
-/// The accounts a fixture may be: those older than [`run_start`].
-pub const SEEDED: &str = "u.created_at < ?";
+/// The accounts a fixture may be: those older than [`run_start`], but no
+/// [`throwaway`] a killed run left behind (it may still hold that run's roles).
+pub const SEEDED: &str = "u.created_at < ? AND u.muid NOT LIKE 'rs-tmp-%'";
 
 static ACCOUNTS: RwLock<()> = RwLock::const_new(());
 

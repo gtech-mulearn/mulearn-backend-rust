@@ -1,11 +1,12 @@
-//! Socials award and take back karma; cover pictures are validated,
-//! replaced, and refused when too large.
+//! Socials award and take back karma; cover pictures on disk (no media
+//! worker) are validated, replaced, and refused when too large.
 
 use axum::body::Body;
 use serde_json::{Value, json};
 
 use super::P;
 use crate::common::{Fixture, PNG, PUBLIC, TestApp, multipart, pick, request, token};
+use crate::media::off::disk_only;
 
 async fn wallet(t: &TestApp, user: &Fixture) -> i64 {
     sqlx::query_scalar::<_, i64>("SELECT CAST(karma AS SIGNED) FROM wallet WHERE user_id = ?")
@@ -59,7 +60,7 @@ async fn socials_award_and_take_back_karma() {
 
 #[tokio::test]
 async fn cover_pictures_are_validated_and_replaced() {
-    let Some(t) = TestApp::start().await else { return };
+    let Some(t) = disk_only().await else { return };
     let user = pick(&t.pool, PUBLIC, 505).await;
     let tok = token(&user);
     let path = format!("{P}/cover-pic/");
@@ -91,7 +92,7 @@ async fn cover_pictures_are_validated_and_replaced() {
 
 #[tokio::test]
 async fn oversized_covers_are_refused() {
-    let Some(t) = TestApp::start().await else { return };
+    let Some(t) = disk_only().await else { return };
     let user = pick(&t.pool, PUBLIC, 507).await;
     let mut big = PNG.to_vec();
     big.resize(5 * 1024 * 1024 + 1, 0);

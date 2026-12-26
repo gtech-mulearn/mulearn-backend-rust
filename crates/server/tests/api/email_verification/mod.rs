@@ -10,7 +10,7 @@ use email_verification::errors::Code;
 use serde_json::Value;
 use sqlx::MySqlPool;
 
-use crate::common::{CACHE, Res, wait_for_mail};
+use crate::common::{Res, cache, wait_for_mail};
 
 /// The account routes' prefix (under `/api/v1/`).
 pub const V: &str = "email-verification";
@@ -47,7 +47,7 @@ pub fn fresh_email(tag: &str) -> String {
 
 /// A connection to the test apps' Redis.
 pub async fn redis() -> redis::aio::MultiplexedConnection {
-    redis::Client::open(CACHE).unwrap().get_multiplexed_async_connection().await.unwrap()
+    redis::Client::open(cache()).unwrap().get_multiplexed_async_connection().await.unwrap()
 }
 
 /// Whether Redis holds `key`.

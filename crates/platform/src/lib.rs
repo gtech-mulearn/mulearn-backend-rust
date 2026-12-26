@@ -18,6 +18,8 @@
 //!   Django password hashes, Discord sync queue, datetime text; [`dateparse`]: Django's ISO date filters.
 //! * [`qr`] and [`png`]: QR codes drawn as PNG images in memory; [`pdf`]: one-page PDF documents in memory.
 //! * [`fcm`]: Firebase Cloud Messaging sends (HTTP v1), credentials read on first use.
+//! * [`media_attach`], [`media_grants`] and [`media_worker`]: uploads through the media worker (ADR 0015):
+//!   slots, signed grants, the worker link.
 //! * [`wallet`]: the one writer of wallet karma, in the caller's transaction.
 //! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
 //!   deadlines, metrics, health probes, logs.
@@ -45,6 +47,8 @@ pub mod jobs;
 pub mod json_text;
 pub mod media;
 pub mod media_attach;
+pub mod media_grants;
+pub mod media_worker;
 pub mod memo;
 pub mod paged;
 pub mod pagination;

@@ -43,7 +43,7 @@ Routes are relative to `/api/v1/`. The access words (public, login, owner, publi
 
 The rank, percentile and karma breakdown on profiles are built by `karma.rs`, which has no routes of its own: see [karma.md](karma.md).
 
-The three `cover-pic/` operations are ported and tested, but nginx keeps sending them to Django until covers move to the R2 media worker ([ADR 0015](../../adr/0015-covers-move-to-r2-media-worker.md)).
+The three `cover-pic/` operations are ported and tested; with the media worker set they store covers in R2 ([ADR 0015](../../adr/0015-covers-move-to-r2-media-worker.md)). nginx keeps sending them to Django until the owner switches them.
 
 No route is gated by a role. Roles change the content of some answers only (profiles, rank, the karma breakdown), and `PATCH ig-edit/` writes role links. Each page has a **Roles** section. The role catalogue is in [roles/](../../roles/README.md).
 
@@ -73,7 +73,7 @@ All in `crates/profile/src/`.
 | `socials.rs` | `GET socials/`, `GET socials/{muid}/`, `PUT socials/edit/` and the 20-karma award for a first link (through `tasks::karma`). |
 | `interests.rs` | `GET ig-edit/` and `PATCH ig-edit/`: learner interest groups and the role links named after them. |
 | `feed.rs` | `GET karma-feed/`: last month's top user and top college. |
-| `cover.rs` | `GET`, `POST`, `DELETE cover-pic/`: the cover file on disk. |
+| `cover.rs` | `GET`, `POST`, `DELETE cover-pic/`: the cover in R2 through the media worker, or the file on disk without it. |
 | `share.rs` | `GET share-user-profile/`, `GET` and `PUT share-user-profile/{uuid}/`, `GET qrcode-get/{uuid}/`. |
 | `card.rs` | `GET rank/{muid}/` and `GET permute/{muid}/`. |
 | `terms.rs` | `GET` and `POST userterm-approved/{muid}/`, `GET user-preferences/`. |

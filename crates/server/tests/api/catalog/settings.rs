@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use super::settings_lock;
-use crate::common::{CACHE, TestApp, admin, someone, token};
+use crate::common::{TestApp, admin, cache, someone, token};
 
 const P: &str = "dashboard/feature";
 
@@ -174,7 +174,7 @@ async fn app_versions_save_checked_changes_and_drop_djangos_generation() {
 
     // A save: only changed values are written and audited; Django's cached
     // answer moves to a new generation.
-    let mut cache = redis::Client::open(CACHE).unwrap().get_multiplexed_async_connection().await.unwrap();
+    let mut cache = redis::Client::open(cache()).unwrap().get_multiplexed_async_connection().await.unwrap();
     let generation = platform::django_cache::DjangoCache::key("app:version:generation");
     let _: () = redis::cmd("SET").arg(&generation).arg("old").query_async(&mut cache).await.unwrap();
     sqlx::query("DELETE FROM system_setting WHERE `key` = 'app_ios_store_url'").execute(pool).await.unwrap();
