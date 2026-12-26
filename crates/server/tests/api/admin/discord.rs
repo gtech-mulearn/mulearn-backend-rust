@@ -92,7 +92,8 @@ async fn pending_counts_cover_the_whole_log_or_one_utc_day() {
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(&day).bind(&day).fetch_one(r.pool()).await.unwrap();
         json!({"peer_pending": p, "appraise_pending": a})
     };
-    let answer = |query: String| async move { ((), r.get(&format!("{BASE}/pendingcounts/{query}")).await.ok().clone()) };
+    let answer =
+        |query: String| async move { ((), r.get(&format!("{BASE}/pendingcounts/{query}")).await.ok().clone()) };
     settled(|| counts("? IS NULL OR ? IS NULL", None), || answer(String::new())).await;
     settled(|| counts("? IS NULL OR ? IS NULL", None), || answer("?date=".into())).await;
     // The busiest seeded day, so the count is not zero.
@@ -121,15 +122,21 @@ async fn pending_counts_cover_the_whole_log_or_one_utc_day() {
 #[tokio::test]
 async fn the_leaderboard_counts_approvals_per_approver() {
     let Some(s) = Staff::start().await else { return };
-    for (option, column) in [("", "peer_approved_by"), ("option=peer", "peer_approved_by"), ("option=appraiser", "appraiser_approved_by")] {
+    for (option, column) in
+        [("", "peer_approved_by"), ("option=peer", "peer_approved_by"), ("option=appraiser", "appraiser_approved_by")]
+    {
         let expected = || async {
             let sql = format!(
                 "SELECT MIN(u.full_name), COUNT(*), MIN(u.muid) FROM karma_activity_log k JOIN `user` u ON u.id = k.{column}
                  WHERE k.{column} IS NOT NULL AND k.{column} <> '' GROUP BY k.{column}
                  ORDER BY COUNT(*) DESC, MIN(u.full_name), MIN(u.muid), k.{column} LIMIT 5"
             );
-            let rows: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(s.pool()).await.unwrap();
-            let rows: Vec<_> = rows.into_iter().map(|(name, count, muid)| json!({"name": name, "count": count, "muid": muid})).collect();
+            let rows: Vec<(String, i64, String)> =
+                sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(s.pool()).await.unwrap();
+            let rows: Vec<_> = rows
+                .into_iter()
+                .map(|(name, count, muid)| json!({"name": name, "count": count, "muid": muid}))
+                .collect();
             let sql = format!(
                 "SELECT COUNT(DISTINCT k.{column}) FROM karma_activity_log k JOIN `user` u ON u.id = k.{column}
                  WHERE k.{column} IS NOT NULL AND k.{column} <> ''"

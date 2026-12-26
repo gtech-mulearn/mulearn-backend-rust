@@ -28,7 +28,10 @@ async fn grant(s: &Staff, table: &str, field: &str, kind: &str, target: &str) ->
     let (sql, column) = if table == "dynamic-role" {
         ("SELECT id FROM dynamic_role WHERE type = ? AND role = ?", target.to_owned())
     } else {
-        ("SELECT d.id FROM dynamic_user d JOIN `user` u ON u.id = d.user_id WHERE d.type = ? AND u.muid = ?", target.to_owned())
+        (
+            "SELECT d.id FROM dynamic_user d JOIN `user` u ON u.id = d.user_id WHERE d.type = ? AND u.muid = ?",
+            target.to_owned(),
+        )
     };
     sqlx::query_scalar(sql).bind(kind).bind(column).fetch_one(s.pool()).await.unwrap()
 }
@@ -57,7 +60,10 @@ async fn the_role_list_groups_grants_by_type_searched_sorted_and_paged() {
         members(&res, "Dynamic Type", "roles", "role", &prefix),
         [json!({"id": ga, "role": format!("{prefix}-a")}), json!({"id": gb, "role": format!("{prefix}-b")})]
     );
-    assert_eq!(members(&res, "Manage Locations", "roles", "role", &prefix), [json!({"id": gc, "role": format!("{prefix}-c")})]);
+    assert_eq!(
+        members(&res, "Manage Locations", "roles", "role", &prefix),
+        [json!({"id": gc, "role": format!("{prefix}-c")})]
+    );
 
     assert_eq!(types(&list("&sortBy=-type").await), ["Manage Locations", "Dynamic Type"]);
     assert_eq!(types(&list("&sortBy=role").await), ["Dynamic Type", "Manage Locations"]);
@@ -90,9 +96,7 @@ async fn the_user_list_filters_by_type_and_keeps_suspended_accounts() {
     let res = s.get(&format!("{BASE}/dynamic-user/?search={prefix}")).await.ok().clone();
     assert_eq!(types(&res), ["Dynamic Type", "Manage Locations"]);
     let email = |u: &crate::common::Fixture| u.muid.replace("@mulearn", "@example.com");
-    let member = |g: &str, u: &crate::common::Fixture, name: &str| {
-        json!({"dynamic_user_id": g, "user_id": u.id, "full_name": format!("{prefix}-{name}"), "muid": u.muid, "email": email(u)})
-    };
+    let member = |g: &str, u: &crate::common::Fixture, name: &str| json!({"dynamic_user_id": g, "user_id": u.id, "full_name": format!("{prefix}-{name}"), "muid": u.muid, "email": email(u)});
     assert_eq!(
         members(&res, "Manage Locations", "users", "full_name", &prefix),
         [member(&ga, &a, "a"), member(&gb, &b, "b"), member(&gc, &c, "c")]

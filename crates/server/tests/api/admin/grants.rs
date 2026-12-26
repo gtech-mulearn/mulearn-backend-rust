@@ -32,7 +32,8 @@ async fn a_role_grant_is_created_repointed_and_revoked_with_audit_rows() {
     );
     let id = grant_id(&s, "dynamic_role", "role", &first).await.unwrap();
     // The same grant again, through the other create path.
-    let again = s.send("POST", &format!("{BASE}/dynamic-role/"), &json!({"type": kind::DYNAMIC_TYPE, "role": first})).await;
+    let again =
+        s.send("POST", &format!("{BASE}/dynamic-role/"), &json!({"type": kind::DYNAMIC_TYPE, "role": first})).await;
     assert_message(&again, &json!({"general": [], "non_field_errors": ["Dynamic Role already exists"]}));
 
     let res = s.send("PATCH", &format!("{BASE}/dynamic-role/update/{id}/"), &json!({"new_role": second})).await;
@@ -69,12 +70,21 @@ async fn a_create_reports_every_field_in_djangos_words_and_writes_nothing() {
     let role = s.role(&format!("rs-adm-e-{}", &s.admin.id[..8])).await;
     let path = format!("{BASE}/dynamic-role/");
     let cases = [
-        (json!({}), json!({"type": ["type field must not be left blank."], "role": ["role field must not be left blank."]})),
+        (
+            json!({}),
+            json!({"type": ["type field must not be left blank."], "role": ["role field must not be left blank."]}),
+        ),
         // The role is checked even though the type already failed.
-        (json!({"type": "", "role": "nope"}), json!({"type": ["This field may not be blank."], "role": ["Enter a valid role"]})),
+        (
+            json!({"type": "", "role": "nope"}),
+            json!({"type": ["This field may not be blank."], "role": ["Enter a valid role"]}),
+        ),
         (json!({"type": null, "role": role}), json!({"type": ["This field may not be null."]})),
         (json!({"type": "dynamic type", "role": role}), json!({"type": ["Enter a valid type"]})),
-        (json!({"type": "dynamic type", "role": "nope"}), json!({"type": ["Enter a valid type"], "role": ["Enter a valid role"]})),
+        (
+            json!({"type": "dynamic type", "role": "nope"}),
+            json!({"type": ["Enter a valid type"], "role": ["Enter a valid role"]}),
+        ),
         (json!({"type": "Dynamic Type", "role": role, "is_admin": true}), json!({"is_admin": ["Unknown field."]})),
         // W5-DYN-1.
         (
@@ -118,8 +128,11 @@ async fn a_user_grant_names_the_account_and_opens_its_pages_until_revoked() {
     let id = grant_id(&s, "dynamic_user", "user_id", &first.id).await.unwrap();
 
     // By email this time: the same account, so a duplicate.
-    let email: String = sqlx::query_scalar("SELECT email FROM `user` WHERE id = ?").bind(&first.id).fetch_one(s.pool()).await.unwrap();
-    let dup = s.send("POST", &format!("{BASE}/dynamic-user/"), &json!({"type": kind::DISCORD_MODERATION, "user": email})).await;
+    let email: String =
+        sqlx::query_scalar("SELECT email FROM `user` WHERE id = ?").bind(&first.id).fetch_one(s.pool()).await.unwrap();
+    let dup = s
+        .send("POST", &format!("{BASE}/dynamic-user/"), &json!({"type": kind::DISCORD_MODERATION, "user": email}))
+        .await;
     assert_message(&dup, &json!({"general": [], "non_field_errors": ["Dynamic User already exists"]}));
     for user in ["nobody@nowhere.test", gone.muid.as_str()] {
         let res = s.send("POST", &format!("{BASE}/dynamic-user/"), &json!({"type": "Campus", "user": user})).await;
@@ -143,7 +156,8 @@ async fn a_user_grant_names_the_account_and_opens_its_pages_until_revoked() {
     assert_eq!(res.general(), Some("Dynamic User successfully deleted"));
     assert_eq!(s.t.get(pending, Some(&tok(&second))).await.status, StatusCode::FORBIDDEN);
     s.send("DELETE", &format!("{BASE}/dynamic-user/delete/{id}/"), &json!({})).await.assert_bad("Invalid Dynamic User");
-    let subjects: Vec<_> = s.audits("CAPABILITY_GRANT", &id).await.into_iter().map(|(_, subject, ..)| subject).collect();
+    let subjects: Vec<_> =
+        s.audits("CAPABILITY_GRANT", &id).await.into_iter().map(|(_, subject, ..)| subject).collect();
     assert_eq!(subjects, [Some(first.id.clone())]);
     s.finish().await;
 }
@@ -158,7 +172,8 @@ async fn only_admins_manage_grants_and_read_the_dropdowns() {
     for path in ["types/", "roles/", "dynamic-role/", "dynamic-user/create/"] {
         assert_eq!(s.t.get(&format!("{BASE}/{path}"), Some(&ft)).await.status, StatusCode::FORBIDDEN, "{path}");
     }
-    let res = s.t.json("POST", &format!("{BASE}/dynamic-role/"), Some(&ft), &json!({"type": "Campus", "role": role})).await;
+    let res =
+        s.t.json("POST", &format!("{BASE}/dynamic-role/"), Some(&ft), &json!({"type": "Campus", "role": role})).await;
     assert_eq!(res.status, StatusCode::FORBIDDEN);
     assert_eq!(s.t.get(&format!("{BASE}/types/"), None).await.status, StatusCode::FORBIDDEN);
 

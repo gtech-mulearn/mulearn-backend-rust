@@ -95,7 +95,8 @@ fn grant_routes() -> Router<AdminState> {
                 patch(write::repoint_user).delete(write::revoke_user),
             );
     }
-    r.route(&format!("{DYNAMIC}/types/"), get(dropdown::types)).route(&format!("{DYNAMIC}/roles/"), get(dropdown::roles))
+    r.route(&format!("{DYNAMIC}/types/"), get(dropdown::types))
+        .route(&format!("{DYNAMIC}/roles/"), get(dropdown::roles))
 }
 
 /// The error log routes; `graph/` and `tab/` win over `{log_name}/`.

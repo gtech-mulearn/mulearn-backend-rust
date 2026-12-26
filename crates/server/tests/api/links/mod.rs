@@ -37,12 +37,21 @@ pub async fn create(s: &Staff, body: &Value) -> Res {
 
 /// The id of the link holding `short`, if any.
 pub async fn link_id(pool: &MySqlPool, short: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT id FROM url_shortener WHERE short_url = ?").bind(short).fetch_optional(pool).await.unwrap()
+    sqlx::query_scalar("SELECT id FROM url_shortener WHERE short_url = ?")
+        .bind(short)
+        .fetch_optional(pool)
+        .await
+        .unwrap()
 }
 
 /// A link stored directly (bypassing the checks), made and last edited by
 /// `by` at the given times: its id.
-pub async fn stored(pool: &MySqlPool, by: &str, (title, short, long): (&str, &str, &str), times: (&str, &str)) -> String {
+pub async fn stored(
+    pool: &MySqlPool,
+    by: &str,
+    (title, short, long): (&str, &str, &str),
+    times: (&str, &str),
+) -> String {
     let id = uuid::Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO url_shortener (id, title, short_url, long_url, updated_by, updated_at, created_by, created_at)

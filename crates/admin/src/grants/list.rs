@@ -72,7 +72,12 @@ impl Groups {
 
     /// The types on the requested page and the pagination object: one count
     /// and one page query.
-    async fn page(&self, pool: &MySqlPool, raw: Option<&str>, filter: &Where) -> sqlx::Result<(Vec<String>, Pagination)> {
+    async fn page(
+        &self,
+        pool: &MySqlPool,
+        raw: Option<&str>,
+        filter: &Where,
+    ) -> sqlx::Result<(Vec<String>, Pagination)> {
         let sql = format!("SELECT COUNT(DISTINCT d.type) {} WHERE {}", self.from, filter.sql());
         let count: i64 = bind_args!(sqlx::query_scalar(AssertSqlSafe(sql)), filter.args()).fetch_one(pool).await?;
         let (range, pagination) = page_window(usize::try_from(count).unwrap_or(0), &PageQuery::parse(raw));

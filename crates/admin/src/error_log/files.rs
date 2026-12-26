@@ -188,7 +188,11 @@ mod tests {
         let filler = "x".repeat(100);
         let mut text = String::new();
         for i in 0..1000 {
-            writeln!(text, "{filler} {i}\n{{\n    \"secret\": {{\n        \"a\": \"s{i}\"\n    }},\n    \"otp\": 12\n}}").unwrap();
+            writeln!(
+                text,
+                "{filler} {i}\n{{\n    \"secret\": {{\n        \"a\": \"s{i}\"\n    }},\n    \"otp\": 12\n}}"
+            )
+            .unwrap();
         }
         std::fs::write(&path, &text).unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::channel(10_000);

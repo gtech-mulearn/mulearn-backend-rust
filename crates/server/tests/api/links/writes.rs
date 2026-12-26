@@ -31,10 +31,16 @@ async fn a_link_is_created_edited_and_deleted_with_audit_rows() {
     assert_eq!(res.general(), Some("Url created successfully."));
     assert_eq!(res.ok(), &json!({}));
     let id = link_id(s.pool(), &one).await.unwrap();
-    assert_eq!(row(s.pool(), &id).await, Some(("Week 1".into(), one.clone(), "https://mulearn.org/a".into(), s.admin.id.clone())));
+    assert_eq!(
+        row(s.pool(), &id).await,
+        Some(("Week 1".into(), one.clone(), "https://mulearn.org/a".into(), s.admin.id.clone()))
+    );
     let a = s.admin.id.clone();
     let data = |title: &str, short: &str, long: &str| json!({"title": title, "short_url": short, "long_url": long});
-    assert_eq!(s.audits("SHORT_LINK_CREATE", &id).await, [(a.clone(), None, json!(null), data("Week 1", &one, "https://mulearn.org/a"))]);
+    assert_eq!(
+        s.audits("SHORT_LINK_CREATE", &id).await,
+        [(a.clone(), None, json!(null), data("Week 1", &one, "https://mulearn.org/a"))]
+    );
 
     // The alias, with title and target left out: both stored empty.
     s.send("POST", &format!("{BASE}/list/"), &json!({"short_url": two})).await.ok();
@@ -45,22 +51,38 @@ async fn a_link_is_created_edited_and_deleted_with_audit_rows() {
     let editor = s.user("lke", "Editor", Some("Admins")).await;
     let et = crate::common::token(&editor);
     let renamed = format!("rs-l3-{tag}");
-    let res = s.t.json("PUT", &format!("{BASE}/edit/{id}/"), Some(&et), &json!({"title": "Week 2", "short_url": renamed})).await;
+    let res =
+        s.t.json("PUT", &format!("{BASE}/edit/{id}/"), Some(&et), &json!({"title": "Week 2", "short_url": renamed}))
+            .await;
     assert_eq!(res.general(), Some("Url Edited Successfully"));
     res.ok();
-    assert_eq!(row(s.pool(), &id).await, Some(("Week 2".into(), renamed.clone(), "https://mulearn.org/a".into(), editor.id.clone())));
+    assert_eq!(
+        row(s.pool(), &id).await,
+        Some(("Week 2".into(), renamed.clone(), "https://mulearn.org/a".into(), editor.id.clone()))
+    );
     assert_eq!(
         s.audits("SHORT_LINK_UPDATE", &id).await,
-        [(editor.id.clone(), None, data("Week 1", &one, "https://mulearn.org/a"), data("Week 2", &renamed, "https://mulearn.org/a"))]
+        [(
+            editor.id.clone(),
+            None,
+            data("Week 1", &one, "https://mulearn.org/a"),
+            data("Week 2", &renamed, "https://mulearn.org/a")
+        )]
     );
     // The alias path, the id in capitals: the target changes, the rest stays.
     let upper = id.to_uppercase();
-    s.send("PUT", &format!("{BASE}/delete/{upper}/"), &json!({"short_url": renamed, "long_url": "http://x.org/b"})).await.ok();
+    s.send("PUT", &format!("{BASE}/delete/{upper}/"), &json!({"short_url": renamed, "long_url": "http://x.org/b"}))
+        .await
+        .ok();
     assert_eq!(row(s.pool(), &id).await.unwrap().2, "http://x.org/b");
-    assert_fields(&s.send("PUT", &format!("{BASE}/edit/{id}/"), &json!({"title": "x"})).await, &json!({"short_url": ["This field is required."]}));
+    assert_fields(
+        &s.send("PUT", &format!("{BASE}/edit/{id}/"), &json!({"title": "x"})).await,
+        &json!({"short_url": ["This field is required."]}),
+    );
 
     // A delete takes the link and its clicks; the alias path works too.
-    click(s.pool(), &id, [Some("Chrome"), None, None, None, Some("10.0.0.1"), None, None, None], "2026-12-20 10:00:00").await;
+    click(s.pool(), &id, [Some("Chrome"), None, None, None, Some("10.0.0.1"), None, None, None], "2026-12-20 10:00:00")
+        .await;
     let res = s.send("DELETE", &format!("{BASE}/delete/{id}/"), &json!({})).await;
     assert_eq!(res.general(), Some("Url deleted successfully.."));
     res.ok();
@@ -71,7 +93,10 @@ async fn a_link_is_created_edited_and_deleted_with_audit_rows() {
         .await
         .unwrap();
     assert_eq!(clicks, 0);
-    assert_eq!(s.audits("SHORT_LINK_DELETE", &id).await, [(a, None, data("Week 2", &renamed, "http://x.org/b"), json!(null))]);
+    assert_eq!(
+        s.audits("SHORT_LINK_DELETE", &id).await,
+        [(a, None, data("Week 2", &renamed, "http://x.org/b"), json!(null))]
+    );
     s.send("DELETE", &format!("{BASE}/edit/{id2}/"), &json!({})).await.ok();
     assert_eq!(row(s.pool(), &id2).await, None);
 
@@ -93,8 +118,14 @@ async fn bodies_are_checked_in_djangos_words_and_nothing_is_written() {
         (json!({"short_url": " "}), json!({"short_url": ["This field may not be blank."]})),
         (json!({"short_url": "ok-1", "long_url": "javascript:alert(1)"}), json!({"long_url": ["Enter a valid URL."]})),
         (json!({"short_url": "ok-1", "long_url": "mulearn.org/x"}), json!({"long_url": ["Enter a valid URL."]})),
-        (json!({"short_url": "ok-1", "title": "t".repeat(101)}), json!({"title": ["Ensure this field has no more than 100 characters."]})),
-        (json!({"short_url": "s".repeat(101)}), json!({"short_url": ["Ensure this field has no more than 100 characters."]})),
+        (
+            json!({"short_url": "ok-1", "title": "t".repeat(101)}),
+            json!({"title": ["Ensure this field has no more than 100 characters."]}),
+        ),
+        (
+            json!({"short_url": "s".repeat(101)}),
+            json!({"short_url": ["Ensure this field has no more than 100 characters."]}),
+        ),
         (json!({"short_url": "a b"}), json!({"short_url": [RULE]})),
         (json!({"short_url": "/home"}), json!({"short_url": [RULE]})),
         (json!({"short_url": "a/../b"}), json!({"short_url": [RULE]})),
@@ -120,7 +151,9 @@ async fn bodies_are_checked_in_djangos_words_and_nothing_is_written() {
 
     // A stored short URL outside the rule stays editable while it is kept.
     let old = format!("old link {tag}");
-    let id = stored(s.pool(), &s.admin.id, ("Old", &old, "https://x.org"), ("2026-01-01 00:00:00", "2026-01-01 00:00:00")).await;
+    let id =
+        stored(s.pool(), &s.admin.id, ("Old", &old, "https://x.org"), ("2026-01-01 00:00:00", "2026-01-01 00:00:00"))
+            .await;
     s.send("PUT", &format!("{BASE}/edit/{id}/"), &json!({"short_url": old, "title": "Kept"})).await.ok();
     // Uniqueness is checked before the rule, and beside other fields' errors.
     assert_fields(&create(&s, &json!({"short_url": old})).await, &json!({"short_url": [TAKEN]}));
@@ -128,7 +161,10 @@ async fn bodies_are_checked_in_djangos_words_and_nothing_is_written() {
     assert_fields(&both, &json!({"title": ["This field may not be blank."], "short_url": [TAKEN]}));
     let changed = s.send("PUT", &format!("{BASE}/edit/{id}/"), &json!({"short_url": format!("{old} 2")})).await;
     assert_fields(&changed, &json!({"short_url": [RULE]}));
-    assert_fields(&s.send("PUT", &format!("{BASE}/edit/{id}/"), &json!({"short_url": taken})).await, &json!({"short_url": [TAKEN]}));
+    assert_fields(
+        &s.send("PUT", &format!("{BASE}/edit/{id}/"), &json!({"short_url": taken})).await,
+        &json!({"short_url": [TAKEN]}),
+    );
     let audits = s.audits("SHORT_LINK_UPDATE", &id).await;
     assert_eq!(audits.len(), 1);
     s.finish().await;
@@ -141,7 +177,13 @@ async fn admins_fellows_and_associates_write_and_broken_pairs_answer_405() {
     let student = s.user("lks", "Student", None).await;
     let fellow = s.user("lkf", "Fellow", Some("Fellow")).await;
     let associate = s.user("lka", "Associate", Some("Associate")).await;
-    let id = stored(s.pool(), &s.admin.id, ("T", &format!("rs-lp-{tag}"), "https://x.org"), ("2026-01-01 00:00:00", "2026-01-01 00:00:00")).await;
+    let id = stored(
+        s.pool(),
+        &s.admin.id,
+        ("T", &format!("rs-lp-{tag}"), "https://x.org"),
+        ("2026-01-01 00:00:00", "2026-01-01 00:00:00"),
+    )
+    .await;
     let st = crate::common::token(&student);
     for (method, path) in [
         ("GET", format!("{BASE}/list/")),

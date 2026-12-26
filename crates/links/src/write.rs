@@ -122,7 +122,12 @@ async fn record(
 
 /// `POST create/` and `list/`: a new link; a left-out title or target is
 /// stored empty, as Django did.
-pub async fn create(State(st): State<LinksState>, user: AuthUser, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
+pub async fn create(
+    State(st): State<LinksState>,
+    user: AuthUser,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::ShortLinkManage).await?;
     let mut tx = st.core.pool.begin().await?;
     let f = checked(&mut tx, &headers, &bytes, None).await?;

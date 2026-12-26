@@ -14,7 +14,13 @@ fn logged(at: &str, id: &str, path: &str, auth: &str, body: &str) -> String {
 #[test]
 fn entries_group_by_id_newest_first_with_patched_ones_left_out() {
     let log = [
-        logged("2026-12-20 09:00:00,000", "aa", "/api/v1/a/", "{\n    \"muid\": \"u1@mulearn\",\n    \"token\": \"t\"\n}", "{\n    \"password\": \"p\"\n}"),
+        logged(
+            "2026-12-20 09:00:00,000",
+            "aa",
+            "/api/v1/a/",
+            "{\n    \"muid\": \"u1@mulearn\",\n    \"token\": \"t\"\n}",
+            "{\n    \"password\": \"p\"\n}",
+        ),
         logged("2026-12-20 10:00:00,500", "bb", "/api/v1/b/", "No Auth data", "a=1&otp=99"),
         "2026-12-20 10:30:00,000 ERROR PATCHED : aa\n".to_owned(),
         logged("2026-12-20 11:00:00,000", "aa", "/api/v1/a/", "{}", "{\"n\": 1}"),
@@ -82,7 +88,9 @@ fn missing_fields_leave_their_lists_empty_and_the_id_null() {
 
 #[test]
 fn a_field_is_read_after_the_one_before_it() {
-    let e = entry("2026-12-20 09:00:00,000 ERROR EXCEPTION INFO:\nID: a\nTYPE: T\nMESSAGE: says PATH: /fake/\nAUTH: x\nMETHOD: GET\nPATH: /real/\nAUTH: \n{}\nBODY: \n{}\nTRACEBACK: t");
+    let e = entry(
+        "2026-12-20 09:00:00,000 ERROR EXCEPTION INFO:\nID: a\nTYPE: T\nMESSAGE: says PATH: /fake/\nAUTH: x\nMETHOD: GET\nPATH: /real/\nAUTH: \n{}\nBODY: \n{}\nTRACEBACK: t",
+    );
     assert_eq!(e.path(), Some("/real/"));
     assert_eq!(e.text[1].as_deref(), Some("says PATH: /fake/\nAUTH: x"));
 }
@@ -113,5 +121,8 @@ fn an_entry_ends_at_the_next_log_record() {
     .concat();
     let parsed = read(&log);
     assert_eq!(parsed.entries.len(), 1);
-    assert_eq!(parsed.entries[0].traceback.as_deref(), Some("Traceback (most recent call last):\n  File \"a.py\"\nKeyError: 'x'\n"));
+    assert_eq!(
+        parsed.entries[0].traceback.as_deref(),
+        Some("Traceback (most recent call last):\n  File \"a.py\"\nKeyError: 'x'\n")
+    );
 }

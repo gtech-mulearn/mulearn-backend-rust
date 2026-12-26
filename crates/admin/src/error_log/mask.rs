@@ -245,10 +245,10 @@ mod tests {
         let masked = mask_text(&text);
         let mut walked = v.clone();
         mask_json(&mut walked);
-        let quoted = masked.replace(&format!("\"{MASK}\""), "\u{1}").replace(MASK, &format!("\"{MASK}\"")).replace(
-            '\u{1}',
-            &format!("\"{MASK}\""),
-        );
+        let quoted = masked
+            .replace(&format!("\"{MASK}\""), "\u{1}")
+            .replace(MASK, &format!("\"{MASK}\""))
+            .replace('\u{1}', &format!("\"{MASK}\""));
         let parsed: Value = serde_json::from_str(&quoted).unwrap_or_else(|e| panic!("{e}: {masked}"));
         assert_eq!(parsed, walked);
         assert!(!masked.contains("hunter2") && masked.contains("kept"));
@@ -257,8 +257,10 @@ mod tests {
     #[test]
     fn escaped_quotes_and_unclosed_strings_stay_inside_their_string() {
         let mut m = Masker::default();
-        assert_eq!(m.line(r#"{"note": "say \"password\": x", "pin_code": "1\"2"}"#),
-                   r#"{"note": "say \"password\": x", "pin_code": "********"}"#);
+        assert_eq!(
+            m.line(r#"{"note": "say \"password\": x", "pin_code": "1\"2"}"#),
+            r#"{"note": "say \"password\": x", "pin_code": "********"}"#
+        );
         assert_eq!(m.line(r#""password": "unclosed"#), r#""password": "********""#);
     }
 

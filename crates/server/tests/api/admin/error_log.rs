@@ -102,7 +102,10 @@ async fn the_graph_counts_paths_the_last_incident_and_named_accounts() {
     s.get(&format!("{BASE}/")).await.assert_bad("Could not read the log file.");
     logs.write("error.log", "");
     let empty = s.get(&format!("{BASE}/graph/")).await.ok().clone();
-    assert_eq!(empty, json!({"heatmap": {}, "incident_info": {"last_incident": null, "time_since_then": null}, "affected_users": 0.0}));
+    assert_eq!(
+        empty,
+        json!({"heatmap": {}, "incident_info": {"last_incident": null, "time_since_then": null}, "affected_users": 0.0})
+    );
 
     let auth = |muid: &str| format!("{{\n    \"muid\": \"{muid}\",\n    \"x\": 1\n}}");
     logs.write(
@@ -119,14 +122,16 @@ async fn the_graph_counts_paths_the_last_incident_and_named_accounts() {
     assert_eq!(graph["incident_info"]["last_incident"], "2026-12-20T10:00:00.500000Z");
     let since = graph["incident_info"]["time_since_then"].as_f64().unwrap();
     let now = chrono::Utc::now().naive_utc();
-    let expected = (now - chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap().and_hms_milli_opt(10, 0, 0, 500).unwrap())
-        .num_milliseconds() as f64
+    let expected = (now
+        - chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap().and_hms_milli_opt(10, 0, 0, 500).unwrap())
+    .num_milliseconds() as f64
         / 1000.0;
     assert!((since - expected).abs() < 5.0 && (since.fract() - 0.5).abs() < 1e-9, "{since} vs {expected}");
-    let active: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM `user` u WHERE u.suspended_at IS NULL AND u.suspended_by IS NULL")
-        .fetch_one(s.pool())
-        .await
-        .unwrap();
+    let active: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM `user` u WHERE u.suspended_at IS NULL AND u.suspended_by IS NULL")
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
     let share = graph["affected_users"].as_f64().unwrap();
     let want = 2.0 / active as f64 * 100.0;
     assert!((share - want).abs() < 1e-9, "{share} vs {want}");
@@ -137,7 +142,8 @@ async fn the_graph_counts_paths_the_last_incident_and_named_accounts() {
 async fn files_are_allow_listed_masked_and_shown_up_to_a_size() {
     let logs = Folder::new();
     let Some(mut s) = Staff::with_logs(logs.path()).await else { return };
-    let text = "INFO GET /x?token=abc&page=2\n{\n    \"secret\": {\n        \"a\": \"b\"\n    },\n    \"ok\": \"yes\"\n}\r\n";
+    let text =
+        "INFO GET /x?token=abc&page=2\n{\n    \"secret\": {\n        \"a\": \"b\"\n    },\n    \"ok\": \"yes\"\n}\r\n";
     let masked = "INFO GET /x?token=********&page=2\n{\n    \"secret\": {\n        \"a\": \"********\"\n    },\n    \"ok\": \"yes\"\n}";
     logs.write("request.log", text);
     logs.write("sql.log", "secret sql");
@@ -177,7 +183,8 @@ async fn only_admins_clear_a_log_and_each_clear_is_recorded() {
     let Some(mut s) = Staff::with_logs(logs.path()).await else { return };
     logs.write("request.log", "0123456789");
     let fellow = s.user("elc", "Fellow", Some("Fellow")).await;
-    let res = s.t.json("POST", &format!("{BASE}/clear/request/"), Some(&crate::common::token(&fellow)), &json!({})).await;
+    let res =
+        s.t.json("POST", &format!("{BASE}/clear/request/"), Some(&crate::common::token(&fellow)), &json!({})).await;
     assert_eq!(res.status, StatusCode::FORBIDDEN, "W5-ERR-3");
     assert_eq!(logs.read("request.log"), "0123456789");
 

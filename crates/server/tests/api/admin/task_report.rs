@@ -84,7 +84,9 @@ async fn a_status_is_one_of_three_and_an_unknown_report_is_refused() {
     let path = format!("{BASE}/{id}/");
 
     let res = s.send("PUT", &path, &json!({"status": "done", "updated_by": ""})).await;
-    assert_message(&res, &json!({"general": [], "status": ["\"done\" is not a valid choice."], "updated_by": ["This field may not be blank."]}),
+    assert_message(
+        &res,
+        &json!({"general": [], "status": ["\"done\" is not a valid choice."], "updated_by": ["This field may not be blank."]}),
     );
     let res = s.send("PUT", &path, &json!({"status": "x".repeat(21)})).await;
     assert_message(&res, &json!({"general": [], "status": ["Ensure this field has no more than 20 characters."]}));
@@ -112,7 +114,9 @@ async fn fellows_manage_reports_others_get_403_and_broken_pairs_405() {
     let res = s.t.json("PUT", &format!("{BASE}/{id}/"), Some(&pt), &json!({"status": "PENDING"})).await;
     assert_eq!(res.status, StatusCode::FORBIDDEN);
     // W5-TRP-1, W5-TRP-3.
-    for (method, path) in [("PUT", format!("{BASE}/")), ("GET", format!("{BASE}/{id}/")), ("GET", format!("{BASE}/group-by-reporter/"))] {
+    for (method, path) in
+        [("PUT", format!("{BASE}/")), ("GET", format!("{BASE}/{id}/")), ("GET", format!("{BASE}/group-by-reporter/"))]
+    {
         assert_eq!(s.send(method, &path, &json!({})).await.status, StatusCode::METHOD_NOT_ALLOWED, "{method} {path}");
     }
     s.finish().await;

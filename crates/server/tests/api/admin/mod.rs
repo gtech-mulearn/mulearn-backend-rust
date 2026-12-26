@@ -100,7 +100,12 @@ impl Staff {
     /// A fresh account named `name`, holding `title` (verified) when given.
     pub async fn user(&mut self, tag: &str, name: &str, title: Option<&str>) -> Fixture {
         let user = throwaway(self.pool(), tag).await;
-        sqlx::query("UPDATE `user` SET full_name = ? WHERE id = ?").bind(name).bind(&user.id).execute(self.pool()).await.unwrap();
+        sqlx::query("UPDATE `user` SET full_name = ? WHERE id = ?")
+            .bind(name)
+            .bind(&user.id)
+            .execute(self.pool())
+            .await
+            .unwrap();
         if let Some(title) = title {
             if self.titles.is_none() {
                 self.titles = Some(TITLES.lock().await);

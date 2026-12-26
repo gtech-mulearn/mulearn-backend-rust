@@ -42,8 +42,7 @@ pub fn status(peer: Option<bool>, appraiser: Option<bool>) -> &'static str {
 }
 
 /// The joins the task list's rows (and its search) read.
-const JOINED: &str =
-    "FROM karma_activity_log k JOIN `user` u ON u.id = k.user_id JOIN task_list t ON t.id = k.task_id";
+const JOINED: &str = "FROM karma_activity_log k JOIN `user` u ON u.id = k.user_id JOIN task_list t ON t.id = k.task_id";
 
 /// One task list row.
 #[derive(sqlx::FromRow)]
@@ -158,8 +157,9 @@ pub async fn leaderboard(State(st): State<AdminState>, user: AuthUser, RawQuery(
     let from = format!(
         "FROM karma_activity_log k JOIN `user` u ON u.id = k.{col} WHERE k.{col} IS NOT NULL AND k.{col} <> ''"
     );
-    let count: i64 =
-        sqlx::query_scalar(AssertSqlSafe(format!("SELECT COUNT(DISTINCT k.{col}) {from}"))).fetch_one(&st.core.pool).await?;
+    let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT COUNT(DISTINCT k.{col}) {from}")))
+        .fetch_one(&st.core.pool)
+        .await?;
     let (range, pagination) = page_window(usize::try_from(count).unwrap_or(0), &PageQuery::parse(raw));
     let mut data: Vec<Value> = Vec::new();
     if !range.is_empty() {
@@ -172,7 +172,8 @@ pub async fn leaderboard(State(st): State<AdminState>, user: AuthUser, RawQuery(
             .bind(range.start as u64)
             .fetch_all(&st.core.pool)
             .await?;
-        data = rows.into_iter().map(|(name, count, muid)| json!({"name": name, "count": count, "muid": muid})).collect();
+        data =
+            rows.into_iter().map(|(name, count, muid)| json!({"name": name, "count": count, "muid": muid})).collect();
     }
     Ok(respond(&data, &pagination))
 }

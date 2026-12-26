@@ -28,12 +28,22 @@ use super::{ROLES, Table, USERS, account, checked_body, refused_field, text};
 use crate::AdminState;
 
 /// `POST dynamic-role/` and `dynamic-role/create/`.
-pub async fn grant_role(State(st): State<AdminState>, user: AuthUser, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
+pub async fn grant_role(
+    State(st): State<AdminState>,
+    user: AuthUser,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> ApiResult<Response> {
     grant(&st, &user, &headers, &bytes, ROLES).await
 }
 
 /// `POST dynamic-user/` and `dynamic-user/create/`.
-pub async fn grant_user(State(st): State<AdminState>, user: AuthUser, headers: HeaderMap, bytes: Bytes) -> ApiResult<Response> {
+pub async fn grant_user(
+    State(st): State<AdminState>,
+    user: AuthUser,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> ApiResult<Response> {
     grant(&st, &user, &headers, &bytes, USERS).await
 }
 
@@ -123,7 +133,13 @@ async fn stored(conn: &mut MySqlConnection, grantee: Grantee, id: &str) -> sqlx:
 }
 
 /// A create (`DynamicRoleCreateSerializer`, `DynamicUserCreateSerializer`).
-async fn grant(st: &AdminState, user: &AuthUser, headers: &HeaderMap, bytes: &[u8], table: Table) -> ApiResult<Response> {
+async fn grant(
+    st: &AdminState,
+    user: &AuthUser,
+    headers: &HeaderMap,
+    bytes: &[u8],
+    table: Table,
+) -> ApiResult<Response> {
     st.core.permissions.require(user, Permission::CapabilityManage).await?;
     let body = Body::parse(headers, bytes)?;
     checked_body(&body, &["type", table.field]).map_err(Errors::into_message_error)?;
