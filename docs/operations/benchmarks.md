@@ -52,7 +52,7 @@ BENCH_W1_LAYER=1 scripts/bench_wave1.sh BINARY -- \
 
 1. Copies `mu_bench` into `mu_parity_w1` and empties Redis db 1. With `BENCH_W1_LAYER=1` the copy also gets the wave-1 layer: `scripts/local_db.sh bench-w1` runs `tools/seed_w1.py` with mu_bench's own recipe (seed 42, 50,000 users, 2026-12-17). `BENCH_OPS_REUSE_DB=1` skips the copy.
 2. Starts Django on 8101 and, with a binary, Rust on 8201, both on `mu_parity_w1`. Outbound URLs point at a closed local port. Every request comes from 127.0.0.1, so Rust runs with `MULEARN_RS_THROTTLE_FACTOR=100000`. Without it, its per-client limit on the public calendars (60 a minute) would turn the calendar scenarios into a test of 429 answers. Django has no limit on these routes. The limiter still counts every request.
-3. Runs `tools/bench_wave1.py`. It checks that every id in the scenario file exists and mints a token for scenarios marked `auth`. It warms each URL once, then runs `oha -n <count> -c 16` per scenario and reads CPU time from `/proc`. The wall time is the sum of the oha runs.
+3. Runs `tools/bench_wave1.py`. It checks that every id in the scenario file exists and mints a token for scenarios marked `auth`; a scenario's `headers` (a partner key, `If-Modified-Since`) are sent as well. It warms each URL once, then runs `oha -n <count> -c 16` per scenario and reads CPU time from `/proc`. The wall time is the sum of the oha runs.
 
 **Two scenario files:**
 - `bench/scenarios/wave1_get.json`: 20 GETs that work on `mu_bench` as it is. Its Django-only run is the wave's baseline.

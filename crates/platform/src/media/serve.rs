@@ -43,7 +43,9 @@ pub const INLINE_TYPES: [&str; 9] = [
     "application/pdf",
 ];
 
-const CHUNK: usize = 64 * 1024;
+/// The most one read takes: a file of up to a mebibyte is one trip to the
+/// blocking pool (tokio's own limit per trip is two).
+const CHUNK: u64 = 1024 * 1024;
 
 /// The relative path `path` names under the root, or `None` when it is
 /// empty, absolute, holds a NUL, a backslash or a `..` part. Empty and `.`
@@ -146,14 +148,20 @@ async fn inside(root: &Path, rel: &Path) -> Option<(PathBuf, std::fs::Metadata)>
     (full.starts_with(&root) && meta.is_file()).then_some((full, meta))
 }
 
-/// The bytes of `file`, read in chunks; the stream ends after an error.
-fn stream(file: tokio::fs::File) -> Body {
-    Body::from_stream(futures_util::stream::unfold(Some(file), |file| async move {
-        let mut file = file?;
-        let mut buf = BytesMut::with_capacity(CHUNK);
-        match file.read_buf(&mut buf).await {
+/// The first `len` bytes of `file` (its size when it was looked up), read
+/// up to [`CHUNK`] at a time. A file that grew since is not sent past the
+/// `Content-Length` already promised; the stream ends early at the file's
+/// end or after an error.
+fn stream(file: tokio::fs::File, len: u64) -> Body {
+    Body::from_stream(futures_util::stream::unfold(Some((file, len)), |state| async move {
+        let (mut file, left) = state?;
+        if left == 0 {
+            return None;
+        }
+        let mut buf = BytesMut::with_capacity(left.min(CHUNK) as usize);
+        match (&mut file).take(left.min(CHUNK)).read_buf(&mut buf).await {
             Ok(0) => None,
-            Ok(_) => Some((Ok::<_, io::Error>(buf.freeze()), Some(file))),
+            Ok(n) => Some((Ok::<_, io::Error>(buf.freeze()), Some((file, left - n as u64)))),
             Err(e) => Some((Err(e), None)),
         }
     }))
@@ -178,7 +186,7 @@ impl MediaStore {
         let (kind, encoding) = guess_type(&rel.to_string_lossy());
         let kind = kind.unwrap_or("application/octet-stream");
         let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut response = stream(file).into_response();
+        let mut response = stream(file, meta.len()).into_response();
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
         headers.insert(CONTENT_LENGTH, HeaderValue::from(meta.len()));

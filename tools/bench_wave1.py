@@ -16,10 +16,11 @@ Two scenario files:
 
 For each scenario and each server: every distinct URL once as a warm-up, then oha with the
 scenario's request count at the file's concurrency. A scenario with "auth" sends a token for the
-user its value names in "ids". It records throughput, latency percentiles, the HTTP status mix, CPU
-time per request (utime + stime of every server process, from /proc) and the peak RSS over the
-whole run. The total wall time is the sum of the oha runs, so it is comparable between servers and
-between runs. scripts/pgo_build.sh reuses this file, Rust only and at half scale, as training load.
+user its value names in "ids"; one with "headers" sends those too. It records throughput, latency
+percentiles, the HTTP status mix, CPU time per request (utime + stime of every server process, from
+/proc) and the peak RSS over the whole run. The total wall time is the sum of the oha runs, so it is
+comparable between servers and between runs. scripts/pgo_build.sh reuses this file, Rust only and at
+half scale, as training load.
 
     tools/bench_wave1.py --db mu_parity_w1 --out bench/results/wave1_baseline.json
 """
@@ -51,7 +52,8 @@ def load(path: Path, db: str) -> tuple[dict, list[dict]]:
     for key in {sc["auth"] for sc in spec["scenarios"] if sc.get("auth")}:
         muid = sql(db, "SELECT muid FROM user WHERE id = %s", ids[key])[0][0]
         tokens[key] = {"Authorization": f"Bearer {mint(ids[key], muid)}"}
-    scenarios = [{**sc, "path": sc["path"].format(**ids), "headers": tokens.get(sc.get("auth"), {})}
+    scenarios = [{**sc, "path": sc["path"].format(**ids),
+                  "headers": {**sc.get("headers", {}), **tokens.get(sc.get("auth"), {})}}
                  for sc in spec["scenarios"]]
     return spec, scenarios
 

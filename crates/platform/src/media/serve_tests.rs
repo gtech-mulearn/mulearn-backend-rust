@@ -159,10 +159,34 @@ async fn a_link_is_served_under_its_own_name() {
 #[tokio::test]
 async fn large_files_stream_whole() {
     let r = root("big");
-    let big: Vec<u8> = (0..200_000_u32).map(|i| (i % 251) as u8).collect();
+    let size = 2 * CHUNK + 3;
+    let big: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
     std::fs::write(r.dir.join("media/big.bin"), &big).unwrap();
     let (status, h, body) = get(&r.store(), "big.bin", None).await;
-    assert_eq!((status, header(&h, "content-length")), (StatusCode::OK, Some("200000")));
+    assert_eq!((status, header(&h, "content-length")), (StatusCode::OK, Some(size.to_string().as_str())));
     assert_eq!(header(&h, "content-disposition"), Some("attachment; filename=\"big.bin\""));
     assert_eq!(body, big);
+}
+
+/// The pieces `stream` sends for the first `len` bytes of a file of `size`.
+async fn pieces(tag: &str, size: u64, len: u64) -> Vec<usize> {
+    let r = root(tag);
+    let path = r.dir.join("media/piece.bin");
+    std::fs::write(&path, vec![7_u8; size as usize]).unwrap();
+    let file = tokio::fs::File::open(&path).await.unwrap();
+    let mut body = stream(file, len);
+    let mut out = Vec::new();
+    while let Some(frame) = body.frame().await {
+        out.push(frame.unwrap().into_data().unwrap().len());
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_file_is_read_a_mebibyte_at_a_time_and_never_past_its_promised_length() {
+    assert_eq!(pieces("p1", CHUNK, CHUNK).await, [CHUNK as usize], "a mebibyte is one read");
+    assert_eq!(pieces("p2", CHUNK + 1, CHUNK + 1).await, [CHUNK as usize, 1]);
+    assert_eq!(pieces("p3", 10, 4).await, [4], "a file that grew is cut at the length sent");
+    assert_eq!(pieces("p4", 10, 100).await, [10], "a file that shrank ends at its end");
+    assert_eq!(pieces("p5", 10, 0).await, Vec::<usize>::new(), "nothing promised, nothing read");
 }

@@ -1,0 +1,102 @@
+{
+ "about": "Wave 5b (KKEM partner reads, media worker reads, /muback-media/ files, covers) GET workload on a copy of mu_parity with bench/scenarios/wave5b_layer.sql (the DWMS row with test values, 1,000 verified KKEM members, an R2 cover for every user). Before the run, /mnt/storage/mulearn-rs/logs/bench_5b/run.sh writes three files under mulearnbackend/media (both servers' media folder when Django runs from that checkout), dated 2026-12-20 10:00 UTC, and removes them after: bench5b/cover.png (64 KiB), bench5b/handbook.pdf (1 MiB) and the profile user's Django cover user/cover/<id>.png (Rust reads that user's R2 cover first). Cheap routes x1,000, the PDF x500, the member lists x100 and x160. KKEM routes send the partner key, resolve/ sends the service key both launchers default to (`bench`), the cover and profile reads are the profile user's. Left out: the KKEM details link read (it posts to KKEM), login/authorization (writes and KKEM calls), the QSeverse reads (they call QSeverse), uploads and the worker's complete/ callback (writes). BENCH_SOURCE_DB=mu_parity BENCH_LAYER_SQL=bench/scenarios/wave5b_layer.sql scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave5b_get.json",
+ "concurrency": 16,
+ "ids": {
+  "profile": [
+   "user",
+   "21bd8a8f-0506-4f32-b63f-00ddfbc1afe7"
+  ],
+  "cover": [
+   "media_asset",
+   "med_b5b0000000000000000001"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "kkem members",
+   "group": "heavy",
+   "n": 100,
+   "path": "api/v1/integrations/kkem/users/",
+   "headers": {
+    "Authorization": "Bearer bench-kkem-key"
+   }
+  },
+  {
+   "name": "kkem members since",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/integrations/kkem/users/?from_datetime=2026-12-17T00:00:00",
+   "headers": {
+    "Authorization": "Bearer bench-kkem-key"
+   }
+  },
+  {
+   "name": "kkem member",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/integrations/kkem/users/aisha-mathew-2014@mulearn/",
+   "headers": {
+    "Authorization": "Bearer bench-kkem-key"
+   }
+  },
+  {
+   "name": "kkem hackathon stats",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/integrations/kkem/hackathon-stats/",
+   "headers": {
+    "Authorization": "Bearer bench-kkem-key"
+   }
+  },
+  {
+   "name": "kkem link status",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/integrations/kkem/user/status/m2tk4SlqJqOBzTAMnZOFarZIN5j2mEKYItrpe2tnOeHXs_vgWuJfbMK3r_na4bGLNY-wFe1-_KY5bifqnIp2zw/"
+  },
+  {
+   "name": "media resolve",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/media/internal/{cover}/resolve/",
+   "headers": {
+    "X-Media-Service-Key": "bench"
+   }
+  },
+  {
+   "name": "file image",
+   "group": "file",
+   "n": 1000,
+   "path": "muback-media/bench5b/cover.png"
+  },
+  {
+   "name": "file pdf",
+   "group": "file",
+   "n": 500,
+   "path": "muback-media/bench5b/handbook.pdf"
+  },
+  {
+   "name": "file not modified",
+   "group": "file",
+   "n": 1000,
+   "path": "muback-media/bench5b/cover.png",
+   "headers": {
+    "If-Modified-Since": "Sun, 20 Dec 2026 10:00:00 GMT"
+   }
+  },
+  {
+   "name": "cover-pic",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/profile/cover-pic/",
+   "auth": "profile"
+  },
+  {
+   "name": "profile read",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/profile/user-profile/",
+   "auth": "profile"
+  }
+ ]
+}
