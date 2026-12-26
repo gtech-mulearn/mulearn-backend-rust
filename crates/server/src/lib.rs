@@ -5,10 +5,11 @@
 use std::net::SocketAddr;
 
 use axum::Router;
+use axum::serve::{ListenerExt, TapIo};
 use metrics_exporter_prometheus::PrometheusHandle;
 use platform::Core;
 use platform::http::{OpsState, method_not_allowed, not_found, ops_router, with_layers};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 
 /// Every migrated route behind the standard layers. The operational routes
 /// (`/healthz`, `/readyz`, `/metrics`) are added by [`serve`].
@@ -50,8 +51,25 @@ pub fn api(core: &Core) -> Router {
     with_layers(api, core.settings.request_timeout)
 }
 
+/// `listener` with Nagle's algorithm off on every connection it accepts
+/// (`TCP_NODELAY`), which axum 0.8 leaves on. With it on, a body written in
+/// pieces, such as a streamed CSV export, waits for the client's delayed
+/// acknowledgement (40 ms on Linux) before sending its last small piece.
+fn without_nagle(listener: TcpListener) -> TapIo<TcpListener, fn(&mut TcpStream)> {
+    listener.tap_io(nagle_off)
+}
+
+/// Turns Nagle's algorithm off on one accepted connection; a failure is
+/// logged and the connection served anyway.
+fn nagle_off(tcp: &mut TcpStream) {
+    if let Err(err) = tcp.set_nodelay(true) {
+        tracing::warn!(%err, "TCP_NODELAY not set on an accepted connection");
+    }
+}
+
 /// Serves the API and the operational routes on `listener` until `shutdown`
-/// resolves; in-flight requests finish, then the pool closes.
+/// resolves; in-flight requests finish, then the pool closes. Every
+/// connection is served without Nagle's algorithm ([`without_nagle`]).
 ///
 /// # Errors
 /// The listener fails.
@@ -64,10 +82,28 @@ pub async fn serve(
     let pool = core.pool.clone();
     let app = api(&core).merge(ops_router(OpsState { pool: pool.clone(), metrics }));
     tracing::info!(bind = %listener.local_addr()?, "mulearn-api listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+    axum::serve(without_nagle(listener), app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown)
         .await?;
     pool.close().await;
     tracing::info!("mulearn-api stopped");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::serve::Listener;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn accepted_connections_have_nagle_off() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut listener = without_nagle(listener);
+        let client = tokio::spawn(TcpStream::connect(addr));
+        let (accepted, peer) = listener.accept().await;
+        assert!(accepted.nodelay().unwrap(), "the accepted socket keeps Nagle's algorithm on");
+        assert_eq!(peer, client.await.unwrap().unwrap().local_addr().unwrap());
+    }
 }
