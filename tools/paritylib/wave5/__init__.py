@@ -13,6 +13,7 @@ transfers), and `scripts/parity_run.sh` gives both servers test Razorpay keys an
 """
 
 from . import b_areas, c_areas
+from .scope import scoped
 
 NAME = "wave5"
 ROWS = "delta"
@@ -21,13 +22,6 @@ AREAS = {**b_areas.AREAS, **c_areas.AREAS}
 assert len(AREAS) == len(b_areas.AREAS) + len(c_areas.AREAS), "an area name is used by both lanes"
 RULES = b_areas.RULES + c_areas.RULES
 assert all(isinstance(r, tuple) and len(r) == 2 for r in RULES), "every rule is (code, rule)"
-
-
-def scoped(prefixes: tuple[str, ...], rules) -> tuple:
-    """Each rule of an area runs only on that area's requests, so no rule reads another area's body."""
-    def guard(rule):
-        return lambda req, *rest: rule(req, *rest) if req["name"].startswith(prefixes) else None
-    return tuple((code, guard(rule)) for code, rule in rules)
 
 
 def fixtures(db: str, seed: int) -> dict:

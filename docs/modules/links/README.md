@@ -49,6 +49,8 @@ Not served (405), because Django always failed on them: PUT and DELETE on `creat
 | W5-URL-7 | A delete of an unknown link is a 400 |
 | W5-URL-8 | `created_on` is the link's creation date; the series is in click order (time, then id) |
 | W5-URL-9 | `short_url`, `created_by`, `updated_by` and `updated_at` are sort keys |
+| W5-URL-10 | A create, an edit and a delete each write an audit row (`SHORT_LINK_CREATE`, `SHORT_LINK_UPDATE`, `SHORT_LINK_DELETE`) |
+| W5-URL-11 | A missing value and the text "null" are counted under one "null" key (Django wrote the key twice; a JSON reader keeps only the last count) |
 
 Writes also lock the link row and write an audit row (blueprint B-Q defaults).
 
