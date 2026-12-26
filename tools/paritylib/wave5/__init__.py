@@ -1,9 +1,11 @@
-"""Wave 5a: the admin tools (`admin`: dynamic management, error log, task report, discord moderator), short links
-(`links`), karma vouchers (`vouchers`) and donations (`donate`).
+"""Wave 5: the admin tools (`admin`: dynamic management, error log, task report, discord moderator), short links
+(`links`), karma vouchers (`vouchers`) and donations (`donate`) of 5a; the integrations (`integrations`: kkem,
+qseverse) and media of 5b.
 
-Two tables of areas fill this package: `b_areas` (lane B: admin and links) and `c_areas` (lane C: vouchers and
-donate). Each maps an area to (read fixtures, read requests, write fixtures, setup, write requests, rows), as in
-wave 4, and lists its rules, each scoped to its own area's requests. Reads use the seed's rows; writes run on rows
+Four tables of areas fill this package: `b_areas` (5a lane B: admin and links), `c_areas` (5a lane C: vouchers
+and donate), `i_areas` (5b: integrations) and `m_areas` (5b: media). Each maps an area to (read fixtures,
+read requests, write fixtures, setup, write requests, rows), as in wave 4, and lists its rules, each scoped to its
+own area's requests. Reads use the seed's rows; writes run on rows
 `setup_writes` adds with fixed ids, identically in both copies, and each area's last request of a seed removes
 what the seed made.
 
@@ -12,15 +14,16 @@ donate areas send only requests answered before any Razorpay call (refused bodie
 transfers), and `scripts/parity_run.sh` gives both servers test Razorpay keys and a dead proxy for any other host.
 """
 
-from . import b_areas, c_areas
+from . import b_areas, c_areas, i_areas, m_areas
 from .scope import scoped
 
 NAME = "wave5"
 ROWS = "delta"
 
-AREAS = {**b_areas.AREAS, **c_areas.AREAS}
-assert len(AREAS) == len(b_areas.AREAS) + len(c_areas.AREAS), "an area name is used by both lanes"
-RULES = b_areas.RULES + c_areas.RULES
+TABLES = (b_areas, c_areas, i_areas, m_areas)
+AREAS = {area: f for t in TABLES for area, f in t.AREAS.items()}
+assert len(AREAS) == sum(len(t.AREAS) for t in TABLES), "an area name is used by two lanes"
+RULES = tuple(rule for t in TABLES for rule in t.RULES)
 assert all(isinstance(r, tuple) and len(r) == 2 for r in RULES), "every rule is (code, rule)"
 
 
