@@ -152,6 +152,27 @@ Where the time goes:
 - **The smallest gains** are the IG and task CSV exports (×2.6 and ×2.8): each request counts every interest group's members, or reads every task with its links, in MySQL, on both servers. Next come the mentor activity and roster pages (×4.8 and ×6.5) and the circle members (×4.3), which also wait on MySQL.
 - **Fixed while measuring:** the first run (22e9ae3) had the intern CSV export slower than Django (×0.7: 43 ms against the paged list's 2.5 ms on the same query). axum 0.8 leaves Nagle's algorithm on, so a streamed answer waited for the client's delayed acknowledgement (40 ms on Linux) before its last piece. Every connection is now served with `TCP_NODELAY` (efcaf8b): the export is ×5.6, and every streamed CSV of every wave gains the same 40 ms.
 
+## Wave 5 results
+
+Measured on 2026-12-26 with `scripts/bench_wave1.sh` and `bench/scenarios/wave5a_get.json` on a fresh copy of the parity database with the seed layer `bench/scenarios/wave5a_layer.sql`:
+- 600 vouchers;
+- 200 short links with 20,000 clicks, 5,000 of them on one link;
+- 18 capability types granted to roles and users.
+
+Nine cheap routes run ×1,000 and five heavy ones (exports, analytics, the voucher template) ×160, at concurrency 16, as an Admin. Writes, the error log and the routes that mail or call Razorpay are left out. Every request answered the same status on both servers. Results: `bench/results/wave5a_release.json`.
+
+| Build | Django | Rust | Geometric mean gain (14 routes) | Memory, Django → Rust (idle / peak) |
+|---|---|---|---|---|
+| release (sub-wave 5a) | 114.6 s | 7.2 s | ×7.3 | 1,328 / 2,164 → 67 / 169 MB |
+
+Where the time goes:
+- **The largest gains:**
+  - the voucher CSV export, ×215: Django ran four queries per voucher;
+  - the capability type list, ×33;
+  - the dynamic user list and the voucher template, ×12.
+- **The smallest gains** are the discord moderator's pending counts (×1.7), its leaderboard (×2.1) and its task list (×3.6), and the voucher list and search (×3.2 and ×3.3). Both servers wait on MySQL for each of these; Rust spends under 1 ms of CPU a request.
+- **Fixed while measuring:** the first run (759321b) had the link analytics slower than Django (×0.85). Its eight `GROUP BY`s took 237 ms, because nearly every click has its own IP address, while reading the rows took 31 ms. Rust now reads the link's clicks once and counts them in memory (09ad08a): ×3.1, 146 ms against Django's 455 ms at the median. The peak memory of 169 MB comes from this route: 16 concurrent requests, each holding a link's 5,000 clicks.
+
 ## Rebuilding the page
 
 ```sh

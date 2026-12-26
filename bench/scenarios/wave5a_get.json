@@ -1,0 +1,114 @@
+{
+ "about": "Wave 5a (admin tools, short links, karma vouchers) GET workload on a copy of mu_parity with bench/scenarios/wave5a_layer.sql (600 vouchers, 200 links with 20,000 clicks, grants of every type). 9 cheap routes x1,000 requests, 5 lists and exports x160, as the oldest verified Admin. Left out: writes, uploads, donate (public POSTs that call Razorpay), the task report list (Django fails on any row, W5-TRP-2) and the error log pages (they read Django's own log files). BENCH_SOURCE_DB=mu_parity BENCH_LAYER_SQL=bench/scenarios/wave5a_layer.sql scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave5a_get.json",
+ "concurrency": 16,
+ "ids": {
+  "admin": [
+   "user",
+   "68815fda-88b7-4c6b-99c6-1aa86e671698"
+  ],
+  "link": [
+   "url_shortener",
+   "b5a00000-0000-4000-8002-000000000001"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "dynamic types",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/dynamic-management/types/",
+   "auth": "admin"
+  },
+  {
+   "name": "dynamic roles dropdown",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/dynamic-management/roles/",
+   "auth": "admin"
+  },
+  {
+   "name": "dynamic role list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/dynamic-management/dynamic-role/",
+   "auth": "admin"
+  },
+  {
+   "name": "dynamic user list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/dynamic-management/dynamic-user/",
+   "auth": "admin"
+  },
+  {
+   "name": "discord pending counts",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/discord-moderator/pendingcounts/",
+   "auth": "admin"
+  },
+  {
+   "name": "links list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/url-shortener/list/",
+   "auth": "admin"
+  },
+  {
+   "name": "links search",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/url-shortener/list/?search=bench-1&sortBy=-created_at",
+   "auth": "admin"
+  },
+  {
+   "name": "vouchers list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/karma-voucher/",
+   "auth": "admin"
+  },
+  {
+   "name": "vouchers search",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/karma-voucher/?search=bench&sortBy=-karma",
+   "auth": "admin"
+  },
+  {
+   "name": "discord task list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/discord-moderator/tasklist/",
+   "auth": "admin"
+  },
+  {
+   "name": "discord leaderboard",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/discord-moderator/leaderboard/",
+   "auth": "admin"
+  },
+  {
+   "name": "links analytics",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/url-shortener/get-analytics/{link}/",
+   "auth": "admin"
+  },
+  {
+   "name": "voucher export",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/karma-voucher/export/",
+   "auth": "admin"
+  },
+  {
+   "name": "voucher template",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/karma-voucher/base-template/",
+   "auth": "admin"
+  }
+ ]
+}
