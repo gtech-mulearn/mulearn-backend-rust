@@ -6,11 +6,12 @@ use axum::extract::{Path, State};
 use axum::routing::get;
 use platform::Core;
 use platform::auth::AuthUser;
+use platform::capability::{Grantee, kind};
 use platform::envelope::{ApiResult, ok};
-use platform::permission::{Access, Permission, ROLE_REQUIRED_MESSAGE};
+use platform::permission::{Access, PERMISSION_REQUIRED_MESSAGE, Permission, ROLE_REQUIRED_MESSAGE};
 use serde_json::json;
 
-use crate::common::{PLAIN, Res, TestApp, grant, pick, reset, token};
+use crate::common::{PLAIN, Res, TestApp, adding_accounts, drop_account, grant, pick, reset, throwaway, token};
 use crate::extractors::probe_app;
 
 fn permission(name: &str) -> Permission {
@@ -190,4 +191,32 @@ async fn invalidating_many_users_moves_each_version_on_once() {
     }
     core.permissions.invalidate_many::<String>(&[]).await;
     core.permissions.invalidate_many(&[&kept.id, &missing.id]).await;
+}
+
+#[tokio::test]
+async fn discord_moderate_follows_a_capability_grant_as_soon_as_it_commits() {
+    let Some((t, core)) = app().await else { return };
+    let _accounts = adding_accounts().await;
+    let (actor, user) = (throwaway(&t.pool, "dmod-a").await, throwaway(&t.pool, "dmod-u").await);
+    let path = "/api/v1/probe/require/discord.moderate/";
+    let tok = token(&user);
+    let refused = |res: Res| {
+        assert_eq!(res.status, 403, "{}", res.json);
+        assert_eq!(res.general(), Some(PERMISSION_REQUIRED_MESSAGE), "a capability refusal says so");
+    };
+    refused(t.get(path, Some(&tok)).await);
+
+    let caps = core.permissions.capabilities();
+    let mut ch = caps.change(t.pool.begin().await.unwrap(), &actor.id);
+    let id = ch.grant(Grantee::User, kind::DISCORD_MODERATION, &user.id).await.unwrap().unwrap();
+    refused(t.get(path, Some(&tok)).await);
+    ch.commit().await.unwrap();
+    assert_eq!(t.get(path, Some(&tok)).await.ok(), &json!("granted"));
+
+    let mut ch = caps.change(t.pool.begin().await.unwrap(), &actor.id);
+    ch.revoke(Grantee::User, &id).await.unwrap().unwrap();
+    ch.commit().await.unwrap();
+    refused(t.get(path, Some(&tok)).await);
+    drop_account(&t.pool, &user).await;
+    drop_account(&t.pool, &actor).await;
 }

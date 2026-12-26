@@ -402,12 +402,19 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `intern.manage` | Admins (everywhere), Intern Lead (everywhere) | api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`) |
 | `intern.admin` | Admins (everywhere) | api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches |
 | `career_lab.manage` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `capability.manage` | Admins (everywhere) | api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5) |
+| `error_log.manage` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
+| `error_log.clear` | Admins (everywhere) | api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only) |
+| `discord.moderate` | Admins (everywhere), holders of the `Discord Moderation` capability (everywhere) | api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)` |
+| `task_report.manage` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
+| `voucher.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `short_link.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
-A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
+A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key; its writes (`capability.manage`, wave 5a) audit every grant, re-point and revoke and bump the key once they commit. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
 
-Data roles (`Student` and interest-group member labels) grant no permission; a test checks the table never uses them. `Enabler` grants `campus.read` and `enabler.workspace` since wave 3, as Django's checks do, and `Mentor` grants `mentor.workspace` and nothing else since wave 4b; what a mentor may act on comes from their active grants on approved applications (`mentors::scopes`) ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md), amended 2026-12-25).
+Data roles (`Student` and interest-group member labels) grant no permission; a test checks the table never uses them. No new capability grant may name one either (W5-DYN-1); grants that already exist keep working. `Enabler` grants `campus.read` and `enabler.workspace` since wave 3, as Django's checks do, and `Mentor` grants `mentor.workspace` and nothing else since wave 4b; what a mentor may act on comes from their active grants on approved applications (`mentors::scopes`) ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md), amended 2026-12-25).
 
 ## 2. Django: access kind per module
 

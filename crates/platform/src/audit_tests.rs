@@ -84,6 +84,18 @@ fn spellings_match_django() {
         (Action::OpportunityPost, "OPPORTUNITY_POST"),
         (Action::PushCampaignSend, "PUSH_CAMPAIGN_SEND"),
         (Action::PushTestSend, "PUSH_TEST_SEND"),
+        (Action::CapabilityGrant, "CAPABILITY_GRANT"),
+        (Action::CapabilityUpdate, "CAPABILITY_UPDATE"),
+        (Action::CapabilityRevoke, "CAPABILITY_REVOKE"),
+        (Action::ErrorLogClear, "ERROR_LOG_CLEAR"),
+        (Action::TaskReportStatus, "TASK_REPORT_STATUS"),
+        (Action::VoucherCreate, "VOUCHER_CREATE"),
+        (Action::VoucherUpdate, "VOUCHER_UPDATE"),
+        (Action::VoucherDelete, "VOUCHER_DELETE"),
+        (Action::VoucherImport, "VOUCHER_IMPORT"),
+        (Action::ShortLinkCreate, "SHORT_LINK_CREATE"),
+        (Action::ShortLinkUpdate, "SHORT_LINK_UPDATE"),
+        (Action::ShortLinkDelete, "SHORT_LINK_DELETE"),
     ] {
         assert_eq!(a.as_str(), s);
         assert!(s.len() <= 25);

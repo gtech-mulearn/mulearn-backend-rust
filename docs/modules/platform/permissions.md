@@ -1,6 +1,6 @@
-# Permissions (`permission.rs`, `permission_rules.rs`, `capability.rs`)
+# Permissions (`permission*.rs`, `capability*.rs`)
 
-[ADR 0021](../../adr/0021-permissions-named-in-code-roles-as-data-later.md): handlers ask for a named permission, never for a role title. One table, `RULES`, says which roles grant each permission today. The same table is printed in [permission-matrix.md](../../roles/permission-matrix.md#permissions), and a unit test fails when the two differ.
+[ADR 0021](../../adr/0021-permissions-named-in-code-roles-as-data-later.md): handlers ask for a named permission, never for a role title. One table, `RULES`, says which roles grant each permission today (`permission_rules.rs` and `permission_rules_2.rs`, joined at compile time; the names are in `permission_names.rs`). The same table is printed in [permission-matrix.md](../../roles/permission-matrix.md#permissions), and a unit test fails when the two differ.
 
 ## Asking for a permission
 
@@ -39,7 +39,32 @@ A user's role set is cached for 60 s (moka, 100,000 users), Django's `VERIFIED_R
 - A version written before the rows were read can never be stored under a newer one, so a slow reader cannot bring a removed role back.
 - Without Redis, or when it does not answer within 100 ms, the version is `0` and the 60-second TTL alone bounds staleness, as before. Such failures count `mulearn_django_cache_errors_total{op="role_version"}`.
 
-The grants of a capability type are cached for 60 s ([ADR 0016](../../adr/0016-sixty-second-freshness.md); Django keeps them 5 minutes) under Django's single version `:1:dynamic_access:version`, read before the rows. Django bumps it on every grant change, so a removed grant stops working at once. A missing version is created from the clock with no expiry, as Django's `cache.add(..., None)` does. Rust writes no grants yet.
+The grants of a capability type are cached for 60 s ([ADR 0016](../../adr/0016-sixty-second-freshness.md); Django keeps them 5 minutes) under Django's single version `:1:dynamic_access:version`, read before the rows. Django bumps it on every grant change, so a removed grant stops working at once. A missing version is created from the clock with no expiry, as Django's `cache.add(..., None)` does.
+
+## Capability writes (`capability_write.rs`, `capability_kind.rs`)
+
+`capability::kind` lists Django's 18 `ManagementType` values in its order (`kind::ALL`); a type is valid only when it matches one exactly. Grants are written only through a `Change`, which holds the caller's transaction:
+
+```rust
+let mut change = st.core.permissions.capabilities().change(pool.begin().await?, user.id());
+match change.grant(Grantee::Role, kind, &role_id).await? {
+    Ok(grant_id) => {}
+    Err(refusal) => return Err(bad_request(refusal.text())), // nothing written
+}
+change.commit().await?; // then the version bump
+```
+
+| Write | Rows | Audit row (`entity_name` = the table, `entity_id` = the grant) |
+|---|---|---|
+| `grant(grantee, kind, target)` | INSERT: a hyphenated UUID4 `id`, `created_by` = `updated_by` = the caller, both stamps now (UTC) | `CAPABILITY_GRANT`, `new_data` `{type, role, title}` or `{type, user_id}` |
+| `repoint(grantee, grant_id, target)` | UPDATE `role` or `user_id`, `updated_by`, `updated_at`; the type stays | `CAPABILITY_UPDATE`, `old_data` and `new_data` |
+| `revoke(grantee, grant_id)` | DELETE | `CAPABILITY_REVOKE`, `old_data` |
+
+A user grant's audit row names the user as its subject. The refusals (`Refusal::text`) are Django's: "Enter a valid type", "Enter a valid role" or "Enter a valid user" (no such role; no such account, or a suspended one, as Django's `User.objects`), "Dynamic Role already exists" (the same type and role, ids compared as the column's collation compares them; re-pointing a grant to the role it names included), "Invalid Dynamic Role" for a grant id that is not there. A re-point checks the new role or user before the grant id (W5-DYN-4). No new grant names `Student` or an interest group's member label, and no grant is re-pointed to one (W5-DYN-1, owner default A-Q4): "'<title>' is held by every learner and cannot hold a capability." Existing grants keep working. `role_refusal` runs the same role checks without a lock, for a handler that reports every field's error at once.
+
+Neither table has a unique key on the type and the role or user, so each write locks before it looks (W5-DYN-5): a grant locks the role's row, or the user's and the caller's rows in id order ([ADR 0017](../../adr/0017-lock-user-row-in-profile-writes.md)); a re-point and a revoke lock the grant's row (`FOR UPDATE OF d`, never the role), then the new role or user. At READ COMMITTED ([ADR 0034](../../adr/0034-read-committed-like-django.md)) the duplicate check after the lock sees the previous writer's commit, so of two Admins granting the same thing, the second gets "already exists".
+
+`Change::commit` commits, then, if anything was written, calls `Capabilities::invalidate`: the local caches are dropped and Django's `dynamic_access:version` is bumped, so a grant or revoke counts at once in both systems. A change dropped without a commit rolls back and bumps nothing; a change whose writes were all refused bumps nothing either. `invalidate` stays public for writes that change role titles (`roles` crate).
 
 ## Adding a permission
 
@@ -50,4 +75,6 @@ The grants of a capability type are cached for 60 s ([ADR 0016](../../adr/0016-s
 ## Tests
 
 - `permission_tests.rs`: table order and names, data roles, exact matching, Django's cache keys, the documented table.
-- `crates/server/tests/api/permissions.rs`: verified and active links only, scoped IG access with exact codes, the cross-system version bump, all on probe routes against `mu_test` and Redis.
+- `crates/server/tests/api/permissions.rs`: verified and active links only, scoped IG access with exact codes, the cross-system version bump, a `discord.moderate` capability that counts as soon as its grant commits, all on probe routes against `mu_test` and Redis.
+- `capability_tests.rs`: the 18 types, the refusal texts, which roles are learner roles, the audit data.
+- `crates/server/tests/api/capabilities/`: grant, re-point and revoke rows and audit rows, every refusal in Django's order, the version bump after a commit only, and two writers of the same grant queueing (the second refused).

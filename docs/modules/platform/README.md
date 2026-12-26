@@ -8,7 +8,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 |---|---|---|
 | Envelope and errors | `envelope.rs` | [envelope-and-errors.md](envelope-and-errors.md) |
 | Tokens and authentication | `token.rs`, `auth.rs` | [auth-and-tokens.md](auth-and-tokens.md) |
-| Permissions and capabilities | `permission.rs`, `permission_rules.rs`, `capability.rs` | [permissions.md](permissions.md) |
+| Permissions and capabilities (reads and the audited grant writes) | `permission*.rs`, `capability*.rs` | [permissions.md](permissions.md) |
 | Request bodies and field validation, Python's value rules, Django's date parsers | `form/`, `py.rs`, `dateparse.rs` | [forms.md](forms.md) |
 | Paging and search | `pagination.rs`, `search.rs` | [pagination-and-search.md](pagination-and-search.md) |
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
@@ -18,7 +18,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Push sends through FCM's HTTP v1 API (service account read on first send, never logged; `MULEARN_RS_FCM_BASE_URL`) | `fcm.rs` | module docs |
 | Wallet karma, the one writer (column updates in the caller's transaction) | `wallet.rs` | module docs |
 | Discord sync messages | `webhook.rs` | [webhooks.md](webhooks.md) |
-| Audit rows, Celery hand-off | `audit.rs`, `celery.rs` | [audit-and-celery.md](audit-and-celery.md) |
+| Audit rows, Celery hand-off | `audit.rs`, `audit_action.rs`, `celery.rs` | [audit-and-celery.md](audit-and-celery.md) |
 | Configuration, database, shared state, bind values, listed job postings | `config.rs`, `db.rs`, `state.rs`, `sql.rs`, `jobs.rs` | [database-and-state.md](database-and-state.md) |
 | HTTP layers, logs, metrics, time | `http.rs`, `telemetry.rs`, `time.rs` | [http-and-telemetry.md](http-and-telemetry.md) |
 

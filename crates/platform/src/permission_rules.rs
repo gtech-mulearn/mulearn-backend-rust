@@ -1,10 +1,18 @@
 //! The permission table ([`super::RULES`]), one [`Rule`] per [`Permission`].
+//!
+//! The table is written in two parts, this file and `permission_rules_2.rs`,
+//! only to keep each file short; [`RULES`] joins them at compile time, in
+//! `Permission::ALL` order.
 
 use super::{PERMISSION_REQUIRED_MESSAGE, Permission, ROLE_REQUIRED_MESSAGE, role};
 use crate::capability;
 
+#[path = "permission_rules_2.rs"]
+mod part_2;
+use part_2::PART_2;
+
 /// What grants one permission today.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Rule {
     /// The permission.
     pub permission: Permission,
@@ -28,7 +36,22 @@ impl Rule {
 }
 
 /// The permission table. Position `i` holds the rule of `Permission::ALL[i]`.
-pub const RULES: &[Rule] = &[
+pub const RULES: &[Rule] = &join::<{ PART_1.len() + PART_2.len() }>(PART_1, PART_2);
+
+/// `first`, then `second`, as one array (evaluated at compile time).
+const fn join<const N: usize>(first: &[Rule], second: &[Rule]) -> [Rule; N] {
+    assert!(first.len() + second.len() == N, "N is the length of both parts");
+    let mut out = [first[0]; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = if i < first.len() { first[i] } else { second[i - first.len()] };
+        i += 1;
+    }
+    out
+}
+
+/// The first part of [`RULES`]: locations to problem statements.
+const PART_1: &[Rule] = &[
     Rule {
         permission: Permission::LocationRead,
         name: "location.read",
@@ -253,131 +276,5 @@ pub const RULES: &[Rule] = &[
         per_ig_lead: false,
         capability: None,
         django: "api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])`",
-    },
-    Rule {
-        permission: Permission::CompanyWorkspace,
-        name: "company.workspace",
-        everywhere: &[role::COMPANY],
-        per_ig_lead: false,
-        capability: None,
-        django: "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler",
-    },
-    Rule {
-        permission: Permission::CompanyAdmin,
-        name: "company.admin",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/company/company_views.py `@role_required([ADMIN])`",
-    },
-    Rule {
-        permission: Permission::MentorWorkspace,
-        name: "mentor.workspace",
-        everywhere: &[role::MENTOR],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`)",
-    },
-    Rule {
-        permission: Permission::MentorActivity,
-        name: "mentor.activity",
-        everywhere: &[role::CAMPUS_LEAD, role::LEAD_ENABLER],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace`",
-    },
-    Rule {
-        permission: Permission::MentorAdmin,
-        name: "mentor.admin",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`",
-    },
-    Rule {
-        permission: Permission::MediaContentWrite,
-        name: "media_content.write",
-        everywhere: &[
-            role::ADMINS,
-            role::ASSOCIATE,
-            role::IG_LEAD,
-            role::ZONAL_CAMPUS_LEAD,
-            role::DISTRICT_CAMPUS_LEAD,
-        ],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`",
-    },
-    Rule {
-        permission: Permission::MediaContentAnnounce,
-        name: "media_content.announce",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: true,
-        capability: Some(capability::kind::PUSH_NOTIFICATIONS),
-        django: "api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3)",
-    },
-    Rule {
-        permission: Permission::ComicManage,
-        name: "comic.manage",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8)",
-    },
-    Rule {
-        permission: Permission::ComicModerate,
-        name: "comic.moderate",
-        everywhere: &[role::COMIC_ADMIN, role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/muComics/comment/admin_views.py `role_required([\"Comic Admin\"])`; Admins added (owner default H-Q4)",
-    },
-    Rule {
-        permission: Permission::InternSelf,
-        name: "intern.self",
-        everywhere: &[role::INTERN],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership",
-    },
-    Rule {
-        permission: Permission::InternBoard,
-        name: "intern.board",
-        everywhere: &[role::INTERN, role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])`",
-    },
-    Rule {
-        permission: Permission::InternMinutesRead,
-        name: "intern.minutes_read",
-        everywhere: &[role::INTERN, role::INTERN_LEAD, role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4)",
-    },
-    Rule {
-        permission: Permission::InternManage,
-        name: "intern.manage",
-        everywhere: &[role::ADMINS, role::INTERN_LEAD],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`)",
-    },
-    Rule {
-        permission: Permission::InternAdmin,
-        name: "intern.admin",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches",
-    },
-    Rule {
-        permission: Permission::CareerLabManage,
-        name: "career_lab.manage",
-        everywhere: &[role::ADMINS, role::ASSOCIATE],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`",
     },
 ];

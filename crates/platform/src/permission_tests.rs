@@ -48,6 +48,36 @@ fn titles_match_exactly() {
 }
 
 #[test]
+fn wave_5a_rules_follow_django() {
+    use Permission::*;
+    for (permission, granted, refused) in [
+        (CapabilityManage, &["Admins"][..], &["Fellow", "Associate", "Tech Team"][..]),
+        (ErrorLogManage, &["Admins", "Fellow", "Tech Team"], &["Associate", "tech team", "Discord Moderator"]),
+        (ErrorLogClear, &["Admins"], &["Fellow", "Tech Team"]),
+        (DiscordModerate, &["Admins"], &["Discord Moderator", "Fellow", "Tech Team"]),
+        (TaskReportManage, &["Admins", "Fellow"], &["Associate", "Tech Team"]),
+        (VoucherManage, &["Admins", "Fellow", "Associate"], &["Tech Team", "IG Lead", "Company"]),
+        (ShortLinkManage, &["Admins", "Fellow", "Associate"], &["Tech Team", "IG Lead", "Company"]),
+    ] {
+        let rule = permission.rule();
+        for title in granted {
+            assert!(RoleSet::from_titles([*title]).grants_everywhere(rule), "{title} grants {}", rule.name);
+        }
+        for title in refused {
+            assert!(!RoleSet::from_titles([*title]).grants_everywhere(rule), "{title} must not grant {}", rule.name);
+        }
+        assert!(!rule.per_ig_lead, "{} is not scoped to IGs", rule.name);
+    }
+    // Only the Discord pages take a capability, and so Django's other refusal text.
+    let discord = DiscordModerate.rule();
+    assert_eq!(discord.capability, Some(crate::capability::kind::DISCORD_MODERATION));
+    assert_eq!(discord.refusal(), PERMISSION_REQUIRED_MESSAGE);
+    for p in [CapabilityManage, ErrorLogManage, ErrorLogClear, TaskReportManage, VoucherManage, ShortLinkManage] {
+        assert_eq!((p.rule().capability, p.rule().refusal()), (None, ROLE_REQUIRED_MESSAGE), "{}", p.name());
+    }
+}
+
+#[test]
 fn per_ig_lead_codes_skip_other_titles() {
     let roles =
         RoleSet::from_titles(["AI IGLead", "Web Dev IGLead", "BC CampusIGLead", "CRE CampusIGCoLead", "IGLead"]);

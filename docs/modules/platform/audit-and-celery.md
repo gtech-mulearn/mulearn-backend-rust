@@ -1,4 +1,4 @@
-# Audit rows and Celery hand-off (`audit.rs`, `celery.rs`)
+# Audit rows and Celery hand-off (`audit.rs`, `audit_action.rs`, `celery.rs`)
 
 Two ways Rust leaves a trace for the rest of μLearn: a row in Django's audit table, and a task for Django's Celery workers. Both arrive in wave 2.
 
@@ -19,6 +19,8 @@ Two ways Rust leaves a trace for the rest of μLearn: a row in Django's audit ta
 | `created_at` | now, UTC |
 
 **Before the task routes move to Rust**, db-scripts alter 1.99 must have run: it adds `TASK_CREATE`, `TASK_UPDATE`, `TASK_RESUBMIT` and `TASK_DELETE` to the column's ENUM. Without them MySQL (strict mode) refuses the row and the whole write fails, in Django as in Rust.
+
+The later values Rust writes come from the alters listed in `audit_action.rs` (1.99 to 2.08). Alter 2.08 (wave 5a) appends `CAPABILITY_GRANT`, `CAPABILITY_UPDATE`, `CAPABILITY_REVOKE`, `ERROR_LOG_CLEAR`, `TASK_REPORT_STATUS`, `VOUCHER_CREATE`, `VOUCHER_UPDATE`, `VOUCHER_DELETE`, `VOUCHER_IMPORT`, `SHORT_LINK_CREATE`, `SHORT_LINK_UPDATE` and `SHORT_LINK_DELETE`; it must run before the capability writes or the wave 5a admin, voucher and link routes serve traffic.
 
 The team pages' remarks ("Admins · 1,200 people") are built by the `notify` crate on top of `record`.
 

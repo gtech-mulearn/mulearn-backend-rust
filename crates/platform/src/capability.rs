@@ -10,6 +10,10 @@
 //! The grants of a type are cached for 60 seconds ([ADR 0016](../../../docs/adr/0016-sixty-second-freshness.md))
 //! under Django's version key `dynamic_access:version`: an Admin's change
 //! bumps it and both systems stop using the old grants at once.
+//!
+//! [`kind`] lists the 18 types. Grants are written through a [`Change`]
+//! (`capability_write.rs`), which audits each write and bumps the version
+//! once its transaction has committed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -22,17 +26,12 @@ use crate::django_cache::DjangoCache;
 use crate::envelope::ApiError;
 use crate::permission::RoleSet;
 
-/// Django's `ManagementType` values the rules use (`utils/types.py`).
-pub mod kind {
-    /// `ManagementType.PUSH_NOTIFICATIONS`: team announcements and push.
-    pub const PUSH_NOTIFICATIONS: &str = "Push Notifications";
-    /// `ManagementType.ACHIEVEMENT_MANAGEMENT`: achievement administration.
-    pub const ACHIEVEMENT_MANAGEMENT: &str = "Achievement Management";
-    /// `ManagementType.MANAGE_ORGANIZATION`: organisation transfers.
-    pub const MANAGE_ORGANIZATION: &str = "Manage Organization";
-    /// `ManagementType.LC_REPORTS`: learning circle reports and contacts.
-    pub const LC_REPORTS: &str = "LC Reports";
-}
+#[path = "capability_kind.rs"]
+pub mod kind;
+
+#[path = "capability_write.rs"]
+mod write;
+pub use write::{Change, Grantee, Outcome, Refusal, is_learner_role, role_refusal};
 
 /// Django's `_DYNAMIC_ACCESS_VERSION_KEY` (stored under [`DjangoCache::key`]).
 const VERSION_NAME: &str = "dynamic_access:version";
@@ -196,8 +195,9 @@ impl Capabilities {
     }
 
     /// Makes every cached grant stale, here and in Django (its
-    /// `invalidate_dynamic_access`): after a change to the grants or to the
-    /// role titles they name. Best effort, after the commit.
+    /// `invalidate_dynamic_access`): after a change to the role titles the
+    /// grants name. Best effort, after the commit. Grant writes call it
+    /// themselves ([`Change::commit`]).
     pub async fn invalidate(&self) {
         self.cache.invalidate_all();
         self.every.invalidate_all();
@@ -214,3 +214,7 @@ impl Capabilities {
         read.await.flatten().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
     }
 }
+
+#[cfg(test)]
+#[path = "capability_tests.rs"]
+mod tests;

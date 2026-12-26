@@ -48,17 +48,7 @@ pub fn of(name: &str, code: &str) -> [GroupRole; 3] {
     ]
 }
 
-/// Whether `name` folds to a fixed role title.
-///
-/// ```
-/// use groups::roles::is_fixed;
-/// assert!(is_fixed("admins") && is_fixed("ÄDMINS") && is_fixed("Campus Lead"));
-/// assert!(!is_fixed("Artificial Intelligence"));
-/// ```
-pub fn is_fixed(name: &str) -> bool {
-    let name = fold(name);
-    role::FIXED.iter().any(|t| fold(t) == name)
-}
+pub use platform::permission::role::is_fixed;
 
 /// The title endings that give a role's holders a lead's powers.
 const LEAD_SUFFIXES: [&str; 5] = [
@@ -94,10 +84,7 @@ pub fn name_taken(name: &str) -> String {
     format!("The name '{name}' is already used by a role. Choose another name.")
 }
 
-/// Whether a role row is a member label.
-pub(crate) fn is_label(execom: bool, title: &str, description: Option<&str>) -> bool {
-    !execom && !is_fixed(title) && description.is_some_and(|d| d.ends_with(" Interest Group Member"))
-}
+pub(crate) use platform::permission::role::is_member_label as is_label;
 
 /// Refuses `name` when it ends like a lead's title (400, [`lead_like`]), or
 /// folds to a fixed title or to a role that is not a member label (400,

@@ -1,4 +1,7 @@
-//! Role titles the rules use (Django's `RoleType`, `utils/types.py`).
+//! Role titles the rules use (Django's `RoleType`, `utils/types.py`), and
+//! how to tell a fixed title and an interest group's member label.
+
+use crate::search::fold;
 
 /// `RoleType.ADMIN`.
 pub const ADMINS: &str = "Admins";
@@ -6,6 +9,8 @@ pub const ADMINS: &str = "Admins";
 pub const ASSOCIATE: &str = "Associate";
 /// `RoleType.FELLOW`.
 pub const FELLOW: &str = "Fellow";
+/// `RoleType.TECH_TEAM`.
+pub const TECH_TEAM: &str = "Tech Team";
 /// `RoleType.IG_LEAD`: leads every interest group.
 pub const IG_LEAD: &str = "IG Lead";
 /// `RoleType.IG_LEAD_ROLE(code)` is `"{code} IGLead"`: leads one group.
@@ -72,3 +77,31 @@ pub const FIXED: [&str; 24] = [
     "Pre Member",
     "Suspended",
 ];
+
+/// Whether `name` folds (case and accents aside) to one of the [`FIXED`]
+/// titles.
+///
+/// ```
+/// use platform::permission::role::is_fixed;
+/// assert!(is_fixed("admins") && is_fixed("ÄDMINS") && is_fixed("Campus Lead"));
+/// assert!(!is_fixed("Artificial Intelligence"));
+/// ```
+pub fn is_fixed(name: &str) -> bool {
+    let name = fold(name);
+    FIXED.iter().any(|t| fold(t) == name)
+}
+
+/// Whether a role row is an interest group's member label, the role Django
+/// creates with the group: not an execom role, not a fixed title, described
+/// "… Interest Group Member".
+///
+/// ```
+/// use platform::permission::role::is_member_label;
+/// assert!(is_member_label(false, "Web", Some("Web Interest Group Member")));
+/// assert!(!is_member_label(true, "Web", Some("Web Interest Group Member")), "execom");
+/// assert!(!is_member_label(false, "Web", Some("Web lead")) && !is_member_label(false, "Web", None));
+/// assert!(!is_member_label(false, "Mentor", Some("Mentor Interest Group Member")), "a fixed title");
+/// ```
+pub fn is_member_label(execom: bool, title: &str, description: Option<&str>) -> bool {
+    !execom && !is_fixed(title) && description.is_some_and(|d| d.ends_with(" Interest Group Member"))
+}

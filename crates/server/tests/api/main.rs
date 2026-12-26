@@ -19,6 +19,7 @@ mod calendar_dashboard;
 mod calendar_events;
 mod calendar_sessions;
 mod campus;
+mod capabilities;
 mod catalog;
 mod catalog_college_change;
 mod catalog_colleges;
