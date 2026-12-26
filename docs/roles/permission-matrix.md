@@ -354,6 +354,34 @@ The caller's college is their newest verified College link; a zone or district i
 
 A refusal for a missing role is 403 with Django's text (owner default B-Q9; Django's campus staff check answered 400). The method and path pairs Django routed that always failed answer 405 (W3-CMP-1, W3-CMP-2), among them `dashboard/campus/student-list/`.
 
+### Admin tools (wave 5a, 30)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET, POST | `dashboard/dynamic-management/dynamic-role/`, `dynamic-role/create/` | `capability.manage` | No; no new grant names a data role (W5-DYN-1) |
+| PATCH, DELETE | `dashboard/dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | `capability.manage` | No; a re-point never names a data role (W5-DYN-1) |
+| GET, POST | `dashboard/dynamic-management/dynamic-user/`, `dynamic-user/create/` | `capability.manage` | No |
+| PATCH, DELETE | `dashboard/dynamic-management/dynamic-user/update/{type_id}/`, `dynamic-user/delete/{type_id}/` | `capability.manage` | No |
+| GET | `dashboard/dynamic-management/types/`, `roles/` | `capability.manage` (Django: login, owner default A-Q5) | No |
+| GET | `dashboard/error-log/`, `tab/`, `graph/`, `{log_name}/`, `view/{log_name}/` | `error_log.manage` | No |
+| PATCH | `dashboard/error-log/patch/{error_id}/` (also without the slash) | `error_log.manage` | No |
+| POST | `dashboard/error-log/clear/{log_name}/` | `error_log.clear` (Django: Admins, Fellow or Tech Team, owner default A-Q2) | No |
+| GET | `dashboard/task-report/` | `task_report.manage` | No |
+| PUT | `dashboard/task-report/{report_id}/` | `task_report.manage` | No |
+| GET | `dashboard/discord-moderator/tasklist/`, `pendingcounts/`, `leaderboard/` | `discord.moderate` | No |
+
+Rows naming two paths or two methods are two operations each. The method and path pairs Django routed that always failed answer 405 (W5-DYN-3, W5-ERR-5, W5-TRP-1, W5-TRP-3).
+
+### Short links (wave 5a, 9)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET, POST | `url-shortener/list/`, `create/` | `short_link.manage` | No |
+| PUT, DELETE | `url-shortener/edit/{url_id}/`, `delete/{url_id}/` | `short_link.manage` | No |
+| GET | `url-shortener/get-analytics/{url_id}/` | `short_link.manage` | No |
+
+Rows naming two paths or two methods are two operations each. The method and path pairs Django routed that always failed answer 405 (W5-URL-3).
+
 ### Permissions
 
 Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database that are not revoked (Django ignored `revoked_at`, W2-TSK-23), matched exactly (case and accents count).

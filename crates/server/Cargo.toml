@@ -46,6 +46,8 @@ comics.workspace = true
 interns.workspace = true
 vouchers.workspace = true
 donate.workspace = true
+admin.workspace = true
+links.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

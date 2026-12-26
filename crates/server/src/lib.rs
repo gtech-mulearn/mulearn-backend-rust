@@ -47,6 +47,8 @@ pub fn api(core: &Core) -> Router {
         .merge(career_lab::router(career_lab::CareerLabState { core: core.clone() }))
         .merge(vouchers::router(vouchers::VouchersState::new(core.clone())))
         .merge(donate::router(donate::DonateState::new(core.clone())))
+        .merge(admin::router(admin::AdminState::new(core.clone())))
+        .merge(links::router(links::LinksState { core: core.clone() }))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

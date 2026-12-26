@@ -44,6 +44,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "admin"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "futures-util",
+ "platform",
+ "proptest",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1645,6 +1660,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "links"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "platform",
+ "proptest",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2746,6 +2775,7 @@ version = "0.1.0"
 dependencies = [
  "accounts",
  "achievements",
+ "admin",
  "anyhow",
  "aws-lc-rs",
  "axum",
@@ -2773,6 +2803,7 @@ dependencies = [
  "identity",
  "interns",
  "leaderboard",
+ "links",
  "media_content",
  "mentors",
  "metrics-exporter-prometheus",

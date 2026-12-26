@@ -91,6 +91,9 @@ pub struct Settings {
     pub backend_api_key: Option<Secret>,
     /// Directory that holds `user/profile/<id>.png` and `user/cover/<id>.png`.
     pub media_root: PathBuf,
+    /// Django's log folder (`LOGGER_DIR_PATH`), read by the error log
+    /// viewer. Unset or empty: no folder, every log file is missing.
+    pub logger_dir: Option<PathBuf>,
     /// Discord webhook for profile change events (none: events are dropped and counted).
     pub discord_webhook: Option<Secret>,
     /// Redis URL of Django's cache (database 1), used only to keep Django's
@@ -236,6 +239,7 @@ impl Settings {
             org_partner_api_key: v.non_empty("ORG_PARTNER_API_KEY").map(Secret),
             backend_api_key: v.non_empty("BACKEND_API_KEY").map(Secret),
             media_root: PathBuf::from(v.var_or("MULEARN_RS_MEDIA_ROOT", "media")),
+            logger_dir: v.non_empty("LOGGER_DIR_PATH").map(PathBuf::from),
             discord_webhook: v.non_empty("DISCORD_WEBHOOK_LINK").map(Secret),
             django_cache_redis: v.non_empty("MULEARN_RS_DJANGO_CACHE_REDIS").or_else(|| redis_db(1)),
             celery_broker_redis: v.non_empty("MULEARN_RS_CELERY_BROKER").or_else(|| redis_db(2)),
@@ -262,136 +266,5 @@ impl Settings {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn secret_is_redacted_in_debug() {
-        let s = Secret::new("hunter2");
-        assert_eq!(format!("{s:?}"), "<redacted>");
-        assert_eq!(s.expose(), "hunter2");
-    }
-
-    fn settings(pairs: &[(&str, &str)]) -> Result<Settings> {
-        let base = [("SECRET_KEY", "k"), ("DATABASE_USER", "u"), ("DATABASE_NAME", "d")];
-        let map: std::collections::HashMap<&str, &str> = base.into_iter().chain(pairs.iter().copied()).collect();
-        Settings::from_lookup(|k| map.get(k).map(|v| (*v).to_owned()))
-    }
-
-    #[test]
-    fn defaults_and_redis_follow_django_names() {
-        let s = settings(&[]).unwrap();
-        assert_eq!(s.bind, SocketAddr::from(([127, 0, 0, 1], 8200)));
-        assert_eq!((s.db_max_connections, s.db_statement_timeout_ms), (32, 10_000));
-        assert_eq!(s.request_timeout, Duration::from_secs(30));
-        assert_eq!(s.trusted_proxies, 1);
-        assert_eq!(settings(&[("MULEARN_RS_TRUSTED_PROXIES", "2")]).unwrap().trusted_proxies, 2);
-        assert_eq!(s.throttle_factor, 1);
-        assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "1000")]).unwrap().throttle_factor, 1000);
-        assert_eq!(settings(&[("MULEARN_RS_THROTTLE_FACTOR", "0")]).unwrap().throttle_factor, 1, "never below 1");
-        assert!(s.discord_webhook.is_none() && s.django_cache_redis.is_none() && s.celery_broker_redis.is_none());
-        assert!(s.system_admin_id.is_none() && settings(&[("SYSTEM_ADMIN_ID", "")]).unwrap().system_admin_id.is_none());
-        assert_eq!(settings(&[("SYSTEM_ADMIN_ID", "sys-1")]).unwrap().system_admin_id.as_deref(), Some("sys-1"));
-        let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "6379"), ("DISCORD_WEBHOOK_LINK", "")]).unwrap();
-        assert_eq!(s.django_cache_redis.as_deref(), Some("redis://r:6379/1"));
-        assert_eq!(s.celery_broker_redis.as_deref(), Some("redis://r:6379/2"));
-        assert!(s.discord_webhook.is_none());
-        let s = settings(&[("REDIS_HOST", "r"), ("REDIS_PORT", "1"), ("MULEARN_RS_DJANGO_CACHE_REDIS", "redis://x/1")])
-            .unwrap();
-        assert_eq!(s.django_cache_redis.as_deref(), Some("redis://x/1"));
-    }
-
-    #[test]
-    fn the_credential_issuer_is_optional() {
-        assert_eq!(settings(&[]).unwrap().qseverse_base_url, None);
-        assert_eq!(settings(&[("QSEVERSE_BASE_URL", "")]).unwrap().qseverse_base_url, None);
-        let issuer = settings(&[("QSEVERSE_BASE_URL", "https://vc.example")]).unwrap().qseverse_base_url;
-        assert_eq!(issuer.as_deref(), Some("https://vc.example"));
-    }
-
-    #[test]
-    fn the_discord_app_needs_both_halves() {
-        let s = settings(&[]).unwrap();
-        assert!(s.discord_app.is_none());
-        assert_eq!(s.discord_api, "https://discord.com/api");
-        assert!(settings(&[("DISCORD_CLIENT_ID", "1")]).unwrap().discord_app.is_none());
-        assert!(settings(&[("DISCORD_CLIENT_ID", "1"), ("DISCORD_CLIENT_SECRET", "")]).unwrap().discord_app.is_none());
-        let s = settings(&[
-            ("DISCORD_CLIENT_ID", "1"),
-            ("DISCORD_CLIENT_SECRET", "s3"),
-            ("MULEARN_RS_DISCORD_API", "http://f"),
-        ])
-        .unwrap();
-        let app = s.discord_app.unwrap();
-        assert_eq!((app.client_id.as_str(), app.client_secret.expose()), ("1", "s3"));
-        assert!(!format!("{app:?}").contains("s3"), "the secret is redacted");
-        assert_eq!(s.discord_api, "http://f");
-    }
-
-    #[test]
-    fn the_protected_key_is_optional_and_redacted() {
-        assert!(settings(&[]).unwrap().protected_api_key.is_none());
-        assert!(settings(&[("PROTECTED_API_KEY", "")]).unwrap().protected_api_key.is_none());
-        let s = settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap();
-        assert_eq!(s.protected_api_key.as_ref().map(Secret::expose), Some("pk-9"));
-        assert!(!format!("{s:?}").contains("pk-9"), "the key is redacted");
-    }
-
-    #[test]
-    fn the_partner_key_is_its_own_optional_secret() {
-        assert!(settings(&[]).unwrap().org_partner_api_key.is_none());
-        assert!(settings(&[("ORG_PARTNER_API_KEY", "")]).unwrap().org_partner_api_key.is_none());
-        let authserver = settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap();
-        assert!(authserver.org_partner_api_key.is_none(), "never the authserver's key");
-        let s = settings(&[("ORG_PARTNER_API_KEY", "op-7"), ("PROTECTED_API_KEY", "pk-9")]).unwrap();
-        let key = s.org_partner_api_key.as_ref().unwrap();
-        assert!(key.matches("op-7") && !key.matches("pk-9") && !key.matches("op-"));
-        assert!(!format!("{s:?}").contains("op-7"), "the key is redacted");
-    }
-
-    #[test]
-    fn the_backend_key_is_its_own_optional_secret() {
-        assert!(settings(&[("BACKEND_API_KEY", "")]).unwrap().backend_api_key.is_none());
-        assert!(settings(&[("PROTECTED_API_KEY", "pk-9")]).unwrap().backend_api_key.is_none());
-        let s = settings(&[("BACKEND_API_KEY", "bk-3")]).unwrap();
-        assert!(s.backend_api_key.as_ref().is_some_and(|k| k.matches("bk-3")));
-        assert!(!format!("{s:?}").contains("bk-3"), "the key is redacted");
-    }
-
-    #[test]
-    fn push_is_configured_like_django() {
-        assert!(!settings(&[]).unwrap().push_configured);
-        assert!(!settings(&[("FIREBASE_CREDENTIALS", "  ")]).unwrap().push_configured);
-        assert!(settings(&[("FIREBASE_CREDENTIALS", "/x.json")]).unwrap().push_configured);
-        let off = [("FIREBASE_CREDENTIALS", "/x.json"), ("PUSH_ENABLED", "Off")];
-        assert!(!settings(&off).unwrap().push_configured);
-        let bad = [("FIREBASE_CREDENTIALS", "/x.json"), ("PUSH_ENABLED", "maybe")];
-        assert!(settings(&bad).unwrap_err().to_string().contains("PUSH_ENABLED"));
-        let s = settings(&[("FIREBASE_CREDENTIALS", "/x.json")]).unwrap();
-        assert_eq!(s.firebase_credentials.as_ref().map(Secret::expose), Some("/x.json"));
-        assert!(!format!("{s:?}").contains("/x.json"), "the credentials are redacted");
-        assert_eq!(s.fcm_base_url, "https://fcm.googleapis.com");
-        assert!(settings(&[]).unwrap().firebase_credentials.is_none());
-        let fake = settings(&[("MULEARN_RS_FCM_BASE_URL", "http://127.0.0.1:1/fcm")]).unwrap();
-        assert_eq!(fake.fcm_base_url, "http://127.0.0.1:1/fcm");
-    }
-
-    #[test]
-    fn razorpay_needs_both_keys_and_hides_the_secret() {
-        assert!(settings(&[("RAZORPAY_ID", "rzp")]).unwrap().razorpay.is_none());
-        let pairs = [("RAZORPAY_ID", "rzp"), ("RAZORPAY_SECRET", "rs-5"), ("MULEARN_RS_RAZORPAY_BASE_URL", "http://f")];
-        let s = settings(&pairs).unwrap();
-        assert!(s.razorpay.as_ref().is_some_and(|(id, key)| id == "rzp" && key.matches("rs-5")));
-        assert_eq!(s.razorpay_base_url, "http://f");
-        assert_eq!(settings(&[]).unwrap().razorpay_base_url, "https://api.razorpay.com");
-        assert!(!format!("{s:?}").contains("rs-5"), "the secret is redacted");
-    }
-
-    #[test]
-    fn bad_values_are_refused() {
-        assert!(settings(&[("SECRET_KEY", "")]).unwrap_err().to_string().contains("SECRET_KEY is empty"));
-        assert!(settings(&[("DATABASE_PORT", "x")]).unwrap_err().to_string().contains("DATABASE_PORT"));
-        let missing = Settings::from_lookup(|k| (k == "SECRET_KEY").then(|| "k".to_owned())).unwrap_err();
-        assert!(missing.to_string().contains("DATABASE_USER"));
-    }
-}
+#[path = "config_tests.rs"]
+mod tests;

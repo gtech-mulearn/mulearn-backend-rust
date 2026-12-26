@@ -15,6 +15,7 @@
 
 mod accounts;
 mod achievements;
+mod admin;
 mod calendar_dashboard;
 mod calendar_events;
 mod calendar_sessions;
@@ -41,6 +42,7 @@ mod groups;
 mod identity;
 mod interns;
 mod leaderboard;
+mod links;
 mod media_content;
 mod mentors;
 mod notify_feed;

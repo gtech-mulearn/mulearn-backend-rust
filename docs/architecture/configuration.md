@@ -18,6 +18,7 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_A
 | `PROTECTED_API_KEY` | no | unset | Key of the authserver's internal routes (Google signup's session and tokens by id). Without it a Google signup answers "Auth service is temporarily unavailable". |
 | `BE_DOMAIN_NAME` | no | empty | Prefix of picture URLs (`{BE_DOMAIN_NAME}/muback-media/...`). |
 | `MEDIA_PUBLIC_BASE_URL` | no (Django: yes) | empty | Prefix of media-asset image links (`<base>/v1/media/<media_id>`), served by the media worker. |
+| `LOGGER_DIR_PATH` | no (Django: yes) | unset | Folder of Django's `error.log`, `request.log` and `root.log`, which the error log viewer reads, patches and clears. Unset or empty: every log file is missing. |
 | `FR_DOMAIN_NAME` | no | empty | Dashboard base URL, used in links the API builds. |
 | `DISCORD_WEBHOOK_LINK` | no | unset | Bot sync webhook. Unset or empty means no messages are sent. |
 | `RAZORPAY_ID`, `RAZORPAY_SECRET` | no | unset | The donate routes' Razorpay keys (the secret also checks Checkout signatures). Unset, every Razorpay call fails and is logged. |
