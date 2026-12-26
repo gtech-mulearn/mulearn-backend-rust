@@ -16,11 +16,11 @@
                        │ :8200              │  │ :8000                │
                        └──┬───────┬─────┬───┘  └───┬───────┬──────────┘
                           │       │     │          │       │
-          one bounded pool│       │     │ outbound │       │ Celery jobs stay on Python
+          one bounded pool│       │     │ outbound │       │ Celery queues (moved jobs: worker)
                           ▼       │     ▼          ▼       ▼
                   ┌─────────────┐ │  ┌───────────────┐  ┌───────┐
-                  │ MySQL (one  │◀┼──│ authserver     │  │ Redis │◀── Rust bumps one Django
-                  │ shared DB)  │ │  │ (login, tokens)│  │       │    cache key (IG list)
+                  │ MySQL (one  │◀┼──│ authserver     │  │ Redis │◀── Rust shares some Django
+                  │ shared DB)  │ │  │ (login, tokens)│  │       │    cache keys (see below)
                   └─────────────┘ │  └───────────────┘  └───────┘
                                   ▼
                        Discord webhook (bot sync), media files
@@ -33,27 +33,27 @@
 
 ## Crates
 
+The workspace builds two binaries from 33 crates. Every crate has a page under [modules/](../modules/).
+
 ```
-server (bin: mulearn-api)
- ├── identity     auth/*                       login proxies to the authserver
- ├── profile      dashboard/profile/*          21 operations
- │     └── leaderboard (reads the ranked snapshot for rank and percentile)
- ├── leaderboard  leaderboard/*                9 operations
- └── platform     envelope, token, auth, form, pagination, search, password,
-                  media, webhook, db, config, http, telemetry, time
+server (bin: mulearn-api)        worker (bin: mulearn-worker)
+  └── every domain crate's router    └── job handlers, scheduler, mail templates
+        └── platform (shared runtime; used by every crate)
 ```
 
-| Crate | Role | Docs |
-|---|---|---|
-| `platform` | Shared runtime: no routes of its own except `/healthz`, `/readyz`, `/metrics`. | [modules/platform/](../modules/platform/README.md) |
-| `identity` | Four public login proxies. | [modules/identity/](../modules/identity/README.md) |
-| `leaderboard` | Student, college and mentor boards, plus the ranked snapshot. | [modules/leaderboard/](../modules/leaderboard/README.md) |
-| `profile` | The profile area of the dashboard: own and public profiles, edits, logs, levels, socials, interest groups, cover pictures. | [modules/profile/](../modules/profile/README.md) |
-| `server` | Wires the crates into one router and runs the process. | [modules/server/](../modules/server/README.md) |
+| Group | Crates |
+|---|---|
+| Binaries | `server` (wires every router into `mulearn-api`; holds the API test suite), `worker` (`mulearn-worker`: Celery-format queue consumer, scheduler, jobs) |
+| Shared runtime | `platform`: envelope and errors, tokens and auth extractors, permissions, forms, pagination and search, SQL helpers, audit, wallet, throttles, signed tokens, Celery broker, media, PDF, QR and spreadsheets, HTTP layers, telemetry ([modules/platform/](../modules/platform/README.md)) |
+| Identity and accounts | `identity` (login proxies), `accounts` (signup, onboarding, self-erasure, referrals), `email_verification`, `users`, `profile` |
+| Learning | `tasks`, `achievements`, `groups` (interest groups), `circles` (learning circles), `leaderboard`, `notify`, `calendar`, `events` |
+| Organisations and people | `orgs`, `campus`, `roles`, `mentors`, `companies`, `interns`, `career_lab`, `projects` |
+| Content and site | `catalog` (reference data), `site` (public reads and media routes), `media_content`, `comics`, `links` |
+| Admin and partners | `admin`, `vouchers`, `donate`, `integrations` (KKEM, QSeverse) |
 
-Every future domain (company, mentor, campus, …) becomes one crate with the same shape:
-- `lib.rs`: the router and the state;
-- `repo.rs` or per-feature SQL: the queries;
+Every domain crate has the same shape ([engineering/patterns.md](../engineering/patterns.md#crate-shape)):
+- `lib.rs`: the route table in its header, the router and the state;
+- per-feature files for reads, writes, request rules and transactions;
 - pure domain functions, unit-tested without a database;
 - thin handlers that parse the request, call the domain and render the envelope.
 
@@ -67,7 +67,7 @@ Every future domain (company, mentor, campus, …) becomes one crate with the sa
    - a deadline applies (`MULEARN_RS_REQUEST_TIMEOUT_SECS`, 30 s);
    - metrics are recorded per route.
 3. axum matches the route. An unknown path gets the JSON 404 envelope.
-4. The handler's arguments are extracted. If the handler takes `AuthUser`, the token is checked and the account must exist and not be suspended. A handler without `AuthUser` is public. There is no third mode. See [ADR 0005](../adr/0005-deny-by-default-auth-extractor.md).
+4. The handler's arguments are extracted. If the handler takes `AuthUser`, the token is checked and the account must exist and not be suspended. A handler without an auth extractor is public. `MaybeUser` and `MaybeUserStrict` serve the few routes that answer both, as Django did ([patterns.md](../engineering/patterns.md#a-handler-step-by-step), [ADR 0031](../adr/0031-bad-token-on-dashboard-calendar-is-403-1000.md)). See [ADR 0005](../adr/0005-deny-by-default-auth-extractor.md).
 5. The handler validates input with DRF's rules ([forms](../modules/platform/forms.md)), calls the domain code and runs SQL through the shared pool (UTC sessions, a per-statement deadline).
 6. The response is the μLearn envelope. Errors are `ApiError` values with the same JSON Django sent.
 
@@ -79,7 +79,9 @@ Every future domain (company, mentor, campus, …) becomes one crate with the sa
 | Discord webhook dispatcher | on demand | Delivers bot sync messages off the request path, with retries. |
 | Caches (moka) | per cache | Account state 60 s, mentor boards 60 s, karma feed 1 h per month, level catalogue 1 min. |
 
-Celery jobs stay on Python until wave 5. The Django leaderboard cron is no longer needed for the routes Rust serves.
+Rust also shares keys in Django's Redis cache, through `platform::django_cache`. When it changes data that Django caches, it bumps or deletes Django's keys (the IG list, role versions and others). It also stores values that live briefly, such as email verification codes and job-view dedupe marks.
+
+Background jobs run on `mulearn-worker`. A Django task moves there when its name is listed in `MULEARN_RS_WORKER_TASKS` (and Django routes it to the `mulearn-rs` queue); a scheduled job moves when it leaves Celery beat and joins `MULEARN_RS_WORKER_SCHEDULE`. Both lists are empty by default, so deploying the worker changes nothing until a task is moved ([moving a task](../modules/worker/README.md#moving-a-task-from-python)). The Django leaderboard cron is no longer needed for the routes Rust serves.
 
 ## Cutover
 

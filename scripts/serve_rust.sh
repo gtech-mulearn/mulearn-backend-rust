@@ -17,7 +17,7 @@ ws="$(cd "$here/.." && pwd)"
 root="$(cd "$ws/.." && pwd)"
 profile="${1:-release}"
 port="${2:-8200}"
-target="${CARGO_TARGET_DIR:-$HOME/.cache/mulearn-rs/target}"
+target="${CARGO_TARGET_DIR:-$ws/target}"
 
 case "$profile" in
   release|dist) bin="$target/$profile/mulearn-api" ;;

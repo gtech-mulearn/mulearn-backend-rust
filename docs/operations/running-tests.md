@@ -2,11 +2,20 @@
 
 ```sh
 source ~/.cargo/env
-export CARGO_TARGET_DIR=$HOME/.cache/mulearn-rs/target
+export CARGO_TARGET_DIR=/path/with/room/mulearn-rs/target   # about 11 GB; keep it off a small system disk
+export MULEARN_RS_TEST_ENV_FILE="$PWD/../mulearnbackend/.env"
 
-cargo fmt --all -- --check                      # rustfmt, 120 columns
-cargo clippy --workspace --all-targets          # all + pedantic; must be 0 warnings
-MULEARN_RS_TEST_ENV_FILE="$PWD/../mulearnbackend/.env" cargo test --workspace
+scripts/check.sh            # all of the below, plus the 400-line rule and the Python tool tests; non-zero on failure
+```
+
+What `scripts/check.sh` runs, for running one step alone:
+
+```sh
+cargo fmt --all -- --check                                  # rustfmt, 120 columns
+cargo clippy --workspace --all-targets -- -D warnings       # all + pedantic; 0 warnings
+cargo test --workspace --all-targets                        # unit, property and API tests
+cargo test --workspace --doc                                # doc tests
+cargo test -p server --test api vouchers::                  # one module's API tests
 ```
 
 ## What runs
