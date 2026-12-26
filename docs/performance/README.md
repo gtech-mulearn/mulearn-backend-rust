@@ -136,6 +136,19 @@ Where the time goes:
 - **The smallest gains** are the routes whose time is MySQL's on both servers: the role list (×1.1; it counts each role's links on both servers, 42,634 of them for Student), the zonal student list (×1.2, about 1 s a request on both: each of the zone's 6,355 members is ranked against the others), the public enabler list (×1.4; 1,365 Enabler links, each checked for a public profile) and the district student list (×1.5). Going further needs a schema change (a kept count, an index), left to the owner.
 - **Fixed while measuring:** the first run (ace49c1) had the zonal details slower than Django (×0.62) and the district details level (×0.98). Each request summed the region's members, wallets and month of karma logs in one aggregate: 146 ms of MySQL for a zone of 6,355 members, where Django counted log rows in a month window that is empty every December (W3-ZD-1). The figures are now kept 60 seconds per region, as the region ranking already was (`RANKS_TTL`), and built once for callers who arrive together: ×84 and ×30.
 
+## Wave 4 results
+
+Measured on 2026-12-26 with `scripts/bench_wave1.sh` and three GET workloads on fresh copies of the parity database (`mu_bench` has no events, circles, interns or career lab rows): `bench/scenarios/wave4a_get.json` (27 routes of events, circles, projects and the catalogue), `wave4b_get.json` (32 of companies, mentors and the career lab) and `wave4cd_get.json` (19 of interns, media content, profile and the 4d leftovers). Cheap routes run ×1,000 and lists, exports and dashboards ×160, at concurrency 16. Writes and the routes that mail or call out are left out. Every request answered the same status on both servers except `share-user-profile/` (500 on Django, 200 on Rust, [ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)), which the geometric mean leaves out. Results: `bench/results/wave4*_*.json`.
+
+| Build | Django | Rust | Geometric mean gain (77 routes) | Memory, Django → Rust (idle / peak) |
+|---|---|---|---|---|
+| release | 126.6 s | 13.9 s | ×10.4 (4a ×9.0, 4b ×14.3, 4c and 4d ×7.1) | 1,332 / 2,016 → 55 / 90 MB |
+
+Where the time goes:
+- **The largest gains** are the public company job list (×102) and company page (×62): Rust keeps both 60 seconds per company ([ADR 0016](../adr/0016-sixty-second-freshness.md)), where Django ran 5 to 17 queries a request and 4 more per job. Then come the skill dropdown (×54), the career lab hiring CSV (×50), the all-jobs list (×29) and the project, category and channel lists (×16–24).
+- **The smallest gains** are the IG and task CSV exports (×2.6 and ×2.8): each request counts every interest group's members, or reads every task with its links, in MySQL, on both servers. Next come the mentor activity and roster pages (×4.8 and ×6.5) and the circle members (×4.3), which also wait on MySQL.
+- **Fixed while measuring:** the first run (22e9ae3) had the intern CSV export slower than Django (×0.7: 43 ms against the paged list's 2.5 ms on the same query). axum 0.8 leaves Nagle's algorithm on, so a streamed answer waited for the client's delayed acknowledgement (40 ms on Linux) before its last piece. Every connection is now served with `TCP_NODELAY` (efcaf8b): the export is ×5.6, and every streamed CSV of every wave gains the same 40 ms.
+
 ## Rebuilding the page
 
 ```sh
