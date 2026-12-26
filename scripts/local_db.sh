@@ -7,6 +7,9 @@
 #   scripts/local_db.sh clone TARGET SOURCE        copy SOURCE (mu_bench or a mu_test*/mu_parity* db) into TARGET
 #   scripts/local_db.sh bench-w1 TARGET            clone mu_bench into TARGET, then load tools/seed_w1.py data
 #                                                  made with mu_bench's own recipe (BENCH_RECIPE below)
+#   scripts/local_db.sh e2e TARGET [SEED] [USERS]  copy mu_dev into TARGET and keep every dev row; the seeded
+#                                                  world (seed 1, 3000 users by default) is built in
+#                                                  TARGET_stage and merged on top by tools/merge_seed.py
 #
 # Everything runs inside the local mulearn-mysql container (127.0.0.1:3306) through
 # _worktrees/.tools/devclone.sh sql; nothing here can reach the remote dev server. mu_dev is the
@@ -20,7 +23,8 @@
 # Both get the same --today, computed once, so a run across midnight UTC cannot split them.
 # seed_w1.py rebuilds seed.py's base in process to learn its ids, so its layer fits a database only
 # when given the --seed, --users and --today that database was seeded with.
-# seeded, clone and bench-w1 then apply the db-scripts alters the port needs (RUST_ALTERS below).
+# e2e is for the end-to-end run: the dev clone's real rows plus enough seeded ones for every operation.
+# seeded, clone, bench-w1 and e2e then apply the db-scripts alters the port needs (RUST_ALTERS below).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -108,8 +112,25 @@ seeded)
     analyze
     summary "seeded (seed $seed, today $today)"
     ;;
+e2e)
+    seed="${3:-1}" users="${4:-3000}"
+    today="$(date -u +%F)"
+    final="$target" stage="${target}_stage"
+    copy
+    alters
+    target="$stage"
+    copy "$final"
+    load seed.py "$seed" "$users" "$today"
+    load seed_w1.py "$seed" "$users" "$today"
+    target="$final"
+    python3 "$here/../tools/merge_seed.py" --stage "$stage" --target "$target"
+    sql -e "DROP DATABASE \`$stage\`"
+    alters
+    analyze
+    summary "dev rows kept, seeded world merged (seed $seed, $users users, today $today) in"
+    ;;
 *)
-    sed -n '2,22p' "$0"
+    sed -n '2,26p' "$0"
     exit 2
     ;;
 esac

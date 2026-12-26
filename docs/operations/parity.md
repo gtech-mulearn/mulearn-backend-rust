@@ -10,7 +10,7 @@ MULEARN_RS_BIN=$HOME/.cache/mulearn-rs/target-pgo-use/dist/mulearn-api scripts/p
 
 ## What the script does
 
-1. Builds two fresh copies of `mu_parity`: `mu_parity_dj` for Django and `mu_parity_rs` for Rust. Each copy gets `ANALYZE TABLE` on every table: right after a restore InnoDB can hold near-empty statistics, and one run had two Rust queries planned as cross products that hit the 10 s statement limit.
+1. Builds two fresh copies of `mu_parity` (or of `PARITY_SOURCE`, e.g. `PARITY_SOURCE=mu_test_e2e` to compare on the dev clone's real rows): `mu_parity_dj` for Django and `mu_parity_rs` for Rust. Each copy gets `ANALYZE TABLE` on every table: right after a restore InnoDB can hold near-empty statistics, and one run had two Rust queries planned as cross products that hit the 10 s statement limit.
 2. Empties the bench Redis cache (db 1), so Django serves nothing cached from an earlier run.
 3. Starts Django `dev` on 127.0.0.1:8101 (gunicorn) and `mulearn-api` on 127.0.0.1:8201.
 4. Runs `tools/parity.py`. The harness also serves a fake authserver and Discord webhook on 127.0.0.1:8199, which both servers use; the script gives both servers the fake's own `PROTECTED_API_KEY`, never the real one.

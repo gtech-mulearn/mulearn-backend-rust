@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One parity iteration from a clean state (BLUEPRINT.md section 4):
-#   1. two fresh copies of mu_parity (mu_parity_dj for Django, mu_parity_rs for Rust);
+#   1. two fresh copies of mu_parity, or of PARITY_SOURCE (mu_parity_dj for Django, mu_parity_rs for Rust);
+#      PARITY_SOURCE=mu_test_e2e compares on the dev clone's real rows (scripts/local_db.sh e2e);
 #   2. the bench Redis cache db (1) emptied, so Django serves no board cached from an earlier run;
 #   3. Django dev on 8101 (gunicorn) and mulearn-api on 8201, both pointed at the fake authserver
 #      and Discord webhook that tools/parity.py serves on 127.0.0.1:8199;
@@ -23,8 +24,9 @@ mkdir -p "$logs"
 for port in 8101 8201 8199; do
     if ss -ltn | grep -q ":$port "; then echo "port $port is busy: stop what runs there first" >&2; exit 2; fi
 done
-"$here/local_db.sh" clone mu_parity_dj mu_parity
-"$here/local_db.sh" clone mu_parity_rs mu_parity
+source_db="${PARITY_SOURCE:-mu_parity}"
+"$here/local_db.sh" clone mu_parity_dj "$source_db"
+"$here/local_db.sh" clone mu_parity_rs "$source_db"
 podman exec mulearn-bench-redis redis-cli -n 1 FLUSHDB >/dev/null
 # Harness self-test: PARITY_MUTATE_SQL is run on the Rust copy only, so the run must report
 # REGRESSIONs (a parity check that cannot fail proves nothing).
