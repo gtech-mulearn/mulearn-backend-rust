@@ -7,11 +7,24 @@
 #[path = "../src/test_env.rs"]
 mod test_env;
 
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use platform::celery::{Task, message};
 use serde_json::json;
+
+/// The worker under test, killed when the test fails before it stops it
+/// (a failed assert or a mutant would otherwise leave it polling for good).
+struct Running(Option<Child>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            child.kill().ok();
+            child.wait().ok();
+        }
+    }
+}
 
 #[tokio::test]
 async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
@@ -31,6 +44,7 @@ async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let mut running = Running(Some(child));
     let base = format!("http://127.0.0.1:{port}");
     let http = reqwest::Client::new();
     let mut up = false;
@@ -61,6 +75,7 @@ async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
     }
     assert!(dropped, "the drop is counted");
 
+    let child = running.0.take().expect("still running");
     let pid = child.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
     let output =
