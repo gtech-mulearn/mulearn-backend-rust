@@ -38,6 +38,8 @@ Some routes start work that Django's Celery workers do: sending mail (`mu_celery
 
 The message is exactly what Celery 5.4 writes for `delay()`: a protocol 2 envelope, JSON, base64 body `[args, kwargs, embed]`, pushed (`LPUSH`) onto the `celery` list of the broker. The broker is `MULEARN_RS_CELERY_BROKER`, or Redis database 2 on `REDIS_HOST:REDIS_PORT` (Django's `CELERY_BROKER_URL`).
 
+`Task::for_rust_worker()` sends the task to the wave 5 Rust worker's own list, `mulearn-rs` (`RUST_QUEUE`), instead of `celery`: a job no Django task can carry, such as the voucher and receipt mails. Its name starts with `mulearn_rs.`.
+
 `Task::hidden()` keeps the arguments out of the message's display copies (`argsrepr`, `kwargsrepr`), which Flower and worker logs show. Use it for any call that carries a reset token or an address; the worker still receives the arguments.
 
 ### Checking against a real worker

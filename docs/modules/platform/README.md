@@ -16,6 +16,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Spreadsheet uploads and downloads | `sheet.rs`, `sheet_rows.rs` (import rows under row 1's headers, within limits), `csv_export.rs` | [media.md](media.md#spreadsheets-sheetrs) |
 | QR codes as PNG images, drawn in memory | `qr.rs`, `qr/`, `png.rs` | module docs |
 | Push sends through FCM's HTTP v1 API (service account read on first send, never logged; `MULEARN_RS_FCM_BASE_URL`) | `fcm.rs` | module docs |
+| One-page PDFs with the standard Helvetica fonts, text and lines, no dependency (the donation receipt) | `pdf/` | module docs |
 | Wallet karma, the one writer (column updates in the caller's transaction) | `wallet.rs` | module docs |
 | Discord sync messages | `webhook.rs` | [webhooks.md](webhooks.md) |
 | Audit rows, Celery hand-off | `audit.rs`, `audit_action.rs`, `celery.rs` | [audit-and-celery.md](audit-and-celery.md) |

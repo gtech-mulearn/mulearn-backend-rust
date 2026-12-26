@@ -16,7 +16,7 @@
 //! * [`sheet_rows`]: import workbooks read as header-keyed rows within limits.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
 //!   Django password hashes, Discord sync queue, datetime text; [`dateparse`]: Django's ISO date filters.
-//! * [`qr`] and [`png`]: QR codes drawn as PNG images in memory.
+//! * [`qr`] and [`png`]: QR codes drawn as PNG images in memory; [`pdf`]: one-page PDF documents in memory.
 //! * [`fcm`]: Firebase Cloud Messaging sends (HTTP v1), credentials read on first use.
 //! * [`wallet`]: the one writer of wallet karma, in the caller's transaction.
 //! * [`http`], [`request_id`], [`browser`] and [`telemetry`]: request ids, CORS and security headers,
@@ -49,6 +49,7 @@ pub mod memo;
 pub mod paged;
 pub mod pagination;
 pub mod password;
+pub mod pdf;
 pub mod permission;
 pub mod png;
 pub mod py;

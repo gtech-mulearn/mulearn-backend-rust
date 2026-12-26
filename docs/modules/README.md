@@ -38,6 +38,8 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `accounts` (wave 4d) | `register/user-country/`, `user-state/`, `user-zone/`, `lc/user-validation/`, `email-verification/` | anyone; `lc/user-validation/`: login | [accounts/](accounts/README.md) |
 | `tasks`, `groups` (wave 4d) | `dashboard/task/csv/`, `import/`, `base-template/`; `dashboard/ig/csv/` | `task.manage`; Admins | [tasks/](tasks/README.md), [groups/](groups/README.md) |
 | `achievements`, `notify`, `site` (wave 4d) | `dashboard/achievement/bulk-claim/`; `push/admin/campaigns/{id}/send/`, `push/admin/test/`; `public/beat-test-count/` | the backend key; team; anyone | [achievements/](achievements/README.md), [notify/push.md](notify/push.md), [site/](site/README.md) |
+| `vouchers` | `dashboard/karma-voucher/`: `''` and `create/` (GET, POST), `update/{id}/` and `delete/{id}/` (PATCH, DELETE), `import/`, `export/`, `base-template/` (wave 5, 11 operations) | `voucher.manage` (Admins, Fellow, Associate) | [vouchers/](vouchers/README.md) |
+| `donate` | `donate/order/`, `verify/`, `subscription/create/`, `subscription/verify/`, `bank-transfer/` (wave 5, 5 operations) | anyone (public), limited per client address | [donate/](donate/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

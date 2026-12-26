@@ -78,3 +78,24 @@ pub async fn wait_for_mail(template: &str, email: &str) -> Value {
     }
     panic!("no {template} mail to {email} queued");
 }
+
+/// The bodies of every queued `task` on the Rust worker's list
+/// (`platform::celery::RUST_QUEUE`), newest first; the messages stay.
+pub async fn worker_bodies(task: &str) -> Vec<Value> {
+    let list = platform::celery::RUST_QUEUE;
+    let mut conn = redis::Client::open(BROKER).unwrap().get_multiplexed_async_connection().await.unwrap();
+    let raw: Vec<String> = redis::cmd("LRANGE").arg(list).arg(0).arg(-1).query_async(&mut conn).await.unwrap();
+    let _: () = redis::cmd("LTRIM").arg(list).arg(0).arg(KEEP - 1).query_async(&mut conn).await.unwrap();
+    raw.iter().filter_map(|m| body_of(m, task)).collect()
+}
+
+/// Waits up to 5 s for a `task` with exactly `args` on the Rust worker's list.
+pub async fn wait_for_worker_job(task: &str, args: &Value) {
+    for _ in 0..100 {
+        if worker_bodies(task).await.iter().any(|b| &b[0] == args) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("{task}{args} not queued for the Rust worker");
+}

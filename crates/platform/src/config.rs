@@ -134,6 +134,11 @@ pub struct Settings {
     /// Discord's API root (`MULEARN_RS_DISCORD_API`), where the OAuth code
     /// is exchanged.
     pub discord_api: String,
+    /// The Razorpay key id and secret donations are paid with (Django's `RAZORPAY_ID` and
+    /// `RAZORPAY_SECRET`), when both are set. Unset, every Razorpay call fails.
+    pub razorpay: Option<(String, Secret)>,
+    /// Razorpay's API origin (`MULEARN_RS_RAZORPAY_BASE_URL`, default `https://api.razorpay.com`).
+    pub razorpay_base_url: String,
 }
 
 /// A Discord OAuth app.
@@ -250,6 +255,8 @@ impl Settings {
                 .zip(v.non_empty("DISCORD_CLIENT_SECRET"))
                 .map(|(client_id, secret)| DiscordApp { client_id, client_secret: Secret(secret) }),
             discord_api: v.var_or("MULEARN_RS_DISCORD_API", "https://discord.com/api"),
+            razorpay: v.non_empty("RAZORPAY_ID").zip(v.non_empty("RAZORPAY_SECRET").map(Secret)),
+            razorpay_base_url: v.var_or("MULEARN_RS_RAZORPAY_BASE_URL", "https://api.razorpay.com"),
         })
     }
 }
@@ -367,6 +374,17 @@ mod tests {
         assert!(settings(&[]).unwrap().firebase_credentials.is_none());
         let fake = settings(&[("MULEARN_RS_FCM_BASE_URL", "http://127.0.0.1:1/fcm")]).unwrap();
         assert_eq!(fake.fcm_base_url, "http://127.0.0.1:1/fcm");
+    }
+
+    #[test]
+    fn razorpay_needs_both_keys_and_hides_the_secret() {
+        assert!(settings(&[("RAZORPAY_ID", "rzp")]).unwrap().razorpay.is_none());
+        let pairs = [("RAZORPAY_ID", "rzp"), ("RAZORPAY_SECRET", "rs-5"), ("MULEARN_RS_RAZORPAY_BASE_URL", "http://f")];
+        let s = settings(&pairs).unwrap();
+        assert!(s.razorpay.as_ref().is_some_and(|(id, key)| id == "rzp" && key.matches("rs-5")));
+        assert_eq!(s.razorpay_base_url, "http://f");
+        assert_eq!(settings(&[]).unwrap().razorpay_base_url, "https://api.razorpay.com");
+        assert!(!format!("{s:?}").contains("rs-5"), "the secret is redacted");
     }
 
     #[test]

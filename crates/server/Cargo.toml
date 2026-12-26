@@ -44,6 +44,8 @@ mentors.workspace = true
 media_content.workspace = true
 comics.workspace = true
 interns.workspace = true
+vouchers.workspace = true
+donate.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

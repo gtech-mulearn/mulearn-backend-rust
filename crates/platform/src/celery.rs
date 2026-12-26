@@ -9,6 +9,10 @@
 //! [`Broker::send`] waits for the broker; [`Broker::hand_off`] queues in the
 //! background and never fails the request, as Django's password-reset mail
 //! does (`utils/password_reset.py:_hand_off`).
+//!
+//! Jobs only the wave 5 Rust worker runs go on its own list, [`RUST_QUEUE`]
+//! ([`Task::for_rust_worker`]), in the same message format: the Python
+//! worker never sees them, and they wait there until the Rust worker starts.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,6 +24,10 @@ use tokio::sync::Semaphore;
 
 /// The queue every `mu_celery` task uses (no `task_routes` in Django's settings).
 pub const QUEUE: &str = "celery";
+
+/// The list the wave 5 Rust worker consumes (discovery D, Q2: "Rust on its
+/// own list"), for jobs no Python task can run.
+pub const RUST_QUEUE: &str = "mulearn-rs";
 
 /// How long one push waits for the broker.
 pub const TIMEOUT: Duration = Duration::from_millis(500);
@@ -44,13 +52,22 @@ pub struct Task {
     /// `kwargsrepr`), which monitoring tools and worker logs show. Set for
     /// calls that carry a token or an address.
     pub hide_args: bool,
+    /// The list the message is pushed onto: [`QUEUE`], or [`RUST_QUEUE`].
+    pub queue: &'static str,
 }
 
 impl Task {
     /// A call with positional arguments only.
     #[must_use]
     pub fn new(name: &'static str, args: Vec<Value>) -> Self {
-        Self { name, args, kwargs: Map::new(), hide_args: false }
+        Self { name, args, kwargs: Map::new(), hide_args: false, queue: QUEUE }
+    }
+
+    /// The same call, queued for the Rust worker ([`RUST_QUEUE`]).
+    #[must_use]
+    pub fn for_rust_worker(mut self) -> Self {
+        self.queue = RUST_QUEUE;
+        self
     }
 
     /// The same call, its arguments hidden from display copies.
@@ -117,7 +134,7 @@ impl Broker {
         let id = uuid::Uuid::new_v4().to_string();
         let message = message(task, &id, &origin()).to_string();
         let mut cmd = redis::cmd("LPUSH");
-        cmd.arg(QUEUE).arg(message);
+        cmd.arg(task.queue).arg(message);
         tokio::time::timeout(TIMEOUT, cmd.query_async::<i64>(&mut conn)).await.map_err(|_| SendError::Timeout)??;
         Ok(id)
     }
@@ -196,7 +213,7 @@ pub fn message(task: &Task, id: &str, origin: &str) -> Value {
             "correlation_id": id,
             "reply_to": uuid::Uuid::new_v4().to_string(),
             "delivery_mode": 2,
-            "delivery_info": {"exchange": "", "routing_key": QUEUE},
+            "delivery_info": {"exchange": "", "routing_key": task.queue},
             "priority": 0,
             "body_encoding": "base64",
             "delivery_tag": uuid::Uuid::new_v4().to_string(),
@@ -254,6 +271,17 @@ mod tests {
             (Some("(hidden)"), Some("(hidden)"))
         );
         assert_eq!(body_of(&m)[0], json!(["token-123"]));
+    }
+
+    #[test]
+    fn rust_worker_jobs_are_routed_to_its_own_list() {
+        let task = Task::new("mulearn_rs.t", vec![json!(1)]);
+        assert_eq!(task.queue, QUEUE);
+        let rust = task.for_rust_worker();
+        assert_eq!(rust.queue, RUST_QUEUE);
+        let m = message(&rust, "i", "o");
+        assert_eq!(m["properties"]["delivery_info"], json!({"exchange": "", "routing_key": "mulearn-rs"}));
+        assert_eq!(body_of(&m)[0], json!([1]));
     }
 
     #[test]

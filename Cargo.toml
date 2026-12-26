@@ -27,6 +27,8 @@ members = [
     "crates/comics",
     "crates/interns",
     "crates/career_lab",
+    "crates/vouchers",
+    "crates/donate",
     "crates/server",
 ]
 
@@ -64,6 +66,8 @@ mentors = { path = "crates/mentors" }
 media_content = { path = "crates/media_content" }
 comics = { path = "crates/comics" }
 interns = { path = "crates/interns" }
+vouchers = { path = "crates/vouchers" }
+donate = { path = "crates/donate" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

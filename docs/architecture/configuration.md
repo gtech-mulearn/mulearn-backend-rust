@@ -20,6 +20,7 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_A
 | `MEDIA_PUBLIC_BASE_URL` | no (Django: yes) | empty | Prefix of media-asset image links (`<base>/v1/media/<media_id>`), served by the media worker. |
 | `FR_DOMAIN_NAME` | no | empty | Dashboard base URL, used in links the API builds. |
 | `DISCORD_WEBHOOK_LINK` | no | unset | Bot sync webhook. Unset or empty means no messages are sent. |
+| `RAZORPAY_ID`, `RAZORPAY_SECRET` | no | unset | The donate routes' Razorpay keys (the secret also checks Checkout signatures). Unset, every Razorpay call fails and is logged. |
 | `REDIS_HOST`, `REDIS_PORT` | no | unset | Django's cache Redis. Rust uses database 1 there for one thing: bumping Django's IG-list cache version after an IG edit. |
 
 ## Rust only
@@ -38,6 +39,7 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_A
 | `MULEARN_RS_DJANGO_CACHE_REDIS` | from `REDIS_HOST`/`REDIS_PORT`, database 1 | Overrides the Redis URL of Django's cache: the IG-list version bump and the per-user role version. |
 | `MULEARN_RS_GTA_RANK_URL` | `https://devfolio.vez.social/rank` | Where `public/gta-sandshore/` reads its college counts. Parity and benchmarks point it at the local fake. |
 | `ORG_PARTNER_API_KEY` | unset | The key partners send as the `protectionKey` header to `protected/organisation/institutes/...`, compared in constant time. Unset refuses every caller. Never `PROTECTED_API_KEY`. |
+| `MULEARN_RS_RAZORPAY_BASE_URL` | `https://api.razorpay.com` | Razorpay's API origin for the donate routes. Tests point it at their local fake. |
 | `MULEARN_RS_LOG_FORMAT` | text | `json` for production logs on stdout. |
 | `RUST_LOG` | `info` | Log filter, e.g. `warn,platform=info`. |
 

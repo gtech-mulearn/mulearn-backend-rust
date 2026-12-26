@@ -23,6 +23,7 @@ use http_body_util::BodyExt as _;
 use platform::Core;
 use platform::config::Settings;
 pub use queue::{BROKER, CACHE, bodies, queued, wait_for_body, wait_for_mail, wait_for_task};
+pub use queue::{wait_for_worker_job, worker_bodies};
 pub use roles::{PLAIN, grant, reset};
 use serde_json::Value;
 use sqlx::MySqlPool;
@@ -32,6 +33,9 @@ pub use upstream::{DISCORD_CLIENT, PROTECTION_KEY, Upstream};
 
 /// The `Api-Key` every test app accepts (`BACKEND_API_KEY`).
 pub const BACKEND_KEY: &str = "test-backend-key";
+
+/// The Razorpay key id and secret every test app has: never the real account, and Razorpay is a dead port.
+pub const RAZORPAY: (&str, &str) = ("rzp_test_mulearn_rs", "test-razorpay-secret");
 
 /// What a request returned.
 #[derive(Debug)]
@@ -141,6 +145,9 @@ impl Pending {
         set(&mut vars, "BACKEND_API_KEY", BACKEND_KEY);
         set(&mut vars, "FIREBASE_CREDENTIALS", "/nonexistent/mulearn-rs-test-firebase.json");
         set(&mut vars, "MULEARN_RS_FCM_BASE_URL", "http://127.0.0.1:9");
+        set(&mut vars, "RAZORPAY_ID", RAZORPAY.0);
+        set(&mut vars, "RAZORPAY_SECRET", RAZORPAY.1);
+        set(&mut vars, "MULEARN_RS_RAZORPAY_BASE_URL", "http://127.0.0.1:9");
         set(&mut vars, "DISCORD_WEBHOOK_LINK", &format!("{}/webhook", upstream.url));
         set(&mut vars, "MULEARN_RS_GTA_RANK_URL", &format!("{}/rank", upstream.url));
         set(&mut vars, "MULEARN_RS_MEDIA_ROOT", media.to_str().unwrap());
