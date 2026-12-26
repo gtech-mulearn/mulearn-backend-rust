@@ -44,6 +44,19 @@ export PROTECTED_API_KEY=parity-protection-key
 export ORG_PARTNER_API_KEY=parity-protection-key
 # The worker key (achievement bulk-claim) is never the real one either: both servers take this value.
 export BACKEND_API_KEY=parity-backend-key
+# Donations: test Razorpay keys on both servers, never the account's, and Rust's Razorpay origin is a dead
+# port. Django's client has a fixed origin, so the wave 5 donate areas send only requests answered before any
+# Razorpay call, and the dead proxy below makes any call either server still tries fail on this machine.
+export RAZORPAY_ID=rzp_parity_mulearn RAZORPAY_SECRET=parity-razorpay-secret
+export MULEARN_RS_RAZORPAY_BASE_URL=http://127.0.0.1:9
+# Nothing leaves the machine: an HTTP(S) call to any host but this one goes to a dead proxy.
+export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
+    http_proxy=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+# The error log pages read LOGGER_DIR_PATH, where Django also writes its own logs: a fresh folder per run, the
+# same for both servers (the wave 5 error-log area writes its files there through PARITY_APP_LOGS).
+export PARITY_APP_LOGS="$logs/app-logs"
+rm -rf "$PARITY_APP_LOGS" && mkdir -p "$PARITY_APP_LOGS"
+export LOGGER_DIR_PATH="$PARITY_APP_LOGS"
 DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj \
     "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
 pids+=($!)
