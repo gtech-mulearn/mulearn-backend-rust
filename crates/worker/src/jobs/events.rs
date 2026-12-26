@@ -4,9 +4,11 @@
 //!
 //! A live event that has ended becomes completed, and one that has started
 //! becomes ongoing, as [`events::dash::status::terminal`] decides it for a
-//! published event. Django moved published to ongoing first, so an event
-//! that had already ended took two runs to complete; here the completed
-//! step runs first and takes published events too.
+//! published event. Django moved published to ongoing, then ongoing to
+//! completed, in the same run; here the completed step runs first and takes
+//! published events too. The result is the same: the table's check keeps an
+//! event's end after its start, so an ended event has always started (job
+//! parity, seeds 1 and 2).
 
 use std::time::Duration;
 

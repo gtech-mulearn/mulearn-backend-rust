@@ -155,8 +155,8 @@ Messages already on the `celery` list stay with Python's workers, so keep the Py
 | W4-INT-7 | The intern jobs take any role link. | Verified, active, unrevoked Intern or Intern Lead links only; the tenure notice goes to verified Admins. |
 | W4-INT-20 | A work-from-home day puts an intern ON_LEAVE. | WFH is not leave. |
 | W4-INT-27 | A task waiting for review becomes OVERDUE. | It does not. |
+| task deadlines | A task whose assignee row is missing stops the run with an IntegrityError at its save; the tasks after it are never marked. | Such a task is left alone and the others are marked. |
 | W4-MEN-25 | A grant expiry only deactivates the grant. | It is a full revoke, as the revoke route does it: `GRANT_REVOKED`, grants off, the Mentor role dropped when unused, an audit row. |
-| events | A published event that already ended needs two runs (ongoing, then completed). | One run moves it to completed. |
 | — | The tenure end and the application and grant expiry jobs run as `SYSTEM_ADMIN_ID`, unset in some deployments. | Without it they fail when they have work, and change nothing. |
 | media cleanup | Pages through DELETING assets with a growing `NOT IN` list of the ids seen. | Pages by `(updated_at, id)`: the same rows, no growing list. |
 | media cleanup | A worker failure reports `deleted=None`, though earlier batches were removed. | It reports the rows removed so far and `unavailable=1`. |
