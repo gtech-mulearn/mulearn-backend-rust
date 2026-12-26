@@ -85,6 +85,7 @@ The groups module owns interest groups: the admin list, one group's page, the li
 | W2-IGA-64 | Sensitive: see the confidential list. |
 | W2-IGA-70 | The groups CSV is in id order; Django's had no order. |
 | W2-IGA-72 | The groups CSV writes dates as ISO text and nested objects as plain dicts. Django's cells showed Python's reprs (`datetime.date(...)`, `OrderedDict([...])`). |
+| W2-IGA-73 | A card's mentors come in the order they were linked (`user_ig_link.created_at`, then id). Django's prefetch set no order, so it followed whichever index MySQL picked. |
 | Q3 | The lead of a cluster (`"{cluster} ClusterIGLead"`) opens the pages of its category's groups, without emails. Django refused them. |
 | Q15 | The active list shows no emails, to anyone. Django showed them to anyone logged in. |
 

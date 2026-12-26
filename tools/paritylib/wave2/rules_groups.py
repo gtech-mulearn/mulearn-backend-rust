@@ -42,27 +42,40 @@ def same(a, b) -> bool:
 
 
 def by_id(card: dict) -> dict:
-    """The card with its partners by id: Django read them in no set order (W1-B40)."""
+    """The card with its partners by id and its mentors by μID: Django read both in no set order (W1-B40,
+    W2-IGA-73)."""
+    out = card
     if isinstance(card.get("community_partners"), list):
-        return {**card, "community_partners": sorted(card["community_partners"], key=lambda p: str(p.get("id")))}
-    return card
+        out = {**out, "community_partners": sorted(card["community_partners"], key=lambda p: str(p.get("id")))}
+    if isinstance(card.get("mentors"), list):
+        out = {**out, "mentors": sorted(card["mentors"], key=lambda m: str(m.get("muid")) if isinstance(m, dict) else "")}
+    return out
 
 
-def linked_in_order(ctx: dict, cards: list) -> bool:
-    """Rust lists each group's partners in the order they were linked (W1-B40)."""
-    ids = [c["id"] for c in cards if c.get("community_partners")]
-    if not ids:
-        return True
-    got = sql(ctx["args"].rs_db, f"""SELECT ig_id, community_partner_id FROM ig_community_partner_link
-                                     WHERE ig_id IN ({placeholders(len(ids))}) ORDER BY created_at, id""", *ids)
+def shown_in_order(cards: list, key: str, field: str, got) -> bool:
+    """Each card's `key` list names its `field` values in the order `got` ((group, value) rows) gives them."""
     order = collections.defaultdict(list)
-    for ig, partner in got:
-        order[ig].append(partner)
+    for ig, value in got:
+        order[ig].append(value)
     for c in cards:
-        shown = [x.get("id") for x in c.get("community_partners") or []]
+        shown = [x.get(field) for x in c.get(key) or [] if isinstance(x, dict)]
         if shown != [x for x in order[c["id"]] if x in set(shown)]:
             return False
     return True
+
+
+def linked_in_order(ctx: dict, cards: list) -> bool:
+    """Rust lists each group's partners (W1-B40) and mentors (W2-IGA-73) in the order they were linked."""
+    ids = [c["id"] for c in cards if c.get("community_partners")]
+    if ids and not shown_in_order(cards, "community_partners", "id", sql(
+            ctx["args"].rs_db, f"""SELECT ig_id, community_partner_id FROM ig_community_partner_link
+                                   WHERE ig_id IN ({placeholders(len(ids))}) ORDER BY created_at, id""", *ids)):
+        return False
+    ids = [c["id"] for c in cards if c.get("mentors")]
+    return not ids or shown_in_order(cards, "mentors", "muid", sql(
+        ctx["args"].rs_db, f"""SELECT l.ig_id, u.muid FROM user_ig_link l JOIN user u ON u.id = l.user_id
+                               WHERE l.ig_id IN ({placeholders(len(ids))}) AND l.assignment_type = 'MENTOR'
+                                 AND l.is_active = 1 ORDER BY l.created_at, l.id""", *ids))
 
 
 def partners_sorted(v):

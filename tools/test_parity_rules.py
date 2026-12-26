@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for the parity rules widened for the dev clone's real data (W1-B9, W1-B42, W1-B44, W1-B45):
+"""Tests for the parity rules widened for the dev clone's real data (W1-B9, W1-B42, W1-B44, W1-B45, W2-IGA-73):
 python3 -m unittest tools/test_parity_rules.py
 
-The rules read the database through `column`; these tests put a stub in its place, so they need no MySQL."""
+The rules read the database through `column` or `sql`; these tests put a stub in its place, so they need no MySQL."""
 
 from __future__ import annotations
 
@@ -12,7 +12,10 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from types import SimpleNamespace  # noqa: E402
+
 from paritylib.wave1 import rules, rules_cal  # noqa: E402
+from paritylib.wave2 import rules_groups  # noqa: E402
 
 
 def res(body, status=200):
@@ -93,6 +96,39 @@ class CampusChecks(unittest.TestCase):
         rs = self.campus(["l2", "l1"], [])
         with mock.patch.object(rules, "column", return_value=["l1", "l2"]):
             self.assertFalse(rules.campus_checks(dj, rs, "org1", {})[".response.campus_details.execom"]())
+
+
+class ActiveListMentors(unittest.TestCase):
+    """W2-IGA-73: a card's mentors come in link order in Rust; Django's prefetch set no order."""
+    req = {"method": "GET", "path": "/api/v1/dashboard/ig/list/"}
+    ctx = {"args": SimpleNamespace(rs_db="mu_test")}
+
+    def lst(self, mentors):
+        cards = [{"id": "g1", "name": "AI", "mentors": [{"muid": m, "email": f"{m}@x"} for m in mentors]}]
+        return res({"interestGroup": cards})
+
+    def judge(self, dj_mentors, rs_mentors, linked):
+        rs = self.lst(rs_mentors)
+        for c in rs["json"]["response"]["interestGroup"]:
+            c["mentors"] = [{"muid": m["muid"]} for m in c["mentors"]]
+        with mock.patch.object(rules_groups, "sql", return_value=[("g1", m) for m in linked]):
+            return rules_groups.r_active_list(self.req, self.lst(dj_mentors), rs, [], self.ctx)
+
+    def test_same_mentors_in_link_order_are_intended(self):
+        self.assertEqual(self.judge(["b", "a", "c"], ["a", "c", "b"], ["a", "c", "b"]), "same groups, by name, no emails")
+
+    def test_mentors_out_of_link_order_are_not(self):
+        self.assertIsNone(self.judge(["a", "b"], ["b", "a"], ["a", "b"]))
+
+    def test_a_missing_mentor_is_not(self):
+        self.assertIsNone(self.judge(["a", "b"], ["a"], ["a", "b"]))
+
+    def test_by_id_sorts_mentors_and_partners(self):
+        card = {"mentors": [{"muid": "z"}, {"muid": "a"}], "community_partners": [{"id": "2"}, {"id": "1"}]}
+        got = rules_groups.by_id(card)
+        self.assertEqual([m["muid"] for m in got["mentors"]], ["a", "z"])
+        self.assertEqual([p["id"] for p in got["community_partners"]], ["1", "2"])
+        self.assertEqual([m["muid"] for m in card["mentors"]], ["z", "a"])
 
 
 if __name__ == "__main__":
