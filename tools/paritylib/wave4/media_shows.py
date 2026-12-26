@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 
-from ..core import sql
+from ..core import broadcast_deletes, sql
 from .c_common import WHEN, adder, admin, cast, day, drop_links, fixed, forget, insert, mark, nth, people, quoted, role
 
 D = "/api/v1/dashboard/media-content/"
@@ -139,7 +139,7 @@ def forget_md(args, fx: dict, seed: int) -> None:
     ids = [r[0] for r in sql(args.dj_db, _records(seed))] + [r[0] for r in sql(args.rs_db, _records(seed))]
     r = quoted(ids)
     forget(args, f"DELETE FROM notification WHERE entity_id IN ({r})",
-           f"DELETE FROM broadcast_notification WHERE entity_id IN ({r})",
+           *broadcast_deletes(f"entity_id IN ({r})"),
            f"DELETE FROM system_action_log WHERE entity_id IN ({r})",
            f"DELETE FROM ig_media_content_link WHERE media_content_id IN ({r})",
            f"DELETE FROM media_content WHERE id IN ({r})", drop_links(fx["users"]))

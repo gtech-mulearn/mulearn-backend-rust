@@ -15,7 +15,7 @@ known code, ended with joined and reported attendees (twice), and three to edit 
 
 from __future__ import annotations
 
-from ..core import sql
+from ..core import broadcast_deletes, sql
 from .common import WHEN, adder, at, both, fixed, learners, mark, shared
 
 L = "/api/v1/dashboard/learningcircle/"
@@ -152,7 +152,8 @@ def forget_circles(args, fx: dict, seed: int) -> None:
         sql(db, f"DELETE FROM circle_meet_attendees WHERE meet_id IN ({meets})")
         sql(db, f"DELETE FROM circle_meeting_log WHERE circle_id IN ({circles})")
         sql(db, f"DELETE FROM user_circle_link WHERE circle_id IN ({circles})")
-        sql(db, f"DELETE FROM broadcast_notification WHERE created_by IN ({users})")
+        for statement in broadcast_deletes(f"created_by IN ({users})"):
+            sql(db, statement)
         sql(db, f"""DELETE FROM karma_activity_log WHERE user_id IN ({users}) AND task_id IN
                     (SELECT id FROM task_list WHERE hashtag IN ({', '.join(f"'{h}'" for h, _ in KARMA.values())}))""")
         sql(db, f"DELETE FROM learning_circle WHERE title LIKE '{mark(seed)} %'")

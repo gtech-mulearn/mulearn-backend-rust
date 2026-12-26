@@ -72,6 +72,16 @@ def sql(db: str, query: str, *args: str) -> list[list[str]]:
     return [line.split("\t") for line in out.splitlines() if line]
 
 
+def broadcast_deletes(where: str) -> tuple[str, str]:
+    """The two statements that remove the broadcasts matching `where` (a condition on
+    broadcast_notification): their reads first, because broadcast_notification_read's foreign key is
+    NO ACTION, so a broadcast someone has read cannot go before its reads. Placeholders in `where` appear
+    once in each statement."""
+    picked = f"SELECT id FROM broadcast_notification WHERE {where}"
+    return (f"DELETE FROM broadcast_notification_read WHERE broadcast_id IN ({picked})",
+            f"DELETE FROM broadcast_notification WHERE {where}")
+
+
 def contract_headers(raw, kept=()) -> dict:
     """The contract headers of an answer, and the ones a request keeps (`keep_headers`, e.g. a file's type)."""
     out = {}

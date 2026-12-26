@@ -10,7 +10,7 @@ These run before the group writes (`ig_writes`), on a group those never touch.
 
 from __future__ import annotations
 
-from ..core import placeholders, sql
+from ..core import broadcast_deletes, placeholders, sql
 from .ig_writes import IG, WHEN, roles_of, wcode, wid, wname
 
 # What each server makes for itself in a project's answer.
@@ -24,9 +24,8 @@ def drop_announcements(db: str, seed: int) -> None:
     groups = [wid(s, "proj") for s in range(1, seed)]
     if not groups:
         return
-    news = f"SELECT id FROM broadcast_notification WHERE target_id IN ({placeholders(len(groups))})"
-    sql(db, f"DELETE FROM broadcast_notification_read WHERE broadcast_id IN ({news})", *groups)
-    sql(db, f"DELETE FROM broadcast_notification WHERE target_id IN ({placeholders(len(groups))})", *groups)
+    for statement in broadcast_deletes(f"target_id IN ({placeholders(len(groups))})"):
+        sql(db, statement, *groups)
 
 
 def setup_ig_projects(args, fx: dict, seed: int) -> None:
