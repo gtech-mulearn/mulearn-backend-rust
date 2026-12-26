@@ -17,3 +17,10 @@ tools/run_rust.sh
 # Confidential wave research: open Django security findings and raw query plans.
 /waves/*/confidential/
 *.confidential.md
+
+# Browser end-to-end runs (e2e/): installed packages, results, saved logins (tokens) and screenshots
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+e2e/.auth/
+e2e/out/

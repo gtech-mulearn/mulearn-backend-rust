@@ -9,6 +9,7 @@ Runbooks for working on `mulearn-rs` locally and for moving routes in production
 | [parity.md](parity.md) | Compare Rust with Django on the same requests and data |
 | [benchmarks.md](benchmarks.md) | Measure the whole workload, each operation, and single functions |
 | [pgo.md](pgo.md) | Build the profile-guided production binary |
+| [end-to-end.md](end-to-end.md) | Run the dashboard on mulearn-rs in a browser as every persona, parity on real data, and load tests |
 | [cutover-and-rollback.md](cutover-and-rollback.md) | Move routes to Rust in nginx, watch them, move them back |
 
 **Two rules apply everywhere:**

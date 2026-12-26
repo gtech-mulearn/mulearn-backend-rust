@@ -118,10 +118,24 @@ e2e)
     final="$target" stage="${target}_stage"
     copy
     alters
+    # The tools pin the seeded system user's id (tools/seed.py SYSTEM_ID: SYSTEM_ADMIN_ID in both launchers, the
+    # parity rules, job parity). The dev clone's own system user holds the same muid, so the merge would fold the
+    # seeded one into it under the clone's id and Django would not boot. The copy's row gives the muid up first.
+    sql "$target" -e "UPDATE \`user\` SET muid = 'system-dev@mulearn'
+                      WHERE muid = 'system@mulearn' AND id <> '00000000-0000-4000-8000-000000000001'"
     target="$stage"
     copy "$final"
     load seed.py "$seed" "$users" "$today"
     load seed_w1.py "$seed" "$users" "$today"
+    # Per-group roles are named after the group's code ("WEB IGLead"). A seeded group whose name a dev group has
+    # under another code (seed "Web Development" WEB, dev "Web Development" WEBDEV) would merge into the dev row
+    # and leave the seeded leads' roles pointing at a code no group has. It stays its own group instead: it and
+    # its member role (titled after the group) are renamed "<name> (seeded)". Groups with the same code merge.
+    sql "$stage" -e "UPDATE role r JOIN interest_group s ON r.title = s.name
+                       JOIN \`$final\`.interest_group t ON t.name = s.name AND t.code <> s.code
+                     SET r.title = CONCAT(s.name, ' (seeded)'), r.description = CONCAT(s.name, ' (seeded) Interest Group Member');
+                     UPDATE interest_group s JOIN \`$final\`.interest_group t ON t.name = s.name AND t.code <> s.code
+                     SET s.name = CONCAT(s.name, ' (seeded)')"
     target="$final"
     python3 "$here/../tools/merge_seed.py" --stage "$stage" --target "$target"
     sql -e "DROP DATABASE \`$stage\`"

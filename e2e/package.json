@@ -1,0 +1,11 @@
+{
+  "name": "mulearn-rs-e2e",
+  "private": true,
+  "description": "End-to-end flows of the dashboard against mulearn-rs (scripts/e2e_stack.sh)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.52.0"
+  }
+}
