@@ -85,9 +85,9 @@ pub const SOURCES: [&str; 5] = ["team", "learning_circle", "event", "project", "
 /// [`source`] in SQL, on alias `b`, branch for branch. Each comparison is
 /// byte for byte, as Rust compares: the column collation ignores case, so
 /// a plain `=` would file a row under one source in the filter and show
-/// another (Django's `broadcast_source_q` matched `lc_x` as a circle row
-/// that `broadcast_source` labels `system`, W2-NTF-40). `_` is escaped, so
-/// `EVENTS` is no event row.
+/// another (Django's `broadcast_source_q` matched an `admin_broadcast` type,
+/// or a `GLOBAL` target with no type, as a team row that `broadcast_source`
+/// labels `system`, W2-NTF-40). `_` is escaped, so `EVENTS` is no event row.
 pub const SOURCE_SQL: &str = "(CASE WHEN CAST(b.notif_type AS BINARY) = 'ADMIN_BROADCAST' THEN 'team' \
      WHEN b.notif_type IS NULL THEN (CASE CAST(b.target_type AS BINARY) WHEN 'global' THEN 'team' \
      WHEN 'campus' THEN 'learning_circle' WHEN 'interest_group' THEN 'project' ELSE 'system' END) \

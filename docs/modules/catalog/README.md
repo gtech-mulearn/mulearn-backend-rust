@@ -66,7 +66,7 @@ The catalog module serves the reference lists the dashboard and the public site 
 ### Changing college
 
 - The body takes `org_id` (a college, required), `department_id` (optional, may be null) and `graduation_year` (optional), as JSON or a form, with DRF's field errors in `message`, in that order.
-- `graduation_year` is DRF's `RegexField(r"^[0-9]{4}\Z")`: text or a number, trimmed, never null ("This field may not be null.") or blank, four ASCII digits ("This value does not match the required pattern."), then from 2000 through 2040 ("Graduation year must be between 2000 and 2040."). It follows Django PR #3494 (`fix/3490-college-graduation-year`), not yet merged when it was ported.
+- `graduation_year` is DRF's `RegexField(r"^[0-9]{4}\Z")`: text or a number (anything else, such as `true` or a list, gets the pattern message, as `RegexField` gives), trimmed, never null ("This field may not be null.") or blank, four ASCII digits ("This value does not match the required pattern."), then from 2000 through 2040 ("Graduation year must be between 2000 and 2040."). It follows Django PR #3494 (`fix/3490-college-graduation-year`), not yet merged when it was ported.
 - The caller ends with one college membership:
   - if they already have one at the requested college, it stays, with its verified state (a verified one first, else the newest). So a department change needs no approval, and choosing the old college again cancels a pending transfer without losing the approval;
   - otherwise a new, unverified membership is added. On a move it keeps the department, graduation year and alumni flag of the newest membership, as Django's moved row did. It is a new row, so an approval of the old membership in the queue cannot land on the new college.

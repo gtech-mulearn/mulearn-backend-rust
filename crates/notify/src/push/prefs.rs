@@ -108,7 +108,8 @@ pub async fn get_prefs(State(st): State<NotifyState>, user: AuthUser) -> ApiResu
 }
 
 /// A whole hour of the global settings `g`, else of the code defaults
-/// (Django's `int(g[key])`).
+/// (Django's `int(g[key])`, which also took `"21"` and gave 500 for
+/// anything else, W2-NTF-41).
 fn global_hour(g: &Value, key: &str) -> Value {
     json!(g[key].as_i64().or_else(|| GLOBAL[key].as_i64()))
 }

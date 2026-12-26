@@ -94,7 +94,9 @@ pub fn check_year(year: &str) -> Result<(), &'static str> {
 
 /// The graduation year, if sent and valid; else its errors are recorded.
 /// DRF runs every validator of the field, so a null character also fails
-/// the pattern.
+/// the pattern. A value that is not text or a number (a boolean, a list, an
+/// object) gets the pattern message too: `RegexField` replaces `CharField`'s
+/// `invalid` message with its own (DRF 3.14 `fields.py`, `RegexField`).
 fn read_year(body: &Body, errors: &mut Errors) -> Option<String> {
     match body.char(YEAR, &YEAR_SPEC, false) {
         Ok(None) => None,
@@ -106,8 +108,13 @@ fn read_year(body: &Body, errors: &mut Errors) -> Option<String> {
             }
         },
         Err(message) => {
+            let sent = body.get(YEAR);
+            if sent.is_some_and(|v| v.is_boolean() || v.is_array() || v.is_object()) {
+                errors.add(YEAR, YEAR_PATTERN);
+                return None;
+            }
             errors.add(YEAR, message);
-            if body.get(YEAR).and_then(Value::as_str).is_some_and(|s| s.contains('\0')) {
+            if sent.and_then(Value::as_str).is_some_and(|s| s.contains('\0')) {
                 errors.add(YEAR, YEAR_PATTERN);
             }
             None
@@ -173,7 +180,9 @@ mod tests {
         }
         assert_eq!(read(&json!("")).1, json!([BLANK]));
         assert_eq!(read(&Value::Null).1, json!([NULL]));
-        assert_eq!(read(&json!(true)).1, json!(["Not a valid string."]));
+        for not_text in [json!(true), json!(false), json!([2024]), json!({"y": 2024})] {
+            assert_eq!(read(&not_text).1, json!([YEAR_PATTERN]), "RegexField's own message: {not_text}");
+        }
         assert_eq!(read(&json!("20\u{0}4")).1, json!(["Null characters are not allowed.", YEAR_PATTERN]));
         assert_eq!(read_body(&json!({})), (None, Value::Null), "not sent: no change");
     }

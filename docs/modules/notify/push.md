@@ -116,6 +116,7 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 | W2-NTF-39 | A campaign whose first chunk could not be queued stayed `sending` for ever | It goes back to the state it had, and the send answers 500 |
 | W2-NTF-16 | Each stats visit scanned up to 90 days of deliveries | One answer per `days` is kept for a minute |
 | W2-NTF-17 | The people search matched any part of every user's muid and name | A muid matches from its start (the unique index), a name from 3 characters |
+| W2-NTF-41 | (Django PR #3538) Turning a member's quiet hours on restored the global default hours with `int()`, which takes `"21"` or `21.0` and gives 500 for anything else | A stored default that is not a whole JSON number gives the code's default hour. The settings page only saves whole numbers, so only a row edited by hand differs |
 
 The people picker still lists private profiles: it is a team tool (W2-NTF-27, kept as Django).
 

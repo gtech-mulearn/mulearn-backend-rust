@@ -93,3 +93,32 @@ async fn saved_hours_stay_usable() {
     patch(&team, json!({"default_quiet_end": 8})).await.assert_bad(quiet);
     sqlx::query("DELETE FROM push_config").execute(pool).await.unwrap();
 }
+
+/// Two admins each move one end of a pair at once. Each change alone leaves
+/// usable hours, both together would not: the check on the locked row
+/// refuses the second (W2-NTF-12, Django PR #3538).
+#[tokio::test]
+async fn racing_changes_never_leave_unusable_hours() {
+    let _push = PUSH.lock().await;
+    let Some(team) = Team::start(8).await else { return };
+    let pool = &team.t.pool;
+    let cases = [
+        (json!({"default_quiet_start": 21, "default_quiet_end": 7}), "default_quiet_start", 9, "default_quiet_end", 9),
+        (json!({"nudge_window_start": 6, "nudge_window_end": 9}), "nudge_window_start", 8, "nudge_window_end", 7),
+    ];
+    for (round, (start, a_key, a, b_key, b)) in cases.iter().cycle().take(6).enumerate() {
+        sqlx::query("DELETE FROM push_config").execute(pool).await.unwrap();
+        patch(&team, start.clone()).await.ok();
+        let (left, right) = tokio::join!(patch(&team, json!({*a_key: a})), patch(&team, json!({*b_key: b})));
+        let passed = [&left, &right].iter().filter(|r| r.status == 200).count();
+        assert_eq!(passed, 1, "round {round}: one change lands, the other is refused");
+        let g = stored(&team).await;
+        let usable = if *a_key == "default_quiet_start" {
+            g[*a_key] != g[*b_key]
+        } else {
+            g[*a_key].as_i64() < g[*b_key].as_i64()
+        };
+        assert!(usable, "round {round}: stored {g}");
+    }
+    sqlx::query("DELETE FROM push_config").execute(pool).await.unwrap();
+}
