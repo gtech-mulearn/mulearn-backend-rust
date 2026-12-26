@@ -8,7 +8,7 @@ These docs describe what is built, why it is built that way, and who can use wha
 
 | Folder | What it holds |
 |---|---|
-| [architecture/](architecture/) | How the service fits next to Django: the request path, the wire contract every route keeps, configuration. |
+| [architecture/](architecture/) | How the service fits next to Django: the request path, the wire contract every route keeps, configuration; the draft plan for editable roles ([roles-as-data-plan.md](architecture/roles-as-data-plan.md)). |
 | [adr/](adr/) | Architecture decision records: one file per decision, with its context and consequences. Includes the product owner's decisions. |
 | [modules/](modules/) | One folder per crate (`platform`, `identity`, `leaderboard`, `profile`, `server`). Each page explains a service: its routes, rules, data, caching, and who may call it. |
 | [roles/](roles/) | The μLearn role model: every role, how a user gets it, how roles relate, and what each role can reach in each module. |

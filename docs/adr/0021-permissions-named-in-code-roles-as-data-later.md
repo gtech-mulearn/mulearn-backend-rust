@@ -1,6 +1,6 @@
 # 0021. Check named permissions, not role titles; make roles and permissions editable after the migration
 
-- Status: the interim rule is Accepted and applies from wave 1. The editable-roles system is Proposed and deferred until every module is migrated (owner, 2026-12-17).
+- Status: the interim rule is Accepted and applies from wave 1. The editable-roles system is Proposed and deferred until every module is migrated (owner, 2026-12-17); its draft plan is [roles-as-data-plan.md](../architecture/roles-as-data-plan.md) (2026-12-26).
 - Date: 2026-12-17
 - Deciders: product owner, migration lead
 
