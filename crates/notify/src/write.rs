@@ -16,10 +16,12 @@
 //! leaves no notification. Django's task review wrote one row per reviewer
 //! in a loop; here one `INSERT` writes them all. Text is cut to the column
 //! widths, as Django's producers cut it, so a long name can never fail the
-//! write. Each recipient's badge cache is dropped after the commit
+//! write. A recipient whose account is gone by the time of the write is
+//! left out ([`live`]), so an erased account never fails the producer's
+//! action. Each recipient's badge cache is dropped after the commit
 //! ([`Outbox::commit`]), as Django's `on_commit` drops it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use chrono::{Duration, NaiveDateTime};
 use platform::django_cache::DjangoCache;
@@ -34,6 +36,24 @@ use crate::ids::new_hex;
 
 /// Recipients per `INSERT` (Django's `bulk_create` batch size).
 const BATCH: usize = 1000;
+
+/// The accounts of `ids` that still exist, their rows share-locked until
+/// the transaction ends, as the foreign key check would lock them: an
+/// account erased after the audience was read is left out instead of
+/// failing the insert, and none is erased before the commit (W4-NTF-4).
+///
+/// # Errors
+/// A failed query.
+pub(crate) async fn live(conn: &mut MySqlConnection, ids: &[&str]) -> sqlx::Result<HashSet<String>> {
+    let mut found = HashSet::new();
+    for chunk in ids.chunks(BATCH) {
+        let rows: Vec<(String,)> =
+            platform::sql::fetch_in(&mut *conn, "SELECT id FROM `user` WHERE id IN ({ids}) FOR SHARE", &[], chunk)
+                .await?;
+        found.extend(rows.into_iter().map(|(id,)| id));
+    }
+    Ok(found)
+}
 
 /// A personal notification's content (`notification` columns).
 #[derive(Debug, Clone, Copy)]
@@ -86,7 +106,9 @@ impl Outbox {
         note: &Note<'_>,
     ) -> sqlx::Result<usize> {
         let mut seen = BTreeSet::new();
-        let users: Vec<&str> = recipients.iter().copied().filter(|u| seen.insert(*u)).collect();
+        let named: Vec<&str> = recipients.iter().copied().filter(|u| seen.insert(*u)).collect();
+        let alive = live(conn, &named).await?;
+        let users: Vec<&str> = named.into_iter().filter(|u| alive.contains(*u)).collect();
         let note = note.fitted();
         let now = now_micros();
         for chunk in users.chunks(BATCH) {

@@ -76,14 +76,17 @@ pub(crate) async fn written(
     Ok(found)
 }
 
-/// Writes one row for each `(fields, user)`; `created_by` names the
-/// writing account of each.
+/// Writes one row for each `(fields, user)` whose account still exists
+/// ([`crate::write::live`]); `created_by` names the writing account of each.
 pub(crate) async fn insert(
     conn: &mut MySqlConnection,
     rows: &[(&Fields<'_>, &str)],
     created_by: impl Fn(&Fields<'_>, &str) -> String,
 ) -> sqlx::Result<()> {
     let now = now_micros();
+    let users: Vec<&str> = rows.iter().map(|(_, u)| *u).collect();
+    let alive = crate::write::live(conn, &users).await?;
+    let rows: Vec<&(&Fields<'_>, &str)> = rows.iter().filter(|(_, u)| alive.contains(*u)).collect();
     for chunk in rows.chunks(BATCH) {
         let sql = format!(
             "INSERT INTO notification (id, user_id, type, category, title, description, context, entity_type, \
@@ -92,11 +95,11 @@ pub(crate) async fn insert(
             repeat_row(ROW, chunk.len())
         );
         let mut q = sqlx::query(AssertSqlSafe(sql));
-        for (given, user) in chunk {
+        for &&(given, user) in chunk {
             let f = given.fitted();
             q = q
                 .bind(new_hex())
-                .bind(*user)
+                .bind(user)
                 .bind(f.kind.as_str())
                 .bind(f.kind.category().as_str())
                 .bind(f.title)

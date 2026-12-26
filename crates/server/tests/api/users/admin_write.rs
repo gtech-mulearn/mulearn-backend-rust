@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-use super::{U, bare, lock, strip};
+use super::{U, bares, lock, strip};
 use crate::common::{TestApp, admin, token};
 use crate::email_verification::{proof, proven_with_mail, restore, save, the_move_took_the_proof};
 
@@ -69,7 +69,7 @@ fn general_errors(res: &crate::common::Res) -> &Value {
 async fn an_edit_writes_only_what_changed() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    let (user, other) = (bare(&t.pool, 20).await, bare(&t.pool, 21).await);
+    let [user, other] = bares(&t.pool, 20).await;
     let admin = admin(&t.pool).await;
     let tok = token(&admin);
     let path = format!("{U}/{}/", user.id);
@@ -259,7 +259,7 @@ async fn a_second_edit_keeps_the_college(
 async fn an_edit_is_checked_before_anything_is_written() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    let (user, other) = (bare(&t.pool, 22).await, bare(&t.pool, 23).await);
+    let [user, other] = bares(&t.pool, 22).await;
     let admin = admin(&t.pool).await;
     let tok = token(&admin);
     let path = format!("{U}/{}/", user.id);

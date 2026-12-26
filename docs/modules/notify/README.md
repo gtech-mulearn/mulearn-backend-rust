@@ -71,6 +71,7 @@ How this differs from Django:
 | W4-NTF-1 | Every audience reaches active accounts only, and the broadcast threshold counts exactly the recipients (without the actor). Django left suspended accounts in the link-based audiences (circles, IGs, campuses, interested users) and took one off the count for the actor whether or not the actor was in the audience. |
 | W4-NTF-2 | An event whose organiser reaches everyone (admin, partner or any other organiser that is not campus, IG, campus IG or company) broadcasts to everyone once it has 500 recipients. Django broadcast only admin events and wrote a personal row to every user for the others. |
 | W4-NTF-3 | Fixed (security; the Admins audience follows the rule that grants Admin access). |
+| W4-NTF-4 | A recipient whose account is erased after the audience was read is left out, personal and typed rows alike: the write reads the recipients' rows with the shared lock the foreign key check takes. Django's insert failed on the foreign key, and with it the producer's action (500). |
 | Not numbered | Rows are written in the producer's transaction, not on commit: a rollback leaves no row and queues no push, and a write that fails fails the action instead of failing after it committed. |
 | Not numbered | A dedupe key already written queues no second push. Django queued it and let the worker drop it. |
 | Not numbered | When `SYSTEM_ADMIN_ID` is unset or names no account, a personal row is written by the actor, else by its recipient. Django's insert failed. |

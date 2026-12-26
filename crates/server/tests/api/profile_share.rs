@@ -141,6 +141,20 @@ async fn rank_and_permute_cards_show_public_profiles_only() {
     t.get(&format!("{P}/permute/nobody@mulearn/"), None).await.assert_bad("No user data available");
 }
 
+/// Public students on the board with no wallet, ASCII muids.
+const WALLETLESS: &str = "NOT EXISTS (SELECT 1 FROM wallet w WHERE w.user_id = u.id) AND u.muid REGEXP '^[ -~]+$'";
+
+#[tokio::test]
+async fn the_rank_card_has_no_rank_without_a_wallet() {
+    let Some(t) = TestApp::start().await else { return };
+    t.boards_ready().await;
+    let user = pick(&t.pool, &format!("{ON_BOARD} AND {PUBLIC} AND {WALLETLESS}"), 2).await;
+    let card = t.get(&format!("{P}/rank/{}/", user.muid), None).await;
+    assert_eq!((&card.ok()["rank"], &card.ok()["karma"]), (&Value::Null, &json!(0)), "ADR 0013: no wallet, no rank");
+    let profile = t.get(&format!("{P}/user-profile/{}/", user.muid), None).await;
+    assert!(profile.ok()["rank"].is_u64(), "the board still places them, so the card's null is its own rule");
+}
+
 #[tokio::test]
 async fn terms_and_preferences_are_the_callers_own() {
     let Some(t) = TestApp::start().await else { return };

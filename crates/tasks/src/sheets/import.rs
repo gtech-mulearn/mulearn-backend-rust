@@ -1,7 +1,8 @@
 //! `POST dashboard/task/import/` (Django's `ImportTaskListCSV`): an
 //! `.xlsx` workbook in the multipart field `task_list` (or `file`), at most
 //! [`MAX_FILE`] bytes, read by [`platform::sheet_rows`] under the twelve
-//! [`HEADERS`] with at most [`MAX_ROWS`] rows holding data.
+//! [`HEADERS`] with at most [`MAX_ROWS`] rows holding data. A file that is
+//! not a readable workbook answers 400 (W2-TSK-34; Django: 500).
 //!
 //! Rows are checked in Django's order, the first failing check giving the
 //! row's `error`: a hashtag ("Missing hashtag.", repeated in the file,

@@ -328,3 +328,34 @@ async fn text_that_does_not_render_sends_nothing() {
     tx.rollback().await.unwrap();
     p.finish().await;
 }
+
+/// An account erased while a dispatch runs is left out instead of failing
+/// it: the erasing transaction holds the row while the dispatch reads its
+/// audience, and commits while the dispatch waits to write.
+#[tokio::test]
+async fn an_account_erased_mid_dispatch_is_left_out() {
+    let Some(p) = People::start(2).await else { return };
+    let (a, gone) = (p.id(0), p.id(1));
+    let mut eraser = p.pool.begin().await.unwrap();
+    sqlx::query("DELETE FROM `user` WHERE id = ?").bind(gone).execute(&mut *eraser).await.unwrap();
+    let circle = entity();
+    let d =
+        Dispatch::new(Kind::LcInvite, Audience::Users(vec![a, gone]), json!({"lc_name": "W4P Erased"})).about(&circle);
+    let (sent, ()) = tokio::join!(
+        async {
+            let mut tx = p.pool.begin().await.unwrap();
+            let mut out = Outbox::new(&p.core);
+            let sent = out.dispatch(&mut tx, &d).await.map(|_| ());
+            out.commit(tx).await.unwrap();
+            sent
+        },
+        async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            eraser.commit().await.unwrap();
+        },
+    );
+    sent.expect("the dispatch writes for the accounts that remain");
+    assert_eq!(rows(&p.pool, a).await.len(), 1);
+    assert_eq!(rows(&p.pool, gone).await.len(), 0);
+    p.finish().await;
+}

@@ -21,7 +21,7 @@ mod verification;
 use sqlx::MySqlPool;
 use tokio::sync::{Mutex, MutexGuard};
 
-use crate::common::{Fixture, SEEDED, pick, run_start};
+use crate::common::{Fixture, SEEDED, run_start};
 
 static LOCK: Mutex<()> = Mutex::const_new(());
 
@@ -38,12 +38,23 @@ pub const BARE: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
     AND NOT EXISTS (SELECT 1 FROM user_organization_link l WHERE l.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM user_role_link r WHERE r.user_id = u.id)";
 
-/// The `offset`-th bare user, counted from the end so other suites' picks
-/// (from the start) never meet these.
+/// `N` bare users from the `offset`-th, counted from the end so other
+/// suites' picks (from the start) never meet these. One query reads them
+/// all, so they are distinct even while other suites change who is bare.
+pub async fn bares<const N: usize>(pool: &MySqlPool, offset: u32) -> [Fixture; N] {
+    let sql = format!(
+        "SELECT u.id, u.muid FROM `user` u WHERE ({BARE}) AND {SEEDED} ORDER BY u.id DESC LIMIT {N} OFFSET {offset}"
+    );
+    let rows: Vec<(String, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(run_start()).fetch_all(pool).await.unwrap();
+    let users: Vec<Fixture> = rows.into_iter().map(|(id, muid)| Fixture { id, muid }).collect();
+    users.try_into().unwrap_or_else(|v: Vec<Fixture>| panic!("{} bare users at {offset}, not {N}", v.len()))
+}
+
+/// The `offset`-th bare user, counted from the end (see [`bares`]).
 pub async fn bare(pool: &MySqlPool, offset: u32) -> Fixture {
-    let sql = format!("SELECT COUNT(*) FROM `user` u WHERE ({BARE}) AND {SEEDED}");
-    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(run_start()).fetch_one(pool).await.unwrap();
-    pick(pool, BARE, u32::try_from(n).unwrap() - 1 - offset).await
+    let [user] = bares(pool, offset).await;
+    user
 }
 
 /// Removes every organisation and role link of `user` (a bare user).

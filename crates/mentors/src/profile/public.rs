@@ -57,6 +57,7 @@ pub async fn availability(
 ) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
     let m = shown_mentor(&mut conn, &id).await?;
+    // By weekday, start time, then id (W4-MEN-39); Django's list had no order.
     let sql = format!("{SELECT} WHERE s.mentor_user_id = ? AND s.is_active = 1 ORDER BY s.weekday, s.start_time, s.id");
     let slots: Vec<Slot> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(&m.user_id).fetch_all(&mut *conn).await?;
     let data: Vec<Value> = slots.iter().map(Slot::json).collect();

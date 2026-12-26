@@ -117,6 +117,7 @@ Each page lists its own changes. The wave 3 and 4 ones, by number:
 | W3-ENH-13 | The learner home's job count counts the postings `public/jobs/` lists ([home.md](home.md)). |
 | W4-LC-10 | Social-link karma goes through the shared karma helper `tasks::karma` ([socials.md](socials.md)). |
 | B9 | The share QR code holds the profile's link, is drawn in memory and is the answer, shown only for the caller's own or a public profile. Django encoded the caller's id, fetched a logo over the network, wrote the image to the media folder and 500ed on a missing settings row. |
+| ADR 0013 | `GET share-user-profile/` answers the caller's `{is_public, profile_url}`; `PUT share-user-profile/{uuid}/` toggles the caller's own profile and answers 403 for another uuid. Django answered 500 to both. |
 | B10 | `rank/` and `permute/` check `is_public`; `rank/` answers for a user with no wallet (karma 0, rank `null`) and lists verified role titles and active learner groups; `permute/` takes the oldest College link. |
 | W2-REG-1 | `PATCH user-preferences/` answers 405; Django's crashed on every call. |
 | W2-REG-11 | `POST userterm-approved/` sets the one terms column (Django saved the whole settings row, losing other columns written meanwhile); `GET` answers 200 whether or not the terms are approved. |

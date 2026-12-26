@@ -72,6 +72,19 @@ impl Res {
     }
 }
 
+/// With `MULEARN_RS_TEST_LOG` set (an `EnvFilter`, e.g. `error`), the
+/// server's logs go to the test's captured output, so a failing test shows
+/// what an "unhandled error" 500 was.
+fn server_log() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    if let Some(filter) = std::env::var_os("MULEARN_RS_TEST_LOG") {
+        ONCE.call_once(|| {
+            let filter = tracing_subscriber::EnvFilter::new(filter.to_string_lossy());
+            let _ = tracing_subscriber::fmt().with_test_writer().with_env_filter(filter).try_init();
+        });
+    }
+}
+
 /// Settings and a pool, before the app starts (so tests can prepare files).
 pub struct Pending {
     pub pool: MySqlPool,
@@ -167,6 +180,7 @@ impl Pending {
 
     /// Builds the app (starts the leaderboard refresher).
     pub async fn start(self) -> TestApp {
+        server_log();
         let core = self.core().await;
         let app = server::api(&core);
         TestApp { app, pool: self.pool, media: self.media, upstream: self.upstream }

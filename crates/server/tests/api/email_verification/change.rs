@@ -9,7 +9,7 @@ use super::{
     V, delete, exists, fresh_email, links, mailed_code, mailed_links, proof, refused, restore, save, set_user, wrong,
 };
 use crate::common::{Res, TestApp, token, wait_for_mail};
-use crate::users::{bare, lock};
+use crate::users::{bares, lock};
 
 const PASSWORD: &str = "Old-pass-1";
 
@@ -29,7 +29,7 @@ async fn confirm(t: &TestApp, tok: &str, code: &str) -> Res {
 async fn an_account_moves_with_its_password_and_the_new_inboxs_code() {
     let Some(t) = TestApp::start().await else { return };
     let _guard = lock().await;
-    let (user, other) = (bare(&t.pool, 30).await, bare(&t.pool, 31).await);
+    let [user, other] = bares(&t.pool, 30).await;
     let saved = save(&t.pool, &user.id).await;
     let (old, new) = (fresh_email("old"), fresh_email("new"));
     let hash = platform::password::make(PASSWORD);
@@ -81,7 +81,7 @@ async fn an_account_moves_with_its_password_and_the_new_inboxs_code() {
 async fn a_passwordless_account_needs_none_and_a_taken_address_is_refused_at_the_end() {
     let Some(t) = TestApp::start().await else { return };
     let _guard = lock().await;
-    let (user, other) = (bare(&t.pool, 30).await, bare(&t.pool, 31).await);
+    let [user, other] = bares(&t.pool, 30).await;
     let (saved, others) = (save(&t.pool, &user.id).await, save(&t.pool, &other.id).await);
     let (old, new) = (fresh_email("plain"), fresh_email("wanted"));
     set_user(&t.pool, &user.id, &old, None, None).await;

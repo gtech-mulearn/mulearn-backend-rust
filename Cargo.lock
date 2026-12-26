@@ -2770,6 +2770,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "users",
  "uuid",
  "zip",

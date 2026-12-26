@@ -101,6 +101,7 @@ Other methods answer 405.
 | W4-MUC-17 | Chapter and page lists are ordered by number, then id, by default (Django: no order). |
 | W4-MUC-18 | The comic comment list leaves out comments of deleted chapters, and of chapters the caller does not see. |
 | W4-MUC-19 | A progress PUT whose body is not a JSON object answers 400 "Validation failed." (Django: 500). |
+| W4-MUC-20 | A comic's genres and contributors (list, detail and edit answers) come in link id order. Django's had no order; MySQL read contributors by user id. |
 
 Not changed: `reader/me/` counts likes, bookmarks and progress on deleted and unpublished comics, as Django does; the paged bookmark and progress lists leave out deleted comics.
 

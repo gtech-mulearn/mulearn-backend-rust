@@ -8,16 +8,36 @@ use sqlx::MySqlPool;
 
 use crate::common::{Fixture, TestApp, run_start, token};
 
+/// Active events of the seed. Only those are compared: other tests add and
+/// remove global and campus events while these run.
 const ACTIVE: &str =
-    "e.deleted_at IS NULL AND e.status IN ('published', 'ongoing') AND e.end_datetime >= UTC_TIMESTAMP()";
+    "e.deleted_at IS NULL AND e.status IN ('published', 'ongoing') AND e.end_datetime >= UTC_TIMESTAMP()
+    AND e.created_at < ?";
 
+/// The seed's active events matching `filter`, in the list's order.
 async fn ids(pool: &MySqlPool, filter: &str) -> Vec<String> {
     let sql = format!("SELECT e.id FROM events e WHERE {ACTIVE} AND {filter} ORDER BY e.start_datetime DESC, e.id");
-    sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(run_start()).fetch_all(pool).await.unwrap()
 }
 
+/// Every event id of the seed.
+async fn seeded(pool: &MySqlPool) -> BTreeSet<String> {
+    let all: Vec<String> = sqlx::query_scalar("SELECT id FROM events WHERE created_at < ?")
+        .bind(run_start())
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    all.into_iter().collect()
+}
+
+/// A list answer's event ids.
 fn listed(res: &Value) -> Vec<String> {
     res["data"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap().to_owned()).collect()
+}
+
+/// `list` without the events other tests made.
+fn only(list: Vec<String>, seeded: &BTreeSet<String>) -> Vec<String> {
+    list.into_iter().filter(|id| seeded.contains(id)).collect()
 }
 
 /// A user with a verified link to the organisation of an active campus event.
@@ -29,6 +49,7 @@ async fn campus_member(pool: &MySqlPool) -> Fixture {
          WHERE {ACTIVE} AND e.scope = 'campus' AND u.suspended_at IS NULL
          ORDER BY u.id LIMIT 1"
     )))
+    .bind(run_start())
     .fetch_one(pool)
     .await
     .unwrap();
@@ -38,22 +59,25 @@ async fn campus_member(pool: &MySqlPool) -> Fixture {
 #[tokio::test]
 async fn anonymous_viewers_see_active_global_events() {
     let Some(t) = TestApp::start().await else { return };
+    let seed = seeded(&t.pool).await;
     let want = ids(&t.pool, "e.scope = 'global'").await;
     assert!(want.len() > 10, "the seed has active global events");
     let res = t.get("public/events/?perPage=1000", None).await;
-    assert_eq!(listed(res.ok()), want);
-    assert_eq!(res.ok()["pagination"]["count"], want.len());
+    let all = listed(res.ok());
+    assert_eq!(only(all.clone(), &seed), want);
+    assert_eq!(res.ok()["pagination"]["count"], all.len());
 
     let page2 = t.get("public/events/?perPage=5&pageIndex=2", None).await;
-    assert_eq!(listed(page2.ok()), want[5..10]);
+    assert_eq!(listed(page2.ok()), all[5..10]);
     assert_eq!(page2.ok()["pagination"]["isPrev"], true);
 
     let featured = ids(&t.pool, "e.scope = 'global' AND e.is_featured = 1").await;
     assert!(!featured.is_empty(), "the seed has active featured global events");
-    assert_eq!(listed(t.get("public/events/featured/?perPage=1000&is_featured=false", None).await.ok()), featured);
+    let res = t.get("public/events/featured/?perPage=1000&is_featured=false", None).await;
+    assert_eq!(only(listed(res.ok()), &seed), featured);
 
     // A bad token is ignored on these public routes.
-    assert_eq!(listed(t.get("public/events/?perPage=1000", Some("bad")).await.ok()), want);
+    assert_eq!(only(listed(t.get("public/events/?perPage=1000", Some("bad")).await.ok()), &seed), want);
 }
 
 #[tokio::test]
@@ -73,7 +97,7 @@ async fn logged_in_viewers_also_see_their_scoped_events() {
     )
     .await;
     let res = t.get("public/events/?perPage=1000", Some(&token(&user))).await;
-    let got = listed(res.ok());
+    let got = only(listed(res.ok()), &seeded(&t.pool).await);
     assert_eq!(got, want);
     let global = ids(&t.pool, "e.scope = 'global'").await;
     assert!(got.len() > global.len(), "the member sees a campus event too");
@@ -89,6 +113,7 @@ async fn logged_in_viewers_also_see_their_scoped_events() {
     let campus: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT e.id FROM events e WHERE {ACTIVE} AND e.scope = 'campus' AND e.scope_org_id IN ({orgs}) ORDER BY e.id LIMIT 1"
     )))
+    .bind(run_start())
     .fetch_one(&t.pool)
     .await
     .unwrap();
@@ -100,24 +125,13 @@ async fn logged_in_viewers_also_see_their_scoped_events() {
 #[tokio::test]
 async fn filters_and_sorting() {
     let Some(t) = TestApp::start().await else { return };
-    // Only the seed's events are compared: other tests add global events while this one runs.
-    let start = run_start().format("%Y-%m-%d %H:%M:%S").to_string();
-    let seeded: BTreeSet<String> = sqlx::query_scalar("SELECT id FROM events WHERE created_at < ?")
-        .bind(run_start())
-        .fetch_all(&t.pool)
-        .await
-        .unwrap()
-        .into_iter()
-        .collect();
+    let seed = seeded(&t.pool).await;
     let get = |q: String| {
-        let (t, seeded) = (&t, &seeded);
-        async move {
-            let all = listed(t.get(&format!("public/events/?perPage=1000&{q}"), None).await.ok());
-            all.into_iter().filter(|id| seeded.contains(id)).collect::<Vec<_>>()
-        }
+        let (t, seed) = (&t, &seed);
+        async move { only(listed(t.get(&format!("public/events/?perPage=1000&{q}"), None).await.ok()), seed) }
     };
     let set = |v: Vec<String>| v.into_iter().collect::<BTreeSet<_>>();
-    let g = &format!("e.scope = 'global' AND e.created_at < '{start}'");
+    let g = "e.scope = 'global'";
 
     assert_eq!(
         get("status=upcoming".into()).await,
@@ -170,10 +184,12 @@ async fn filters_and_sorting() {
     let by_interest = get("sortBy=-interest_count".into()).await;
     assert_eq!(by_interest, get("sortBy=interest_count".into()).await);
     let sql = format!("SELECT e.id FROM events e WHERE {ACTIVE} AND {g} ORDER BY e.interest_count DESC, e.id");
-    let want: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(&t.pool).await.unwrap();
+    let want: Vec<String> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(run_start()).fetch_all(&t.pool).await.unwrap();
     assert_eq!(by_interest, want);
     let sql = format!("SELECT e.id FROM events e WHERE {ACTIVE} AND {g} ORDER BY e.start_datetime ASC, e.id");
-    let want: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(&t.pool).await.unwrap();
+    let want: Vec<String> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(run_start()).fetch_all(&t.pool).await.unwrap();
     assert_eq!(get("sortBy=start_datetime".into()).await, want);
     assert_eq!(get("sortBy=nope".into()).await, ids(&t.pool, g).await);
     assert_eq!(set(get("sortBy=-created_at".into()).await), set(ids(&t.pool, g).await));
@@ -300,6 +316,7 @@ async fn detail_shows_accepted_collaborators_and_live_tasks() {
          WHERE {ACTIVE} AND e.scope = 'global' AND c.invite_status = 'accepted'
            AND c.entity_type IN ('collab_campus', 'collab_company')"
     )))
+    .bind(run_start())
     .fetch_all(&t.pool)
     .await
     .unwrap();

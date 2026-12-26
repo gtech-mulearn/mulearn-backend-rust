@@ -139,6 +139,7 @@ Every part 2 body is checked like Django's serializers: a key the serializer doe
 | W4-MEN-30 | Session create checks that the entity exists for its kind, that the start is in the future and that `max_participants` is at least 1 |
 | W4-MEN-37 | Overlapping slots of one mentor are refused |
 | W4-MEN-38 | Unknown body keys answer 400 on every part 2 write, as Django's serializer guard does |
+| W4-MEN-39 | `public/availability/{mentor_id}/` lists slots by weekday, start time, then id (Django: no order) |
 | W4-COM-20 | A nomination sets the Mentor role link verified and active |
 | W4-COM-37 | A company mentor application tells the owner once, through the typed notice (Django's legacy notice never fit the button column and was never written) |
 | D-Q2 | Every Mentor role link change (verify, Admin assign, revoke, nomination) queues one Discord `user-role update` for the user after the commit; Django sent none |

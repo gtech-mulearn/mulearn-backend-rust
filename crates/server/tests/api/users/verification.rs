@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-use super::{U, bare, lock, strip};
+use super::{U, bare, bares, lock, strip};
 use crate::common::{Fixture, TestApp, adding_accounts, admin, drop_account, throwaway, token};
 
 /// Gives `user` a link to role `title`; the link's id. `days_ago` dates it.
@@ -54,7 +54,7 @@ fn row<'a>(page: &'a Value, id: &str) -> Option<&'a Value> {
 async fn the_queue_shows_pending_requests_newest_first_with_profiles() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    let (enabler, mentor, other) = (bare(&t.pool, 12).await, bare(&t.pool, 13).await, bare(&t.pool, 14).await);
+    let [enabler, mentor, other] = bares(&t.pool, 12).await;
     let older = request(&t.pool, &enabler, "Enabler", false, 2).await;
     let newer = request(&t.pool, &other, "Campus Lead", false, 1).await;
     let mentoring = request(&t.pool, &mentor, "Mentor", false, 0).await;
@@ -188,7 +188,7 @@ async fn each_request_of_one_user_shows_its_own_profile() {
 async fn a_request_is_verified_once_and_other_flows_are_refused() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    let (asker, mentor) = (bare(&t.pool, 15).await, bare(&t.pool, 16).await);
+    let [asker, mentor] = bares(&t.pool, 15).await;
     let link = request(&t.pool, &asker, "Enabler", false, 0).await;
     let mentoring = request(&t.pool, &mentor, "Mentor", false, 0).await;
     let admin = admin(&t.pool).await;
@@ -289,7 +289,7 @@ async fn member(pool: &MySqlPool, user: &Fixture) -> String {
 async fn removing_an_intern_role_moves_the_membership() {
     let Some(t) = TestApp::start().await else { return };
     let _lock = lock().await;
-    let (intern, lead) = (bare(&t.pool, 17).await, bare(&t.pool, 18).await);
+    let [intern, lead] = bares(&t.pool, 17).await;
     let intern_link = request(&t.pool, &intern, "Intern", true, 0).await;
     request(&t.pool, &intern, "Intern Lead", true, 0).await;
     let lead_link = request(&t.pool, &lead, "Intern Lead", true, 0).await;

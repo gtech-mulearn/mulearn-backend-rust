@@ -182,8 +182,9 @@ struct ContributorLink {
 }
 
 /// The related rows of `rows`: three queries, none for no rows. A comic's
-/// genres and contributors come in link id order, the order Django's
-/// unordered prefetch read them in.
+/// genres and contributors come in link id order (W4-MUC-20). Django's
+/// prefetch had no order: MySQL read contributors through their unique key,
+/// so by user id, and genres by genre.
 ///
 /// # Errors
 /// Database errors.

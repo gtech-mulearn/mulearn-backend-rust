@@ -3,7 +3,9 @@
 //! list's card with its people's emails ([`crate::card`]), sent as the
 //! gzip-encoded `Interest Group.csv` ([`platform::csv_export`]): one column
 //! per card field in Django's order, lists and objects written as Python
-//! writes them. No groups is an empty file, as in Django.
+//! writes them, except that dates are ISO text and nested objects plain
+//! dicts (W2-IGA-72: Django's cells held `datetime.date(...)` and
+//! `OrderedDict([...])` reprs). No groups is an empty file, as in Django.
 
 use axum::extract::State;
 use axum::response::Response;

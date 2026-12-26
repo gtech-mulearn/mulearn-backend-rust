@@ -81,7 +81,8 @@ let taken = tasks::karma::remove(&mut tx, Some(&mut outbox), &grant, &user_ids).
 | W2-TSK-30 | A task form takes at most 100 skill ids (DRF's "Ensure this field has no more than 100 elements."); repeats are dropped in one pass. Django took any number, and a long list overran MySQL's limit on bound values (500). |
 | W2-TSK-31 | The task CSV is in id order without `sortBy`; Django's had no order. |
 | W2-TSK-32 | An import checks each row's fields as the staff form does, and a bad row fails alone with `"<field>: <message>"`; failed rows keep every cell; hashtags compare as MySQL compares them. Django checked the fields for the whole batch, so one bad cell created no task. |
-| W2-TSK-33 | The import template is built in memory. Django opened it from the working directory and answered 500 when the server started elsewhere. |
+| W2-TSK-33 | The import template is built in memory. Django opened it from the working directory and answered 500 when the server started elsewhere. Its reference columns are in id order (levels by level order); Django's had no order. |
+| W2-TSK-34 | An upload that is not a readable .xlsx answers 400 "The file is not a readable .xlsx workbook."; Django answered 500. |
 | W4-LC-10 | Karma changes are column updates (`karma = karma ± n`) in the action's transaction, under the users' row locks; a missing wallet is created. A removal takes back the rows of its entity and exactly their karma; Django took the user's newest log of the task and subtracted the karma it was asked to. |
 | W4-LC-16 | Addressed together with the circle routes (number only). |
 | Q10 | The task-type list and the five reference lists are open to any logged-in user. Django allowed staff, Company, Mentor and IG or cluster leads. The rule table never grants access on a data role, and these lists are public reference data. |

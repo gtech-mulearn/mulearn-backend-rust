@@ -36,7 +36,9 @@ async fn producers_write_personal_rows_and_announcements() {
     };
     let mut tx = f.t.pool.begin().await.unwrap();
     let mut out = Outbox::new();
-    assert_eq!(out.personal(&mut tx, &[me, me], &note).await.unwrap(), 1, "a recipient named twice gets one row");
+    let gone = "00000000-0000-0000-0000-00000000dead";
+    let wrote = out.personal(&mut tx, &[me, me, gone], &note).await.unwrap();
+    assert_eq!(wrote, 1, "a recipient named twice gets one row; an account that is gone gets none");
     let cached: Option<String> = redis.get(&key).await.unwrap();
     assert_eq!(cached.as_deref(), Some("41"), "the badge is dropped only after the commit");
     out.commit(tx, &f.core.django_cache).await.unwrap();

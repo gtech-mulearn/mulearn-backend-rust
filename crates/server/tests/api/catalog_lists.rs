@@ -87,20 +87,27 @@ async fn public_filter_lists_follow_their_parent() {
             .fetch_one(pool)
             .await
             .unwrap();
-    let colleges = pairs(
-        pool,
-        &format!("SELECT id, title FROM organization WHERE org_type = 'College' AND district_id = '{district}' ORDER BY title, id"),
-        "title",
+    // Other tests add colleges and departments meanwhile: each list is
+    // compared as it settles.
+    let colleges = format!(
+        "SELECT id, title FROM organization WHERE org_type = 'College' AND district_id = '{district}' ORDER BY title, id"
+    );
+    let departments = "SELECT id, title FROM department ORDER BY title, id";
+    let college_path = format!("public/list/college/?district_id={district}");
+    settled(
+        || async { json!({"colleges": pairs(pool, &colleges, "title").await, "departments": pairs(pool, departments, "title").await}) },
+        || async { ((), t.get(&college_path, None).await.ok().clone()) },
     )
     .await;
-    let departments = pairs(pool, "SELECT id, title FROM department ORDER BY title, id", "title").await;
-    let res = t.get(&format!("public/list/college/?district_id={district}"), None).await;
-    assert_eq!(res.ok(), &json!({"colleges": colleges, "departments": departments}));
 
     // A missing parent id matches nothing (Django's `filter(x=None)`); departments are still listed.
     assert_eq!(t.get("public/list/state/", None).await.ok(), &json!({"states": []}));
     assert_eq!(t.get("public/list/district/", None).await.ok(), &json!({"districts": []}));
-    assert_eq!(t.get("public/list/college/", None).await.ok()["departments"], departments);
+    settled(
+        || pairs(pool, departments, "title"),
+        || async { ((), t.get("public/list/college/", None).await.ok()["departments"].clone()) },
+    )
+    .await;
     assert_eq!(t.get("public/list/state/?country_id=", None).await.ok(), &json!({"states": []}));
     // The last value of a repeated parameter wins, as QueryDict.get.
     same_pairs(

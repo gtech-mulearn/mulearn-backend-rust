@@ -112,7 +112,9 @@ pub async fn rank(State(st): State<ProfileState>, Path(muid): Path<String>) -> A
     Ok(envelope::ok(&json!({
         "full_name": c.full_name,
         "role": shown_roles(&links),
-        "rank": karma::rank(&snap, &c.id, wallet, &links),
+        // No wallet, no rank (ADR 0013), even for a student the board
+        // counts at karma 0; the profile pages keep that board position.
+        "rank": wallet.and_then(|w| karma::rank(&snap, &c.id, Some(w), &links)),
         "karma": c.karma.unwrap_or(0),
         "interest_groups": groups,
     })))
