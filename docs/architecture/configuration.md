@@ -74,6 +74,7 @@ The worker reads every setting above that it uses (the database, `MULEARN_RS_DB_
 | `MULEARN_RS_WORKER_DRAIN_SECS` | `25` | On SIGTERM or SIGINT, how long running handlers may finish before they are cancelled and their messages returned. Keep it below the orchestrator's kill timeout. |
 | `MULEARN_RS_WORKER_SCHEDULER` | `true` | Whether this instance competes to lead the scheduler. |
 | `MULEARN_RS_WORKER_SCHEDULE` | empty | The scheduled jobs the scheduler starts: a comma list of Celery task names (`mu_celery.org_aggregates_cron.refresh_org_aggregates, …`). Empty starts none, so deploying the worker changes nothing; a job moves when it leaves `CELERY_BEAT_SCHEDULE` and joins this list in the same deploy. A name that is not a scheduled job refuses the start. The jobs and their times are in [modules/worker](../modules/worker/README.md#scheduled-jobs). |
+| `MEDIA_CLEANUP_DRY_RUN` | `true` | Django's setting of the same name: the media cleanup job only counts and logs what it would expire and delete, calling nothing; `false` lets it run. The job also needs the five `MEDIA_*` settings above and logs and does nothing without them. The API ignores it. |
 
 | Path | Answer |
 |---|---|

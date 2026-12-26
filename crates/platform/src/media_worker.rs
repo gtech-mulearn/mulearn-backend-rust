@@ -5,14 +5,17 @@
 //! An upload starts as a `PENDING` row with a signed grant; the worker
 //! stores the image and reports it (`READY`); a record then attaches it
 //! ([`crate::media_attach::set`]). A grant is signed inside the transaction
-//! that writes its row, so a failure leaves neither.
+//! that writes its row, so a failure leaves neither. An asset nothing uses
+//! any more ends as `DELETING`, and the worker's cleanup job has the media
+//! worker delete its object ([`MediaWorker::batch_delete`]).
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use bytes::Bytes;
 use chrono::TimeDelta;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use crate::config::{MediaSettings, Secret};
@@ -33,6 +36,10 @@ pub const MAX_OPEN_UPLOADS_PER_USER: i64 = 20;
 pub const ALLOWED_CONTENT_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
 /// The refusal past [`MAX_OPEN_UPLOADS_PER_USER`].
 pub const TOO_MANY: &str = "Too many unfinished uploads. Please wait a few minutes and try again";
+/// Keys one batch delete may name (the media worker takes up to 100).
+pub const BATCH_DELETE_MAX: usize = 100;
+/// How long one batch delete may take (Django `WORKER_TIMEOUT_SECONDS`).
+pub const BATCH_DELETE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What a client gets for one upload, in Django's key order.
 #[derive(Serialize)]
@@ -60,6 +67,38 @@ pub enum PutError {
     /// No answer.
     #[error("the media worker could not be reached")]
     Unreachable(#[source] reqwest::Error),
+}
+
+/// Why a batch delete removed nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum DeleteError {
+    /// The worker answered with this status, not 200.
+    #[error("the media worker answered HTTP {0}")]
+    Refused(u16),
+    /// The answer is not a JSON object with a list of strings `deleted`.
+    #[error("the media worker's answer has no valid 'deleted' list")]
+    BadAnswer,
+    /// No answer.
+    #[error("the media worker could not be reached")]
+    Unreachable(#[source] reqwest::Error),
+}
+
+/// The keys among `sent` that `answer` reports deleted (Django
+/// `_ask_worker_to_delete`): only an object whose `deleted` is a list of
+/// strings counts, and a key nobody asked about is ignored.
+///
+/// ```
+/// use platform::media_worker::handled;
+/// let sent = ["a".to_owned(), "b".to_owned()];
+/// let got = handled(br#"{"deleted": ["b", "x"]}"#, &sent).unwrap();
+/// assert_eq!(got.into_iter().collect::<Vec<_>>(), ["b"]);
+/// assert!(handled(br#"{"deleted": ["a", 1]}"#, &sent).is_none());
+/// assert!(handled(br#"["a"]"#, &sent).is_none() && handled(b"{}", &sent).is_none());
+/// ```
+pub fn handled(answer: &[u8], sent: &[String]) -> Option<HashSet<String>> {
+    let Ok(Value::Object(body)) = serde_json::from_slice(answer) else { return None };
+    let deleted: HashSet<&str> = body.get("deleted")?.as_array()?.iter().map(Value::as_str).collect::<Option<_>>()?;
+    Some(sent.iter().filter(|k| deleted.contains(k.as_str())).cloned().collect())
 }
 
 /// The files `files` a client means to upload for `purpose`, checked in
@@ -224,6 +263,32 @@ impl MediaWorker {
         crate::sql::execute(&mut tx, sql, args).await?;
         tx.commit().await?;
         Ok(grants)
+    }
+
+    /// Asks the worker to delete the objects `keys` (at most
+    /// [`BATCH_DELETE_MAX`]) and drop its cached copies of `media_ids`:
+    /// `POST /internal/media/batch-delete` with the service key, no
+    /// redirect, [`BATCH_DELETE_TIMEOUT`]. The keys it reports handled
+    /// ([`handled`]).
+    ///
+    /// # Errors
+    /// No answer, an answer other than 200, or one without a valid list.
+    pub async fn batch_delete(&self, keys: &[String], media_ids: &[String]) -> Result<HashSet<String>, DeleteError> {
+        let sent = self
+            .http
+            .post(format!("{}/internal/media/batch-delete", self.worker_url))
+            .timeout(BATCH_DELETE_TIMEOUT)
+            .header("X-Media-Service-Key", self.service_secret.expose())
+            .json(&json!({"keys": keys, "media_ids": media_ids}))
+            .send()
+            .await
+            .map_err(DeleteError::Unreachable)?;
+        let status = sent.status().as_u16();
+        if status != 200 {
+            return Err(DeleteError::Refused(status));
+        }
+        let answer = sent.bytes().await.map_err(DeleteError::Unreachable)?;
+        handled(&answer, keys).ok_or(DeleteError::BadAnswer)
     }
 
     /// Sends `bytes` (of type `content_type`) for `grant`, as a browser

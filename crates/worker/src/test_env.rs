@@ -3,7 +3,8 @@
 //!
 //! Redis is the bench one, database 14 only (the API tests use 7); MySQL is `mu_test` (or
 //! `MULEARN_RS_TEST_DB`). Every outside service the settings name is
-//! replaced by a dead local address, so no test can reach a real one.
+//! replaced by a dead local address or turned off (the media worker), so no
+//! test can reach a real one.
 
 use std::collections::HashMap;
 
@@ -34,6 +35,11 @@ pub fn overrides() -> Vec<(&'static str, String)> {
         ("PROTECTED_API_KEY", ""),
         ("BACKEND_API_KEY", ""),
         ("AUTH_DOMAIN", dead),
+        ("MEDIA_GRANT_PRIVATE_KEY", ""),
+        ("MEDIA_GRANT_KEY_ID", ""),
+        ("MEDIA_WORKER_URL", ""),
+        ("MEDIA_PUBLIC_BASE_URL", ""),
+        ("MEDIA_SERVICE_SECRET", ""),
     ]
     .into_iter()
     .map(|(k, v)| (k, v.to_owned()))

@@ -58,13 +58,13 @@ impl Command {
 /// use worker::jobs::sweep::{Counts, Mode};
 /// let mut counts = Counts::default();
 /// counts.add("expired", 2u64);
-/// assert_eq!(report("a.b", Mode::DryRun, &counts), "a.b (dry run, rolled back): expired=2");
+/// assert_eq!(report("a.b", Mode::DryRun, &counts), "a.b (dry run, nothing kept): expired=2");
 /// assert_eq!(report("a.b", Mode::Apply, &Counts::default()), "a.b: nothing");
 /// ```
 pub fn report(job: &str, mode: Mode, counts: &Counts) -> String {
     match mode {
         Mode::Apply => format!("{job}: {counts}"),
-        Mode::DryRun => format!("{job} (dry run, rolled back): {counts}"),
+        Mode::DryRun => format!("{job} (dry run, nothing kept): {counts}"),
     }
 }
 

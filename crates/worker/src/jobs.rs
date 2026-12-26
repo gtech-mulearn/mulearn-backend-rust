@@ -15,6 +15,7 @@ pub mod authserver;
 pub mod companies;
 pub mod events;
 pub mod interns;
+pub mod media_cleanup;
 pub mod mentors;
 pub mod push_logs;
 pub mod sweep;
@@ -27,6 +28,8 @@ mod tests;
 mod tests_auth;
 #[cfg(test)]
 mod tests_interns;
+#[cfg(test)]
+mod tests_media;
 #[cfg(test)]
 mod tests_mentors;
 #[cfg(test)]
@@ -54,8 +57,8 @@ pub struct Plan {
     pub entry: Entry,
     /// One run at a time.
     pub exclusive: bool,
-    /// Whether `--dry-run` can roll it back (not for a job that calls
-    /// another service).
+    /// Whether it has a dry run: rolled back for a database job, calling
+    /// nothing for a [`Remote`] that offers one.
     pub dry_run: bool,
     once: Once,
     add: fn(&mut Registry) -> anyhow::Result<()>,
@@ -78,8 +81,15 @@ impl Plan {
         Self {
             entry: Entry { job: R::NAME, every },
             exclusive: true,
-            dry_run: false,
-            once: |core, _| Box::pin(async move { R::default().sweep(&core).await }),
+            dry_run: R::DRY_RUN,
+            once: |core, mode| {
+                Box::pin(async move {
+                    match mode {
+                        Mode::Apply => R::default().sweep(&core).await,
+                        Mode::DryRun => R::default().rehearse(&core).await,
+                    }
+                })
+            },
             add: |registry| registry.add(Call(R::default())).map(drop),
         }
     }
@@ -105,6 +115,7 @@ pub fn plans() -> Vec<Plan> {
         Plan::sweep::<events::EventStatuses>(daily(0, 35)),
         Plan::remote::<authserver::ClearTokens>(Every::Hourly { minute: 50 }),
         Plan::remote::<authserver::Revocations>(Every::Minutes(15)),
+        Plan::remote::<media_cleanup::MediaCleanup>(Every::Minutes(30)),
     ]
 }
 

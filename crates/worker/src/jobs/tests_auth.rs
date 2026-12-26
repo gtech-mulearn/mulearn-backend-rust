@@ -98,6 +98,8 @@ async fn the_authserver_jobs_refuse_to_run_unconfigured() {
         assert!(Revocations::default().sweep(&broken).await.is_err());
     }
     assert!(truthy(Some(&json!(1))) && !truthy(Some(&json!(0.0))) && !truthy(Some(&json!([]))));
+    let rehearsal = ClearTokens.rehearse(&core).await.unwrap_err().to_string();
+    assert!(rehearsal.contains("has no dry run"), "{rehearsal}");
 }
 
 #[tokio::test]

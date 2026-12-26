@@ -73,7 +73,7 @@ Entries are UTC crontabs: every N minutes (N divides 60), hourly at a minute, da
 
 `jobs::plans()` lists the scheduled jobs with Django's crontab, in UTC. The worker serves all of them, but its scheduler starts only those named in `MULEARN_RS_WORKER_SCHEDULE`, a comma list of task names, empty by default. An unknown or repeated name stops the start. A job moves when it leaves Django's `CELERY_BEAT_SCHEDULE` and joins the list, in the same deploy.
 
-`mulearn-worker run <job> [--dry-run]` runs one scheduled job once, prints what it changed and exits. A dry run does the same work in one transaction and rolls it back, so only the counts are kept; the two authserver jobs have no dry run. An exclusive job takes its lock first and refuses while another run holds it.
+`mulearn-worker run <job> [--dry-run]` runs one scheduled job once, prints what it changed and exits. A dry run does the same work in one transaction and rolls it back, so only the counts are kept; the two authserver jobs have no dry run, and the media cleanup's only counts and logs, calling nothing. An exclusive job takes its lock first and refuses while another run holds it.
 
 Each database job runs in one transaction: its changes, the notifications it writes and the role syncs it records commit together (W5-CEL-19). Jobs that act as the system user need `SYSTEM_ADMIN_ID` naming an account, and fail without one when they have work. Nine of these jobs never ran in Django (W5-CEL-5): their first run applies every change, but writes a notification only for a row whose deadline passed in the last 48 hours, and counts the others as `quiet`. Every run logs its counts.
 
@@ -94,8 +94,11 @@ Each database job runs in one transaction: its changes, the notifications it wri
 | `push_tasks.purge_push_logs` | 01:40 | push delivery logs older than 90 days, 5000 rows a statement | |
 | `auth_token_cleanup_cron.clear_expired_auth_tokens` | hourly at :50 | asks authserver to delete expired OAuth tokens, 1000 a call, at most 10 calls | W5-CEL-17 |
 | `auth_session_tasks.retry_pending_session_revocations` | every 15 min | tries the 200 oldest pending "sign out everywhere" calls again | W5-CEL-17 |
+| `media_cleanup.media_cleanup` | every 30 min, exclusive | uploads past `expires_at` (PENDING, READY, FAILED) become DELETING in one statement; unattached DELETING assets go to the media worker, 100 keys a call and at most 20 calls, and only the rows of the keys it confirms are removed | |
 
 The intern jobs compare with today's date in India. The authserver jobs (from the `feat/futuremug-sso` branch) need `AUTH_DOMAIN` and `PROTECTED_API_KEY`; keep them out of the list until that branch and authserver's internal API are live (Q8).
+
+The media cleanup needs the five `MEDIA_*` settings; without them it logs and does nothing. `MEDIA_CLEANUP_DRY_RUN` (default true, as in Django) and `--dry-run` make it count and log only (Q10). It calls `POST {MEDIA_WORKER_URL}/internal/media/batch-delete` through `platform::media_worker` with `X-Media-Service-Key`, no redirect, 30 s a call, and trusts only the keys it sent. One statement a batch removes the confirmed rows that are still DELETING and unattached. A worker that cannot be reached, refuses or answers nonsense ends the run with nothing more removed, counted as `unavailable`; the next run tries again.
 
 `achievement_tasks.bulk_check_and_issue_achievements` is served but not scheduled: `bulk-claim/` queues it. It checks and issues every achievement for the users with approved karma in a date range, 200 users per transaction, through `achievements::sync` (W5-CEL-3). It moves with its route.
 
@@ -155,3 +158,7 @@ Messages already on the `celery` list stay with Python's workers, so keep the Py
 | W4-MEN-25 | A grant expiry only deactivates the grant. | It is a full revoke, as the revoke route does it: `GRANT_REVOKED`, grants off, the Mentor role dropped when unused, an audit row. |
 | events | A published event that already ended needs two runs (ongoing, then completed). | One run moves it to completed. |
 | — | The tenure end and the application and grant expiry jobs run as `SYSTEM_ADMIN_ID`, unset in some deployments. | Without it they fail when they have work, and change nothing. |
+| media cleanup | Pages through DELETING assets with a growing `NOT IN` list of the ids seen. | Pages by `(updated_at, id)`: the same rows, no growing list. |
+| media cleanup | A worker failure reports `deleted=None`, though earlier batches were removed. | It reports the rows removed so far and `unavailable=1`. |
+| media cleanup | Without `MEDIA_WORKER_URL` Django does not start. | Without the `MEDIA_*` settings the job logs and does nothing. |
+| media cleanup | Plain http is allowed for `localhost`, `127.0.0.1` and `::1`. | Only for `127.0.0.1`, the API's rule for `MEDIA_WORKER_URL`. |

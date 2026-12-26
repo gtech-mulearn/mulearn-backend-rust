@@ -18,7 +18,7 @@ fn every_job_is_registered_once_and_the_schedule_checks() {
     let registry = registry().unwrap();
     let names = registry.names();
     let plans = plans();
-    assert_eq!(plans.len(), 15);
+    assert_eq!(plans.len(), 16);
     for plan in &plans {
         assert_eq!(names.iter().filter(|n| **n == plan.entry.job).count(), 1, "{}", plan.entry.job);
     }
@@ -30,6 +30,8 @@ fn every_job_is_registered_once_and_the_schedule_checks() {
     assert!(org.exclusive && org.dry_run && org.entry.every == Every::Minutes(15));
     let clear = only(authserver::ClearTokens::NAME);
     assert!(clear.exclusive && !clear.dry_run && clear.entry.every == Every::Hourly { minute: 50 });
+    let media = only(media_cleanup::MediaCleanup::NAME);
+    assert!(media.exclusive && media.dry_run && media.entry.every == Every::Minutes(30));
     assert!(!only(EVENTS).exclusive);
     assert_eq!(only(interns::TenureEnd::NAME).entry.every, Every::Daily { hour: 18, minute: 30 });
 }

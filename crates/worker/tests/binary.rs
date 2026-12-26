@@ -106,7 +106,7 @@ fn the_binary_refuses_an_unknown_scheduled_job_and_runs_one_job_by_hand() {
     assert!(!ok && text.contains("mu_celery.nope is not a scheduled job"), "{text}");
     let job = "mu_celery.event_cron.transition_event_statuses_task";
     let (ok, text) = finish(&["run", job, "--dry-run"], &[]);
-    assert!(ok && text.contains(&format!("{job} (dry run, rolled back): completed=")), "{text}");
+    assert!(ok && text.contains(&format!("{job} (dry run, nothing kept): completed=")), "{text}");
     let (ok, text) = finish(&["run", job, "--wet"], &[]);
     assert!(!ok && text.contains("usage: mulearn-worker [run <job> [--dry-run]]"), "{text}");
 }

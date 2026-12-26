@@ -3,8 +3,9 @@
 
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use axum::Router;
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::put;
+use axum::routing::{post, put};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::json;
@@ -122,4 +123,56 @@ async fn puts_report_what_the_worker_answered() {
         gone.put(&grant(&gone), "image/png", Bytes::from_static(b"1")).await,
         Err(PutError::Unreachable(_))
     ));
+}
+
+/// What the fake batch delete saw (key header, body) and answers next.
+type Calls = std::sync::Arc<std::sync::Mutex<(Vec<(String, Value)>, Vec<(u16, &'static str)>)>>;
+
+/// A fake worker whose batch delete answers `replies` in order.
+async fn deleter(replies: Vec<(u16, &'static str)>) -> (String, Calls) {
+    async fn take(
+        State(calls): State<Calls>,
+        headers: HeaderMap,
+        body: Bytes,
+    ) -> (StatusCode, [(&'static str, &'static str); 1], &'static str) {
+        let key = headers.get("x-media-service-key").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+        let mut calls = calls.lock().unwrap();
+        calls.0.push((key, serde_json::from_slice(&body).unwrap()));
+        let (status, text) = calls.1.remove(0);
+        (StatusCode::from_u16(status).unwrap(), [("location", "http://127.0.0.1:9/elsewhere")], text)
+    }
+    let calls: Calls = std::sync::Arc::new(std::sync::Mutex::new((Vec::new(), replies)));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = Router::new().route("/internal/media/batch-delete", post(take)).with_state(calls.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{addr}/"), calls)
+}
+
+#[tokio::test]
+async fn a_batch_delete_trusts_only_a_200_list_of_the_keys_sent() {
+    let replies = vec![
+        (200, r#"{"deleted": ["k1", "other", "k2"]}"#),
+        (500, r#"{"deleted": ["k1"]}"#),
+        (302, r#"{"deleted": ["k1"]}"#),
+        (200, "not json"),
+        (200, r#"{"deleted": "k1"}"#),
+        (200, r#"{"deleted": ["k1", 2]}"#),
+    ];
+    let (url, calls) = deleter(replies).await;
+    let w = worker(&url, "svc-9");
+    let (keys, ids) = (vec!["k1".to_owned(), "k2".to_owned(), "k3".to_owned()], vec!["m1".to_owned()]);
+    let got = w.batch_delete(&keys, &ids).await.unwrap();
+    assert_eq!(got, HashSet::from(["k1".to_owned(), "k2".to_owned()]), "a key nobody asked about is ignored");
+    assert!(matches!(w.batch_delete(&keys, &ids).await, Err(DeleteError::Refused(500))));
+    assert!(matches!(w.batch_delete(&keys, &ids).await, Err(DeleteError::Refused(302))), "no redirect is followed");
+    for _ in 0..3 {
+        assert!(matches!(w.batch_delete(&keys, &ids).await, Err(DeleteError::BadAnswer)));
+    }
+    let seen = calls.lock().unwrap().0.clone();
+    assert_eq!(seen.len(), 6, "the redirect's target was never called");
+    assert_eq!(seen[0], ("svc-9".to_owned(), json!({"keys": ["k1", "k2", "k3"], "media_ids": ["m1"]})));
+    let gone = worker("http://127.0.0.1:9", "s");
+    assert!(matches!(gone.batch_delete(&keys, &ids).await, Err(DeleteError::Unreachable(_))));
+    assert_eq!((BATCH_DELETE_MAX, BATCH_DELETE_TIMEOUT), (100, Duration::from_secs(30)), "Django's limits");
 }

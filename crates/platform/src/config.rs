@@ -83,6 +83,10 @@ pub struct Settings {
     pub media_public_base_url: String,
     /// The media worker (all five `MEDIA_*` settings); `None` when none is set.
     pub media: Option<MediaSettings>,
+    /// Whether the worker's media cleanup only logs what it would do
+    /// (`MEDIA_CLEANUP_DRY_RUN`, Django's setting, default true). Only
+    /// `mulearn-worker` reads it.
+    pub media_cleanup_dry_run: bool,
     /// Public origin of the dashboard.
     pub fr_domain_name: String,
     /// Authserver origin for the login proxies.
@@ -245,6 +249,7 @@ impl Settings {
             be_domain_name: v.var_or("BE_DOMAIN_NAME", ""),
             media_public_base_url: v.var_or("MEDIA_PUBLIC_BASE_URL", ""),
             media: media::read(&v)?,
+            media_cleanup_dry_run: v.decouple_bool("MEDIA_CLEANUP_DRY_RUN", true)?,
             fr_domain_name: v.var_or("FR_DOMAIN_NAME", ""),
             auth_domain: v.var_or("AUTH_DOMAIN", ""),
             protected_api_key: v.non_empty("PROTECTED_API_KEY").map(Secret),

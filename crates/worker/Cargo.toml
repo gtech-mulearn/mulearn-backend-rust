@@ -40,6 +40,8 @@ uuid.workspace = true
 [dev-dependencies]
 # The readiness test's fake Redis reads and writes its socket directly.
 tokio = { workspace = true, features = ["io-util"] }
+# The media cleanup tests make a throwaway grant key for their fake worker.
+aws-lc-rs.workspace = true
 dotenvy.workspace = true
 http-body-util.workspace = true
 proptest.workspace = true

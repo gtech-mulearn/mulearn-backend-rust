@@ -24,15 +24,25 @@ use crate::registry::{Ctx, Job, JobError, NoArgs, Retry};
 /// One call's limit: Django's `(3, 10)` connect and read timeouts.
 pub const TIMEOUT: Duration = Duration::from_secs(13);
 
-/// A job that calls another service: it runs, or it does not.
+/// A job that calls another service: it runs, or it does not. Nothing
+/// can roll a call back, so its dry run, when it has one, calls nothing.
 pub trait Remote: Default + Send + Sync + 'static {
     /// The Celery task name.
     const NAME: &'static str;
     /// How long a run may take.
     const DEADLINE: Duration;
+    /// Whether it has a dry run ([`Remote::rehearse`]).
+    const DRY_RUN: bool = false;
 
     /// One run.
     fn sweep(&self, core: &Core) -> impl Future<Output = Result<Counts, JobError>> + Send;
+
+    /// One run that changes and calls nothing and only counts and logs
+    /// what it would do (`mulearn-worker run <job> --dry-run`).
+    fn rehearse(&self, core: &Core) -> impl Future<Output = Result<Counts, JobError>> + Send {
+        let _ = core;
+        async { Err(JobError::fail(anyhow!("{} has no dry run", Self::NAME))) }
+    }
 }
 
 /// A [`Remote`] as the worker's handler: no arguments, no retry (the next

@@ -119,6 +119,15 @@ fn push_is_configured_like_django() {
 }
 
 #[test]
+fn media_cleanup_is_a_dry_run_unless_turned_off() {
+    let dry = |value: &str| settings(&[("MEDIA_CLEANUP_DRY_RUN", value)]).map(|s| s.media_cleanup_dry_run);
+    assert!(settings(&[]).unwrap().media_cleanup_dry_run, "Django's default");
+    assert!(dry("True").unwrap() && dry("1").unwrap());
+    assert!(!dry("False").unwrap() && !dry("off").unwrap());
+    assert!(dry("maybe").unwrap_err().to_string().contains("MEDIA_CLEANUP_DRY_RUN"));
+}
+
+#[test]
 fn razorpay_needs_both_keys_and_hides_the_secret() {
     assert!(settings(&[("RAZORPAY_ID", "rzp")]).unwrap().razorpay.is_none());
     let pairs = [("RAZORPAY_ID", "rzp"), ("RAZORPAY_SECRET", "rs-5"), ("MULEARN_RS_RAZORPAY_BASE_URL", "http://f")];
