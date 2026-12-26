@@ -4,7 +4,7 @@ Reads are checked against the Rust copy: the public lists page every organisatio
 organisation without a district included, ties by id (W3-ORG-17, owner default), each row carrying every key
 (W3-ORG-27); the CSV is every organisation of the type in id order and refuses other types (W3-ORG-21);
 `prefill/` names the affiliation and refuses an unknown code (W3-ORG-15); the request list counts the
-requests it lists (W3-ORG-28). A write Django did and the port refuses (a bad type, a used organisation or
+requests it lists (W3-ORG-28) and gives every row a `department`, null when there is none (W3-ORG-29). A write Django did and the port refuses (a bad type, a used organisation or
 department, an unknown department, a request mapped onto another type: W3-ORG-8, 9, 13, 16) is accepted only
 when Rust answered the documented refusal and changed none of the checked rows. After Django mapped the
 Company request onto a College, its later answers about the seed's requests follow from that (W3-ORG-16).
@@ -57,12 +57,16 @@ def institutes(db: str, kind: str, district: str | None, q: dict[str, str]) -> l
     return [dict(zip(KEYS, [*map(_v, r[:8]), int(r[8]), int(r[9])])) for r in rows]
 
 
-def _drf_skipped(theirs: list, mine: list) -> bool:
-    """Django's rows leave out a place key whose value is null (DRF skips a `source` through a null
-    relation); every other key is the same set."""
+def _drf_skipped(theirs: list, mine: list, keys: tuple = PLACES, same: bool = False) -> bool:
+    """Django's rows leave out a `keys` key whose value is null (DRF skips a `source` through a null
+    relation); every other key is the same set, and with `same` holds the same value."""
+    if same and len(theirs) != len(mine):
+        return False
     for a, b in zip(theirs, mine):
         gone = set(b) - set(a)
-        if not set(a) <= set(b) or any(k not in PLACES or b[k] is not None for k in gone):
+        if not set(a) <= set(b) or any(k not in keys or b[k] is not None for k in gone):
+            return False
+        if same and any(a[k] != b[k] for k in a):
             return False
     return True
 
@@ -85,7 +89,7 @@ def r_org_reads(req, dj, rs, diffs, ctx):
         return "W3-ORG-15: prefill names the affiliation" if only and got and want and got["affiliation_name"] == want[0][0] else None
     if name.startswith("og:verify-list"):
         got, theirs = ok(rs), ok(dj)
-        if got is None or theirs is None or got["data"] != theirs["data"]:
+        if got is None or theirs is None or not _drf_skipped(theirs["data"], got["data"], ("department",), same=True):
             return None
         kind = q.get("org_type")
         cond, args = ("AND u.org_type = %s", [kind]) if kind else ("", [])
@@ -94,7 +98,7 @@ def r_org_reads(req, dj, rs, diffs, ctx):
         hidden = sql(db, f"""SELECT COUNT(*) FROM unverified_organization u WHERE u.verified IS NULL {cond}
                              AND NOT EXISTS (SELECT 1 FROM `user` x WHERE x.id = u.created_by AND {ACTIVE})""", *args)[0][0]
         fine = got["pagination"]["count"] == int(listed) and theirs["pagination"]["count"] - int(listed) == int(hidden)
-        return "W3-ORG-28: the request list counts what it lists" if fine else None
+        return "W3-ORG-28, 29: the request list counts what it lists, every key on every row" if fine else None
     if tail.startswith("institutes/") and tail.endswith("/csv/"):
         a, b = dj["json"].get("<csv>"), rs["json"].get("<csv>")
         if rs["status"] != 200 or not a or not b or b[0] != list(KEYS) or a[0] != [k for k in b[0] if k in a[0]]:

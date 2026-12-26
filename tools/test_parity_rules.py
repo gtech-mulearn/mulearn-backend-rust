@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the parity rules widened for the dev clone's real data (W1-B9, W1-B42, W1-B44, W1-B45, W2-IGA-73):
+"""Tests for the parity rules widened for the dev clone's real data (W1-B9, W1-B42, W1-B44, W1-B45, W2-IGA-73,
+W3-ORG-29):
 python3 -m unittest tools/test_parity_rules.py
 
 The rules read the database through `column` or `sql`; these tests put a stub in its place, so they need no MySQL."""
@@ -16,6 +17,7 @@ from types import SimpleNamespace  # noqa: E402
 
 from paritylib.wave1 import rules, rules_cal  # noqa: E402
 from paritylib.wave2 import rules_groups  # noqa: E402
+from paritylib.wave3 import rules_orgs  # noqa: E402
 
 
 def res(body, status=200):
@@ -129,6 +131,29 @@ class ActiveListMentors(unittest.TestCase):
         self.assertEqual([m["muid"] for m in got["mentors"]], ["a", "z"])
         self.assertEqual([p["id"] for p in got["community_partners"]], ["1", "2"])
         self.assertEqual([m["muid"] for m in card["mentors"]], ["z", "a"])
+
+
+class RequestListDepartment(unittest.TestCase):
+    """W3-ORG-29: Django leaves `department` out of a request with none; Rust sends null."""
+    def row(self, **extra):
+        return {"id": "r1", "title": "T", **extra}
+
+    def judge(self, theirs, mine):
+        return rules_orgs._drf_skipped(theirs, mine, ("department",), same=True)
+
+    def test_a_missing_department_sent_as_null_is_intended(self):
+        self.assertTrue(self.judge([self.row(), self.row(department="CS")], [self.row(department=None), self.row(department="CS")]))
+
+    def test_a_department_value_or_another_key_is_not(self):
+        self.assertFalse(self.judge([self.row()], [self.row(department="CS")]))
+        self.assertFalse(self.judge([self.row()], [self.row(department=None, extra=None)]))
+
+    def test_a_changed_value_or_row_count_is_not(self):
+        self.assertFalse(self.judge([self.row(title="A")], [self.row(title="B", department=None)]))
+        self.assertFalse(self.judge([self.row(), self.row()], [self.row(department=None)]))
+
+    def test_the_place_lists_keep_their_looser_check(self):
+        self.assertTrue(rules_orgs._drf_skipped([self.row(), self.row()], [self.row(district=None)]))
 
 
 if __name__ == "__main__":

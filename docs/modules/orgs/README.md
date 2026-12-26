@@ -74,6 +74,7 @@ Reads `organization`, `org_affiliation`, `district`, `zone`, `state`, `country`,
 | W3-ORG-21 | The CSV is named after the canonical type and refuses other types. Django put the path text in the header. |
 | W3-ORG-27 | Every public list and CSV row carries every key and column, `null` or empty when the organisation has no affiliation or place. Django left the key out (DRF skips a field read through a missing relation), and its CSV header followed its first row, so a column could vanish. |
 | W3-ORG-28 | The request list shows and counts the requests of active accounts. Django listed suspended accounts' requests and counted requests whose account was gone, so its pages ran short of the count. |
+| W3-ORG-29 | Every request list row carries `department`, `null` when the request names none. Django left the key out (DRF skips a field read through a missing relation). The dashboard's schema takes both. |
 | W3-ROL-16 | The affiliation admin list is for Admins only. Django's was open to every logged-in user. |
 | W3-ROL-17 | Affiliation titles are trimmed, 1 to 75 characters and unique (folded) on both sets; messages name the saved title. |
 | W3-ORG-14 | An affiliation edit that keeps its own title saves. Django's organisation set refused it as taken. |
