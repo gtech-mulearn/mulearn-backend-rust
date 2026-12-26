@@ -5,18 +5,17 @@
 //! Django's twelve keys; without one the list is in id order (Django's
 //! primary-key order).
 
+use crate::VouchersState;
+use crate::rows::{FROM, Row, SELECT, Voucher};
 use axum::extract::{RawQuery, State};
 use axum::response::Response;
 use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
+use platform::openapi::{Envelope, Forbidden, Page, PageParams, ServerError};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
 use platform::permission::Permission;
 use platform::sql::Where;
-use serde_json::Value;
-
-use crate::VouchersState;
-use crate::rows::{FROM, Row, SELECT};
 
 /// Django's `search_fields`, as columns.
 pub const SEARCH: [&str; 11] = [
@@ -71,11 +70,29 @@ pub fn filter(raw: Option<&str>) -> Where {
 ///
 /// # Errors
 /// 403 without `voucher.manage`.
+#[utoipa::path(
+    get,
+    path = "/",
+    operation_id = "vouchers.list",
+    tag = "vouchers",
+    summary = "List vouchers",
+    description = "A page of vouchers, in id order unless `sortBy` says otherwise. `search` looks in the holder's \
+        and both staff members' names, the task title, karma, month, week, claimed, description, event and code. \
+        `sortBy` keys: user, code, karma, claimed, task, week, month, updated_by, updated_at, created_at, event, \
+        description. Also answered at `GET /api/v1/dashboard/karma-voucher/create/`, as in Django.",
+    params(PageParams),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "A page of vouchers.", body = Envelope<Page<Voucher>>),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn list(State(st): State<VouchersState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::VoucherManage).await?;
     let w = filter(raw.as_deref());
     let page = LIST.fetch::<Row>(&st.core.pool, raw.as_deref(), &w.sql(), w.args()).await?;
-    let data: Vec<Value> = page.rows.iter().map(Row::to_json).collect();
+    let data: Vec<Voucher> = page.rows.into_iter().map(Voucher::from).collect();
     Ok(paged::respond(&data, &page.pagination))
 }
 

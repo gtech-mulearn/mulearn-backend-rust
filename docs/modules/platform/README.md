@@ -22,7 +22,8 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Discord sync messages | `webhook.rs` | [webhooks.md](webhooks.md) |
 | Audit rows, Celery hand-off | `audit.rs`, `audit_action.rs`, `celery.rs` | [audit-and-celery.md](audit-and-celery.md) |
 | Configuration, database, shared state, bind values, listed job postings | `config.rs`, `db.rs`, `state.rs`, `sql.rs`, `jobs.rs` | [database-and-state.md](database-and-state.md) |
-| HTTP layers, logs, metrics, time | `http.rs`, `telemetry.rs`, `time.rs` | [http-and-telemetry.md](http-and-telemetry.md) |
+| HTTP layers, logs, metrics, time; the fallbacks' `Unrouted` mark | `http.rs`, `telemetry.rs`, `time.rs` | [http-and-telemetry.md](http-and-telemetry.md) |
+| OpenAPI building blocks: envelope schemas, shared refusals, the base document, document checks | `openapi.rs`, `openapi_check.rs` | [engineering/openapi.md](../../engineering/openapi.md) |
 
 ## Roles
 

@@ -15,12 +15,13 @@ use chrono::NaiveDateTime;
 use platform::auth::AuthUser;
 use platform::csv_export::{self, PAGE_ROWS, Page, Pages, cell};
 use platform::envelope::ApiResult;
+use platform::openapi::{Forbidden, ServerError};
 use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use sqlx::MySqlPool;
 
 use crate::VouchersState;
-use crate::rows::{COLUMNS, Row, SELECT};
+use crate::rows::{COLUMNS, Row, SELECT, Voucher};
 
 /// The file's name, without `.csv`.
 pub const NAME: &str = "Voucher Log";
@@ -68,9 +69,9 @@ impl Export {
             self.after = Some((last.created_at, last.id.clone()));
         }
         Ok(Some(
-            rows.iter()
+            rows.into_iter()
                 .map(|r| {
-                    let v = r.to_json();
+                    let v = serde_json::json!(Voucher::from(r));
                     COLUMNS.iter().map(|c| cell(&v[*c])).collect()
                 })
                 .collect(),
@@ -88,6 +89,25 @@ impl Pages for Export {
 ///
 /// # Errors
 /// 403 without `voucher.manage`.
+#[utoipa::path(
+    get,
+    path = "/export/",
+    operation_id = "vouchers.export",
+    tag = "vouchers",
+    summary = "Download every voucher as CSV",
+    description = "Every voucher, oldest first, as `Voucher Log.csv`: the list's fields as columns, `claimed` as \
+        `True` or `False`, a missing value as an empty cell. The body is gzip-compressed (`Content-Encoding: \
+        gzip`) and streamed.",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The CSV file.", content_type = "text/csv", body = String, headers(
+            ("Content-Disposition" = String, description = "`attachment; filename=\"Voucher Log.csv\"`"),
+            ("Content-Encoding" = String, description = "`gzip`"),
+        )),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn export(State(st): State<VouchersState>, user: AuthUser) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::VoucherManage).await?;
     let pages = Export { pool: st.core.pool.clone(), after: None, done: false };

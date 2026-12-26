@@ -21,6 +21,7 @@ use bytes::Bytes;
 use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
+use platform::openapi::{BadRequest, Envelope, Forbidden, ServerError};
 use platform::permission::Permission;
 use platform::sheet_rows::{self, Row, RowsError, Spec};
 use platform::sql::{IDS, fetch_in};
@@ -31,6 +32,7 @@ use sqlx::MySqlConnection;
 use crate::VouchersState;
 use crate::form::DUPLICATE;
 use crate::mail::{self, Kind};
+use crate::openapi::{ImportForm, ImportResult};
 use crate::store::{self, Outcome};
 use check::{Holder, Known, TaskRef};
 
@@ -127,6 +129,24 @@ async fn known(conn: &mut MySqlConnection, rows: &[Row]) -> sqlx::Result<Known> 
 /// # Errors
 /// 403 without `voucher.manage`; 400 for no file, a file too big, not a
 /// workbook, empty, without a header or with too many rows.
+#[utoipa::path(
+    post,
+    path = "/import/",
+    operation_id = "vouchers.import",
+    tag = "vouchers",
+    summary = "Issue vouchers from a workbook",
+    description = "Reads the first sheet of the workbook, checks each row, and issues every valid row in one \
+        transaction; a row that repeats this year's voucher fails alone. The mails are queued after the commit. \
+        Any readable file answers 200, with the issued vouchers and the refused rows in file order.",
+    request_body(content = ImportForm, content_type = "multipart/form-data"),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "What was issued and what was refused.", body = Envelope<ImportResult>),
+        (status = 400, response = BadRequest),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn import(
     State(st): State<VouchersState>,
     user: AuthUser,

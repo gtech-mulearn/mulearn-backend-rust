@@ -6,7 +6,8 @@ use axum::http::{StatusCode, header};
 use calamine::{Data, Reader, Xlsx};
 use serde_json::json;
 
-use super::{ADMIN, Crew, HOLDER, OTHER};
+use super::{ADMIN, Crew, HOLDER, OTHER, op};
+use crate::openapi::conforms;
 
 /// The cells of sheet `name`, as text (empty for anything else).
 fn cells(book: &mut Xlsx<Cursor<Vec<u8>>>, name: &str) -> Vec<Vec<String>> {
@@ -27,6 +28,7 @@ async fn the_list_searches_sorts_and_pages() {
     }
     let path = format!("?search={}&sortBy=-karma&perPage=2", c.mark);
     let page = c.get(&path, ADMIN).await;
+    conforms("GET", &op(""), &page);
     let body = page.ok();
     assert_eq!(body["pagination"]["count"], 3, "{body}");
     assert_eq!(body["pagination"]["isNext"], true);
@@ -65,6 +67,7 @@ async fn the_export_streams_every_voucher_as_gzip_csv() {
         .unwrap();
     let res = c.get("export/", ADMIN).await;
     assert_eq!(res.status, StatusCode::OK);
+    conforms("GET", &op("export/"), &res);
     assert_eq!(res.headers[header::CONTENT_DISPOSITION], "attachment; filename=\"Voucher Log.csv\"");
     assert_eq!(res.headers[header::CONTENT_ENCODING], "gzip");
     let mut text = String::new();
@@ -94,6 +97,7 @@ async fn the_template_lists_live_hashtags_months_and_weeks() {
     let (_, gone) = c.task("c", true).await;
     let res = c.get("base-template/", ADMIN).await;
     assert_eq!(res.status, StatusCode::OK);
+    conforms("GET", &op("base-template/"), &res);
     assert_eq!(res.headers[header::CONTENT_TYPE], platform::sheet::XLSX);
     assert_eq!(res.headers[header::CONTENT_DISPOSITION], "attachment; filename=\"voucher_base_template.xlsx\"");
     let mut book = Xlsx::new(Cursor::new(res.bytes.to_vec())).unwrap();

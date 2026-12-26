@@ -2,6 +2,8 @@
 //! serve the exact same router.
 #![forbid(unsafe_code)]
 
+pub mod openapi;
+
 use std::net::SocketAddr;
 
 use axum::Router;
@@ -11,8 +13,9 @@ use platform::Core;
 use platform::http::{OpsState, method_not_allowed, not_found, ops_router, with_layers};
 use tokio::net::{TcpListener, TcpStream};
 
-/// Every migrated route behind the standard layers. The operational routes
-/// (`/healthz`, `/readyz`, `/metrics`) are added by [`serve`].
+/// Every migrated route behind the standard layers, and the API description
+/// when `MULEARN_RS_OPENAPI` is on ([`openapi::PATH`]). The operational
+/// routes (`/healthz`, `/readyz`, `/metrics`) are added by [`serve`].
 pub fn api(core: &Core) -> Router {
     let boards = leaderboard::LeaderboardState::new(core.clone());
     let profile_state = profile::ProfileState::new(core.clone(), boards.boards.clone());
@@ -51,7 +54,9 @@ pub fn api(core: &Core) -> Router {
         .merge(donate::router(donate::DonateState::new(core.clone())))
         .merge(admin::router(admin::AdminState::new(core.clone())))
         .merge(links::router(links::LinksState { core: core.clone() }))
-        .merge(integrations::router(integrations_state))
+        .merge(integrations::router(integrations_state));
+    let api = if core.settings.serve_openapi { api.merge(openapi::router()) } else { api };
+    let api = api
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

@@ -128,6 +128,15 @@ fn media_cleanup_is_a_dry_run_unless_turned_off() {
 }
 
 #[test]
+fn the_api_description_is_served_only_when_turned_on() {
+    let on = |value: &str| settings(&[("MULEARN_RS_OPENAPI", value)]).map(|s| s.serve_openapi);
+    assert!(!settings(&[]).unwrap().serve_openapi, "off by default");
+    assert!(on("true").unwrap() && on("1").unwrap());
+    assert!(!on("False").unwrap());
+    assert!(on("perhaps").unwrap_err().to_string().contains("MULEARN_RS_OPENAPI"));
+}
+
+#[test]
 fn razorpay_needs_both_keys_and_hides_the_secret() {
     assert!(settings(&[("RAZORPAY_ID", "rzp")]).unwrap().razorpay.is_none());
     let pairs = [("RAZORPAY_ID", "rzp"), ("RAZORPAY_SECRET", "rs-5"), ("MULEARN_RS_RAZORPAY_BASE_URL", "http://f")];

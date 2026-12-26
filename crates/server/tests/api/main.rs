@@ -50,6 +50,7 @@ mod mentors;
 mod notify_feed;
 mod notify_push;
 mod notify_team;
+mod openapi;
 mod ops;
 mod orgs;
 mod permissions;

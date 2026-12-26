@@ -61,7 +61,7 @@ Without `MULEARN_RS_TEST_ENV_FILE` the API tests **skip themselves and pass**; `
 2. **Follow the patterns** in [patterns.md](docs/engineering/patterns.md): thin handler (extractor, permission, parse, validate, transaction, after-commit side effects, envelope), queries in the feature's files, shared rules from `platform`.
 3. **Write the tests** with the code: unit tests for the rules, API tests for routes (access, exact bodies, refusals, rows written), a burst test for racing writes.
 4. **Run `scripts/check.sh`**, then hand mutation on the logic you changed. Run parity (seeds 1 and 2) when a route with a Django twin changes behaviour.
-5. **Update the docs** that describe what changed.
+5. **Update the docs** that describe what changed, and the route's OpenAPI annotation if the crate is documented ([openapi.md](docs/engineering/openapi.md)); regenerate `docs/api/openapi.json`.
 6. **Check the definition of done**: [production-readiness.md](docs/engineering/production-readiness.md).
 7. **Commit** (below).
 
@@ -102,6 +102,7 @@ Details and reasons: [code-standards.md](docs/engineering/code-standards.md).
 | The system, crates, request path | [architecture/overview.md](docs/architecture/overview.md) |
 | What every response must keep | [architecture/wire-contract.md](docs/architecture/wire-contract.md) |
 | Settings and environment variables | [architecture/configuration.md](docs/architecture/configuration.md) |
+| The OpenAPI description and how to extend it | [api/README.md](docs/api/README.md), [engineering/openapi.md](docs/engineering/openapi.md) |
 | Why things are the way they are | [adr/README.md](docs/adr/README.md) |
 | A crate's routes, rules and differences | `docs/modules/<crate>/README.md` |
 | Roles and who may do what | [roles/README.md](docs/roles/README.md), [roles/permission-matrix.md](docs/roles/permission-matrix.md) |

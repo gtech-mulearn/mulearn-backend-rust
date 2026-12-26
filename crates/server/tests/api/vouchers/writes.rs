@@ -3,8 +3,9 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use super::{ADMIN, Crew, HOLDER, MAIL, OTHER};
+use super::{ADMIN, Crew, HOLDER, MAIL, OTHER, op};
 use crate::common::{at_once, wait_for_worker_job, worker_bodies};
+use crate::openapi::conforms;
 
 fn today_prefix() -> String {
     vouchers::code::prefix(chrono::Utc::now().date_naive())
@@ -21,6 +22,7 @@ async fn create_issues_an_audited_voucher_and_queues_its_mail() {
     let body = json!({"user": c.muid(HOLDER), "task": tag.to_uppercase(), "karma": "2147483647", "month": "May", "week": "W1"});
     let res = c.json("POST", "create/", ADMIN, &body).await;
     assert_eq!(res.general(), Some("Voucher created successfully"), "{}", res.json);
+    conforms("POST", &op("create/"), &res);
     let v = res.ok().clone();
     let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, vouchers::rows::COLUMNS);
@@ -95,6 +97,7 @@ async fn create_refuses_bad_fields_self_issue_and_deleted_tasks() {
     assert_eq!(fields(&res), json!({"general": [], "admin": ["Unknown field."]}));
     let res = c.json("POST", "create/", ADMIN, &json!({})).await;
     assert_eq!(fields(&res)["week"], json!(["week field must not be left blank."]));
+    conforms("POST", &op("create/"), &res);
     crate::common::suspended(c.pool(), c.id(HOLDER), true).await;
     let res = c.json("POST", "create/", ADMIN, &base).await;
     assert_eq!(fields(&res)["user"], json!(["Enter a valid user"]), "only active accounts hold vouchers");
@@ -118,6 +121,7 @@ async fn edits_change_only_unclaimed_vouchers_and_mail_on_a_visible_change() {
     let res =
         c.json("PATCH", &path, ADMIN, &json!({"new_user": c.muid(OTHER), "hashtag": other_tag, "new_karma": 9})).await;
     assert_eq!(res.general(), Some("Voucher updated successfully"), "{}", res.json);
+    conforms("PATCH", &op("update/{id}/"), &res);
     let edited = res.ok();
     assert_eq!((&edited["code"], &edited["karma"], &edited["hashtag"]), (&v["code"], &json!(9), &json!(other_tag)));
     assert_eq!(edited["muid"], c.muid(OTHER));
@@ -182,6 +186,7 @@ async fn deletes_remove_unclaimed_vouchers_and_their_codes_stay_retired() {
     let (id, code) = (v["id"].as_str().unwrap(), v["code"].as_str().unwrap());
     let res = c.json("DELETE", &format!("delete/{id}/"), ADMIN, &Value::Null).await;
     assert_eq!(res.general(), Some("Voucher successfully deleted"));
+    conforms("DELETE", &op("delete/{id}/"), &res);
     res.ok();
     assert_eq!(
         c.audit(code).await.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(),

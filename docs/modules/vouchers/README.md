@@ -45,6 +45,10 @@ Django's eight pairs that always answered 500 (PATCH and DELETE on `''` and `cre
 - Django drew the card and sent it by SMTP in the request. No `mu_celery` task can carry it, so each voucher's mail is a job for the wave 5 Rust worker, queued after the commit on the `mulearn-rs` list: `mulearn_rs.vouchers.send_voucher_mail`, arguments `[voucher_id, kind]`, `kind` one of `create`, `import`, `update` (W5-KV-4). The worker reads the voucher when it runs, skips one deleted or claimed since, and draws "July" alone when the week is empty (W5-KV-13).
 - An edit that changes the holder, task, karma, month or week queues the mail again for the current holder (W5-KV-17).
 
+## API description
+
+Every route is in the OpenAPI description ([docs/api/](../../api/README.md)): `#[utoipa::path]` on each handler, the request and import schemas in `crates/vouchers/src/openapi.rs`, and `rows::Voucher`, the typed answer every route serializes. The API tests check each answer against it.
+
 ## Roles
 
 `voucher.manage` is Admins, Fellow and Associate, everywhere; it also guards `base-template/` (W5-KV-3). The check order is token (403 with `statusCode: 1000`), role (403), then the body.

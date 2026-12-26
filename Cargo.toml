@@ -101,6 +101,8 @@ metrics-exporter-prometheus = { version = "0.17", default-features = false }
 memchr = "2.8.4"
 moka = { version = "0.12.16", features = ["future"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+# Tests only: checks responses against the OpenAPI schemas. No HTTP or file resolvers.
+jsonschema = { version = "0.67.0", default-features = false }
 proptest = "1.12.0"
 rand = "0.9"
 redis = { version = "1.8.5", default-features = false, features = ["tokio-comp", "aio", "connection-manager"] }
@@ -118,6 +120,8 @@ tower-http = { version = "0.6", features = ["trace", "request-id", "propagate-he
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
 unicode-normalization = "0.1.26"
+# OpenAPI 3.1 from the handlers and response types (docs/engineering/openapi.md); macros only.
+utoipa = { version = "6.0.0", default-features = false, features = ["macros", "preserve_order", "preserve_path_order"] }
 uuid = { version = "1.29", features = ["v4", "v7"] }
 zip = { version = "9.10", default-features = false }
 

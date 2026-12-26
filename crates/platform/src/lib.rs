@@ -12,6 +12,7 @@
 //!   [`signed`]: short-lived tokens bound to a purpose and a subject.
 //! * [`form`]: request bodies and DRF's field rules; [`user_fields`]: the checks of a user's editable columns; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
+//! * [`openapi`]: the envelope schemas, shared refusals and base document every crate's OpenAPI description uses.
 //! * [`sheet`]: `.xlsx` uploads read one cell at a time, and small workbooks written in memory.
 //! * [`sheet_rows`]: import workbooks read as header-keyed rows within limits.
 //! * [`db`], [`media`], [`ig_media`], [`password`], [`webhook`], [`time`]: MySQL pool, picture and image URLs,
@@ -50,6 +51,7 @@ pub mod media_attach;
 pub mod media_grants;
 pub mod media_worker;
 pub mod memo;
+pub mod openapi;
 pub mod paged;
 pub mod pagination;
 pub mod password;

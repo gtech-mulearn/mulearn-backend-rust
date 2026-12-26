@@ -85,6 +85,7 @@ See [docs/operations/local-databases.md](docs/operations/local-databases.md) and
 | [docs/README.md](docs/README.md) | The map of all documentation |
 | [docs/engineering/](docs/engineering/README.md) | Code standards, patterns, testing, the definition of done |
 | [docs/modules/](docs/modules/) | Each crate's routes, rules, roles and differences from Django |
+| [docs/api/](docs/api/README.md) | The OpenAPI 3.1 description, generated from the code |
 | [docs/adr/](docs/adr/README.md) | Architecture decisions and the product owner's rulings |
 | [docs/operations/](docs/operations/README.md) | Databases, tests, parity, benchmarks, PGO, cutover and rollback |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Instructions for coding agents |

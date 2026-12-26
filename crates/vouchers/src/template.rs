@@ -9,6 +9,7 @@ use axum::extract::State;
 use axum::response::Response;
 use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
+use platform::openapi::{FileBytes, Forbidden, ServerError};
 use platform::permission::Permission;
 use platform::sheet::Sheet;
 use serde_json::{Value, json};
@@ -47,6 +48,24 @@ pub fn sheets(hashtags: &[String]) -> Vec<Sheet<'static>> {
 ///
 /// # Errors
 /// 403 without `voucher.manage`.
+#[utoipa::path(
+    get,
+    path = "/base-template/",
+    operation_id = "vouchers.template",
+    tag = "vouchers",
+    summary = "Download the import workbook",
+    description = "`voucher_base_template.xlsx`: \"Sheet1\" holds the import's headers; \"Data Definitions\" lists \
+        the hashtags of live tasks, the months and the weeks a row may name.",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The workbook.", content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            body = FileBytes, headers(
+            ("Content-Disposition" = String, description = "`attachment; filename=\"voucher_base_template.xlsx\"`"),
+        )),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn download(State(st): State<VouchersState>, user: AuthUser) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::VoucherManage).await?;
     let hashtags: Vec<String> =

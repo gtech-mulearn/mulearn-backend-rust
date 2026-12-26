@@ -58,6 +58,8 @@ A change is done when every item that applies is true. Reviewers, human or agent
 
 ## Documented and operable
 
+- [ ] In a crate with an OpenAPI description, the route's `#[utoipa::path]` says what it does now, its API tests call `conforms`, and `docs/api/openapi.json` is regenerated ([openapi.md](openapi.md)).
+
 - [ ] The module page under `docs/modules/<crate>/` describes the routes, rules, roles, data and differences as they now are.
 - [ ] A decision that others must follow has an ADR; a new setting is in [configuration.md](../architecture/configuration.md).
 - [ ] A route that moves from Django has its nginx lines and rollback in [cutover-and-rollback.md](../operations/cutover-and-rollback.md).

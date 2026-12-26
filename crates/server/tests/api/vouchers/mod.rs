@@ -24,6 +24,12 @@ pub const KV: &str = "dashboard/karma-voucher";
 /// The mail job.
 pub const MAIL: &str = vouchers::mail::TASK;
 
+/// The documented path of `path` under the prefix, for
+/// [`crate::openapi::conforms`].
+pub fn op(path: &str) -> String {
+    format!("{}/{path}", vouchers::PREFIX)
+}
+
 /// A fresh mark: `w5v<8 hex>`.
 pub fn mark() -> String {
     format!("w5v{}", &uuid::Uuid::new_v4().simple().to_string()[..8])

@@ -8,6 +8,7 @@ How code is written, shaped, tested and shipped in mulearn-rs. These pages apply
 | [patterns.md](patterns.md) | Crate shape, the handler steps, writes and locks, reads without N+1, caching, time, configuration, outbound calls, jobs, security, observability |
 | [testing.md](testing.md) | The test layers, what an API test checks, hand mutation, test data safety, coverage, when parity is required |
 | [production-readiness.md](production-readiness.md) | The definition of done: the checklist every change meets |
+| [openapi.md](openapi.md) | The OpenAPI description: how a crate documents its routes, the tests that hold it true |
 | [documentation.md](documentation.md) | Where each kind of doc goes, module pages, ADRs, defect ids, security wording, style |
 
 ## Reading order for a first change

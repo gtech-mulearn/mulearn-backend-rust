@@ -127,6 +127,9 @@ pub struct Settings {
     /// Multiplies every per-client rate limit (`MULEARN_RS_THROTTLE_FACTOR`, default 1). Load
     /// tests send everything from one address and raise it; production leaves it at 1.
     pub throttle_factor: u32,
+    /// Whether `GET /api/v1/openapi.json` serves the API description (`MULEARN_RS_OPENAPI`,
+    /// Rust only, default false): it lists every route, so it is turned on where wanted.
+    pub serve_openapi: bool,
     /// The college counts behind `public/gta-sandshore/`
     /// (`MULEARN_RS_GTA_RANK_URL`, default Django's fixed URL).
     pub gta_rank_url: String,
@@ -277,6 +280,7 @@ impl Settings {
             request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
             trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
             throttle_factor: v.parse_or::<u32>("MULEARN_RS_THROTTLE_FACTOR", 1)?.max(1),
+            serve_openapi: v.decouple_bool("MULEARN_RS_OPENAPI", false)?,
             gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
             push_configured: v.decouple_bool("PUSH_ENABLED", true)?
                 && (v.0)("FIREBASE_CREDENTIALS").is_some_and(|c| !c.trim().is_empty()),

@@ -3,8 +3,9 @@
 use platform::sheet::{Sheet, workbook};
 use serde_json::{Value, json};
 
-use super::{ADMIN, Crew, HOLDER, MAIL, OTHER, upload};
+use super::{ADMIN, Crew, HOLDER, MAIL, OTHER, op, upload};
 use crate::common::wait_for_worker_job;
+use crate::openapi::conforms;
 use vouchers::form::{DUPLICATE, SELF_ISSUE};
 use vouchers::import::HEADERS;
 
@@ -40,6 +41,7 @@ async fn an_import_issues_the_good_rows_and_reports_the_others() {
         vec![json!(o), json!(13), json!(tag), json!("June"), Value::Null, Value::Null, Value::Null],
     ];
     let res = upload(&c, ADMIN, "voucher_log", &file(&rows)).await;
+    conforms("POST", &op("import/"), &res);
     let body = res.ok();
     let errors: Vec<&str> = body["Failed"].as_array().unwrap().iter().map(|f| f["error"].as_str().unwrap()).collect();
     let shown_gone = format!("Invalid task hashtag: {gone}");
@@ -116,7 +118,9 @@ async fn an_import_refuses_files_it_cannot_read() {
     let Some(c) = Crew::start().await else { return };
     let good = file(&[vec![json!(c.muid(HOLDER)), json!(1), json!("#x"), json!("May")]]);
     upload(&c, ADMIN, "other", &good).await.assert_bad("File not found.");
-    upload(&c, ADMIN, "voucher_log", b"muid,karma\nx,1\n").await.assert_bad("Invalid file.");
+    let res = upload(&c, ADMIN, "voucher_log", b"muid,karma\nx,1\n").await;
+    res.assert_bad("Invalid file.");
+    conforms("POST", &op("import/"), &res);
     upload(&c, ADMIN, "voucher_log", &sheet(vec![])).await.assert_bad("Empty csv file.");
     let no_week: Vec<Value> = HEADERS.iter().filter(|h| **h != "week").map(|h| json!(h)).collect();
     upload(&c, ADMIN, "voucher_log", &sheet(vec![no_week, vec![json!("x")]]))

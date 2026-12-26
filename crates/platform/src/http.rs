@@ -11,12 +11,12 @@
 
 use std::time::{Duration, Instant};
 
-use axum::Router;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use axum::{Extension, Router};
 use metrics_exporter_prometheus::PrometheusHandle;
 use sqlx::MySqlPool;
 use tower::ServiceBuilder;
@@ -106,18 +106,24 @@ async fn ready(State(s): State<OpsState>) -> Response {
     }
 }
 
+/// Marks an answer from the two fallbacks below: no route took the request.
+/// It is a response extension, so it never reaches the wire; the OpenAPI
+/// tests read it to prove that every documented operation is routed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unrouted;
+
 /// Django's 405 envelope for a method a served path does not take. Set it
 /// with `Router::method_not_allowed_fallback` after every route is added;
 /// axum keeps the `Allow` header.
 #[allow(clippy::unused_async)] // axum handlers are async
-pub async fn method_not_allowed(method: Method) -> ApiError {
-    ApiError::MethodNotAllowed(method.to_string())
+pub async fn method_not_allowed(method: Method) -> (Extension<Unrouted>, ApiError) {
+    (Extension(Unrouted), ApiError::MethodNotAllowed(method.to_string()))
 }
 
 /// JSON 404 for paths the Rust API does not serve.
 #[allow(clippy::unused_async)] // axum handlers are async
-pub async fn not_found() -> ApiError {
-    ApiError::NotFound
+pub async fn not_found() -> (Extension<Unrouted>, ApiError) {
+    (Extension(Unrouted), ApiError::NotFound)
 }
 
 #[cfg(test)]
@@ -164,5 +170,22 @@ mod tests {
         assert!(text.contains("route=/reset/{token}/"), "{text}");
         assert!(text.contains("route=unmatched"), "{text}");
         assert!(!text.contains("secret-token"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn only_the_fallbacks_mark_an_answer_unrouted() {
+        let app = Router::new()
+            .route("/a/", get(|| async { "ok" }))
+            .fallback(not_found)
+            .method_not_allowed_fallback(method_not_allowed);
+        let send = |method: Method, path: &str| {
+            app.clone().oneshot(Request::builder().method(method).uri(path).body(Body::empty()).unwrap())
+        };
+        let answer = |r: Response| (r.status(), r.extensions().get::<Unrouted>().copied());
+        assert_eq!(answer(send(Method::GET, "/a/").await.unwrap()), (StatusCode::OK, None));
+        assert_eq!(answer(send(Method::GET, "/b/").await.unwrap()), (StatusCode::NOT_FOUND, Some(Unrouted)));
+        let wrong = send(Method::POST, "/a/").await.unwrap();
+        assert_eq!(wrong.headers()["allow"], "GET,HEAD");
+        assert_eq!(answer(wrong), (StatusCode::METHOD_NOT_ALLOWED, Some(Unrouted)));
     }
 }

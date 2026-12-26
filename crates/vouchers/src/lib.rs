@@ -31,6 +31,7 @@ pub mod form;
 pub mod import;
 pub mod lookup;
 pub mod mail;
+pub mod openapi;
 pub mod read;
 pub mod rows;
 pub mod store;

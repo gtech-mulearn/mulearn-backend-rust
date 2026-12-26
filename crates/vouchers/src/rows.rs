@@ -4,8 +4,10 @@
 
 use chrono::NaiveDateTime;
 use platform::time::drf_datetime;
+use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
+use utoipa::ToSchema;
 
 /// `FROM` with every join, as a literal for `concat!`.
 macro_rules! from {
@@ -94,8 +96,77 @@ pub struct Row {
     pub muid: String,
 }
 
+/// A voucher as every route shows it (`VoucherLogSerializer`), keys in
+/// [`COLUMNS`] order. Every key is always present; a missing value is `null`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Voucher {
+    /// The voucher's id.
+    pub id: String,
+    /// The claim code, `P<ddmmyy><serial>`.
+    pub code: String,
+    /// The holder's full name.
+    pub user: String,
+    /// The task's title.
+    pub task: String,
+    /// The task's hashtag.
+    pub hashtag: String,
+    /// The karma the Discord bot pays when the holder claims the voucher.
+    pub karma: i32,
+    /// The month the karma counts for.
+    pub month: String,
+    /// The week the karma counts for, `W1` to `W5`.
+    #[schema(required = true)]
+    pub week: Option<String>,
+    /// Whether the holder has claimed it.
+    pub claimed: bool,
+    /// Set by an import.
+    #[schema(required = true)]
+    pub description: Option<String>,
+    /// Set by an import.
+    #[schema(required = true)]
+    pub event: Option<String>,
+    /// The full name of the staff member who issued it.
+    pub created_by: String,
+    /// The full name of the staff member who last changed it; `null` when
+    /// that account no longer exists.
+    #[schema(required = true)]
+    pub updated_by: Option<String>,
+    /// When it was issued (UTC, DRF's format).
+    #[schema(format = DateTime)]
+    pub created_at: String,
+    /// When it last changed (UTC, DRF's format).
+    #[schema(format = DateTime)]
+    pub updated_at: String,
+    /// The holder's muid.
+    pub muid: String,
+}
+
+impl From<Row> for Voucher {
+    fn from(r: Row) -> Self {
+        Self {
+            id: r.id,
+            code: r.code,
+            user: r.holder,
+            task: r.task_title,
+            hashtag: r.hashtag,
+            karma: r.karma,
+            month: r.month,
+            week: r.week,
+            claimed: r.claimed,
+            description: r.description,
+            event: r.event,
+            created_by: r.maker,
+            updated_by: r.editor,
+            created_at: drf_datetime(r.created_at),
+            updated_at: drf_datetime(r.updated_at),
+            muid: r.muid,
+        }
+    }
+}
+
 impl Row {
-    /// The serializer's representation, keys in [`COLUMNS`] order.
+    /// The serializer's representation, keys in [`COLUMNS`] order: the
+    /// [`Voucher`] as JSON.
     ///
     /// ```
     /// let at = chrono::NaiveDate::from_ymd_opt(2026, 1, 2).unwrap().and_hms_opt(3, 4, 5).unwrap();
@@ -111,24 +182,7 @@ impl Row {
     /// ```
     #[must_use]
     pub fn to_json(&self) -> Value {
-        json!({
-            "id": self.id,
-            "code": self.code,
-            "user": self.holder,
-            "task": self.task_title,
-            "hashtag": self.hashtag,
-            "karma": self.karma,
-            "month": self.month,
-            "week": self.week,
-            "claimed": self.claimed,
-            "description": self.description,
-            "event": self.event,
-            "created_by": self.maker,
-            "updated_by": self.editor,
-            "created_at": drf_datetime(self.created_at),
-            "updated_at": drf_datetime(self.updated_at),
-            "muid": self.muid,
-        })
+        json!(Voucher::from(self.clone()))
     }
 }
 
@@ -151,5 +205,13 @@ mod tests {
             assert!(SELECT.contains(alias), "{alias}");
         }
         assert!(FROM.contains("LEFT JOIN `user` ub"), "an erased editor keeps the voucher listed");
+    }
+
+    #[test]
+    fn the_documented_voucher_names_every_column_in_order_and_always_sends_it() {
+        let schema = serde_json::to_value(<Voucher as utoipa::PartialSchema>::schema()).unwrap();
+        let keys: Vec<&str> = schema["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(keys, COLUMNS);
+        assert_eq!(schema["required"].as_array().unwrap().len(), COLUMNS.len(), "null, never missing");
     }
 }

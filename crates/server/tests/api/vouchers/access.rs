@@ -4,8 +4,9 @@
 use axum::http::StatusCode;
 use serde_json::json;
 
-use super::{ADMIN, Crew, HOLDER, KV, PLAIN, upload};
+use super::{ADMIN, Crew, HOLDER, KV, PLAIN, op, upload};
 use crate::common::{Res, drop_account, grant, throwaway, token};
+use crate::openapi::conforms;
 
 #[track_caller]
 fn refused(res: &Res, code: u16) {
@@ -19,13 +20,21 @@ async fn every_route_needs_voucher_manage() {
     let (_, tag) = c.task("x", false).await;
     let body = json!({"user": c.muid(HOLDER), "task": tag, "karma": 2, "month": "May", "week": "W1"});
     for tok in [None, Some("not-a-token")] {
-        refused(&c.t.get(&format!("{KV}/"), tok).await, 1000);
+        let res = c.t.get(&format!("{KV}/"), tok).await;
+        refused(&res, 1000);
+        conforms("GET", &op(""), &res);
         refused(&c.t.json("POST", &format!("{KV}/create/"), tok, &body).await, 1000);
     }
     for path in ["", "create/", "export/", "base-template/"] {
-        refused(&c.get(path, PLAIN).await, 403);
+        let res = c.get(path, PLAIN).await;
+        refused(&res, 403);
+        if path != "create/" {
+            conforms("GET", &op(path), &res); // the documented paths; create/ lists as an alias
+        }
     }
-    refused(&c.json("POST", "create/", PLAIN, &body).await, 403);
+    let res = c.json("POST", "create/", PLAIN, &body).await;
+    refused(&res, 403);
+    conforms("POST", &op("create/"), &res);
     refused(&c.json("PATCH", "update/x/", PLAIN, &json!({"new_karma": 3})).await, 403);
     refused(&c.json("DELETE", "delete/x/", PLAIN, &json!({})).await, 403);
     refused(&upload(&c, PLAIN, "voucher_log", b"x").await, 403);

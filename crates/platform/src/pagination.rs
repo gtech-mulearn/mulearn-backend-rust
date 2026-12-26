@@ -144,7 +144,7 @@ impl SortMap {
 }
 
 /// The `pagination` object of a paged response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Pagination {
     /// Rows across all pages.
     pub count: usize,

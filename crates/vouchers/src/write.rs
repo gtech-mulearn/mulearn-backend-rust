@@ -22,6 +22,7 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, Message, ok_message, ok_with};
 use platform::form::{Body, Errors};
+use platform::openapi::{BadRequest, Empty, Envelope, Forbidden, ServerError};
 use platform::permission::Permission;
 use platform::time::{now_micros, whole_second};
 use serde_json::{Value, json};
@@ -32,7 +33,8 @@ use crate::code::Lock;
 use crate::form::{self, DUPLICATE, SELF_ISSUE};
 use crate::lookup::{self, BAD_USER, Key};
 use crate::mail::{self, Kind};
-use crate::rows;
+use crate::openapi::{CreateVoucher, EditVoucher};
+use crate::rows::{self, Voucher};
 use crate::store::{self, Draft, ENTITY};
 
 /// The edit refusal: no such unclaimed voucher.
@@ -81,13 +83,31 @@ fn non_field(text: &str) -> ApiError {
 async fn answer(st: &VouchersState, id: &str, text: &str) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
     let row = rows::by_id(&mut conn, id).await?.ok_or_else(|| ApiError::bad(NOT_AVAILABLE))?;
-    Ok(ok_with(&Message::general(text), &row.to_json()))
+    Ok(ok_with(&Message::general(text), &Voucher::from(row)))
 }
 
 /// `POST create/`: "Voucher created successfully" with the voucher.
 ///
 /// # Errors
 /// 403 without `voucher.manage`; 400 with the field errors.
+#[utoipa::path(
+    post,
+    path = "/create/",
+    operation_id = "vouchers.create",
+    tag = "vouchers",
+    summary = "Issue a voucher",
+    description = "Issues one voucher with a new code, then queues the voucher mail to the holder. The holder may \
+        not be the caller, and a holder has at most one voucher a year for a task, month and week. Also answered \
+        at `POST /api/v1/dashboard/karma-voucher/`, as in Django.",
+    request_body(content((CreateVoucher = "application/json"), (CreateVoucher = "application/x-www-form-urlencoded"))),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "`Voucher created successfully`, with the voucher.", body = Envelope<Voucher>),
+        (status = 400, response = BadRequest),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn create(
     State(st): State<VouchersState>,
     user: AuthUser,
@@ -157,6 +177,25 @@ struct Change {
 /// # Errors
 /// 403 without `voucher.manage`; 400 "Voucher Not available" for a missing
 /// or claimed voucher, else the field errors.
+#[utoipa::path(
+    patch,
+    path = "/update/{id}/",
+    operation_id = "vouchers.edit",
+    tag = "vouchers",
+    summary = "Change an unclaimed voucher",
+    description = "Changes the fields sent; a claimed voucher cannot change. The holder and duplicate rules apply \
+        to the voucher as changed, and the mail goes again when what it shows changed. Also answered at \
+        `PATCH /api/v1/dashboard/karma-voucher/delete/{id}/`, as in Django.",
+    params(("id" = String, Path, description = "The voucher's id.")),
+    request_body(content((EditVoucher = "application/json"), (EditVoucher = "application/x-www-form-urlencoded"))),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "`Voucher updated successfully`, with the voucher.", body = Envelope<Voucher>),
+        (status = 400, response = BadRequest),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn edit(
     State(st): State<VouchersState>,
     user: AuthUser,
@@ -249,6 +288,23 @@ async fn update(
 /// # Errors
 /// 403 without `voucher.manage`; 400 "Invalid Voucher" or "Cannot delete a
 /// voucher that has already been claimed.".
+#[utoipa::path(
+    delete,
+    path = "/delete/{id}/",
+    operation_id = "vouchers.delete",
+    tag = "vouchers",
+    summary = "Delete an unclaimed voucher",
+    description = "Deletes the voucher; a claimed voucher cannot be deleted. The audit log keeps the voucher and its \
+        code. Also answered at `DELETE /api/v1/dashboard/karma-voucher/update/{id}/`, as in Django.",
+    params(("id" = String, Path, description = "The voucher's id.")),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "`Voucher successfully deleted`.", body = Envelope<Empty>),
+        (status = 400, response = BadRequest),
+        (status = 403, response = Forbidden),
+        (status = "5XX", response = ServerError),
+    )
+)]
 pub async fn remove(State(st): State<VouchersState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::VoucherManage).await?;
     let mut conn = st.core.pool.acquire().await?;
