@@ -55,7 +55,7 @@ impl Core {
             .pool_idle_timeout(std::time::Duration::from_secs(60))
             .build()?;
         let django_cache = DjangoCache::connect(settings.django_cache_redis.as_deref()).await?;
-        let celery = Broker::connect(settings.celery_broker_redis.as_deref()).await?;
+        let celery = Broker::connect(settings.celery_broker_redis.as_deref(), &settings.worker_tasks).await?;
         Ok(Self {
             permissions: Permissions::new(pool.clone(), django_cache.clone()),
             auth: AuthService::new(TokenVerifier::new(settings.secret_key.expose().as_bytes()), pool.clone()),

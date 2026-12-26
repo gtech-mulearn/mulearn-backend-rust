@@ -2,7 +2,7 @@
 
 The app registers its FCM token here and keeps each learner's push settings. The dashboard's Push tab uses the admin routes to change the push engine's settings, write campaigns, and read the delivery numbers.
 
-Rust keeps the rows, starts campaigns and sends the test push (wave 4d). Python's Celery workers still send campaign pushes, and its beat task starts scheduled campaigns:
+Rust keeps the rows, starts campaigns and sends the test push (wave 4d). The push tasks (activity pushes, the engagement engine, campaign chunks, the start of scheduled campaigns) run on whichever worker they are routed to: Python's Celery workers, or `mulearn-worker` once `MULEARN_RS_WORKER_TASKS` lists them (wave 5c, [worker](../worker/README.md#push-family)):
 
 - `POST push/admin/campaigns/{id}/send/` marks the campaign `sending` and queues Django's first chunk task, as Django does.
 - `POST push/admin/test/` sends at once through FCM's HTTP v1 API (`platform::fcm`), as Django does.
@@ -53,7 +53,7 @@ It saves every field and answers "Notification settings saved." with them.
 - A rule change that sets `variants` drops the rule's old single-copy fields, as in Django.
 - After the commit, Rust deletes Django's cached copy (`:1:push:config:v1`), so the Python engine reads the new settings at once.
 
-The defaults live in `config/defaults.rs` and in Django's `api/push/config.py`. Until the engine moves (wave 5), a change to one must be made in the other.
+The defaults live in `config/defaults.rs` and in Django's `api/push/config.py`. The Rust worker's engine reads `config/defaults.rs` (and the rows, each chunk, without Django's five-minute cache). While Python still runs any push task, a change to one must be made in the other.
 
 ## Campaigns
 

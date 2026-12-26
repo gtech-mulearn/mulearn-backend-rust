@@ -2,7 +2,7 @@
 
 `mulearn-api` reads environment variables. If `MULEARN_RS_ENV_FILE` names a file, that file is loaded first, but a variable already set in the environment wins. This lets one `.env` drive Django and Rust during the cutover, with Rust-only overrides on top.
 
-Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_API_KEY`) are wrapped in a type whose debug output is `<redacted>`, so they never reach logs.
+Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_API_KEY`, `EMAIL_HOST_PASSWORD`, `DISCORD_BOT_TOKEN`) are wrapped in a type whose debug output is `<redacted>`, so they never reach logs.
 
 ## Shared with Django
 
@@ -74,6 +74,20 @@ The worker reads every setting above that it uses (the database, `MULEARN_RS_DB_
 | `MULEARN_RS_WORKER_DRAIN_SECS` | `25` | On SIGTERM or SIGINT, how long running handlers may finish before they are cancelled and their messages returned. Keep it below the orchestrator's kill timeout. |
 | `MULEARN_RS_WORKER_SCHEDULER` | `true` | Whether this instance competes to lead the scheduler. |
 | `MULEARN_RS_WORKER_SCHEDULE` | empty | The scheduled jobs the scheduler starts: a comma list of Celery task names (`mu_celery.org_aggregates_cron.refresh_org_aggregates, …`). Empty starts none, so deploying the worker changes nothing; a job moves when it leaves `CELERY_BEAT_SCHEDULE` and joins this list in the same deploy. A name that is not a scheduled job refuses the start. The jobs and their times are in [modules/worker](../modules/worker/README.md#scheduled-jobs). |
+| `MULEARN_RS_WORKER_TASKS` | empty | Comma-separated Django task names that have moved to the worker. Read by the API and the worker: a listed name is queued on `mulearn-rs` instead of `celery` (`mulearn_rs.*` jobs always are). Change it in the same deploy as Django's `CELERY_TASK_ROUTES` ([moving a task](../modules/worker/README.md#moving-a-task-from-python)). |
+
+The jobs read Django's own settings from the same `.env`:
+
+| Variable | Default | Use |
+|---|---|---|
+| `EMAIL_HOST`, `EMAIL_PORT` | unset, `25` | The SMTP server of `send_email` and the Rust-only mails. Without `EMAIL_HOST` or `FROM_MAIL` a mail job fails without retry. |
+| `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | `False`, `False` | STARTTLS, or TLS from the first byte. Cast as booleans (python-decouple's words); both true stops the start. |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | unset | SMTP login, when the user is set. The password is a secret, never logged. |
+| `FROM_MAIL` | unset | Sender of every mail. |
+| `FR_DOMAIN_NAME` | empty | `base_url` in the mail templates. |
+| `DISCORD_GUILD_ID`, `DISCORD_BOT_TOKEN` | unset | The guild `onboard_user` joins users to, and the bot token (a secret). Unset fails the job without retry. `MULEARN_RS_DISCORD_API` points the calls elsewhere. |
+| `PUSH_ENABLED`, `FIREBASE_CREDENTIALS`, `MULEARN_RS_FCM_BASE_URL` | as for the API | The push jobs ([notify push](../modules/notify/push.md)). |
+| `MULEARN_RS_MEDIA_ROOT` | `media` | Where the poster job stores the posters it fetches. |
 | `MEDIA_CLEANUP_DRY_RUN` | `true` | Django's setting of the same name: the media cleanup job only counts and logs what it would expire and delete, calling nothing; `false` lets it run. The job also needs the five `MEDIA_*` settings above and logs and does nothing without them. The API ignores it. |
 
 | Path | Answer |

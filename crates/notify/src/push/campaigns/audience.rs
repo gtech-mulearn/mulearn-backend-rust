@@ -81,12 +81,10 @@ pub fn validate(audience: &Value) -> Result<Audience, String> {
     Ok(Audience { kind: kind.into(), ids })
 }
 
-/// The people `audience` reaches now (`count`): distinct active, not
-/// suspended accounts with an active device.
-///
-/// # Errors
-/// The query fails.
-pub async fn count(conn: &mut MySqlConnection, audience: &Audience) -> sqlx::Result<i64> {
+/// `_filtered`: the `FROM ... WHERE` of the active, not suspended accounts
+/// with an active device that `audience` reaches (`d` the device, its ids
+/// at [`IDS`]).
+fn reach(audience: &Audience) -> String {
     let filter = match audience.kind.as_str() {
         // A revoked link grants nothing, as everywhere else (W2-NTF-36).
         "roles" => format!(
@@ -103,10 +101,32 @@ pub async fn count(conn: &mut MySqlConnection, audience: &Audience) -> sqlx::Res
         "muids" => format!("AND u.muid IN ({IDS})"),
         _ => String::new(),
     };
-    let sql = format!(
-        "SELECT COUNT(DISTINCT d.user_id) FROM user_push_device d JOIN `user` u ON u.id = d.user_id \
-         WHERE d.is_active = 1 AND {ACTIVE} {filter}"
-    );
+    format!("FROM user_push_device d JOIN `user` u ON u.id = d.user_id WHERE d.is_active = 1 AND {ACTIVE} {filter}")
+}
+
+/// The people `audience` reaches now (`count`): distinct active, not
+/// suspended accounts with an active device.
+///
+/// # Errors
+/// The query fails.
+pub async fn count(conn: &mut MySqlConnection, audience: &Audience) -> sqlx::Result<i64> {
+    let sql = format!("SELECT COUNT(DISTINCT d.user_id) {}", reach(audience));
     let (n,): (i64,) = query_as_in(&sql, &[], &audience.ids).fetch_one(conn).await?;
     Ok(n)
+}
+
+/// `next_chunk`: up to `size` of the people `audience` reaches, by user id,
+/// after `after` (from the start when `None`); the campaign worker's pages.
+///
+/// # Errors
+/// The query fails.
+pub async fn next_chunk(
+    conn: &mut MySqlConnection,
+    audience: &Audience,
+    after: Option<&str>,
+    size: usize,
+) -> sqlx::Result<Vec<String>> {
+    let sql = format!("SELECT DISTINCT d.user_id {} AND d.user_id > ? ORDER BY d.user_id LIMIT ?", reach(audience));
+    let q = query_as_in::<(String,)>(&sql, &[], &audience.ids).bind(after.unwrap_or("")).bind(size as u64);
+    Ok(q.fetch_all(conn).await?.into_iter().map(|(id,)| id).collect())
 }

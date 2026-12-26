@@ -23,8 +23,12 @@ fn every_job_is_registered_once_and_the_schedule_checks() {
         assert_eq!(names.iter().filter(|n| **n == plan.entry.job).count(), 1, "{}", plan.entry.job);
     }
     assert!(names.contains(&::achievements::bulk_claim::TASK));
-    assert_eq!(names.len(), plans.len() + 1);
-    registry.check(&schedule()).unwrap();
+    let schedule = schedule();
+    assert_eq!(schedule.len(), plans.len() + push::SCHEDULE.len());
+    registry.check(&schedule).unwrap();
+    for entry in &schedule {
+        assert!(names.contains(&entry.job), "{}", entry.job);
+    }
     let only = |name: &str| plans.iter().find(|p| p.entry.job == name).copied().unwrap();
     let org = only(aggregates::OrgAggregates::NAME);
     assert!(org.exclusive && org.dry_run && org.entry.every == Every::Minutes(15));
@@ -34,6 +38,26 @@ fn every_job_is_registered_once_and_the_schedule_checks() {
     assert!(media.exclusive && media.dry_run && media.entry.every == Every::Minutes(30));
     assert!(!only(EVENTS).exclusive);
     assert_eq!(only(interns::TenureEnd::NAME).entry.every, Every::Daily { hour: 18, minute: 30 });
+}
+
+#[test]
+fn every_task_rust_queues_has_a_handler() {
+    let names = registry().unwrap().names();
+    for task in [
+        ::achievements::bulk_claim::TASK,
+        ::accounts::discord::TASK,
+        ::notify::dispatch::TASK,
+        ::notify::push::campaigns::step::CHUNK_TASK,
+        ::media_content::poster::TASK,
+        ::donate::mail::TASK,
+        ::vouchers::mail::TASK,
+        ::integrations::kkem::mail::TASK,
+        push::engine::RUN_ENGAGEMENT,
+        push::engine::CHUNK,
+        push::campaign::DISPATCH,
+    ] {
+        assert!(names.contains(&task), "{task}");
+    }
 }
 
 #[test]
@@ -47,6 +71,8 @@ fn the_schedule_switch_enables_only_named_jobs_and_refuses_unknown_ones() {
     assert!(unknown.contains("mu_celery.nope is not a scheduled job"), "{unknown}");
     let bulk = enabled(&names(&[::achievements::bulk_claim::TASK])).unwrap_err().to_string();
     assert!(bulk.contains("is not a scheduled job"), "{bulk}");
+    let push = enabled(&names(&[push::campaign::DISPATCH])).unwrap();
+    assert_eq!(push[0].every, Every::Minutes(1), "the push family's beat entries can be enabled");
     let twice = enabled(&names(&[EVENTS, EVENTS])).unwrap_err().to_string();
     assert!(twice.contains("names mu_celery.event_cron.transition_event_statuses_task twice"), "{twice}");
 }
@@ -182,6 +208,8 @@ async fn run_once_by_hand_dry_runs_locks_and_refuses_what_it_cannot_do() {
     assert!(unknown.contains("is not a scheduled job"), "{unknown}");
     let bulk = once(core, ::achievements::bulk_claim::TASK, Mode::DryRun).await.unwrap_err().to_string();
     assert!(bulk.contains("is not a scheduled job"), "{bulk}");
+    let queued = once(core, push::campaign::DISPATCH, Mode::Apply).await.unwrap_err().to_string();
+    assert!(queued.contains("runs from the queue only"), "{queued}");
 }
 
 #[tokio::test]

@@ -26,7 +26,7 @@ The team pages' remarks ("Admins · 1,200 people") are built by the `notify` cra
 
 ## Celery hand-off
 
-Some routes start work that Django's Celery workers do: sending mail (`mu_celery.task.send_email`), onboarding a new user (`onboard_user`), sending a push (`mu_celery.push_tasks.send_activity_push`). The workers stay Python until wave 5 ([ADR 0001](../../adr/0001-rust-beside-django-route-by-route.md)), so Rust queues the same tasks the way Django does.
+Some routes start work that Django's Celery workers do: sending mail (`mu_celery.task.send_email`), onboarding a new user (`onboard_user`), sending a push (`mu_celery.push_tasks.send_activity_push`). Rust queues the same tasks the way Django does, so either worker can run them: Python's, or the wave 5 Rust worker (`mulearn-worker`) once a task is routed to it ([ADR 0001](../../adr/0001-rust-beside-django-route-by-route.md), [ADR 0036](../../adr/0036-rust-worker-at-least-once-due-entries-leader.md)).
 
 `Task::new(name, args)` describes one `name.delay(*args)` call; set `kwargs` for keyword arguments.
 
@@ -38,7 +38,15 @@ Some routes start work that Django's Celery workers do: sending mail (`mu_celery
 
 The message is exactly what Celery 5.4 writes for `delay()`: a protocol 2 envelope, JSON, base64 body `[args, kwargs, embed]`, pushed (`LPUSH`) onto the `celery` list of the broker. The broker is `MULEARN_RS_CELERY_BROKER`, or Redis database 2 on `REDIS_HOST:REDIS_PORT` (Django's `CELERY_BROKER_URL`).
 
-`Task::for_rust_worker()` sends the task to the wave 5 Rust worker's own list, `mulearn-rs` (`RUST_QUEUE`), instead of `celery`: a job no Django task can carry, such as the voucher and receipt mails. Its name starts with `mulearn_rs.`.
+The broker routes each task by name, as Django's `CELERY_TASK_ROUTES` does (`Broker::queue_for`):
+
+| Task name | List |
+|---|---|
+| starts with `mulearn_rs.` (a job only Rust runs: the voucher and receipt mails) | `mulearn-rs` (`RUST_QUEUE`), always |
+| a Django name listed in `MULEARN_RS_WORKER_TASKS` (comma-separated) | `mulearn-rs` |
+| any other name | `celery` |
+
+A Django task moves to the Rust worker when its name joins `MULEARN_RS_WORKER_TASKS` and Django's `CELERY_TASK_ROUTES` in the same deploy ([worker README](../worker/README.md#moving-a-task-from-python)); no producer code changes. `Task::for_rust_worker()` addresses a task to `mulearn-rs` whatever its name: the worker uses it for the messages it writes onto its own list (scheduled runs, follow-up chunks). The donate and voucher producers still call it; that is harmless, since their names route there anyway.
 
 `Task::hidden()` keeps the arguments out of the message's display copies (`argsrepr`, `kwargsrepr`), which Flower and worker logs show. Use it for any call that carries a reset token or an address; the worker still receives the arguments.
 

@@ -1,15 +1,20 @@
 //! The local services the worker's tests use, shared by the unit tests and
 //! the binary test (`tests/binary.rs` includes this file).
 //!
-//! Redis is the bench one, database 14 only (the API tests use 7); MySQL is `mu_test` (or
-//! `MULEARN_RS_TEST_DB`). Every outside service the settings name is
-//! replaced by a dead local address or turned off (the media worker), so no
-//! test can reach a real one.
+//! Redis is the bench one, database 14 only (the capabilities tests use 7),
+//! or the database a lane names at build time in
+//! `MULEARN_RS_WORKER_TEST_REDIS`, so two lanes never share one; MySQL is
+//! `mu_test` (or `MULEARN_RS_TEST_DB`). Every outside service the settings
+//! name is replaced by a dead local address or turned off (the media
+//! worker), so no test can reach a real one.
 
 use std::collections::HashMap;
 
 /// The broker of every worker test.
-pub const REDIS: &str = "redis://127.0.0.1:6390/14";
+pub const REDIS: &str = match option_env!("MULEARN_RS_WORKER_TEST_REDIS") {
+    Some(url) => url,
+    None => "redis://127.0.0.1:6390/14",
+};
 
 /// What tests set over the env file.
 pub fn overrides() -> Vec<(&'static str, String)> {
@@ -40,6 +45,17 @@ pub fn overrides() -> Vec<(&'static str, String)> {
         ("MEDIA_WORKER_URL", ""),
         ("MEDIA_PUBLIC_BASE_URL", ""),
         ("MEDIA_SERVICE_SECRET", ""),
+        // Mail and Discord go to fakes a test starts, never to the file's.
+        ("EMAIL_HOST", ""),
+        ("EMAIL_HOST_USER", ""),
+        ("EMAIL_HOST_PASSWORD", ""),
+        ("EMAIL_USE_TLS", "False"),
+        ("EMAIL_USE_SSL", "False"),
+        ("FROM_MAIL", ""),
+        ("DISCORD_GUILD_ID", ""),
+        ("DISCORD_BOT_TOKEN", ""),
+        ("FR_DOMAIN_NAME", "https://app.mulearn.test"),
+        ("MULEARN_RS_WORKER_TASKS", ""),
     ]
     .into_iter()
     .map(|(k, v)| (k, v.to_owned()))

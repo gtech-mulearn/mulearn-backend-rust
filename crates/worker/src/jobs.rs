@@ -7,21 +7,34 @@
 //! when it leaves `CELERY_BEAT_SCHEDULE` and joins that list in the same
 //! deploy (discovery D Q5). `mulearn-worker run <job> [--dry-run]` runs one
 //! once ([`once`]). The families are in `docs/modules/worker/README.md`.
+//!
+//! The queue-served families add only handlers: `send_email` and the
+//! Rust-only mails ([`mail`]), `onboard_user` ([`discord`]), the poster
+//! fetch ([`poster`]) and the push family ([`push`]), whose two beat
+//! entries ([`push::SCHEDULE`]) start a queued run and have no run-once. A
+//! task moves off Django as the README's "Moving a task" describes; a
+//! message for a task not added here is logged and dropped.
 
 pub mod achievements;
 pub mod aggregates;
 pub mod alumni;
 pub mod authserver;
 pub mod companies;
+pub mod discord;
 pub mod events;
 pub mod interns;
+pub mod mail;
 pub mod media_cleanup;
 pub mod mentors;
+pub mod poster;
+pub mod push;
 pub mod push_logs;
 pub mod sweep;
 
 #[cfg(test)]
 mod fixtures;
+#[cfg(test)]
+pub(crate) mod test_ctx;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -119,8 +132,8 @@ pub fn plans() -> Vec<Plan> {
     ]
 }
 
-/// Every handler this worker serves: the scheduled jobs and the bulk
-/// achievement check.
+/// Every handler this worker serves: the scheduled jobs, the bulk
+/// achievement check and the queue-served families.
 ///
 /// # Errors
 /// Two handlers share a name.
@@ -130,12 +143,17 @@ pub fn registry() -> anyhow::Result<Registry> {
         (plan.add)(&mut registry)?;
     }
     registry.add(achievements::BulkCheck)?;
+    mail::add(&mut registry)?;
+    discord::add(&mut registry)?;
+    poster::add(&mut registry)?;
+    push::add(&mut registry)?;
     Ok(registry)
 }
 
-/// Every scheduled job's entry, whether enabled or not.
+/// Every scheduled job's entry, whether enabled or not: the plans', then
+/// the push family's.
 pub fn schedule() -> Vec<Entry> {
-    plans().iter().map(|p| p.entry).collect()
+    plans().iter().map(|p| p.entry).chain(push::SCHEDULE).collect()
 }
 
 /// The entries of the jobs `names` enables (`MULEARN_RS_WORKER_SCHEDULE`).
@@ -165,6 +183,9 @@ pub fn enabled(names: &[String]) -> anyhow::Result<Vec<Entry>> {
 /// An unknown job, a dry run of a job that has none, the job running
 /// elsewhere, or the job's own error.
 pub async fn once(core: &Core, name: &str, mode: Mode) -> anyhow::Result<Counts> {
+    if push::SCHEDULE.iter().any(|e| e.job == name) {
+        bail!("{name} runs from the queue only; it has no run-once");
+    }
     let Some(plan) = plans().into_iter().find(|p| p.entry.job == name) else {
         bail!("{name} is not a scheduled job");
     };

@@ -2,9 +2,10 @@
 //! `POST push/admin/campaigns/{id}/{action}/`: the team's push campaigns.
 //!
 //! A campaign is saved as a draft, or as scheduled when it has a time; the
-//! Python beat task starts a scheduled one. `send` starts one now: it is
-//! marked `sending` and its first chunk is queued for Django's workers
-//! (`send_campaign_chunk`), which talk to FCM. `cancel` stops one.
+//! `dispatch_due_campaigns` beat task starts a scheduled one. `send` starts
+//! one now: it is marked `sending` and its first chunk
+//! (`send_campaign_chunk`) is queued for the worker the task is routed to
+//! (Django's, or `mulearn-worker`), which talks to FCM. `cancel` stops one.
 
 pub mod audience;
 pub mod step;

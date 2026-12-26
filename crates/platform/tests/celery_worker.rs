@@ -15,7 +15,7 @@ async fn celery_worker_accepts_rust_messages() {
     let url = std::env::var("CELERY_ECHO_BROKER").expect("CELERY_ECHO_BROKER");
     let out = std::env::var("CELERY_ECHO_OUT").expect("CELERY_ECHO_OUT");
     let _ = std::fs::remove_file(&out);
-    let broker = Broker::connect(Some(&url)).await.unwrap();
+    let broker = Broker::connect(Some(&url), &[]).await.unwrap();
 
     let marker = uuid::Uuid::new_v4().to_string();
     let args = vec![json!({"link": "https://x/é", "n": 1}), json!(marker), json!(["a@example.com"])];

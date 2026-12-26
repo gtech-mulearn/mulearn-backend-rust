@@ -30,7 +30,8 @@ pub const RETIRE_AFTER: i32 = 10;
 /// `throttle.reserve`'s cache step, in one atomic script: start the
 /// minute's counter at 0 (kept 120 seconds), add `ARGV[1]`, and give it back
 /// when that passes `ARGV[2]`. Answers whether the sends were reserved.
-const RESERVE: &str = "redis.call('SET', KEYS[1], 0, 'EX', 120, 'NX') \
+/// The worker's push jobs share it.
+pub const RESERVE: &str = "redis.call('SET', KEYS[1], 0, 'EX', 120, 'NX') \
     local used = redis.call('INCRBY', KEYS[1], ARGV[1]) \
     if used > tonumber(ARGV[2]) then redis.call('DECRBY', KEYS[1], ARGV[1]) return 0 end return 1";
 
@@ -153,8 +154,11 @@ async fn on_tokens(conn: &mut MySqlConnection, sql: &str, tokens: &[&str]) -> Ap
 }
 
 /// Retires dead tokens and counts the other failures (Django's three
-/// updates, which leave `updated_at` alone).
-async fn keep_books(conn: &mut MySqlConnection, outcomes: &[TokenResult]) -> ApiResult<()> {
+/// updates, which leave `updated_at` alone). The worker's push jobs share it.
+///
+/// # Errors
+/// The database fails.
+pub async fn keep_books(conn: &mut MySqlConnection, outcomes: &[TokenResult]) -> ApiResult<()> {
     let dead: Vec<&str> = outcomes.iter().filter(|o| o.dead()).map(|o| o.token.as_str()).collect();
     let soft: Vec<&str> = outcomes.iter().filter(|o| !o.ok && !o.dead()).map(|o| o.token.as_str()).collect();
     on_tokens(conn, "UPDATE user_push_device SET is_active = 0 WHERE token IN ({marks})", &dead).await?;

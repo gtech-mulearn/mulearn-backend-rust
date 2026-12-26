@@ -10,9 +10,12 @@
 //! background and never fails the request, as Django's password-reset mail
 //! does (`utils/password_reset.py:_hand_off`).
 //!
-//! Jobs only the wave 5 Rust worker runs go on its own list, [`RUST_QUEUE`]
-//! ([`Task::for_rust_worker`]), in the same message format: the Python
-//! worker never sees them, and they wait there until the Rust worker starts.
+//! The wave 5 Rust worker reads its own list, [`RUST_QUEUE`], in the same
+//! message format (discovery D Q2). Routing is by task name, as Django's
+//! `CELERY_TASK_ROUTES` routes: a `mulearn_rs.*` job always goes there, a
+//! Django task name only while `MULEARN_RS_WORKER_TASKS` lists it
+//! ([`Broker::queue_for`]); every other task stays on [`QUEUE`]. A task
+//! moves to Rust by joining that list and Django's routes in one deploy.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,8 +29,12 @@ use tokio::sync::Semaphore;
 pub const QUEUE: &str = "celery";
 
 /// The list the wave 5 Rust worker consumes (discovery D, Q2: "Rust on its
-/// own list"), for jobs no Python task can run.
+/// own list").
 pub const RUST_QUEUE: &str = "mulearn-rs";
+
+/// The prefix of jobs only the Rust worker runs, which always go to
+/// [`RUST_QUEUE`].
+pub const RUST_PREFIX: &str = "mulearn_rs.";
 
 /// How long one push waits for the broker.
 pub const TIMEOUT: Duration = Duration::from_millis(500);
@@ -52,18 +59,30 @@ pub struct Task {
     /// `kwargsrepr`), which monitoring tools and worker logs show. Set for
     /// calls that carry a token or an address.
     pub hide_args: bool,
-    /// The list the message is pushed onto: [`QUEUE`], or [`RUST_QUEUE`].
+    /// The list its name routes it to without `MULEARN_RS_WORKER_TASKS`:
+    /// [`RUST_QUEUE`] for a `mulearn_rs.*` job, else [`QUEUE`]. The broker
+    /// decides the list it is pushed onto ([`Broker::queue_for`]).
     pub queue: &'static str,
 }
 
 impl Task {
     /// A call with positional arguments only.
+    ///
+    /// ```
+    /// use platform::celery::{QUEUE, RUST_QUEUE, Task};
+    /// assert_eq!(Task::new("mulearn_rs.vouchers.send_voucher_mail", vec![]).queue, RUST_QUEUE);
+    /// assert_eq!(Task::new("mu_celery.task.send_email", vec![]).queue, QUEUE);
+    /// ```
     #[must_use]
     pub fn new(name: &'static str, args: Vec<Value>) -> Self {
-        Self { name, args, kwargs: Map::new(), hide_args: false, queue: QUEUE }
+        let queue = if name.starts_with(RUST_PREFIX) { RUST_QUEUE } else { QUEUE };
+        Self { name, args, kwargs: Map::new(), hide_args: false, queue }
     }
 
-    /// The same call, queued for the Rust worker ([`RUST_QUEUE`]).
+    /// The same call, addressed to [`RUST_QUEUE`] whatever its name: for
+    /// the messages the worker writes onto its own list (scheduled runs,
+    /// follow-up work). Producers never need it: the broker routes by name
+    /// ([`Broker::queue_for`]).
     #[must_use]
     pub fn for_rust_worker(mut self) -> Self {
         self.queue = RUST_QUEUE;
@@ -98,6 +117,7 @@ pub enum SendError {
 pub struct Broker {
     conn: Option<ConnectionManager>,
     pending: Arc<Semaphore>,
+    rust_tasks: Arc<[String]>,
 }
 
 impl std::fmt::Debug for Broker {
@@ -107,11 +127,13 @@ impl std::fmt::Debug for Broker {
 }
 
 impl Broker {
-    /// Connects to `url`. An unreachable broker is logged and left out; a
+    /// Connects to `url`, routing the Django task names `rust_tasks` to the
+    /// Rust worker. An unreachable broker is logged and left out; a
     /// malformed URL is an error.
-    pub async fn connect(url: Option<&str>) -> anyhow::Result<Self> {
+    pub async fn connect(url: Option<&str>, rust_tasks: &[String]) -> anyhow::Result<Self> {
         let pending = Arc::new(Semaphore::new(MAX_PENDING));
-        let Some(url) = url else { return Ok(Self { conn: None, pending }) };
+        let rust_tasks: Arc<[String]> = rust_tasks.into();
+        let Some(url) = url else { return Ok(Self { conn: None, pending, rust_tasks }) };
         let client = redis::Client::open(url)?;
         let conn = match ConnectionManager::new(client).await {
             Ok(conn) => Some(conn),
@@ -120,7 +142,14 @@ impl Broker {
                 None
             }
         };
-        Ok(Self { conn, pending })
+        Ok(Self { conn, pending, rust_tasks })
+    }
+
+    /// The list `task` is pushed onto: [`RUST_QUEUE`] for a `mulearn_rs.*`
+    /// job or a Django task the Rust worker serves (`MULEARN_RS_WORKER_TASKS`),
+    /// else [`QUEUE`].
+    pub fn queue_for(&self, task: &Task) -> &'static str {
+        if task.queue == RUST_QUEUE || self.rust_tasks.iter().any(|t| t == task.name) { RUST_QUEUE } else { QUEUE }
     }
 
     /// The connection, for tests that read the queue.
@@ -132,9 +161,10 @@ impl Broker {
     pub async fn send(&self, task: &Task) -> Result<String, SendError> {
         let mut conn = self.conn.clone().ok_or(SendError::NotConfigured)?;
         let id = uuid::Uuid::new_v4().to_string();
-        let message = message(task, &id, &origin()).to_string();
+        let queue = self.queue_for(task);
+        let message = message_on(task, queue, &id, &origin()).to_string();
         let mut cmd = redis::cmd("LPUSH");
-        cmd.arg(task.queue).arg(message);
+        cmd.arg(queue).arg(message);
         tokio::time::timeout(TIMEOUT, cmd.query_async::<i64>(&mut conn)).await.map_err(|_| SendError::Timeout)??;
         Ok(id)
     }
@@ -174,8 +204,14 @@ fn origin() -> String {
 }
 
 /// The broker message for `task` (kombu's Redis transport format, Celery
-/// message protocol 2), as `task.delay()` writes it.
+/// message protocol 2), as `task.delay()` writes it, for the list its name
+/// routes it to ([`Task::queue`]).
 pub fn message(task: &Task, id: &str, origin: &str) -> Value {
+    message_on(task, task.queue, id, origin)
+}
+
+/// [`message`] for the list `queue`.
+fn message_on(task: &Task, queue: &str, id: &str, origin: &str) -> Value {
     let args = Value::Array(task.args.clone());
     let kwargs = Value::Object(task.kwargs.clone());
     let body = json!([args, kwargs, {"callbacks": null, "errbacks": null, "chain": null, "chord": null}]);
@@ -213,7 +249,7 @@ pub fn message(task: &Task, id: &str, origin: &str) -> Value {
             "correlation_id": id,
             "reply_to": uuid::Uuid::new_v4().to_string(),
             "delivery_mode": 2,
-            "delivery_info": {"exchange": "", "routing_key": task.queue},
+            "delivery_info": {"exchange": "", "routing_key": queue},
             "priority": 0,
             "body_encoding": "base64",
             "delivery_tag": uuid::Uuid::new_v4().to_string(),
@@ -229,88 +265,5 @@ fn clip(text: String) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn body_of(m: &Value) -> Value {
-        let raw = base64::engine::general_purpose::STANDARD.decode(m["body"].as_str().unwrap()).unwrap();
-        serde_json::from_slice(&raw).unwrap()
-    }
-
-    #[test]
-    fn message_matches_what_celery_writes() {
-        // Fields and values captured from Celery 5.4 / kombu 5.7 `send_task` on Redis.
-        let task = Task::new("mu_celery.task.send_email", vec![json!({"k": "é"}), json!("Subj"), json!(["a@x.org"])]);
-        let m = message(&task, "id-1", "gen1@h");
-        assert_eq!(
-            body_of(&m),
-            json!([[{"k": "é"}, "Subj", ["a@x.org"]], {}, {"callbacks": null, "errbacks": null, "chain": null, "chord": null}])
-        );
-        let h = &m["headers"];
-        assert_eq!(
-            (h["task"].as_str(), h["id"].as_str(), h["root_id"].as_str()),
-            (Some(task.name), Some("id-1"), Some("id-1"))
-        );
-        assert_eq!(h["argsrepr"], "[{'k': 'é'}, 'Subj', ['a@x.org']]");
-        assert_eq!(h["kwargsrepr"], "{}");
-        assert_eq!((h["lang"].as_str(), h["retries"].as_i64()), (Some("py"), Some(0)));
-        let p = &m["properties"];
-        assert_eq!(p["delivery_info"], json!({"exchange": "", "routing_key": "celery"}));
-        assert_eq!((p["correlation_id"].as_str(), p["body_encoding"].as_str()), (Some("id-1"), Some("base64")));
-        assert_eq!(
-            (m["content-type"].as_str(), m["content-encoding"].as_str()),
-            (Some("application/json"), Some("utf-8"))
-        );
-    }
-
-    #[test]
-    fn hidden_arguments_stay_in_the_body_only() {
-        let m = message(&Task::new("t", vec![json!("token-123")]).hidden(), "i", "o");
-        assert_eq!(
-            (m["headers"]["argsrepr"].as_str(), m["headers"]["kwargsrepr"].as_str()),
-            (Some("(hidden)"), Some("(hidden)"))
-        );
-        assert_eq!(body_of(&m)[0], json!(["token-123"]));
-    }
-
-    #[test]
-    fn rust_worker_jobs_are_routed_to_its_own_list() {
-        let task = Task::new("mulearn_rs.t", vec![json!(1)]);
-        assert_eq!(task.queue, QUEUE);
-        let rust = task.for_rust_worker();
-        assert_eq!(rust.queue, RUST_QUEUE);
-        let m = message(&rust, "i", "o");
-        assert_eq!(m["properties"]["delivery_info"], json!({"exchange": "", "routing_key": "mulearn-rs"}));
-        assert_eq!(body_of(&m)[0], json!([1]));
-    }
-
-    #[test]
-    fn display_copies_are_capped() {
-        let m = message(&Task::new("t", vec![json!("x".repeat(5000))]), "i", "o");
-        assert_eq!(m["headers"]["argsrepr"].as_str().unwrap().chars().count(), REPR_MAX);
-    }
-
-    #[tokio::test]
-    async fn without_a_broker_sending_fails_and_hand_off_is_quiet() {
-        let broker = Broker::connect(None).await.unwrap();
-        assert!(matches!(broker.send(&Task::new("t", vec![])).await, Err(SendError::NotConfigured)));
-        broker.hand_off(Task::new("t", vec![]), "test");
-    }
-
-    #[tokio::test]
-    async fn one_hand_off_holds_one_slot_for_all_its_tasks() {
-        let broker = Broker::connect(None).await.unwrap();
-        broker.hand_off_all(Vec::new(), "test");
-        assert_eq!(broker.pending.available_permits(), MAX_PENDING, "nothing to queue takes no slot");
-        broker.hand_off_all(vec![Task::new("a", vec![]), Task::new("b", vec![]), Task::new("c", vec![])], "test");
-        assert_eq!(broker.pending.available_permits(), MAX_PENDING - 1);
-        for _ in 0..50 {
-            tokio::task::yield_now().await;
-        }
-        assert_eq!(broker.pending.available_permits(), MAX_PENDING, "the slot is given back");
-        let held = broker.pending.clone().acquire_many_owned(MAX_PENDING as u32).await.unwrap();
-        broker.hand_off_all(vec![Task::new("d", vec![])], "test");
-        assert_eq!(broker.pending.available_permits(), 0, "dropped while every slot is taken");
-        drop(held);
-    }
-}
+#[path = "celery_tests.rs"]
+mod tests;

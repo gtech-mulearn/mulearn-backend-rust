@@ -145,3 +145,21 @@ fn bad_values_are_refused() {
     let missing = Settings::from_lookup(|k| (k == "SECRET_KEY").then(|| "k".to_owned())).unwrap_err();
     assert!(missing.to_string().contains("DATABASE_USER"));
 }
+
+#[test]
+fn worker_settings_come_from_django_names() {
+    let s = settings(&[]).unwrap();
+    assert!(s.worker_tasks.is_empty() && s.smtp.is_none() && s.discord_bot.is_none());
+    let s = settings(&[
+        ("MULEARN_RS_WORKER_TASKS", "mu_celery.task.send_email, mu_celery.task.onboard_user"),
+        ("EMAIL_HOST", "smtp.example"),
+        ("FROM_MAIL", "noreply@example.org"),
+        ("DISCORD_GUILD_ID", "1"),
+        ("DISCORD_BOT_TOKEN", "t"),
+    ])
+    .unwrap();
+    assert_eq!(s.worker_tasks, ["mu_celery.task.send_email", "mu_celery.task.onboard_user"]);
+    assert_eq!(s.smtp.map(|m| m.from).as_deref(), Some("noreply@example.org"));
+    assert_eq!(s.discord_bot.map(|b| b.guild_id).as_deref(), Some("1"));
+    assert!(settings(&[("EMAIL_USE_TLS", "yes"), ("EMAIL_USE_SSL", "on")]).is_err());
+}

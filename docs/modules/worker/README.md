@@ -12,7 +12,7 @@ The crate is `crates/worker`: a library with every piece, and the binary `mulear
 | due entries | `due.rs`, `queue.rs` | Delayed work (eta, countdown, retries) as a Redis sorted set, moved back when due. |
 | scheduler | `schedule.rs`, `scheduler.rs`, `lock.rs` | UTC crontab entries, one leader, one run per slot. |
 | operations | `ops.rs`, `stop.rs`, `run.rs` | `/healthz`, `/readyz`, `/metrics`; graceful stop; wiring. |
-| the jobs | `jobs.rs`, `jobs/` | The registry, the scheduled jobs and the switch that enables them ([below](#scheduled-jobs)). |
+| the jobs | `jobs.rs`, `jobs/` | The registry, the scheduled jobs and the switch that enables them ([below](#scheduled-jobs)); each job lane adds its own handlers ([jobs](#jobs)). |
 | command line | `cli.rs` | `mulearn-worker run <job> [--dry-run]`. |
 
 ## Message contract
@@ -121,13 +121,52 @@ Handlers get a `Ctx`: the shared `platform::Core` (pool, settings, HTTP client),
 
 ## Moving a task from Python
 
-In one deploy:
+Rust producers route by name (`platform::celery::Broker::queue_for`): a `mulearn_rs.*` job always goes to `mulearn-rs`, a Django task name only while `MULEARN_RS_WORKER_TASKS` lists it, anything else to `celery`. No producer code changes when a task moves.
 
-1. Django: add the task to `CELERY_TASK_ROUTES` with `{"queue": "mulearn-rs"}`. Every `delay()` and `apply_async()` of it then lands on the Rust list.
-2. Rust producers that queue it: `Task::new(name, args).for_rust_worker()`.
-3. The worker: register the handler (above), and its schedule entry if beat ran it. Remove the entry from Django's `CELERY_BEAT_SCHEDULE`.
+In one deploy, for example `mu_celery.task.send_email`:
 
-Messages already on the `celery` list stay with Python's workers, so keep the Python task until that list holds none.
+1. The worker image has the handler registered (above), and its schedule entry if beat ran it.
+2. Django: add the task to `CELERY_TASK_ROUTES`, `{"mu_celery.task.send_email": {"queue": "mulearn-rs"}}`. Every `delay()` and `apply_async()` of it then lands on the Rust list. For a scheduled task, remove its entry from `CELERY_BEAT_SCHEDULE` in the same change, so only the Rust scheduler starts it.
+3. The API and the worker: add the name to `MULEARN_RS_WORKER_TASKS` (`MULEARN_RS_WORKER_TASKS=mu_celery.task.send_email`, comma-separated for several). The follow-up work the worker queues itself (retries, deferrals, next chunks) always goes to its own list.
+
+Messages already on the `celery` list stay with Python's workers, so keep the Python task until that list holds none. Moving back is the same three steps undone.
+
+## Jobs
+
+| Task | Module | Deadline, retries | Queued by |
+|---|---|---|---|
+| `mu_celery.task.send_email` (#1) | `jobs/mail/` | 90 s; 3, 60 s apart | `accounts` (register, referral), `users` (mentor verification), `identity` (password reset), `email_verification`, `integrations` (KKEM) |
+| `mulearn_rs.donate.send_receipt_mail` | `jobs/mail/receipt.rs` | as above | `donate::verify` |
+| `mulearn_rs.vouchers.send_voucher_mail` | `jobs/mail/voucher.rs` | as above | `vouchers` import and create |
+| `mu_celery.task.onboard_user` (#2) | `jobs/discord.rs` | 60 s; 3, 30 s apart | `accounts::discord` |
+| `mu_celery.push_tasks.send_activity_push` (#3) | `jobs/push/activity.rs` | 300 s; 3, 60 s apart | `notify::dispatch` |
+| `mu_celery.push_tasks.run_engagement` (#4), hourly at :05 UTC | `jobs/push/engine/` | 300 s; exclusive, no retry | the scheduler |
+| `mu_celery.push_tasks.engagement_chunk` (#5) | `jobs/push/engine/` | 300 s; 3, 60 s apart | `run_engagement` |
+| `mu_celery.push_tasks.dispatch_due_campaigns` (#6), every minute | `jobs/push/campaign.rs` | 50 s; exclusive, no retry | the scheduler |
+| `mu_celery.push_tasks.send_campaign_chunk` (#7) | `jobs/push/campaign.rs` | 300 s; 3, 60 s apart | `notify` campaign `send`, the dispatcher, the previous chunk |
+| `mu_celery.media_content_tasks.fetch_and_attach_poster` (#9) | `jobs/poster.rs` | 120 s; 3, 30 s apart | `media_content` writes |
+
+### Mail
+
+SMTP goes through `lettre` (tokio, rustls on the workspace's aws-lc-rs provider, no native TLS) with a 30 s timeout. The settings are Django's `EMAIL_*` and `FROM_MAIL` ([configuration](../../architecture/configuration.md#the-worker-mulearn-worker)). A connection failure, a timeout or a 4xx answer is retried; a 5xx answer, a missing setting or a refused message is not.
+
+The templates under `crates/worker/templates/mails/` are embedded at build time (`include_str!`) and rendered by `jobs/mail/render.rs`, the subset of Django's template language the mails use (`extends`, `block`, `if`/`elif`/`else`, variables with `title`, `upper`, `default` and `date`; autoescape on). They are Django's dev templates that a Rust producer names, plus `email_verification/code.html` and `email_changed.html` from `feat/futuremug-sso`; a test checks they equal `worker_templates/mails/`. A change to a mail template is made in both places until Python no longer sends mail.
+
+`send_email` renders only the nine templates on `templates::SEND_EMAIL`, for the one recipient `context["email"]`, with `{"user": context, "base_url": FR_DOMAIN_NAME}`, and sends the HTML as both the text and the HTML body. The receipt mail attaches the PDF as `Mulearn_Donation_Receipt.pdf`; the voucher mail attaches the card as a PNG.
+
+### Discord onboarding
+
+`onboard_user(access_token, user_id)` reads the Discord account of the token, adds it to `DISCORD_GUILD_ID` with `DISCORD_BOT_TOKEN`, and only then, in one transaction, unlinks that Discord id from any other account and links it to the user. A re-run does the same again harmlessly. `MULEARN_RS_DISCORD_API` points the calls at a fake in tests.
+
+### Push family
+
+The jobs reuse `notify::push` (settings, audiences, the per-minute budget and the bookkeeping) and `platform::fcm`. Every send goes through `jobs/push/deliver.rs`, a fixed number of queries per chunk, and `jobs/push/policy.rs`. A spent send budget, a quiet-hours deferral and the next chunk are due entries on the worker's list.
+
+A campaign resumes after a stop without a schema change. Each chunk stamps `push_campaign.updated_at` (the heartbeat) before it sends. The dispatcher, every minute, takes over a `sending` campaign whose heartbeat is 10 minutes old with a conditional `UPDATE` of `updated_at`, then queues the chunk after the last user a `sent` or `failed` delivery row records (the cursor). Each user's row is unique under the campaign's key, so a resumed campaign sends to nobody twice.
+
+### Poster fetch
+
+`fetch_and_attach_poster` accepts only `subdir` `posters` and `field` `poster_thumbnail`, downloads through `platform::media::fetch` (public addresses only, redirects checked, size and bytes checked), stores the image under a server key of the poster folder, and sets the record's poster only when the download succeeded. It deletes the old file only when it is a poster key inside the media root, after the row changed.
 
 ## Operations
 
@@ -162,3 +201,20 @@ Messages already on the `celery` list stay with Python's workers, so keep the Py
 | media cleanup | A worker failure reports `deleted=None`, though earlier batches were removed. | It reports the rows removed so far and `unavailable=1`. |
 | media cleanup | Without `MEDIA_WORKER_URL` Django does not start. | Without the `MEDIA_*` settings the job logs and does nothing. |
 | media cleanup | Plain http is allowed for `localhost`, `127.0.0.1` and `::1`. | Only for `127.0.0.1`, the API's rule for `MEDIA_WORKER_URL`. |
+| W5-CEL-2 (jobs) | | `send_email` renders only an allow-listed template, for one recipient. The receipt mail checks the donation and its donor's address in the database. `onboard_user` checks the Discord id is a snowflake. The poster job accepts only the producer's folder and column. |
+| W5-CEL-1 (jobs) | | `onboard_user` joins the guild first, then updates both accounts in one transaction. |
+| W5-CEL-7 (push) | A quiet-hours end is rounded down to the hour: users in a half-hour zone (Asia/Kolkata) wake 30 minutes early and are deferred again at once. | Rounded up; deferred users are queued again for that hour. |
+| W5-CEL-8 (push) | Sends first, writes the delivery rows after: a retry or a second worker in between sends again. | Each user is claimed with a `sent` row first (unique per key), and only claimed users are sent to. |
+| W5-CEL-9 (push) | The next campaign chunk waits in worker memory; a restart leaves the campaign `sending` for good. | The next chunk is a due entry; a stalled campaign is resumed by the dispatcher from its cursor (above). |
+| W5-CEL-11 (jobs) | No SMTP timeout. | SMTP 30 s, Discord 20 s per call, FCM as `platform::fcm`, inside each job's deadline. |
+| W5-CEL-16 | The email-verification templates exist only on `feat/futuremug-sso`; dev's worker cannot render them. | The worker carries them. |
+| W5-CEL-18 | The poster job's give-up log never ran. | The last attempt, or a failure not worth retrying, is logged as given up. |
+| W4-MED-1, -3 | | Fixed (details in the confidential notes). |
+| W4-MED-5 | | The record keeps its poster until the new one is downloaded. |
+| W5-KV-13 | The voucher card's month line reads "July/None" when the week is empty. | The month alone. |
+| voucher card | A JPEG named `<full name>.jpg`. | A PNG named `<full name>.png` (control characters and `/ \ "` removed). A voucher deleted or claimed since it was queued gets no mail. |
+| `send_email` retries | An SMTP error loses the mail. | Retried three times, 60 s apart, when the error is transient. An attachment in the message is refused (none could have been sent as JSON). |
+| `EMAIL_USE_TLS` | Read uncast: the text "False" counted as true. | Cast as a boolean, as python-decouple does. |
+| poster | A record deleted since the write still got its poster; every failure was retried. | A deleted record gets none and the file is discarded; only a connection failure, 408, 429 or 5xx is retried. |
+| engagement | EVENT_SOON counts soft-deleted, cancelled and rejected events; MEETING_SOON picks any meeting; a rule without variants crashes; the zone is any device's. | Those events are skipped; the earliest meeting is picked; a rule without variants gives no candidates; the zone is the most recently seen device's. COMEBACK is counted in one query (same result). A copy template with a conversion (`{x!s}`, `{x:>3}`) is sent as written. A chunk with an unreadable `now_iso` fails without retry. |
+| push settings | Cached five minutes. | Read each chunk, so a team change applies at the next chunk. |

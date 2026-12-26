@@ -1,10 +1,12 @@
 //! Push notifications: a learner's devices and settings, and the team's
 //! push tools (wave 2).
 //!
-//! Rust keeps the rows Django's push engine reads. A campaign's chunks are
-//! sent by Django's Celery workers: `send` marks it `sending` and queues the
-//! first chunk, and the Python beat task starts a scheduled one. A test push
-//! goes out at once from Rust ([`sender`], through [`platform::fcm`]).
+//! Rust keeps the rows the push engine reads. `send` marks a campaign
+//! `sending` and queues its first chunk; the chunks, the engine and the
+//! start of scheduled campaigns run on the worker the push tasks are routed
+//! to: Django's Celery workers, or `mulearn-worker` (`worker::jobs::push`,
+//! wave 5c) once `MULEARN_RS_WORKER_TASKS` lists them. A test push goes out
+//! at once from Rust ([`sender`], through [`platform::fcm`]).
 //!
 //! - [`devices`]: register, remove and "opened" (any login).
 //! - [`prefs`]: a learner's quiet hours, muted categories and switches.

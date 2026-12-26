@@ -6,6 +6,7 @@
 //! `MULEARN_RS_` prefix. Secrets are wrapped so they never reach logs.
 //! The worker binary's own settings are in [`worker`].
 
+pub mod outbound;
 pub mod worker;
 
 use std::net::SocketAddr;
@@ -16,6 +17,7 @@ use anyhow::{Context, Result, bail};
 
 #[path = "config_media.rs"]
 mod media;
+pub use self::outbound::{DiscordBot, Smtp};
 pub use media::{MediaSettings, worker_url_ok};
 
 /// A value that must not be printed.
@@ -157,6 +159,17 @@ pub struct Settings {
     pub razorpay: Option<(String, Secret)>,
     /// Razorpay's API origin (`MULEARN_RS_RAZORPAY_BASE_URL`, default `https://api.razorpay.com`).
     pub razorpay_base_url: String,
+    /// The mail server the worker sends through ([`Smtp`]). Unset, every
+    /// mail job fails.
+    pub smtp: Option<Smtp>,
+    /// The Discord bot `onboard_user` joins users with ([`DiscordBot`]).
+    /// Unset, onboarding fails.
+    pub discord_bot: Option<DiscordBot>,
+    /// The Django task names the Rust worker serves
+    /// (`MULEARN_RS_WORKER_TASKS`, a comma list, default none): producers
+    /// queue these on [`crate::celery::RUST_QUEUE`] and every other Django
+    /// task on [`crate::celery::QUEUE`] ([`crate::celery::Broker`]).
+    pub worker_tasks: Vec<String>,
 }
 
 /// A Discord OAuth app.
@@ -279,6 +292,9 @@ impl Settings {
             discord_api: v.var_or("MULEARN_RS_DISCORD_API", "https://discord.com/api"),
             razorpay: v.non_empty("RAZORPAY_ID").zip(v.non_empty("RAZORPAY_SECRET").map(Secret)),
             razorpay_base_url: v.var_or("MULEARN_RS_RAZORPAY_BASE_URL", "https://api.razorpay.com"),
+            smtp: outbound::smtp(&v)?,
+            discord_bot: outbound::discord_bot(&v),
+            worker_tasks: worker::names(&v.var_or("MULEARN_RS_WORKER_TASKS", "")),
         })
     }
 }

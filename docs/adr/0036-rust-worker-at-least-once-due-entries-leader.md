@@ -10,7 +10,7 @@ Wave 5 moves the Celery tasks and the beat schedule to Rust. Django's worker rea
 
 ## Decision
 
-- **Own list.** `mulearn-worker` reads only the list `mulearn-rs` on Django's broker (Redis database 2). A task moves by one `CELERY_TASK_ROUTES` entry in Django and `Task::for_rust_worker()` on Rust producers, in the same deploy. Python's workers never see Rust's tasks, and the other way round.
+- **Own list.** `mulearn-worker` reads only the list `mulearn-rs` on Django's broker (Redis database 2). A task moves by one `CELERY_TASK_ROUTES` entry in Django and its name in `MULEARN_RS_WORKER_TASKS` for the Rust producers, in the same deploy. Python's workers never see Rust's tasks, and the other way round.
 - **Strict contract.** The worker decodes Celery protocol 2 as kombu 5.x and `platform::celery` write it. It refuses priorities above 0, kombu-typed values, workflows and messages over 1 MiB. Arguments bind to a typed struct per task that refuses anything else (W5-CEL-2). It logs a message's task id and name only (W5-CEL-1).
 - **At least once.** A message moves (`BLMOVE`) into the instance's processing list and leaves it only after the handler finished. The next start of an instance with the same name returns what it left there. Handlers are idempotent.
 - **Due entries.** Every delayed message (eta, countdown, retry, deferral) is an entry in the sorted set `mulearn-rs:due`, scored by due time. A mover loop moves due entries back to the queue in one Lua script. Nothing waits in memory, and there is no visibility timeout.
@@ -23,7 +23,7 @@ Wave 5 moves the Celery tasks and the beat schedule to Rust. Django's worker rea
 - A crash or a deploy never loses a message that was taken, and never redelivers one that waits for its time. A handler may run twice after a crash, so every handler must be idempotent; the module guide says so and each job lane tests it.
 - Each instance needs a stable, distinct name; a name that never starts again leaves its unfinished messages in its processing list until an operator moves them back.
 - Two leaders during a failover cannot both run a slot: the claim decides. A leader whose MySQL connection breaks stops scheduling at its next tick.
-- Moving a task is a routing change, reversible by removing the route, as long as Python keeps the task until its list is empty.
+- Moving a task is a routing change, reversible by removing the route, as long as Python keeps the task until its list is empty. Rust producers route by name the same way: `MULEARN_RS_WORKER_TASKS` lists the Django task names that moved, and `mulearn_rs.*` jobs always go to the Rust list (wave 5c; [worker README](../modules/worker/README.md#moving-a-task-from-python)).
 - The broker now holds Rust's state too (queue, due entries, schedule records), so Redis persistence becomes an operations requirement.
 
 ## Alternatives considered
