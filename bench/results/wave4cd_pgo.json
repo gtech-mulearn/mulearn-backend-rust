@@ -1,0 +1,705 @@
+{
+ "label": "wave4cd pgo 497e7b8",
+ "db": "mu_parity_w1",
+ "concurrency": 16,
+ "scenario_file": "wave4cd_get.json",
+ "at": "2026-12-26T13:35:47+0530",
+ "django": {
+  "idle_rss_mb": 1326.8,
+  "peak_rss_mb": 2016.2,
+  "total_wall_s": 23.527,
+  "scenarios": {
+   "profile rank": {
+    "wall_s": 3.721,
+    "rps": 269.3,
+    "success_rate": 1.0,
+    "mean_ms": 59.06,
+    "p50_ms": 40.03,
+    "p95_ms": 81.06,
+    "p99_ms": 1074.89,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 29.55,
+    "cpu_ms_per_req": 29.55
+   },
+   "profile share mine": {
+    "wall_s": 1.034,
+    "rps": 972.9,
+    "success_rate": 1.0,
+    "mean_ms": 12.98,
+    "p50_ms": 8.47,
+    "p95_ms": 26.03,
+    "p99_ms": 132.01,
+    "status": {
+     "500": 1000
+    },
+    "errors": {},
+    "ok_2xx": 0.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 6.98,
+    "cpu_ms_per_req": 6.98
+   },
+   "register user country": {
+    "wall_s": 0.36,
+    "rps": 2833.5,
+    "success_rate": 1.0,
+    "mean_ms": 5.52,
+    "p50_ms": 4.62,
+    "p95_ms": 10.11,
+    "p99_ms": 15.31,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 3.01,
+    "cpu_ms_per_req": 3.01
+   },
+   "beat test count": {
+    "wall_s": 0.34,
+    "rps": 3004.9,
+    "success_rate": 1.0,
+    "mean_ms": 5.21,
+    "p50_ms": 4.5,
+    "p95_ms": 10.11,
+    "p99_ms": 12.95,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 2.76,
+    "cpu_ms_per_req": 2.76
+   },
+   "media office hours list": {
+    "wall_s": 1.679,
+    "rps": 598.0,
+    "success_rate": 1.0,
+    "mean_ms": 26.44,
+    "p50_ms": 25.31,
+    "p95_ms": 42.35,
+    "p99_ms": 52.7,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 11.17,
+    "cpu_ms_per_req": 11.17
+   },
+   "media office hours one": {
+    "wall_s": 1.365,
+    "rps": 736.4,
+    "success_rate": 1.0,
+    "mean_ms": 21.47,
+    "p50_ms": 20.5,
+    "p95_ms": 34.8,
+    "p99_ms": 40.67,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 9.23,
+    "cpu_ms_per_req": 9.23
+   },
+   "media salt mango tree list": {
+    "wall_s": 1.396,
+    "rps": 719.5,
+    "success_rate": 1.0,
+    "mean_ms": 22.02,
+    "p50_ms": 19.65,
+    "p95_ms": 38.08,
+    "p99_ms": 44.68,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 9.72,
+    "cpu_ms_per_req": 9.72
+   },
+   "interns manage status": {
+    "wall_s": 1.44,
+    "rps": 698.2,
+    "success_rate": 1.0,
+    "mean_ms": 22.7,
+    "p50_ms": 21.47,
+    "p95_ms": 36.13,
+    "p99_ms": 40.4,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 8.9,
+    "cpu_ms_per_req": 8.9
+   },
+   "interns manage team": {
+    "wall_s": 2.37,
+    "rps": 423.3,
+    "success_rate": 1.0,
+    "mean_ms": 37.54,
+    "p50_ms": 35.17,
+    "p95_ms": 55.36,
+    "p99_ms": 64.8,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 17.04,
+    "cpu_ms_per_req": 17.04
+   },
+   "interns leaderboard me": {
+    "wall_s": 1.963,
+    "rps": 511.0,
+    "success_rate": 1.0,
+    "mean_ms": 31.03,
+    "p50_ms": 29.33,
+    "p95_ms": 52.76,
+    "p99_ms": 60.1,
+    "status": {
+     "400": 1000
+    },
+    "errors": {},
+    "ok_2xx": 0.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 13.05,
+    "cpu_ms_per_req": 13.05
+   },
+   "interns manage list": {
+    "wall_s": 0.315,
+    "rps": 519.8,
+    "success_rate": 1.0,
+    "mean_ms": 29.42,
+    "p50_ms": 26.8,
+    "p95_ms": 51.28,
+    "p99_ms": 57.0,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 2.13,
+    "cpu_ms_per_req": 13.3125
+   },
+   "interns manage export": {
+    "wall_s": 0.291,
+    "rps": 563.3,
+    "success_rate": 1.0,
+    "mean_ms": 26.9,
+    "p50_ms": 26.64,
+    "p95_ms": 41.94,
+    "p99_ms": 48.4,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 1.86,
+    "cpu_ms_per_req": 11.625
+   },
+   "interns manage teams": {
+    "wall_s": 0.478,
+    "rps": 339.7,
+    "success_rate": 1.0,
+    "mean_ms": 45.26,
+    "p50_ms": 41.96,
+    "p95_ms": 68.21,
+    "p99_ms": 100.0,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 3.05,
+    "cpu_ms_per_req": 19.0625
+   },
+   "interns manage tasks": {
+    "wall_s": 0.326,
+    "rps": 499.9,
+    "success_rate": 1.0,
+    "mean_ms": 30.51,
+    "p50_ms": 30.27,
+    "p95_ms": 43.42,
+    "p99_ms": 46.43,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 2.14,
+    "cpu_ms_per_req": 13.375
+   },
+   "interns manage leave": {
+    "wall_s": 0.372,
+    "rps": 439.3,
+    "success_rate": 1.0,
+    "mean_ms": 33.81,
+    "p50_ms": 26.33,
+    "p95_ms": 87.82,
+    "p99_ms": 111.42,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 2.3,
+    "cpu_ms_per_req": 14.375
+   },
+   "interns missing timesheets": {
+    "wall_s": 0.266,
+    "rps": 618.7,
+    "success_rate": 1.0,
+    "mean_ms": 24.76,
+    "p50_ms": 21.54,
+    "p95_ms": 43.11,
+    "p99_ms": 48.56,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 1.72,
+    "cpu_ms_per_req": 10.75
+   },
+   "interns leaderboard": {
+    "wall_s": 0.314,
+    "rps": 521.1,
+    "success_rate": 1.0,
+    "mean_ms": 29.11,
+    "p50_ms": 28.16,
+    "p95_ms": 44.57,
+    "p99_ms": 63.15,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 2.04,
+    "cpu_ms_per_req": 12.75
+   },
+   "ig csv": {
+    "wall_s": 2.463,
+    "rps": 65.2,
+    "success_rate": 1.0,
+    "mean_ms": 238.24,
+    "p50_ms": 199.03,
+    "p95_ms": 497.53,
+    "p99_ms": 616.32,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 14.09,
+    "cpu_ms_per_req": 88.0625
+   },
+   "task csv": {
+    "wall_s": 3.034,
+    "rps": 52.9,
+    "success_rate": 1.0,
+    "mean_ms": 285.95,
+    "p50_ms": 230.93,
+    "p95_ms": 680.84,
+    "p99_ms": 846.71,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 18.01,
+    "cpu_ms_per_req": 112.5625
+   }
+  }
+ },
+ "rust": {
+  "idle_rss_mb": 35.2,
+  "peak_rss_mb": 67.7,
+  "total_wall_s": 4.025,
+  "scenarios": {
+   "profile rank": {
+    "wall_s": 0.285,
+    "rps": 3609.5,
+    "success_rate": 1.0,
+    "mean_ms": 4.35,
+    "p50_ms": 4.14,
+    "p95_ms": 5.23,
+    "p99_ms": 14.26,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.4,
+    "cpu_ms_per_req": 0.4
+   },
+   "profile share mine": {
+    "wall_s": 0.102,
+    "rps": 10495.5,
+    "success_rate": 1.0,
+    "mean_ms": 1.43,
+    "p50_ms": 1.39,
+    "p95_ms": 1.99,
+    "p99_ms": 2.66,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.16,
+    "cpu_ms_per_req": 0.16
+   },
+   "register user country": {
+    "wall_s": 0.021,
+    "rps": 67469.5,
+    "success_rate": 1.0,
+    "mean_ms": 0.18,
+    "p50_ms": 0.16,
+    "p95_ms": 0.36,
+    "p99_ms": 0.53,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.06,
+    "cpu_ms_per_req": 0.06
+   },
+   "beat test count": {
+    "wall_s": 0.033,
+    "rps": 39078.6,
+    "success_rate": 1.0,
+    "mean_ms": 0.34,
+    "p50_ms": 0.32,
+    "p95_ms": 0.55,
+    "p99_ms": 0.73,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.08,
+    "cpu_ms_per_req": 0.08
+   },
+   "media office hours list": {
+    "wall_s": 0.32,
+    "rps": 3197.4,
+    "success_rate": 1.0,
+    "mean_ms": 4.9,
+    "p50_ms": 4.66,
+    "p95_ms": 6.72,
+    "p99_ms": 10.67,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.47,
+    "cpu_ms_per_req": 0.47
+   },
+   "media office hours one": {
+    "wall_s": 0.134,
+    "rps": 7854.6,
+    "success_rate": 1.0,
+    "mean_ms": 1.96,
+    "p50_ms": 1.89,
+    "p95_ms": 2.71,
+    "p99_ms": 3.54,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.25,
+    "cpu_ms_per_req": 0.25
+   },
+   "media salt mango tree list": {
+    "wall_s": 0.251,
+    "rps": 4073.3,
+    "success_rate": 1.0,
+    "mean_ms": 3.82,
+    "p50_ms": 3.56,
+    "p95_ms": 5.9,
+    "p99_ms": 8.3,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.39,
+    "cpu_ms_per_req": 0.39
+   },
+   "interns manage status": {
+    "wall_s": 0.145,
+    "rps": 7215.7,
+    "success_rate": 1.0,
+    "mean_ms": 2.13,
+    "p50_ms": 2.06,
+    "p95_ms": 2.98,
+    "p99_ms": 3.52,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.23,
+    "cpu_ms_per_req": 0.23
+   },
+   "interns manage team": {
+    "wall_s": 0.278,
+    "rps": 3676.8,
+    "success_rate": 1.0,
+    "mean_ms": 4.25,
+    "p50_ms": 4.2,
+    "p95_ms": 5.68,
+    "p99_ms": 6.54,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.42,
+    "cpu_ms_per_req": 0.42
+   },
+   "interns leaderboard me": {
+    "wall_s": 0.171,
+    "rps": 6061.3,
+    "success_rate": 1.0,
+    "mean_ms": 2.55,
+    "p50_ms": 2.47,
+    "p95_ms": 3.46,
+    "p99_ms": 4.24,
+    "status": {
+     "400": 1000
+    },
+    "errors": {},
+    "ok_2xx": 0.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.24,
+    "cpu_ms_per_req": 0.24
+   },
+   "interns manage list": {
+    "wall_s": 0.034,
+    "rps": 5841.6,
+    "success_rate": 1.0,
+    "mean_ms": 2.21,
+    "p50_ms": 2.12,
+    "p95_ms": 3.3,
+    "p99_ms": 3.75,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.04,
+    "cpu_ms_per_req": 0.25
+   },
+   "interns manage export": {
+    "wall_s": 0.044,
+    "rps": 4210.9,
+    "success_rate": 1.0,
+    "mean_ms": 3.19,
+    "p50_ms": 3.07,
+    "p95_ms": 4.91,
+    "p99_ms": 6.02,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.07,
+    "cpu_ms_per_req": 0.4375
+   },
+   "interns manage teams": {
+    "wall_s": 0.077,
+    "rps": 2259.5,
+    "success_rate": 1.0,
+    "mean_ms": 6.41,
+    "p50_ms": 6.31,
+    "p95_ms": 8.59,
+    "p99_ms": 9.69,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.09,
+    "cpu_ms_per_req": 0.5625
+   },
+   "interns manage tasks": {
+    "wall_s": 0.035,
+    "rps": 5581.2,
+    "success_rate": 1.0,
+    "mean_ms": 2.36,
+    "p50_ms": 2.15,
+    "p95_ms": 3.67,
+    "p99_ms": 4.84,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.05,
+    "cpu_ms_per_req": 0.3125
+   },
+   "interns manage leave": {
+    "wall_s": 0.035,
+    "rps": 5610.7,
+    "success_rate": 1.0,
+    "mean_ms": 2.32,
+    "p50_ms": 2.2,
+    "p95_ms": 3.5,
+    "p99_ms": 4.43,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.03,
+    "cpu_ms_per_req": 0.1875
+   },
+   "interns missing timesheets": {
+    "wall_s": 0.033,
+    "rps": 6106.4,
+    "success_rate": 1.0,
+    "mean_ms": 2.2,
+    "p50_ms": 2.08,
+    "p95_ms": 3.46,
+    "p99_ms": 4.02,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.04,
+    "cpu_ms_per_req": 0.25
+   },
+   "interns leaderboard": {
+    "wall_s": 0.039,
+    "rps": 4913.4,
+    "success_rate": 1.0,
+    "mean_ms": 2.7,
+    "p50_ms": 2.53,
+    "p95_ms": 4.2,
+    "p99_ms": 5.04,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.05,
+    "cpu_ms_per_req": 0.3125
+   },
+   "ig csv": {
+    "wall_s": 0.889,
+    "rps": 181.2,
+    "success_rate": 1.0,
+    "mean_ms": 85.29,
+    "p50_ms": 84.24,
+    "p95_ms": 108.51,
+    "p99_ms": 115.59,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 1.06,
+    "cpu_ms_per_req": 6.625
+   },
+   "task csv": {
+    "wall_s": 1.099,
+    "rps": 146.7,
+    "success_rate": 1.0,
+    "mean_ms": 105.09,
+    "p50_ms": 105.35,
+    "p95_ms": 142.75,
+    "p99_ms": 154.09,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.58,
+    "cpu_ms_per_req": 3.625
+   }
+  }
+ }
+}

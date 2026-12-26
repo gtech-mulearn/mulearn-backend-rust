@@ -143,6 +143,9 @@ Measured on 2026-12-26 with `scripts/bench_wave1.sh` and three GET workloads on 
 | Build | Django | Rust | Geometric mean gain (77 routes) | Memory, Django → Rust (idle / peak) |
 |---|---|---|---|---|
 | release | 126.6 s | 13.9 s | ×10.4 (4a ×9.0, 4b ×14.3, 4c and 4d ×7.1) | 1,332 / 2,016 → 55 / 90 MB |
+| PGO (trained on waves 0 to 4) | 125.2 s | 12.6 s | ×11.5 (4a ×10.5, 4b ×15.6, 4c and 4d ×7.9) | 1,329 / 2,016 → 38 / 68 MB |
+
+The PGO build (`scripts/pgo_build.sh`, now with a second training run on the wave 4 mixes) takes 10% less time than the release build in total, ×1.12 per route as a geometric mean, and 26% less CPU per request (46 against 62 ms summed over the routes). Four routes lost 2 to 8% against the release build: the media office-hours and salt-mango-tree lists, the project detail and the mentor activity page.
 
 Where the time goes:
 - **The largest gains** are the public company job list (×102) and company page (×62): Rust keeps both 60 seconds per company ([ADR 0016](../adr/0016-sixty-second-freshness.md)), where Django ran 5 to 17 queries a request and 4 more per job. Then come the skill dropdown (×54), the career lab hiring CSV (×50), the all-jobs list (×29) and the project, category and channel lists (×16–24).
