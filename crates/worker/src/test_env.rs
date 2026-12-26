@@ -1,14 +1,14 @@
 //! The local services the worker's tests use, shared by the unit tests and
 //! the binary test (`tests/binary.rs` includes this file).
 //!
-//! Redis is the bench one, database 7 only; MySQL is `mu_test` (or
+//! Redis is the bench one, database 14 only (the API tests use 7); MySQL is `mu_test` (or
 //! `MULEARN_RS_TEST_DB`). Every outside service the settings name is
 //! replaced by a dead local address, so no test can reach a real one.
 
 use std::collections::HashMap;
 
 /// The broker of every worker test.
-pub const REDIS: &str = "redis://127.0.0.1:6390/7";
+pub const REDIS: &str = "redis://127.0.0.1:6390/14";
 
 /// What tests set over the env file.
 pub fn overrides() -> Vec<(&'static str, String)> {
@@ -33,6 +33,7 @@ pub fn overrides() -> Vec<(&'static str, String)> {
         ("MULEARN_RS_RAZORPAY_BASE_URL", dead),
         ("PROTECTED_API_KEY", ""),
         ("BACKEND_API_KEY", ""),
+        ("AUTH_DOMAIN", dead),
     ]
     .into_iter()
     .map(|(k, v)| (k, v.to_owned()))

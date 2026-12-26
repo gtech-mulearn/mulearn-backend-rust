@@ -1,4 +1,4 @@
-//! Pipeline tests of [`super`] on Redis 6390/7 and `mu_test`: delivery,
+//! Pipeline tests of [`super`] on Redis 6390/14 and `mu_test`: delivery,
 //! redelivery, held etas, refusals, retries, deadlines, panics, exclusive
 //! jobs and the drain.
 
@@ -281,7 +281,7 @@ async fn handlers_queue_follow_up_work_now_or_later() {
 /// `Celery("worker_test", broker=BROKER).send_task("worker_test.echo",
 /// args=[MARKER, {"n": 1, "s": "é"}, [1, 2]], kwargs={"flag": True},
 /// queue=QUEUE, countdown=COUNTDOWN)`, called as
-/// `script --broker redis://127.0.0.1:6390/7 --queue Q --marker M
+/// `script --broker redis://127.0.0.1:6390/14 --queue Q --marker M
 /// [--countdown S]`, and prints the task id. Run with `--ignored`.
 #[tokio::test]
 #[ignore = "needs MULEARN_RS_CELERY_SEND, a script that sends with Celery itself"]

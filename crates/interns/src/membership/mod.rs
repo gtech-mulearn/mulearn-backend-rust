@@ -25,6 +25,7 @@ mod onboard;
 mod reassign;
 mod rows;
 mod team;
+pub mod tenure;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,6 +52,9 @@ pub enum ActorRole {
     Admin,
     /// An Intern Lead.
     Lead,
+    /// A scheduled job (`InternActorRole.SYSTEM`), acting as the system
+    /// user (W4-INT-5).
+    System,
 }
 
 impl ActorRole {
@@ -58,11 +62,13 @@ impl ActorRole {
     ///
     /// ```
     /// assert_eq!(interns::membership::ActorRole::Lead.as_str(), "LEAD");
+    /// assert_eq!(interns::membership::ActorRole::System.as_str(), "SYSTEM");
     /// ```
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Admin => "ADMIN",
             Self::Lead => "LEAD",
+            Self::System => "SYSTEM",
         }
     }
 }

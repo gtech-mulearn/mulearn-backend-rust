@@ -26,7 +26,7 @@ Wave 2 ports it in three parts plus that library. This page lists what is served
 
 Wave 2's producers (IG lead and mentor grants, IG request decisions, IG task review, impact projects) write Django's two plain kinds:
 
-- **Personal rows** (Django's `NotificationUtils.insert_notification`): `Outbox::personal` writes one note to each distinct recipient. The rows have type `LEGACY` and category `SYSTEM`, and the link goes into both `url` and `redirect_url`. They are never pushed. `Outbox::commit` commits the producer's transaction and then drops each recipient's badge cache (`:1:notif:unread:<id>`), as Django's `on_commit` does.
+- **Personal rows** (Django's `NotificationUtils.insert_notification`): `Outbox::personal` writes one note to each distinct recipient, and `Outbox::personal_each` one note of its own to each recipient (the worker's expiry jobs name each posting or tier), in one `INSERT` per batch. The rows have type `LEGACY` and category `SYSTEM`, and the link goes into both `url` and `redirect_url`. They are never pushed. `Outbox::commit` commits the producer's transaction and then drops each recipient's badge cache (`:1:notif:unread:<id>`), as Django's `on_commit` does.
 - **Announcements** (Django's `BroadcastUtils.create_broadcast`): `broadcast` writes one `broadcast_notification` row. `Broadcast::plain` gives Django's defaults: category `SYSTEM`, the writer as actor, shown for 7 days. The team routes write through the same function.
 
 How this differs from Django:

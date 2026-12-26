@@ -1,10 +1,12 @@
-//! Loading what the rules read for one user ([`Facts`]) and the rules
-//! themselves: at most five queries per evaluation, whatever the number of
-//! rules, each only when an active rule reads it (Django queried the
-//! aggregate tables once per distinct condition).
+//! Loading what the rules read for one user or a batch of users ([`Facts`])
+//! and the rules themselves: at most five queries per evaluation, whatever
+//! the number of rules or users, each only when an active rule reads it
+//! (Django queried the aggregate tables once per distinct condition and
+//! user).
 
 use std::collections::HashMap;
 
+use platform::sql::fetch_in;
 use sqlx::MySqlConnection;
 
 use crate::engine::{Facts, Rule};
@@ -81,37 +83,69 @@ impl Needs {
     }
 }
 
-/// A user's (key, value) rows of one aggregate table.
-async fn pairs(conn: &mut MySqlConnection, sql: &'static str, user: &str) -> sqlx::Result<HashMap<String, i64>> {
-    let rows: Vec<(String, Option<i64>)> = sqlx::query_as(sql).bind(user).fetch_all(conn).await?;
-    Ok(rows.into_iter().map(|(k, v)| (k, v.unwrap_or(0))).collect())
+/// The (user, key, value) rows of one aggregate table for `users`, by user.
+async fn pairs(
+    conn: &mut MySqlConnection,
+    sql: &'static str,
+    users: &[&str],
+    all: &mut HashMap<String, Facts>,
+    field: fn(&mut Facts) -> &mut HashMap<String, i64>,
+) -> sqlx::Result<()> {
+    let rows: Vec<(String, String, Option<i64>)> = fetch_in(conn, sql, &[], users).await?;
+    for (user, key, value) in rows {
+        if let Some(facts) = all.get_mut(&user) {
+            field(facts).insert(key, value.unwrap_or(0));
+        }
+    }
+    Ok(())
 }
+
+/// One group of a user's approved logs: user, hashtag, event, whether the
+/// task is gone, and how many.
+type LogRow = (String, Option<String>, Option<String>, bool, i64);
 
 /// What `user` has done, as far as `needs` asks.
 ///
 /// # Errors
 /// A failed query.
 pub async fn load(conn: &mut MySqlConnection, user: &str, needs: &Needs) -> sqlx::Result<Facts> {
-    let mut facts = Facts::default();
+    Ok(load_many(conn, &[user], needs).await?.remove(user).unwrap_or_default())
+}
+
+/// [`load`] for many users at once, by user id: still at most five
+/// queries, each over the whole set (the bulk check's batches).
+///
+/// # Errors
+/// A failed query.
+pub async fn load_many(
+    conn: &mut MySqlConnection,
+    users: &[&str],
+    needs: &Needs,
+) -> sqlx::Result<HashMap<String, Facts>> {
+    let mut all: HashMap<String, Facts> = users.iter().map(|u| ((*u).to_owned(), Facts::default())).collect();
     if needs.wallet {
-        let karma: Option<i64> = sqlx::query_scalar("SELECT karma FROM wallet WHERE user_id = ? LIMIT 1")
-            .bind(user)
-            .fetch_optional(&mut *conn)
-            .await?;
-        facts.karma = karma.unwrap_or(0);
+        let rows: Vec<(String, Option<i64>)> =
+            fetch_in(&mut *conn, "SELECT user_id, karma FROM wallet WHERE user_id IN ({ids})", &[], users).await?;
+        for (user, karma) in rows {
+            if let Some(facts) = all.get_mut(&user) {
+                facts.karma = karma.unwrap_or(0);
+            }
+        }
     }
     if needs.logs {
         // A log whose task is gone counts towards the total only, as Django's
         // inner join left it out of the summary.
-        let rows: Vec<(Option<String>, Option<String>, bool, i64)> = sqlx::query_as(
-            "SELECT t.hashtag, t.event, t.id IS NULL, COUNT(*) FROM karma_activity_log k
+        let rows: Vec<LogRow> = fetch_in(
+            &mut *conn,
+            "SELECT k.user_id, t.hashtag, t.event, t.id IS NULL, COUNT(*) FROM karma_activity_log k
              LEFT JOIN task_list t ON t.id = k.task_id
-             WHERE k.user_id = ? AND k.appraiser_approved = 1 GROUP BY 1, 2, 3",
+             WHERE k.appraiser_approved = 1 AND k.user_id IN ({ids}) GROUP BY 1, 2, 3, 4",
+            &[],
+            users,
         )
-        .bind(user)
-        .fetch_all(&mut *conn)
         .await?;
-        for (hashtag, event, orphan, n) in rows {
+        for (user, hashtag, event, orphan, n) in rows {
+            let Some(facts) = all.get_mut(&user) else { continue };
             if orphan {
                 facts.orphans += n;
             } else {
@@ -120,15 +154,16 @@ pub async fn load(conn: &mut MySqlConnection, user: &str, needs: &Needs) -> sqlx
         }
     }
     if needs.ig_karma {
-        facts.ig_karma = pairs(conn, "SELECT ig_id, total_karma FROM user_ig_karma WHERE user_id = ?", user).await?;
+        let sql = "SELECT user_id, ig_id, total_karma FROM user_ig_karma WHERE user_id IN ({ids})";
+        pairs(conn, sql, users, &mut all, |f| &mut f.ig_karma).await?;
     }
     if needs.skills {
-        let sql = "SELECT skill_id, completed_task_count FROM user_skill_progress WHERE user_id = ?";
-        facts.skills = pairs(conn, sql, user).await?;
+        let sql = "SELECT user_id, skill_id, completed_task_count FROM user_skill_progress WHERE user_id IN ({ids})";
+        pairs(conn, sql, users, &mut all, |f| &mut f.skills).await?;
     }
     if needs.streaks {
-        facts.streaks =
-            pairs(conn, "SELECT streak_type, current_streak FROM user_streak WHERE user_id = ?", user).await?;
+        let sql = "SELECT user_id, streak_type, current_streak FROM user_streak WHERE user_id IN ({ids})";
+        pairs(conn, sql, users, &mut all, |f| &mut f.streaks).await?;
     }
-    Ok(facts)
+    Ok(all)
 }

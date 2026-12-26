@@ -33,6 +33,7 @@ pub mod facts;
 pub mod holders;
 pub mod issue;
 pub mod rules;
+pub mod sync;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;

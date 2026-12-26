@@ -35,6 +35,12 @@ pub struct WorkerSettings {
     /// Whether this instance competes for the scheduler's leader lock
     /// (`MULEARN_RS_WORKER_SCHEDULER`, default true).
     pub scheduler: bool,
+    /// The scheduled jobs this instance's scheduler starts, by task name
+    /// (`MULEARN_RS_WORKER_SCHEDULE`, a comma list, default none): a job
+    /// moves from Celery beat by leaving `CELERY_BEAT_SCHEDULE` and joining
+    /// this list in the same deploy. The worker refuses to start when a
+    /// name is not one of its scheduled jobs.
+    pub schedule: Vec<String>,
 }
 
 impl WorkerSettings {
@@ -71,8 +77,20 @@ impl WorkerSettings {
             concurrency: v.parse_or::<usize>("MULEARN_RS_WORKER_CONCURRENCY", 4)?.max(1),
             drain: Duration::from_secs(v.parse_or("MULEARN_RS_WORKER_DRAIN_SECS", 25)?),
             scheduler: v.decouple_bool("MULEARN_RS_WORKER_SCHEDULER", true)?,
+            schedule: names(&v.var_or("MULEARN_RS_WORKER_SCHEDULE", "")),
         })
     }
+}
+
+/// The names of a comma list, trimmed, empty items left out.
+///
+/// ```
+/// use platform::config::worker::names;
+/// assert_eq!(names(" a.b , ,c "), ["a.b", "c"]);
+/// assert!(names("").is_empty() && names(" , ").is_empty());
+/// ```
+pub fn names(list: &str) -> Vec<String> {
+    list.split(',').map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned).collect()
 }
 
 /// Whether `value` can name a worker or a queue: it becomes part of Redis
@@ -105,6 +123,7 @@ mod tests {
         assert_eq!(w.addr, SocketAddr::from(([127, 0, 0, 1], 9201)));
         assert_eq!((w.name.as_str(), w.queue.as_str()), ("main", RUST_QUEUE));
         assert_eq!((w.concurrency, w.drain, w.scheduler), (4, Duration::from_secs(25), true));
+        assert!(w.schedule.is_empty(), "no scheduled job moves until it is named");
     }
 
     #[test]
@@ -116,8 +135,10 @@ mod tests {
             ("MULEARN_RS_WORKER_CONCURRENCY", "0"),
             ("MULEARN_RS_WORKER_DRAIN_SECS", "3"),
             ("MULEARN_RS_WORKER_SCHEDULER", "false"),
+            ("MULEARN_RS_WORKER_SCHEDULE", "mu_celery.a.b, mu_celery.c.d"),
         ])
         .unwrap();
+        assert_eq!(w.schedule, ["mu_celery.a.b", "mu_celery.c.d"]);
         assert_eq!(w.addr, SocketAddr::from(([0, 0, 0, 0], 9000)));
         assert_eq!((w.name.as_str(), w.queue.as_str()), ("pod1", "test-q"));
         assert_eq!(

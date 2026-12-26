@@ -106,6 +106,18 @@ impl Outbox {
         self.written.personal(conn, recipients, note).await
     }
 
+    /// A plain personal row per pair ([`write::Outbox::personal_each`]).
+    ///
+    /// # Errors
+    /// The write fails.
+    pub async fn personal_each(
+        &mut self,
+        conn: &mut MySqlConnection,
+        notes: &[(&str, Note<'_>)],
+    ) -> sqlx::Result<usize> {
+        self.written.personal_each(conn, notes).await
+    }
+
     /// Writes one typed notification.
     ///
     /// # Errors

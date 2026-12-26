@@ -62,6 +62,7 @@ The achievements module owns the achievement catalog, the rules that make a lear
 | W2-IGA-68 | `issue-vc/` locks the holder's row first (ADR 0017); a suspended holder gets "User not found". |
 | W2-IGA-69 | `bulk-claim/` queues each bound's date part. Django queued the text as sent, so a bound with a time passed the check and then failed in the job, which reads plain dates. |
 | W2-IGA-71 | `bulk-claim/` reads JSON and URL-encoded forms only; any other body type, multipart included, answers 415 with DRF's "Unsupported media type" text. Django read multipart too, and answered "An unexpected error occurred." to other types. No caller sends either: the scheduler service sends its jobs' payloads as JSON, and the dashboard only names the path. |
+| W5-CEL-3 | The job has a Rust handler (`mulearn-worker`, through `sync.rs`), served once the task's route moves to the Rust worker: at most 31 days a run, one run at a time, a fixed number of queries per 200 users. The route itself is unchanged. See [worker](../worker/README.md#scheduled-jobs). |
 | — | Manual issue of an unknown achievement answers "Achievement not found"; Django answered "Achievement already issued or failed". |
 
 ## Open items

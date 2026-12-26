@@ -1,4 +1,4 @@
-//! Tests of [`super`] on Redis 6390/7 and `mu_test`: one leader, one run
+//! Tests of [`super`] on Redis 6390/14 and `mu_test`: one leader, one run
 //! per slot across instances, the daily catch-up and seeding.
 
 use std::sync::Arc;

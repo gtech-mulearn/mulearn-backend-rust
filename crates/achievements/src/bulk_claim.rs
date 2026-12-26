@@ -2,7 +2,8 @@
 //! `BulkClaimTaskAchievementAPIView`. A service holding the backend key
 //! (`Api-Key` header, `BACKEND_API_KEY`) queues the Celery job that checks
 //! and issues every achievement for the users active in a date range
-//! (`bulk_check_and_issue_achievements`, run by Django's workers).
+//! (`bulk_check_and_issue_achievements`, run by Django's workers until its
+//! route moves to the Rust worker, which runs it with [`crate::sync`]).
 //!
 //! `date_from` and `date_to` default to yesterday (UTC, as Django's server
 //! clock). Each is read as Python's `datetime.fromisoformat`; the job gets
@@ -32,6 +33,10 @@ pub const KEY_HEADER: &str = "Api-Key";
 pub const SCHEDULED: &str = "Bulk sync job scheduled successfully.";
 /// `date_from` after `date_to`.
 pub const BAD_RANGE: &str = "Invalid date range: date_from cannot be after date_to.";
+/// A range longer than [`MAX_DAYS`], which the Rust job refuses (W5-CEL-3).
+pub const TOO_LONG: &str = "Invalid date range: at most 31 days at a time.";
+/// The longest range one job checks, both ends counted.
+pub const MAX_DAYS: i64 = 31;
 /// A date Python cannot read.
 pub const BAD_DATE: &str = "Invalid date format. Use ISO format (YYYY-MM-DD).";
 /// Anything else (a body that is not an object, a date that is not text, the
@@ -150,6 +155,29 @@ pub fn range(body: &Body, yesterday: NaiveDate) -> Result<(NaiveDate, NaiveDate)
     Ok((from, to))
 }
 
+/// Refuses a range the Rust job does not take: `from` after `to`, or more
+/// than [`MAX_DAYS`] days (W5-CEL-3).
+///
+/// ```
+/// use achievements::bulk_claim::{BAD_RANGE, TOO_LONG, span};
+/// let d = |m, n| chrono::NaiveDate::from_ymd_opt(2026, m, n).unwrap();
+/// assert_eq!((span(d(1, 1), d(1, 31)), span(d(1, 5), d(1, 5))), (Ok(()), Ok(())));
+/// assert_eq!(span(d(1, 1), d(2, 1)), Err(TOO_LONG));
+/// assert_eq!(span(d(1, 2), d(1, 1)), Err(BAD_RANGE));
+/// ```
+///
+/// # Errors
+/// [`BAD_RANGE`] or [`TOO_LONG`].
+pub fn span(from: NaiveDate, to: NaiveDate) -> Result<(), &'static str> {
+    if from > to {
+        return Err(BAD_RANGE);
+    }
+    if (to - from).num_days() >= MAX_DAYS {
+        return Err(TOO_LONG);
+    }
+    Ok(())
+}
+
 /// The job for `from..=to`, with Django's keyword arguments.
 ///
 /// ```
@@ -222,6 +250,11 @@ mod tests {
             Err(RangeError::Refused(BAD_RANGE))
         );
         assert_eq!(range(&body(json!({"date_from": ""})), day(24)), Err(RangeError::Refused(BAD_DATE)));
+        let nov = |d| NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
+        let jan = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        assert_eq!(range(&body(json!({"date_from": "2026-01-01"})), day(24)), Ok((jan, day(24))), "any range");
+        assert_eq!((span(nov(23), day(24)), span(nov(24), day(24))), (Err(TOO_LONG), Ok(())));
+        assert_eq!(span(day(24), nov(24)), Err(BAD_RANGE));
         assert_eq!(range(&body(json!({"date_to": null})), day(24)), Err(RangeError::Unexpected));
     }
 

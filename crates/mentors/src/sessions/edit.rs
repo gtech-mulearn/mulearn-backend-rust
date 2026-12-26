@@ -278,8 +278,8 @@ pub fn minutes(starts_at: NaiveDateTime, ends_at: NaiveDateTime) -> Option<i64> 
 }
 
 /// Marks session `id` COMPLETED by `actor` and its MENTOR rows ATTENDED with
-/// the session's whole minutes: the manual route's write, for the status
-/// job to reuse. The caller holds the session row lock.
+/// the session's whole minutes: the manual route's write. The caller holds
+/// the session row lock.
 ///
 /// # Errors
 /// A failed write.
@@ -290,21 +290,48 @@ pub async fn complete_session(
     actor: &str,
     now: NaiveDateTime,
 ) -> sqlx::Result<()> {
-    sqlx::query("UPDATE mentorship_session SET status = 'COMPLETED', updated_by = ?, updated_at = ? WHERE id = ?")
-        .bind(actor)
-        .bind(now)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query(
-        "UPDATE mentorship_session_user_link SET attendance_status = 'ATTENDED', contributed_minutes = ? \
-         WHERE session_id = ? AND participant_role = 'MENTOR'",
-    )
-    .bind(minutes(span.0, span.1))
-    .bind(id)
-    .execute(conn)
-    .await?;
-    Ok(())
+    complete_sessions(conn, &[(id, span)], Some(actor), now).await
+}
+
+/// [`complete_session`] for many sessions, in two statements whatever their
+/// number: the status job's write too (Django's
+/// `transition_mentorship_session_statuses`). With no `actor` each session
+/// keeps its `updated_by`, as the job saved only `status` and `updated_at`.
+/// The caller holds the session rows' locks.
+///
+/// # Errors
+/// A failed write.
+pub async fn complete_sessions(
+    conn: &mut MySqlConnection,
+    sessions: &[(&str, (NaiveDateTime, NaiveDateTime))],
+    actor: Option<&str>,
+    now: NaiveDateTime,
+) -> sqlx::Result<()> {
+    if sessions.is_empty() {
+        return Ok(());
+    }
+    let ids = || sessions.iter().map(|(id, _)| Arg::Str((*id).to_owned()));
+    let mut args = vec![Arg::MaybeStr(actor.map(str::to_owned)), Arg::Time(now)];
+    args.extend(ids());
+    let sql = format!(
+        "UPDATE mentorship_session SET status = 'COMPLETED', updated_by = COALESCE(?, updated_by), updated_at = ? \
+         WHERE id IN ({})",
+        platform::sql::marks(sessions.len())
+    );
+    execute(&mut *conn, sql, args).await?;
+    let mut args = Vec::with_capacity(sessions.len() * 3);
+    for (id, (starts, ends)) in sessions {
+        args.push(Arg::Str((*id).to_owned()));
+        args.push(minutes(*starts, *ends).map_or(Arg::MaybeStr(None), Arg::Int));
+    }
+    args.extend(ids());
+    let sql = format!(
+        "UPDATE mentorship_session_user_link SET attendance_status = 'ATTENDED', contributed_minutes = CASE session_id \
+         {} END WHERE participant_role = 'MENTOR' AND session_id IN ({})",
+        vec!["WHEN ? THEN ?"; sessions.len()].join(" "),
+        platform::sql::marks(sessions.len())
+    );
+    execute(conn, sql, args).await.map(drop)
 }
 
 /// POST `session/complete/{id}/`.

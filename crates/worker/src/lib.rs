@@ -12,12 +12,13 @@
 //! | delayed work | [`due`] | `countdown`, `eta` and `self.retry` held in memory (W5-CEL-7, -8) |
 //! | list operations | [`queue`] | kombu's Redis transport |
 //! | scheduler | [`schedule`], [`scheduler`], [`lock`] | `celery beat` (W5-CEL-12, -20) |
-//! | operations | [`ops`], [`stop`], [`run`] | none: probes, metrics, graceful stop |
+//! | operations | [`ops`], [`stop`], [`run`], [`cli`] | none: probes, metrics, graceful stop, one run by hand |
 //!
 //! The design is [ADR 0036](../../../docs/adr/0036-rust-worker-at-least-once-due-entries-leader.md);
 //! moving a task from Python is in `docs/modules/worker/README.md`.
 #![forbid(unsafe_code)]
 
+pub mod cli;
 pub mod consumer;
 pub mod due;
 pub mod jobs;

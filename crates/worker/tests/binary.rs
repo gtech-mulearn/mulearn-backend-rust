@@ -1,7 +1,8 @@
-//! The `mulearn-worker` binary end to end on Redis 6390/7 and `mu_test`: it
+//! The `mulearn-worker` binary end to end on Redis 6390/14 and `mu_test`: it
 //! starts from the settings, answers its probes, drops a message it does not
 //! serve while logging only the task's id and name (W5-CEL-1), counts it in
-//! `/metrics`, and stops cleanly on SIGTERM.
+//! `/metrics`, and stops cleanly on SIGTERM; it refuses an unknown scheduled
+//! job and runs one job by hand.
 
 #[path = "../src/test_env.rs"]
 mod test_env;
@@ -80,4 +81,32 @@ async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
         "{text}"
     );
     assert!(!text.contains("bin-secret"), "{text}");
+}
+
+/// Runs the binary with `args` and `env` to its end: success and output.
+fn finish(args: &[&str], env: &[(&str, &str)]) -> (bool, String) {
+    let env_file = std::env::var("MULEARN_RS_TEST_ENV_FILE").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mulearn-worker"))
+        .args(args)
+        .env("MULEARN_RS_ENV_FILE", &env_file)
+        .envs(test_env::overrides())
+        .envs(env.iter().copied())
+        .env("MULEARN_RS_WORKER_ADDR", "127.0.0.1:0")
+        .env_remove("MULEARN_RS_LOG_FORMAT")
+        .output()
+        .unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    (output.status.success(), text)
+}
+
+#[test]
+fn the_binary_refuses_an_unknown_scheduled_job_and_runs_one_job_by_hand() {
+    let Some(_vars) = test_env::vars() else { return };
+    let (ok, text) = finish(&[], &[("MULEARN_RS_WORKER_SCHEDULE", "mu_celery.nope")]);
+    assert!(!ok && text.contains("mu_celery.nope is not a scheduled job"), "{text}");
+    let job = "mu_celery.event_cron.transition_event_statuses_task";
+    let (ok, text) = finish(&["run", job, "--dry-run"], &[]);
+    assert!(ok && text.contains(&format!("{job} (dry run, rolled back): completed=")), "{text}");
+    let (ok, text) = finish(&["run", job, "--wet"], &[]);
+    assert!(!ok && text.contains("usage: mulearn-worker [run <job> [--dry-run]]"), "{text}");
 }

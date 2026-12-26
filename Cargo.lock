@@ -4031,14 +4031,19 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 name = "worker"
 version = "0.1.0"
 dependencies = [
+ "achievements",
  "anyhow",
  "axum",
  "base64 0.22.1",
  "chrono",
  "dotenvy",
+ "events",
  "http-body-util",
+ "interns",
+ "mentors",
  "metrics",
  "metrics-exporter-prometheus",
+ "notify",
  "platform",
  "proptest",
  "redis",

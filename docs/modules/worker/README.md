@@ -12,7 +12,8 @@ The crate is `crates/worker`: a library with every piece, and the binary `mulear
 | due entries | `due.rs`, `queue.rs` | Delayed work (eta, countdown, retries) as a Redis sorted set, moved back when due. |
 | scheduler | `schedule.rs`, `scheduler.rs`, `lock.rs` | UTC crontab entries, one leader, one run per slot. |
 | operations | `ops.rs`, `stop.rs`, `run.rs` | `/healthz`, `/readyz`, `/metrics`; graceful stop; wiring. |
-| the jobs | `jobs.rs` | The registry and schedule production serves. Empty in the scaffold; each job lane adds its own. |
+| the jobs | `jobs.rs`, `jobs/` | The registry, the scheduled jobs and the switch that enables them ([below](#scheduled-jobs)). |
+| command line | `cli.rs` | `mulearn-worker run <job> [--dry-run]`. |
 
 ## Message contract
 
@@ -68,11 +69,49 @@ Entries are UTC crontabs: every N minutes (N divides 60), hourly at a minute, da
 - A missed **daily** slot (a deploy, every instance down) runs once at the next start, however many were missed. A job's very first start only records the current slot. Minute and hourly slots run only within half a period of their time; older ones are recorded without running.
 - `MULEARN_RS_WORKER_SCHEDULER=false` keeps an instance out of the competition.
 
+## Scheduled jobs
+
+`jobs::plans()` lists the scheduled jobs with Django's crontab, in UTC. The worker serves all of them, but its scheduler starts only those named in `MULEARN_RS_WORKER_SCHEDULE`, a comma list of task names, empty by default. An unknown or repeated name stops the start. A job moves when it leaves Django's `CELERY_BEAT_SCHEDULE` and joins the list, in the same deploy.
+
+`mulearn-worker run <job> [--dry-run]` runs one scheduled job once, prints what it changed and exits. A dry run does the same work in one transaction and rolls it back, so only the counts are kept; the two authserver jobs have no dry run. An exclusive job takes its lock first and refuses while another run holds it.
+
+Each database job runs in one transaction: its changes, the notifications it writes and the role syncs it records commit together (W5-CEL-19). Jobs that act as the system user need `SYSTEM_ADMIN_ID` naming an account, and fail without one when they have work. Nine of these jobs never ran in Django (W5-CEL-5): their first run applies every change, but writes a notification only for a row whose deadline passed in the last 48 hours, and counts the others as `quiet`. Every run logs its counts.
+
+| Task (`mu_celery.…`) | UTC | What it does | Fixes |
+|---|---|---|---|
+| `org_aggregates_cron.refresh_org_aggregates` | every 15 min, exclusive | each organization's karma total and verified member count, in one statement, changed rows only | W5-CEL-12 |
+| `learning_circle_aggregates_cron.refresh_learning_circle_aggregates` | every 15 min, exclusive | each circle's karma (approved karma of accepted members on its IG's tasks) and rank, in one statement | W5-CEL-12, -13, -14 |
+| `alumni_cron.update_alumni_status_cron` | 00:15 | college links past their graduation year become alumni, later ones students again | |
+| `intern_cron.intern_daily_status_cron` | 00:05 | ON_LEAVE on an approved leave day, the earlier status back after | W4-INT-7, -20, W5-CEL-5 |
+| `intern_cron.intern_task_deadline_cron` | 00:10 | an open task past its deadline becomes OVERDUE | W4-INT-27, W5-CEL-5 |
+| `intern_cron.intern_tenure_end_cron` | 18:30 | an ended tenure becomes INACTIVE, once per end date; the team's leads and the Admins are told | W4-INT-5, -7, W5-CEL-5 |
+| `intern_cron.intern_monthly_review_window_cron` | 18:35 | the review window's first-day and last-day notices | W4-INT-7, W5-CEL-5 |
+| `mentor_tasks.transition_mentorship_session_statuses` | every 15 min | an ended SCHEDULED session becomes COMPLETED, its mentors ATTENDED with the minutes | W5-CEL-5 |
+| `mentor_tasks.expire_stale_applications` | 00:20 | an expired pending nomination becomes REJECTED; the applicant is told | W5-CEL-5, -19 |
+| `mentor_tasks.expire_stale_grants` | 00:25 | an expired grant revokes its application as the revoke route does; the mentor is told | W4-MEN-25, W5-CEL-5, -19 |
+| `company_tasks.expire_stale_jobs` | 00:30 | an Active posting past its expiry becomes Expired; its author is told | W5-CEL-5, -19 |
+| `event_cron.transition_event_statuses_task` | 00:35 | an ended event becomes completed, a started one ongoing | W5-CEL-5 |
+| `push_tasks.purge_push_logs` | 01:40 | push delivery logs older than 90 days, 5000 rows a statement | |
+| `auth_token_cleanup_cron.clear_expired_auth_tokens` | hourly at :50 | asks authserver to delete expired OAuth tokens, 1000 a call, at most 10 calls | W5-CEL-17 |
+| `auth_session_tasks.retry_pending_session_revocations` | every 15 min | tries the 200 oldest pending "sign out everywhere" calls again | W5-CEL-17 |
+
+The intern jobs compare with today's date in India. The authserver jobs (from the `feat/futuremug-sso` branch) need `AUTH_DOMAIN` and `PROTECTED_API_KEY`; keep them out of the list until that branch and authserver's internal API are live (Q8).
+
+`achievement_tasks.bulk_check_and_issue_achievements` is served but not scheduled: `bulk-claim/` queues it. It checks and issues every achievement for the users with approved karma in a date range, 200 users per transaction, through `achievements::sync` (W5-CEL-3). It moves with its route.
+
+Not ported:
+
+- `refresh_leaderboards`: Rust serves `leaderboard/*` from its own snapshot (ADR 0006); retire it when production routes those paths to Rust.
+- The three achievement crons: never scheduled (their beat entries sit inside a string literal).
+- `process_achievement_event` and its `emit_*` producers: nothing calls them (Q13).
+- `issue_vc_async`: no producer; users issue credentials themselves.
+- `beat_test_counter`: a temporary probe; ADR 0027 keeps `public/beat-test-count/` on Django until the scheduled jobs move.
+
 ## Adding a handler or a schedule entry
 
 1. Write the job in its module: a struct implementing `worker::registry::Job` with `NAME` (the exact Celery task name), `PARAMS` (the Python parameter names, in order), `DEADLINE`, `RETRY`, and `type Args`, a struct with `#[serde(deny_unknown_fields)]` and a field per parameter (`#[serde(default)]` for Python defaults). Positional arguments bind by `PARAMS` position, keyword arguments by name.
 2. Make it idempotent. Errors must not quote argument values: the error text is logged.
-3. Register it in `jobs::registry()`. For a scheduled job, add an `Entry` to `jobs::SCHEDULE`. The start refuses a schedule entry whose job is not registered or needs arguments, and two entries for one job.
+3. Register it in `jobs::registry()`. A scheduled database job implements `jobs::sweep::Sweep` and goes in `jobs::plans()` with its crontab (`Plan::sweep`; `Plan::remote` for one that calls another service). The start refuses a schedule entry whose job is not registered or needs arguments, and two entries for one job.
 4. Test it with a message as Django writes it (the consumer tests show how), and test that every task name a Rust producer queues is registered.
 
 Handlers get a `Ctx`: the shared `platform::Core` (pool, settings, HTTP client), the task id, the retry count, and the queue for follow-up work.
@@ -103,3 +142,16 @@ Messages already on the `celery` list stay with Python's workers, so keep the Py
 | W5-CEL-12 | Cache locks with a TTL, deleted by whoever finishes. | Exclusive jobs hold a MySQL named lock for the whole run, released by the run's own connection. |
 | W5-CEL-20 | A beat restart skips the slots that passed meanwhile. | The last slot per job is recorded in Redis; a missed daily slot runs once at start. |
 | delivery | Acknowledged before the task runs (`acks_late` off). | Acknowledged after the handler finished: at least once. |
+| W5-CEL-3 | | The bulk achievement check takes at most 31 days a run, one run at a time. |
+| W5-CEL-5 | Nine scheduled jobs are never imported, so they never run. | They run; the first run's notifications go only to rows whose deadline passed in the last 48 hours. |
+| W5-CEL-12 (jobs) | The aggregate crons hold a cache lock. | Both are exclusive jobs. |
+| W5-CEL-13, -14 | Circle karma counts unapproved karma; ties rank in whatever order MySQL returns. | Approved karma only; ties rank by `created_at, id` (Q9). |
+| W5-CEL-17 | Authserver's two maintenance jobs were reverted from the backend. | Both are registered and off until `feat/futuremug-sso` is live. The revocation retry runs every 15 minutes from :00, not at :07, :22, :37 and :52. |
+| W5-CEL-19 | An expiry note fails silently, or is saved after the status in its own write. | The status change and its note commit together; a failure fails the run. |
+| W4-INT-5 | A tenure end is recorded with no actor. | `action_by` is the system user (`SYSTEM_ADMIN_ID`), with role `SYSTEM`. |
+| W4-INT-7 | The intern jobs take any role link. | Verified, active, unrevoked Intern or Intern Lead links only; the tenure notice goes to verified Admins. |
+| W4-INT-20 | A work-from-home day puts an intern ON_LEAVE. | WFH is not leave. |
+| W4-INT-27 | A task waiting for review becomes OVERDUE. | It does not. |
+| W4-MEN-25 | A grant expiry only deactivates the grant. | It is a full revoke, as the revoke route does it: `GRANT_REVOKED`, grants off, the Mentor role dropped when unused, an audit row. |
+| events | A published event that already ended needs two runs (ongoing, then completed). | One run moves it to completed. |
+| — | The tenure end and the application and grant expiry jobs run as `SYSTEM_ADMIN_ID`, unset in some deployments. | Without it they fail when they have work, and change nothing. |

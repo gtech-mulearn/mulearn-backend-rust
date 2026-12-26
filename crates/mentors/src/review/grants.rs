@@ -26,6 +26,9 @@ pub const NOT_ALLOWED_REVOKE: &str = "You are not authorized to revoke this ment
 pub const NO_GRANT: &str = "Active grant not found.";
 /// The note a grant revoke leaves on the application.
 pub const REVOKED_NOTE: &str = "A mentor grant was revoked, setting the application status to Grant Revoked.";
+/// The application note when a grant reaches its `expires_at`: the expiry
+/// job revokes the whole application, as [`revoke`] does (W4-MEN-25).
+pub const EXPIRED_NOTE: &str = "A mentor grant expired, setting the application status to Grant Revoked.";
 
 /// The application the caller may act on, or the refusal: not found for an
 /// Admin, `refusal` for everyone else.

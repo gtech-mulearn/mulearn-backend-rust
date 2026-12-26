@@ -15,12 +15,17 @@ name = "mulearn-worker"
 path = "src/main.rs"
 
 [dependencies]
+achievements.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
+events.workspace = true
+interns.workspace = true
+mentors.workspace = true
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
+notify.workspace = true
 platform.workspace = true
 redis.workspace = true
 serde.workspace = true

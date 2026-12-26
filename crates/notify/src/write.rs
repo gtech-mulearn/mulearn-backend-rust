@@ -106,19 +106,34 @@ impl Outbox {
         note: &Note<'_>,
     ) -> sqlx::Result<usize> {
         let mut seen = BTreeSet::new();
-        let named: Vec<&str> = recipients.iter().copied().filter(|u| seen.insert(*u)).collect();
+        let pairs: Vec<(&str, Note<'_>)> =
+            recipients.iter().copied().filter(|u| seen.insert(*u)).map(|u| (u, *note)).collect();
+        self.personal_each(conn, &pairs).await
+    }
+
+    /// Writes one row per `(recipient, note)` pair, each with its own text
+    /// (the expiry jobs name each recipient's posting or tier): one live
+    /// check for every recipient and one `INSERT` per [`BATCH`] rows. Returns
+    /// how many rows were written.
+    pub async fn personal_each(
+        &mut self,
+        conn: &mut MySqlConnection,
+        notes: &[(&str, Note<'_>)],
+    ) -> sqlx::Result<usize> {
+        let mut seen = BTreeSet::new();
+        let named: Vec<&str> = notes.iter().map(|(u, _)| *u).filter(|u| seen.insert(*u)).collect();
         let alive = live(conn, &named).await?;
-        let users: Vec<&str> = named.into_iter().filter(|u| alive.contains(*u)).collect();
-        let note = note.fitted();
+        let kept: Vec<(&str, Note<'_>)> =
+            notes.iter().filter(|(u, _)| alive.contains(*u)).map(|(u, n)| (*u, n.fitted())).collect();
         let now = now_micros();
-        for chunk in users.chunks(BATCH) {
+        for chunk in kept.chunks(BATCH) {
             let sql = format!(
                 "INSERT INTO notification (id, user_id, title, description, button, url, redirect_url, \
                  created_at, created_by, type, category, is_read, is_archived, expires_at) VALUES {}",
                 rows(chunk.len(), 14)
             );
             let mut q = sqlx::query(AssertSqlSafe(sql));
-            for user in chunk {
+            for (user, note) in chunk {
                 q = q
                     .bind(new_hex())
                     .bind(*user)
@@ -137,8 +152,8 @@ impl Outbox {
             }
             q.execute(&mut *conn).await?;
         }
-        self.recipients.extend(users.iter().map(|u| (*u).to_owned()));
-        Ok(users.len())
+        self.recipients.extend(kept.iter().map(|(u, _)| (*u).to_owned()));
+        Ok(kept.len())
     }
 
     /// Records users written to elsewhere, so their badges drop too.
