@@ -1,6 +1,7 @@
 //! Django's `check_alumni_status` (`utils/utils.py:75-83`): a membership is
 //! an alumnus's when its graduation year is four digits and before this
-//! year (UTC, as Django's `now()`).
+//! year (UTC, as Django's `now()`). Users' admin and organisation links and
+//! the college change share it.
 
 use chrono::Datelike;
 
@@ -10,7 +11,7 @@ use chrono::Datelike;
 /// newline, and `int()` then ignores it; so does this.
 ///
 /// ```
-/// use users::alumni::is_alumni_in;
+/// use platform::alumni::is_alumni_in;
 /// assert!(is_alumni_in(Some("2020"), 2026));
 /// assert!(is_alumni_in(Some("2020\n"), 2026));
 /// assert!(!is_alumni_in(Some("2026"), 2026));

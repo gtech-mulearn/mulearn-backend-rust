@@ -21,7 +21,7 @@ use sqlx::MySqlConnection;
 use super::form::Named;
 use interns::membership::{ActorRole, By, Changed};
 
-use crate::alumni;
+use platform::alumni;
 
 /// The links to remove (their key is not wanted) and the wanted keys no
 /// link has yet, both in their given order.

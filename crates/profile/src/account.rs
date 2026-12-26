@@ -35,6 +35,19 @@ struct EditRow {
     country_name: Option<String>,
 }
 
+/// The newest college membership's department id and title and graduation
+/// year.
+type College = (Option<String>, Option<String>, Option<String>);
+
+/// The edit form's `department` and `graduation_year` from the newest
+/// college membership (Django PR #3494): an empty year shows as none
+/// (`graduation_year or None`).
+fn college_fields(college: Option<College>) -> (Value, Option<String>) {
+    let Some((id, title, year)) = college else { return (Value::Null, None) };
+    let department = id.map_or(Value::Null, |id| json!({"id": id, "title": title}));
+    (department, year.filter(|y| !y.is_empty()))
+}
+
 /// The edit form's data, or `None` for an unknown user.
 async fn edit_view(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Option<Value>> {
     let row = sqlx::query_as::<_, EditRow>(concat!(
@@ -57,15 +70,15 @@ async fn edit_view(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Option<Value
     )
     .bind(user_id)
     .fetch_all(pool);
-    let department = sqlx::query_as::<_, (Option<String>, Option<String>)>(
-        "SELECT dep.id, dep.title FROM user_organization_link l
+    let college = sqlx::query_as::<_, College>(
+        "SELECT dep.id, dep.title, l.graduation_year FROM user_organization_link l
          JOIN organization o ON o.id = l.org_id
          LEFT JOIN department dep ON dep.id = l.department_id
-         WHERE l.user_id = ? AND o.org_type = 'College' ORDER BY l.id LIMIT 1",
+         WHERE l.user_id = ? AND o.org_type = 'College' ORDER BY l.created_at DESC, l.id DESC LIMIT 1",
     )
     .bind(user_id)
     .fetch_optional(pool);
-    let (row, communities, department) = tokio::try_join!(row, communities, department)?;
+    let (row, communities, college) = tokio::try_join!(row, communities, college)?;
     let Some(r) = row else { return Ok(None) };
     let district = r.district_id.map(|id| {
         json!({
@@ -74,16 +87,14 @@ async fn edit_view(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Option<Value
             "state": {"id": r.state_id, "name": r.state_name, "country": {"id": r.country_id, "name": r.country_name}},
         })
     });
-    let department = match department {
-        Some((Some(id), title)) => json!({"id": id, "title": title}),
-        _ => Value::Null,
-    };
+    let (department, graduation_year) = college_fields(college);
     Ok(Some(json!({
         "full_name": r.full_name,
         "email": r.email,
         "mobile": r.mobile,
         "gender": r.gender,
         "dob": r.dob.map(|d| d.format("%Y-%m-%d").to_string()),
+        "graduation_year": graduation_year,
         "communities": communities,
         "district": district,
         "department": department,
@@ -206,4 +217,21 @@ pub async fn share(
     } else {
         "Embrace privacy, safeguard your profile."
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::college_fields;
+
+    #[test]
+    fn the_form_shows_the_newest_links_department_and_year() {
+        let some = |s: &str| Some(s.to_owned());
+        assert_eq!(college_fields(None), (Value::Null, None), "no college");
+        let full = college_fields(Some((some("d1"), some("CSE"), some("2030"))));
+        assert_eq!(full, (json!({"id": "d1", "title": "CSE"}), some("2030")));
+        assert_eq!(college_fields(Some((None, None, some("")))), (Value::Null, None), "an empty year is none");
+        assert_eq!(college_fields(Some((None, None, some(" ")))).1, some(" "), "Python's `or` keeps a space");
+    }
 }

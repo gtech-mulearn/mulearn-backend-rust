@@ -10,6 +10,7 @@ Source: `crates/platform/src/`. Every file is under 400 lines and has module doc
 | Tokens and authentication | `token.rs`, `auth.rs` | [auth-and-tokens.md](auth-and-tokens.md) |
 | Permissions and capabilities (reads and the audited grant writes) | `permission*.rs`, `capability*.rs` | [permissions.md](permissions.md) |
 | Request bodies and field validation, Python's value rules, Django's date parsers | `form/`, `py.rs`, `dateparse.rs` | [forms.md](forms.md) |
+| Django's alumni rule for a graduation year (`check_alumni_status`), shared by `users` and the college change | `alumni.rs` | module docs |
 | Paging and search | `pagination.rs`, `search.rs` | [pagination-and-search.md](pagination-and-search.md) |
 | Password hashes | `password.rs` | [passwords.md](passwords.md) |
 | Pictures and uploaded files | `media/` | [media.md](media.md) |

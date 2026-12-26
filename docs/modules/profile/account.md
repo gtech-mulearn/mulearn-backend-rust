@@ -6,10 +6,10 @@ The caller's own account settings: the edit form (read and partial update), the 
 
 | Method | Path | Who may call | Handler |
 |---|---|---|---|
-| GET | `dashboard/profile/` | owner | `account::edit_get` (`account.rs:94`) |
-| PATCH | `dashboard/profile/` | owner | `account::edit_patch` (`account/edit.rs:161`) |
-| POST | `dashboard/profile/change-password/` | owner | `account::change_password` (`account.rs:104`) |
-| PUT | `dashboard/profile/share-user-profile/` | owner | `account::share` (`account.rs:151`) |
+| GET | `dashboard/profile/` | owner | `account::edit_get` (`account.rs:105`) |
+| PATCH | `dashboard/profile/` | owner | `account::edit_patch` (`account/edit.rs:165`) |
+| POST | `dashboard/profile/change-password/` | owner | `account::change_password` (`account.rs:118`) |
+| PUT | `dashboard/profile/share-user-profile/` | owner | `account::share` (`account.rs:177`) |
 
 Every route takes `AuthUser`: a missing or bad token gives 403 with `statusCode: 1000` ([auth-and-tokens.md](../platform/auth-and-tokens.md)). No route takes another user's id.
 
@@ -28,9 +28,10 @@ Bodies may be JSON or URL-encoded forms ([forms.md](../platform/forms.md)). A co
 |---|---|
 | `full_name`, `email`, `mobile`, `gender` | `user` columns |
 | `dob` | `YYYY-MM-DD` or `null` |
+| `graduation_year` | the year on the caller's newest College link (`created_at`, then `id`, both descending) as text, or `null` when there is no link or the year is empty (Django PR #3494) |
 | `communities` | ids of the caller's organisations with `org_type = 'Community'`, oldest link first (`created_at`, then `id`) |
 | `district` | `{"id", "name", "state": {"id", "name", "country": {"id", "name"}}}`, or `null` when no district is set. The state and country ids and names are `null` when the district has no zone or state. |
-| `department` | `{"id", "title"}` of the department on the caller's first College link (lowest link `id`), or `null` when that link has none |
+| `department` | `{"id", "title"}` of the department on that newest College link, or `null` when it has none. Before Django PR #3494 the form read the link with the lowest `id` |
 
 The three queries run concurrently.
 
@@ -53,7 +54,7 @@ A partial update. Only the fields sent are validated and written. Unknown fields
 | `dob` | `null`, or a date `YYYY-MM-DD` (month and day may have one digit) | `Date has wrong format. Use one of these formats instead: YYYY-MM-DD.` |
 | `district_id` | `null` or `""` clears it (DRF's related fields read `""` as null). Any other value but a boolean must be an existing `district.id`; a list or dict is looked up as Python prints it, as Django does (`platform::form::primary_key_field`) | `Invalid pk "<value>" - object does not exist.`, `Incorrect type. Expected pk value, received bool.` |
 
-5. Apply the changes in one transaction (`apply`, `account/edit.rs:113`):
+5. Apply the changes in one transaction (`apply`, `account/edit.rs:114`):
    1. Lock the caller's `user` row (`users::lock`).
    2. If `communities` was sent: delete the caller's links to Community organisations, then insert one link per id with `verified = 1`, `is_alumni = 0`, `created_by` = the caller.
    3. One `UPDATE user` with the sent columns.

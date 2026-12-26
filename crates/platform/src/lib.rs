@@ -10,6 +10,7 @@
 //! * [`permission`]: named permissions granted by verified roles (ADR 0021), and [`capability`]: Django's dynamic management grants.
 //! * [`client_ip`] and [`throttle`]: the caller's address behind trusted proxies, and per-client limits;
 //!   [`signed`]: short-lived tokens bound to a purpose and a subject.
+//! * [`alumni`]: Django's alumni rule for a graduation year.
 //! * [`form`]: request bodies and DRF's field rules; [`user_fields`]: the checks of a user's editable columns; [`py`]: Python's truthiness, `strip()`, `str()` and `repr()`.
 //! * [`pagination`] and [`search`]: paging parameters and one accent-insensitive search rule; [`paged`]: a paged SQL list in two queries.
 //! * [`openapi`]: the envelope schemas, shared refusals and base document every crate's OpenAPI description uses.
@@ -26,6 +27,7 @@
 //!   deadlines, metrics, health probes, logs.
 #![forbid(unsafe_code)]
 
+pub mod alumni;
 pub mod audit;
 pub mod auth;
 pub mod browser;

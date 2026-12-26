@@ -63,7 +63,7 @@ None. Access rules live in the modules. See [roles/permission-matrix.md](../../r
 | `site_reads.rs`, `site_boards.rs`, `site_igs.rs`, `site_campus.rs`, `site_jobs.rs`, `site_careers.rs`, `site_external.rs`, `site_coupon.rs` | 6, 3, 5, 2, 1, 1, 2, 2 | The public site pages, each against SQL written apart from the route's ([site](../site/README.md)) |
 | `events_public.rs` | 5 | Public event list, featured list and detail ([events](../events/README.md)) |
 | `calendar_events.rs`, `calendar_sessions.rs`, `calendar_dashboard.rs` | 4, 6, 6 | Public event and session calendars and the dashboard calendar ([calendar](../calendar/README.md)) |
-| `catalog_lists.rs`, `catalog_colleges.rs`, `catalog_college_change.rs` | 3, 4, 8 | Location dropdowns and filter lists, the college list, change-college ([catalog](../catalog/README.md)) |
+| `catalog_lists.rs`, `catalog_colleges.rs`, `catalog_college_change/` | 3, 4, 8 | Location dropdowns and filter lists, the college list, change-college ([catalog](../catalog/README.md)) |
 | `catalog_locations/` | 10 | The admin location pages: `reads.rs` (access, lists, the schema's location columns, 405), `writes.rs` (every level, DRF's errors, deletes refused while in use), `races.rs` (lock waits seen in MySQL) |
 | `catalog_partners/` | 8 | Community partners: `reads.rs` (sorts, search, the group filter, paging, one partner), `writes.rs` (access, links kept and moved, Django's IG-list version, DRF's errors), `scope.rs` (per-IG leads, ADR 0032), `races.rs` (link edits at once) |
 | `ops.rs` | 5 | Serving on a real socket until shutdown; `/healthz`, `/readyz`, `/metrics`; the JSON 404 fallback and request ids; CORS and security headers |

@@ -65,13 +65,14 @@ The catalog module serves the reference lists the dashboard and the public site 
 
 ### Changing college
 
-- The body takes `org_id` (a college, required) and `department_id` (optional, may be null), as JSON or a form, with DRF's field errors in `message`.
+- The body takes `org_id` (a college, required), `department_id` (optional, may be null) and `graduation_year` (optional), as JSON or a form, with DRF's field errors in `message`, in that order.
+- `graduation_year` is DRF's `RegexField(r"^[0-9]{4}\Z")`: text or a number, trimmed, never null ("This field may not be null.") or blank, four ASCII digits ("This value does not match the required pattern."), then from 2000 through 2040 ("Graduation year must be between 2000 and 2040."). It follows Django PR #3494 (`fix/3490-college-graduation-year`), not yet merged when it was ported.
 - The caller ends with one college membership:
   - if they already have one at the requested college, it stays, with its verified state (a verified one first, else the newest). So a department change needs no approval, and choosing the old college again cancels a pending transfer without losing the approval;
   - otherwise a new, unverified membership is added. On a move it keeps the department, graduation year and alumni flag of the newest membership, as Django's moved row did. It is a new row, so an approval of the old membership in the queue cannot land on the new college.
   - Every other college membership is removed.
 - A new membership is unverified until the new campus's Campus Lead or an Admin approves it in the existing queue, and the message says so ([ADR 0028](../../adr/0028-college-change-waits-for-campus-approval.md)).
-- The department changes only when `department_id` is given.
+- The department changes only when `department_id` is given. A `graduation_year` goes on the kept or new membership with its alumni flag (a year before this UTC year is an alumnus's, `platform::alumni`); without one the kept membership keeps its year and a move carries the newest membership's.
 - The user's row is locked for the whole change, so two changes at once leave one membership. Only the membership rows are locked besides, never the college or department rows other users share, so two users swapping colleges cannot deadlock.
 
 ### Locations (admin)
@@ -186,7 +187,7 @@ The skill dropdown is cached the same way, 60 s, and a skill write through Rust 
 
 - `crates/server/tests/api/catalog_lists.rs`: each list against SQL, key order, filters, missing and repeated parameters, 405.
 - `crates/server/tests/api/catalog_colleges.rs`: every college's figures against SQL written per college, the seed covering each figure, key order, a duplicate membership and a second Student role changing no figure, sort, search, paging, the one-college route, 405.
-- `crates/server/tests/api/catalog_college_change.rs`: DRF's field errors (missing, blank, null, too long, unknown, not a college, not an object, a `null` body, refused token), a move as a new row carrying the graduation year with an extra membership removed, approval kept on a department change, a form body, a first college and the answer's key order, a cancelled transfer keeping its approval, campus role holders (verified roles refuse a move, a completed transfer and a first college; an unverified role does not), two changes at once, two users swapping colleges at once, and the user lock skipping suspended and missing users.
+- `crates/server/tests/api/catalog_college_change/`: DRF's field errors (missing, blank, null, too long, unknown, not a college, not an object, a `null` body, refused token), a move as a new row carrying the graduation year with an extra membership removed, approval kept on a department change, a form body, a first college and the answer's key order, a cancelled transfer keeping its approval, campus role holders (verified roles refuse a move, a completed transfer and a first college; an unverified role does not), two changes at once, two users swapping colleges at once, and the user lock skipping suspended and missing users. `year.rs`: the graduation year on a first college, carried by a move, set with its alumni flag on the kept membership (this year and 2040 are not alumni), kept on a department-only change, every refusal with nothing written and the errors in declared order; the edit form reading the newest link even when it has the lower id, an empty year as null, and its key order.
 - `crates/server/tests/api/catalog_locations/` (`reads.rs`, `writes.rs`, `races.rs`; shared fixtures in `mod.rs`):
   - access: Admins only (another user with a valid, an empty and a broken body, a bad token, no token);
   - lists: each level against SQL written per level, rows and count, with the default order, sorts and an unknown key; search (a district search ignores the country); one row and an unknown id;
@@ -204,6 +205,6 @@ The skill dropdown is cached the same way, 60 s, and a skill write through Rust 
 - `crates/catalog/src/partners/access.rs` unit tests: the per-IG lead rule, and what a delete removes.
 - `crates/catalog/src/lists.rs` unit test: a dropdown build running across a write is not kept.
 - `crates/catalog/src/locations/mod.rs` unit test: each level's SQL follows the tree.
-- `crates/catalog/src/college_change.rs` unit tests: which membership is kept, and the campus role rule, without a database.
+- `crates/catalog/src/college_change/` unit tests: which membership is kept, the campus role rule, the year and alumni flag a membership ends with, and the graduation year read as DRF's `RegexField`, without a database.
 - `crates/server/tests/api/catalog/` (`skills.rs`, `categories.rs`, `channels.rs`, `settings.rs`; locks and fixtures in `mod.rs`): each read against SQL with key order, sorts, search and paging; access (login for reads, 403 for writes); every field error; writes with their audit rows; the skill dropdown dropped by a write; each in-use refusal (with a hidden draft task or event of the test's own); two skill creates at once; the grit flag stored exactly; app version errors, a save, the audit rows and Django's generation key deleted (in the test's Redis database); the 405 pairs. Test rows are named `w4c…`; channel and setting tests hold a lock other tests share.
 - Unit and doc tests in `crates/catalog/src/skills/`, `categories.rs`, `channels.rs`, `settings/` (the version rules and the URL check, with property tests) and `trail.rs`.

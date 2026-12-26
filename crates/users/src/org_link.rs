@@ -27,8 +27,8 @@ use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
 use crate::UsersState;
-use crate::alumni::is_alumni;
 use crate::info::NO_USER;
+use platform::alumni::is_alumni;
 
 /// Success message of POST, with or without a membership.
 pub const LINKED: &str = "organisation linked successfully";

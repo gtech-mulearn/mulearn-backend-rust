@@ -140,7 +140,10 @@ async fn logs_levels_socials_and_badges() {
 
     let account = t.get(&format!("{P}/"), Some(&tok)).await;
     let keys: Vec<&String> = account.ok().as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["full_name", "email", "mobile", "gender", "dob", "communities", "district", "department"]);
+    assert_eq!(
+        keys,
+        ["full_name", "email", "mobile", "gender", "dob", "graduation_year", "communities", "district", "department"]
+    );
 
     let cover = t.get(&format!("{P}/cover-pic/"), Some(&tok)).await;
     assert_eq!(cover.ok()["cover_pic"], Value::Null);

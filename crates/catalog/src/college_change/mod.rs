@@ -1,6 +1,6 @@
 //! `PATCH dashboard/college/change-college/` (`college_view.py::CollegeChangeAPI`):
 //! the caller moves their college membership, or adds one, and may change
-//! their department.
+//! their department and graduation year.
 //!
 //! [ADR 0028](../../../docs/adr/0028-college-change-waits-for-campus-approval.md)
 //! (W1-B28):
@@ -15,73 +15,33 @@
 //! one kept is the one already at the requested college, if any ([`Plan`]).
 //! Unexpected faults are the 500 envelope (W1-B22: Django's bare `except`
 //! answered 400 "Error processing college request.").
+//!
+//! A `graduation_year` (Django PR #3494, [`check_year`]) goes on the kept or
+//! new membership with its alumni flag ([`platform::alumni`]); without one,
+//! a move carries the newest membership's year and flag.
 
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
+use platform::alumni;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
-use platform::form::{Body, CharSpec, Errors};
+use platform::form::Body;
 use platform::sql::query_in;
 use serde::Serialize;
-use sqlx::{MySql, MySqlPool, Transaction};
+use sqlx::{MySql, Transaction};
 
 use crate::CatalogState;
 use crate::lists::Titled;
 
+mod form;
+
+use form::{Change, validate};
+pub use form::{YEAR_PATTERN, YEAR_RANGE, check_year};
+
 /// The answer to a campus role holder.
 pub const CAMPUS_ROLE_MESSAGE: &str = "Your campus role belongs to your current college. Ask an Admin to change it.";
-
-/// One looked-up field of `CollegeChangeSerializer`: read with DRF's rules,
-/// then found by id, or the field's error recorded.
-struct Lookup {
-    key: &'static str,
-    spec: CharSpec,
-    required: bool,
-    sql: &'static str,
-    invalid: &'static str,
-}
-
-const COLLEGE: Lookup = Lookup {
-    key: "org_id",
-    spec: CharSpec::text(36),
-    required: true,
-    sql: "SELECT id, title FROM organization WHERE id = ? AND org_type = 'College' LIMIT 1",
-    invalid: "Invalid organization ID provided",
-};
-
-const DEPARTMENT: Lookup = Lookup {
-    key: "department_id",
-    spec: CharSpec { allow_null: true, allow_blank: false, ..CharSpec::text(36) },
-    required: false,
-    sql: "SELECT id, title FROM department WHERE id = ? LIMIT 1",
-    invalid: "Invalid department ID provided",
-};
-
-impl Lookup {
-    async fn read(&self, pool: &MySqlPool, body: &Body, errors: &mut Errors) -> ApiResult<Option<Titled>> {
-        let id = match body.char(self.key, &self.spec, self.required) {
-            Ok(Some(id)) => id,
-            Ok(None) => return Ok(None),
-            Err(message) => {
-                errors.add(self.key, message);
-                return Ok(None);
-            }
-        };
-        let found = sqlx::query_as::<_, Titled>(self.sql).bind(&id).fetch_optional(pool).await?;
-        if found.is_none() {
-            errors.add(self.key, self.invalid);
-        }
-        Ok(found)
-    }
-}
-
-/// A validated request: the college and, when given, the department.
-struct Change {
-    college: Titled,
-    department: Option<Titled>,
-}
 
 /// One of the caller's college memberships.
 #[derive(Debug, PartialEq, sqlx::FromRow)]
@@ -98,21 +58,6 @@ struct Membership {
 impl Membership {
     fn department(&self) -> Option<Titled> {
         Some(Titled { id: self.department_id.clone()?, title: self.department_title.clone()? })
-    }
-}
-
-/// `CollegeChangeSerializer.is_valid()`: field rules, then the lookups, with
-/// DRF's messages, keyed by field in declared order.
-async fn validate(pool: &MySqlPool, body: &Body) -> ApiResult<Change> {
-    if let Some(errors) = body.shape_errors() {
-        return Err(errors.into_message_error());
-    }
-    let mut errors = Errors::default();
-    let college = COLLEGE.read(pool, body, &mut errors).await?;
-    let department = DEPARTMENT.read(pool, body, &mut errors).await?;
-    match college {
-        Some(college) if errors.is_empty() => Ok(Change { college, department }),
-        _ => Err(errors.into_message_error()),
     }
 }
 
@@ -142,6 +87,17 @@ enum Plan<'a> {
     /// and alumni flag of the newest membership, as Django's moved row did;
     /// it is a new row, so an approval of the old one cannot land on it.
     Add(Option<&'a Membership>),
+}
+
+/// The graduation year and alumni flag a membership ends with: the year
+/// sent, with its flag; else those of `from` (the kept membership, or the
+/// newest one on a move); else none, not an alumnus.
+fn year_of<'a>(sent: Option<&'a str>, from: Option<&'a Membership>) -> (Option<&'a str>, Option<bool>) {
+    match (sent, from) {
+        (Some(year), _) => (Some(year), Some(alumni::is_alumni(Some(year)))),
+        (None, Some(m)) => (m.graduation_year.as_deref(), m.is_alumni),
+        (None, None) => (None, Some(false)),
+    }
 }
 
 /// The plan for moving to `college`. A campus role holder may only keep a
@@ -190,17 +146,25 @@ async fn apply(
         query_in("DELETE FROM user_organization_link WHERE id IN ({ids})", &[], &gone).execute(&mut **tx).await?;
     }
     let given = change.department.as_ref().map(|d| d.id.as_str());
+    let sent_year = change.graduation_year.as_deref();
     match plan {
         Plan::Keep(m) => {
-            sqlx::query("UPDATE user_organization_link SET department_id = COALESCE(?, department_id) WHERE id = ?")
-                .bind(given)
-                .bind(&m.id)
-                .execute(&mut **tx)
-                .await?;
+            let (year, alumnus) = year_of(sent_year, Some(m));
+            sqlx::query(
+                "UPDATE user_organization_link SET department_id = COALESCE(?, department_id), graduation_year = ?,
+                 is_alumni = ? WHERE id = ?",
+            )
+            .bind(given)
+            .bind(year)
+            .bind(alumnus)
+            .bind(&m.id)
+            .execute(&mut **tx)
+            .await?;
             let department = change.department.clone().or_else(|| m.department());
             Ok(Outcome { action: Action::Updated, verified: m.verified, department })
         }
         Plan::Add(from) => {
+            let (year, alumnus) = year_of(sent_year, from);
             sqlx::query(
                 "INSERT INTO user_organization_link
                  (id, user_id, org_id, department_id, graduation_year, verified, is_alumni, created_by, created_at)
@@ -210,8 +174,8 @@ async fn apply(
             .bind(user_id)
             .bind(&change.college.id)
             .bind(given.or_else(|| from.and_then(|m| m.department_id.as_deref())))
-            .bind(from.and_then(|m| m.graduation_year.as_deref()))
-            .bind(from.map_or(Some(false), |m| m.is_alumni))
+            .bind(year)
+            .bind(alumnus)
             .bind(user_id)
             .execute(&mut **tx)
             .await?;
@@ -285,7 +249,9 @@ pub async fn change(
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Membership, Outcome, Plan, Titled, message, plan};
+    use chrono::Datelike;
+
+    use super::{Action, Membership, Outcome, Plan, Titled, message, plan, year_of};
 
     fn link(id: &str, org: &str, verified: bool) -> Membership {
         Membership {
@@ -320,6 +286,17 @@ mod tests {
         let pending = [link("p", "B", false)];
         assert!(plan(&pending, "B", true).is_ok(), "a department change only");
         assert!(plan(&pending, "C", true).is_err());
+    }
+
+    #[test]
+    fn a_sent_year_brings_its_flag_and_otherwise_the_old_one_stays() {
+        let old = Membership { graduation_year: Some("2001".into()), is_alumni: Some(true), ..link("old", "A", true) };
+        let this_year = chrono::Utc::now().year().to_string();
+        assert_eq!(year_of(Some("2000"), None), (Some("2000"), Some(true)));
+        assert_eq!(year_of(Some(&this_year), Some(&old)), (Some(this_year.as_str()), Some(false)), "this year's class");
+        assert_eq!(year_of(Some("2040"), Some(&old)), (Some("2040"), Some(false)));
+        assert_eq!(year_of(None, Some(&old)), (Some("2001"), Some(true)), "carried");
+        assert_eq!(year_of(None, None), (None, Some(false)));
     }
 
     fn outcome(action: Action, verified: bool, department: Option<&str>) -> Outcome {

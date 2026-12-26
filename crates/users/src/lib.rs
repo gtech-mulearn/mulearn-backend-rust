@@ -16,7 +16,6 @@
 #![forbid(unsafe_code)]
 
 pub mod admin;
-pub mod alumni;
 pub mod erase;
 pub mod export;
 pub mod info;

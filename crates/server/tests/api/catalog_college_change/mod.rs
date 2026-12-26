@@ -1,13 +1,15 @@
 //! `PATCH dashboard/college/change-college/`: DRF's field errors, a move
 //! waiting for the new campus (ADR 0028), department-only changes, a first
 //! college, a cancelled transfer, campus role holders, two changes at once
-//! and the user lock.
+//! and the user lock. The graduation year is in [`year`].
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use crate::common::{Fixture, TestApp, at_once, grant, pick, token};
+
+mod year;
 
 const PATH: &str = "dashboard/college/change-college/";
 const WAITS: &str = ". It waits for the campus to approve it.";
