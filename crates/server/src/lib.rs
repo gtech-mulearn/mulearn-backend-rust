@@ -19,13 +19,15 @@ pub fn api(core: &Core) -> Router {
     let site_state = site::SiteState::new(core.clone(), profile_state.catalogue.clone());
     let accounts_state = accounts::AccountsState::new(core.clone());
     let orgs_state = orgs::OrgsState::new(core.clone(), accounts_state.lists.clone());
+    let identity_state = identity::IdentityState::new(core.clone());
+    let integrations_state = integrations::IntegrationsState::new(core.clone(), identity_state.login.clone());
     let api = Router::new()
         .merge(leaderboard::router(boards))
         .merge(profile::router(profile_state))
         .merge(site::router(site_state))
         .merge(events::router(events::EventsState { core: core.clone() }))
         .merge(calendar::router(calendar::CalendarState::new(core.clone())))
-        .merge(identity::router(core.clone()))
+        .merge(identity::router(identity_state))
         .merge(catalog::router(catalog::CatalogState::new(core.clone())))
         .merge(notify::router(notify::NotifyState::new(core.clone())))
         .merge(tasks::router(tasks::TasksState { core: core.clone() }))
@@ -49,6 +51,7 @@ pub fn api(core: &Core) -> Router {
         .merge(donate::router(donate::DonateState::new(core.clone())))
         .merge(admin::router(admin::AdminState::new(core.clone())))
         .merge(links::router(links::LinksState { core: core.clone() }))
+        .merge(integrations::router(integrations_state))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(core.settings.trusted_proxies, platform::client_ip::middleware));

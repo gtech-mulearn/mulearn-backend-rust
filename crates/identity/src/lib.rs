@@ -15,25 +15,62 @@
 //! else is the route's failure message (Django's rules, kept as they are).
 //! The connect timeout is 5 s and the whole call 30 s. Each call carries the
 //! request's `x-request-id`, so the authserver's logs can be matched to ours.
+//!
+//! Password logins have a per-client limit ([`LOGIN_RATE`], W5-KKM-5),
+//! shared by every route that checks a password: [`IdentityState::login`]
+//! is handed to the KKEM login as well.
 #![forbid(unsafe_code)]
 
 pub mod authserver;
 pub mod reset;
 
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{FromRef, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::post;
 use bytes::Bytes;
+use platform::client_ip::ClientIp;
 use platform::envelope::{self, Message};
 use platform::form::Body;
 use platform::request_id::{self, RequestId};
+use platform::throttle::{Limiter, Rate};
 use platform::{ApiError, ApiResult, Core};
 use serde_json::{Map, Value};
 
 /// Message for an unreachable authserver or a non-JSON answer.
 pub const SERVER_ERROR: &str = "Authentication server error. Please try again.";
+
+/// Password logins per client address, before the throttle factor
+/// (W5-KKM-5). The authserver only locks an account after failed attempts
+/// and sees every login from the backend's address, so this limit is the
+/// only one per client. It is generous enough for a campus behind one
+/// address.
+pub const LOGIN_RATE: Rate = Rate::per_minute(60);
+
+/// State of the login proxies.
+#[derive(Clone)]
+pub struct IdentityState {
+    /// Shared dependencies.
+    pub core: Core,
+    /// Password logins per client address ([`LOGIN_RATE`]); clones share
+    /// the counters, so every password route draws on one budget.
+    pub login: Limiter,
+}
+
+impl IdentityState {
+    /// The state over `core`, its limit scaled by the throttle factor.
+    pub fn new(core: Core) -> Self {
+        let login = Limiter::new("password_login", LOGIN_RATE.times(core.settings.throttle_factor));
+        Self { core, login }
+    }
+}
+
+impl FromRef<IdentityState> for Core {
+    fn from_ref(state: &IdentityState) -> Self {
+        state.core.clone()
+    }
+}
 
 /// What the authserver said, reduced to the envelope Django sent.
 #[derive(Debug, PartialEq)]
@@ -126,13 +163,16 @@ fn payload(pairs: &[(&str, &Value)]) -> Value {
     Value::Object(m)
 }
 
-/// `POST user-authentication/`.
+/// `POST user-authentication/`, under the per-client login limit.
 pub async fn user_authentication(
-    State(core): State<Core>,
+    State(st): State<IdentityState>,
+    ClientIp(ip): ClientIp,
     rid: RequestId,
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Response> {
+    st.login.check(&ip.to_string())?;
+    let core = st.core;
     let body = Body::parse(&headers, &body)?;
     let (Some(email), Some(password)) = (body.truthy("emailOrMuid"), body.truthy("password")) else {
         return Err(ApiError::bad("Email and password are required"));
@@ -194,13 +234,14 @@ pub async fn refresh_token(
 }
 
 /// Every login proxy route.
-pub fn router(core: Core) -> Router {
+pub fn router(state: IdentityState) -> Router {
+    let core = state.core.clone();
     Router::new()
         .route("/api/v1/auth/user-authentication/", post(user_authentication))
         .route("/api/v1/auth/google-mobile/", post(google_mobile))
         .route("/api/v1/auth/apple-mobile/", post(apple_mobile))
         .route("/api/v1/auth/refresh-token/", post(refresh_token))
-        .with_state(core.clone())
+        .with_state(state)
         .merge(reset::router(core))
 }
 

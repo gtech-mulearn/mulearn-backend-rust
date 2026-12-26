@@ -1509,6 +1509,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "integrations"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "form_urlencoded",
+ "futures-util",
+ "identity",
+ "moka",
+ "pbkdf2",
+ "platform",
+ "proptest",
+ "reqwest",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "interns"
 version = "0.1.0"
 dependencies = [
@@ -2801,6 +2827,7 @@ dependencies = [
  "hmac 0.12.1",
  "http-body-util",
  "identity",
+ "integrations",
  "interns",
  "leaderboard",
  "links",

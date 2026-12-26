@@ -46,6 +46,9 @@ fn the_credential_issuer_is_optional() {
     assert_eq!(settings(&[("QSEVERSE_BASE_URL", "")]).unwrap().qseverse_base_url, None);
     let issuer = settings(&[("QSEVERSE_BASE_URL", "https://vc.example")]).unwrap().qseverse_base_url;
     assert_eq!(issuer.as_deref(), Some("https://vc.example"));
+    assert!(settings(&[("QSEVERSE_API_KEY", "")]).unwrap().qseverse_api_key.is_none());
+    let key = settings(&[("QSEVERSE_API_KEY", "qs-1")]).unwrap().qseverse_api_key;
+    assert_eq!(key.as_ref().map(Secret::expose), Some("qs-1"));
 }
 
 #[test]

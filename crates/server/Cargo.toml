@@ -48,6 +48,7 @@ vouchers.workspace = true
 donate.workspace = true
 admin.workspace = true
 links.workspace = true
+integrations.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

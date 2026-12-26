@@ -131,6 +131,8 @@ pub struct Settings {
     /// The credential issuer (`QSEVERSE_BASE_URL`): `issue-vc` keeps only
     /// links on its host. Unset, no link is kept.
     pub qseverse_base_url: Option<String>,
+    /// QSeverse's API key (`QSEVERSE_API_KEY`). Unset, every QSeverse call fails.
+    pub qseverse_api_key: Option<Secret>,
     /// Django's `SYSTEM_ADMIN_ID`: the system account, which is never
     /// deleted. Unset, no account is protected by id.
     pub system_admin_id: Option<String>,
@@ -256,6 +258,7 @@ impl Settings {
             firebase_credentials: v.non_empty("FIREBASE_CREDENTIALS").map(Secret),
             fcm_base_url: v.var_or("MULEARN_RS_FCM_BASE_URL", "https://fcm.googleapis.com"),
             qseverse_base_url: v.non_empty("QSEVERSE_BASE_URL"),
+            qseverse_api_key: v.non_empty("QSEVERSE_API_KEY").map(Secret),
             system_admin_id: v.non_empty("SYSTEM_ADMIN_ID"),
             discord_app: v
                 .non_empty("DISCORD_CLIENT_ID")

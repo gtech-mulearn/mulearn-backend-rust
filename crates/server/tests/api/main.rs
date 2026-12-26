@@ -40,6 +40,7 @@ mod extractors;
 mod gone;
 mod groups;
 mod identity;
+mod integrations;
 mod interns;
 mod leaderboard;
 mod links;

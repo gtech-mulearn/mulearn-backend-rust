@@ -32,6 +32,7 @@ members = [
     "crates/admin",
     "crates/links",
     "crates/worker",
+    "crates/integrations",
     "crates/server",
 ]
 
@@ -73,6 +74,7 @@ vouchers = { path = "crates/vouchers" }
 donate = { path = "crates/donate" }
 admin = { path = "crates/admin" }
 links = { path = "crates/links" }
+integrations = { path = "crates/integrations" }
 
 anyhow = "1.0.105"
 arc-swap = "1"

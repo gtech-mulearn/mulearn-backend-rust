@@ -12,7 +12,7 @@ Sub-wave 4d ported the routes waves 0 to 3 had left on Django; they sit in their
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
-| POST | `auth/user-authentication/` | public | No |
+| POST | `auth/user-authentication/` | public; 60 a minute per client, shared with `integrations/kkem/login/` (wave 5b) | No |
 | POST | `auth/google-mobile/` | public | No |
 | POST | `auth/apple-mobile/` | public | No |
 | POST | `auth/refresh-token/` | public | No |
@@ -381,6 +381,20 @@ Rows naming two paths or two methods are two operations each. The method and pat
 | GET | `url-shortener/get-analytics/{url_id}/` | `short_link.manage` | No |
 
 Rows naming two paths or two methods are two operations each. The method and path pairs Django routed that always failed answer 405 (W5-URL-3).
+
+### Integrations (wave 5b, 11)
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| POST | `integrations/kkem/login/` | anyone; the password login limit per client, shared with `auth/user-authentication/` | No |
+| POST | `integrations/kkem/authorization/` | login, the caller's own account only; 5 an hour per user | No |
+| GET | `integrations/kkem/user/status/{enc}/`, `user/{enc}/` | anyone; 30 a minute per client | No |
+| GET | `integrations/kkem/users/`, `users/{muid}/`, `hackathon-stats/` | the KKEM partner key | No |
+| POST | `integrations/qseverse/issue-vc/` | login; built from an achievement the caller holds | No |
+| GET | `integrations/qseverse/connected-users/search` | login, the caller's own μID only | No |
+| GET | `integrations/qseverse/connected-users/`, `qs-credentials/` | `achievement.manage` | No |
+
+Rows naming two or three paths are that many operations. `kkem/authorization/{token}/` and the other method on `kkem/authorization/` answer 405 (W5-KKM-8, -9); the Wadhwani routes answer the JSON 404 ([ADR 0020](../adr/0020-wadhwani-is-retired.md)).
 
 ### Permissions
 
