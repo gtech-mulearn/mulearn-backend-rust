@@ -6,7 +6,8 @@
 //! except PDFs, a sandboxing policy; anything but an image or a PDF is a
 //! download. `If-Modified-Since` gets `304` when the file is not newer.
 //! The requested path must name a file inside the root: anything else is
-//! the same `404` as a missing file. The bytes are streamed.
+//! the same `404` as a missing file. A small file is read whole, a larger
+//! one streamed.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,8 +20,9 @@ use axum::http::header::{
 };
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use bytes::BytesMut;
+use bytes::{Bytes, BytesMut};
 use chrono::{DateTime, NaiveDateTime, Utc};
+use std::io::Read as _;
 use tokio::io::AsyncReadExt as _;
 
 use super::MediaStore;
@@ -43,9 +45,16 @@ pub const INLINE_TYPES: [&str; 9] = [
     "application/pdf",
 ];
 
-/// The most one read takes: a file of up to a mebibyte is one trip to the
-/// blocking pool (tokio's own limit per trip is two).
-const CHUNK: u64 = 1024 * 1024;
+/// Files up to this size (covers, pictures) are read whole, in one trip to
+/// the blocking pool, and sent as one piece; larger ones are streamed, so
+/// a download holds at most this much memory. Django's gunicorn hands a
+/// file to the kernel (`sendfile`), which a safe hyper body cannot: a 1 MiB
+/// PDF costs about the same CPU on both and is slower here (performance
+/// README, wave 5).
+const WHOLE: u64 = 256 * 1024;
+
+/// The piece a streamed file is read in.
+const CHUNK: u64 = 64 * 1024;
 
 /// The relative path `path` names under the root, or `None` when it is
 /// empty, absolute, holds a NUL, a backslash or a `..` part. Empty and `.`
@@ -148,6 +157,19 @@ async fn inside(root: &Path, rel: &Path) -> Option<(PathBuf, std::fs::Metadata)>
     (full.starts_with(&root) && meta.is_file()).then_some((full, meta))
 }
 
+/// The first `len` bytes of the file at `full` (its size when it was looked
+/// up), or fewer when it shrank since, read in one trip to the blocking
+/// pool.
+async fn whole(full: PathBuf, len: u64) -> io::Result<Bytes> {
+    tokio::task::spawn_blocking(move || {
+        let mut out = Vec::with_capacity(usize::try_from(len).map_err(io::Error::other)?);
+        std::fs::File::open(&full)?.take(len).read_to_end(&mut out)?;
+        Ok(Bytes::from(out))
+    })
+    .await
+    .map_err(io::Error::other)?
+}
+
 /// The first `len` bytes of `file` (its size when it was looked up), read
 /// up to [`CHUNK`] at a time. A file that grew since is not sent past the
 /// `Content-Length` already promised; the stream ends early at the file's
@@ -182,11 +204,17 @@ impl MediaStore {
             protect(&mut response, kind.unwrap_or("application/octet-stream"), encoding, None);
             return response;
         }
-        let Ok(file) = tokio::fs::File::open(&full).await else { return ApiError::NotFound.into_response() };
+        let body = if meta.len() <= WHOLE {
+            let Ok(bytes) = whole(full, meta.len()).await else { return ApiError::NotFound.into_response() };
+            Body::from(bytes)
+        } else {
+            let Ok(file) = tokio::fs::File::open(&full).await else { return ApiError::NotFound.into_response() };
+            stream(file, meta.len())
+        };
         let (kind, encoding) = guess_type(&rel.to_string_lossy());
         let kind = kind.unwrap_or("application/octet-stream");
         let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut response = stream(file, meta.len()).into_response();
+        let mut response = body.into_response();
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
         headers.insert(CONTENT_LENGTH, HeaderValue::from(meta.len()));

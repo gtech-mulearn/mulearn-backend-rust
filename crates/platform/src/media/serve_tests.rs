@@ -159,7 +159,7 @@ async fn a_link_is_served_under_its_own_name() {
 #[tokio::test]
 async fn large_files_stream_whole() {
     let r = root("big");
-    let size = 2 * CHUNK + 3;
+    let size = WHOLE + 3;
     let big: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
     std::fs::write(r.dir.join("media/big.bin"), &big).unwrap();
     let (status, h, body) = get(&r.store(), "big.bin", None).await;
@@ -183,8 +183,24 @@ async fn pieces(tag: &str, size: u64, len: u64) -> Vec<usize> {
 }
 
 #[tokio::test]
-async fn a_file_is_read_a_mebibyte_at_a_time_and_never_past_its_promised_length() {
-    assert_eq!(pieces("p1", CHUNK, CHUNK).await, [CHUNK as usize], "a mebibyte is one read");
+async fn a_small_file_is_read_whole_and_never_past_its_promised_length() {
+    let r = root("whole");
+    let path = r.dir.join("media/w.bin");
+    std::fs::write(&path, b"0123456789").unwrap();
+    assert_eq!(whole(path.clone(), 10).await.unwrap(), &b"0123456789"[..]);
+    assert_eq!(whole(path.clone(), 4).await.unwrap(), &b"0123"[..], "a file that grew is cut");
+    assert_eq!(whole(path.clone(), 100).await.unwrap(), &b"0123456789"[..], "a file that shrank ends at its end");
+    assert!(whole(r.dir.join("media/gone.bin"), 1).await.is_err());
+    let (status, h, body) = get(&r.store(), "w.bin", None).await;
+    assert_eq!(
+        (status, header(&h, "content-length"), body.as_slice()),
+        (StatusCode::OK, Some("10"), &b"0123456789"[..])
+    );
+}
+
+#[tokio::test]
+async fn a_large_file_is_streamed_a_piece_at_a_time_and_never_past_its_promised_length() {
+    assert_eq!(pieces("p1", CHUNK, CHUNK).await, [CHUNK as usize], "a piece is one read");
     assert_eq!(pieces("p2", CHUNK + 1, CHUNK + 1).await, [CHUNK as usize, 1]);
     assert_eq!(pieces("p3", 10, 4).await, [4], "a file that grew is cut at the length sent");
     assert_eq!(pieces("p4", 10, 100).await, [10], "a file that shrank ends at its end");

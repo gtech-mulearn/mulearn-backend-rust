@@ -173,6 +173,39 @@ Where the time goes:
 - **The smallest gains** are the discord moderator's pending counts (×1.7), its leaderboard (×2.1) and its task list (×3.6), and the voucher list and search (×3.2 and ×3.3). Both servers wait on MySQL for each of these; Rust spends under 1 ms of CPU a request.
 - **Fixed while measuring:** the first run (759321b) had the link analytics slower than Django (×0.85). Its eight `GROUP BY`s took 237 ms, because nearly every click has its own IP address, while reading the rows took 31 ms. Rust now reads the link's clicks once and counts them in memory (09ad08a): ×3.1, 146 ms against Django's 455 ms at the median. The peak memory of 169 MB comes from this route: 16 concurrent requests, each holding a link's 5,000 clicks.
 
+### Sub-wave 5b
+
+Measured on 2026-12-26 with `bench/scenarios/wave5b_get.json` on a fresh copy of the parity database with the seed layer `bench/scenarios/wave5b_layer.sql`:
+- the KKEM integration row with test values;
+- 1,000 verified KKEM members;
+- an R2 cover for every user (6,002 media rows).
+
+Eleven GETs, at concurrency 16:
+- **KKEM partner reads,** with a test partner key: the member list ×100, and the list since a date ×160;
+- **media:** the worker's `resolve/`, a 64 KiB picture, a 1 MiB PDF, a `304`;
+- **profile:** the cover picture and a profile read.
+
+The routes that call KKEM or QSeverse, and every write, are left out. Every request answered the same status on both servers. Results: `bench/results/wave5b_release.json`.
+
+| Build | Django | Rust | Geometric mean gain (11 routes) | Memory, Django → Rust (idle / peak) |
+|---|---|---|---|---|
+| release (sub-wave 5b) | 30.3 s | 7.0 s | ×4.3 | 1,327 / 2,119 → 57 / 91 MB |
+
+Where the time goes:
+- **The largest gains:**
+  - the worker's `resolve/`, ×9.6;
+  - the KKEM hackathon stats, ×8.6;
+  - a `304`, ×7.0;
+  - the profile read, ×6.3.
+- **The KKEM member list** (1,000 members) is ×3.2: Django spends 610 ms of CPU a request, Rust 17 ms. The list since a date (×1.8) waits on MySQL on both servers.
+- **The 1 MiB PDF is slower on Rust: ×0.58,** 8.5 ms against 4.9 ms at the median, with the same CPU a request (2.8 ms) on both servers.
+  - **Why:** gunicorn hands Django's file to the kernel with `sendfile`, which a safe hyper body cannot do.
+  - **Tried:**
+    - 1 MiB reads were slower still: 10.4 ms, 4.3 ms of CPU, 107 MB peak;
+    - reading files up to 2 MiB whole saved 2 ms but held each file in memory for the whole download.
+  - **Kept:** files up to 256 KiB, such as covers and pictures, are read whole in one trip; larger files stream 64 KiB at a time, never past the `Content-Length` they announced.
+  - **In production,** the web server in front should serve large media itself.
+
 ## Rebuilding the page
 
 ```sh

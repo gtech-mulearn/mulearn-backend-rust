@@ -1,0 +1,417 @@
+{
+ "label": "wave5b release final",
+ "db": "mu_parity_w1",
+ "concurrency": 16,
+ "scenario_file": "wave5b_get.json",
+ "at": "2026-12-26T21:12:57+0530",
+ "django": {
+  "idle_rss_mb": 1326.8,
+  "peak_rss_mb": 2118.7,
+  "total_wall_s": 30.348,
+  "scenarios": {
+   "kkem members": {
+    "wall_s": 8.436,
+    "rps": 11.9,
+    "success_rate": 1.0,
+    "mean_ms": 1269.2,
+    "p50_ms": 979.8,
+    "p95_ms": 2725.92,
+    "p99_ms": 3188.16,
+    "status": {
+     "200": 100
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 100,
+    "group": "heavy",
+    "cpu_s": 60.98,
+    "cpu_ms_per_req": 609.8
+   },
+   "kkem members since": {
+    "wall_s": 4.49,
+    "rps": 35.7,
+    "success_rate": 1.0,
+    "mean_ms": 426.51,
+    "p50_ms": 339.7,
+    "p95_ms": 869.34,
+    "p99_ms": 1822.51,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 19.7,
+    "cpu_ms_per_req": 123.125
+   },
+   "kkem member": {
+    "wall_s": 2.717,
+    "rps": 369.3,
+    "success_rate": 1.0,
+    "mean_ms": 43.04,
+    "p50_ms": 41.65,
+    "p95_ms": 59.33,
+    "p99_ms": 69.34,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 18.1,
+    "cpu_ms_per_req": 18.1
+   },
+   "kkem hackathon stats": {
+    "wall_s": 0.984,
+    "rps": 1022.8,
+    "success_rate": 1.0,
+    "mean_ms": 15.46,
+    "p50_ms": 14.52,
+    "p95_ms": 22.81,
+    "p99_ms": 28.49,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 5.68,
+    "cpu_ms_per_req": 5.68
+   },
+   "kkem link status": {
+    "wall_s": 1.588,
+    "rps": 633.3,
+    "success_rate": 1.0,
+    "mean_ms": 25.08,
+    "p50_ms": 24.21,
+    "p95_ms": 36.08,
+    "p99_ms": 42.45,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 13.1,
+    "cpu_ms_per_req": 13.1
+   },
+   "media resolve": {
+    "wall_s": 1.075,
+    "rps": 936.4,
+    "success_rate": 1.0,
+    "mean_ms": 16.88,
+    "p50_ms": 16.45,
+    "p95_ms": 28.03,
+    "p99_ms": 32.42,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 5.74,
+    "cpu_ms_per_req": 5.74
+   },
+   "file image": {
+    "wall_s": 0.345,
+    "rps": 2972.1,
+    "success_rate": 1.0,
+    "mean_ms": 5.28,
+    "p50_ms": 4.56,
+    "p95_ms": 10.79,
+    "p99_ms": 17.46,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "file",
+    "cpu_s": 2.43,
+    "cpu_ms_per_req": 2.43
+   },
+   "file pdf": {
+    "wall_s": 0.22,
+    "rps": 2353.7,
+    "success_rate": 1.0,
+    "mean_ms": 6.45,
+    "p50_ms": 4.89,
+    "p95_ms": 15.15,
+    "p99_ms": 18.82,
+    "status": {
+     "200": 500
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 500,
+    "group": "file",
+    "cpu_s": 1.42,
+    "cpu_ms_per_req": 2.84
+   },
+   "file not modified": {
+    "wall_s": 0.278,
+    "rps": 3710.2,
+    "success_rate": 1.0,
+    "mean_ms": 4.19,
+    "p50_ms": 3.48,
+    "p95_ms": 9.06,
+    "p99_ms": 11.9,
+    "status": {
+     "304": 1000
+    },
+    "errors": {},
+    "ok_2xx": 0.0,
+    "n": 1000,
+    "group": "file",
+    "cpu_s": 2.15,
+    "cpu_ms_per_req": 2.15
+   },
+   "cover-pic": {
+    "wall_s": 1.421,
+    "rps": 707.2,
+    "success_rate": 1.0,
+    "mean_ms": 22.44,
+    "p50_ms": 19.02,
+    "p95_ms": 34.4,
+    "p99_ms": 140.67,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 9.32,
+    "cpu_ms_per_req": 9.32
+   },
+   "profile read": {
+    "wall_s": 8.794,
+    "rps": 113.8,
+    "success_rate": 1.0,
+    "mean_ms": 138.76,
+    "p50_ms": 122.45,
+    "p95_ms": 250.58,
+    "p99_ms": 334.85,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 46.67,
+    "cpu_ms_per_req": 46.67
+   }
+  }
+ },
+ "rust": {
+  "idle_rss_mb": 56.9,
+  "peak_rss_mb": 90.6,
+  "total_wall_s": 6.965,
+  "scenarios": {
+   "kkem members": {
+    "wall_s": 2.024,
+    "rps": 49.6,
+    "success_rate": 1.0,
+    "mean_ms": 308.55,
+    "p50_ms": 304.49,
+    "p95_ms": 379.98,
+    "p99_ms": 428.03,
+    "status": {
+     "200": 100
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 100,
+    "group": "heavy",
+    "cpu_s": 1.71,
+    "cpu_ms_per_req": 17.1
+   },
+   "kkem members since": {
+    "wall_s": 1.949,
+    "rps": 82.4,
+    "success_rate": 1.0,
+    "mean_ms": 190.3,
+    "p50_ms": 186.91,
+    "p95_ms": 250.63,
+    "p99_ms": 275.44,
+    "status": {
+     "200": 160
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 160,
+    "group": "heavy",
+    "cpu_s": 0.68,
+    "cpu_ms_per_req": 4.25
+   },
+   "kkem member": {
+    "wall_s": 0.509,
+    "rps": 1993.0,
+    "success_rate": 1.0,
+    "mean_ms": 7.89,
+    "p50_ms": 7.71,
+    "p95_ms": 10.25,
+    "p99_ms": 11.92,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.81,
+    "cpu_ms_per_req": 0.81
+   },
+   "kkem hackathon stats": {
+    "wall_s": 0.123,
+    "rps": 8657.2,
+    "success_rate": 1.0,
+    "mean_ms": 1.75,
+    "p50_ms": 1.68,
+    "p95_ms": 2.54,
+    "p99_ms": 3.06,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.28,
+    "cpu_ms_per_req": 0.28
+   },
+   "kkem link status": {
+    "wall_s": 0.271,
+    "rps": 3804.8,
+    "success_rate": 1.0,
+    "mean_ms": 4.11,
+    "p50_ms": 3.94,
+    "p95_ms": 6.15,
+    "p99_ms": 7.17,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 1.71,
+    "cpu_ms_per_req": 1.71
+   },
+   "media resolve": {
+    "wall_s": 0.127,
+    "rps": 8320.9,
+    "success_rate": 1.0,
+    "mean_ms": 1.82,
+    "p50_ms": 1.71,
+    "p95_ms": 2.76,
+    "p99_ms": 3.49,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.29,
+    "cpu_ms_per_req": 0.29
+   },
+   "file image": {
+    "wall_s": 0.083,
+    "rps": 13313.9,
+    "success_rate": 1.0,
+    "mean_ms": 1.11,
+    "p50_ms": 1.01,
+    "p95_ms": 2.01,
+    "p99_ms": 2.88,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "file",
+    "cpu_s": 0.38,
+    "cpu_ms_per_req": 0.38
+   },
+   "file pdf": {
+    "wall_s": 0.294,
+    "rps": 1749.0,
+    "success_rate": 1.0,
+    "mean_ms": 8.86,
+    "p50_ms": 8.5,
+    "p95_ms": 13.99,
+    "p99_ms": 16.7,
+    "status": {
+     "200": 500
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 500,
+    "group": "file",
+    "cpu_s": 1.42,
+    "cpu_ms_per_req": 2.84
+   },
+   "file not modified": {
+    "wall_s": 0.047,
+    "rps": 25228.9,
+    "success_rate": 1.0,
+    "mean_ms": 0.56,
+    "p50_ms": 0.5,
+    "p95_ms": 1.05,
+    "p99_ms": 1.61,
+    "status": {
+     "304": 1000
+    },
+    "errors": {},
+    "ok_2xx": 0.0,
+    "n": 1000,
+    "group": "file",
+    "cpu_s": 0.23,
+    "cpu_ms_per_req": 0.23
+   },
+   "cover-pic": {
+    "wall_s": 0.272,
+    "rps": 3798.5,
+    "success_rate": 1.0,
+    "mean_ms": 4.11,
+    "p50_ms": 3.87,
+    "p95_ms": 5.95,
+    "p99_ms": 7.77,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 0.5,
+    "cpu_ms_per_req": 0.5
+   },
+   "profile read": {
+    "wall_s": 1.266,
+    "rps": 794.6,
+    "success_rate": 1.0,
+    "mean_ms": 19.95,
+    "p50_ms": 19.55,
+    "p95_ms": 26.31,
+    "p99_ms": 29.73,
+    "status": {
+     "200": 1000
+    },
+    "errors": {},
+    "ok_2xx": 1.0,
+    "n": 1000,
+    "group": "cheap",
+    "cpu_s": 1.93,
+    "cpu_ms_per_req": 1.93
+   }
+  }
+ }
+}
