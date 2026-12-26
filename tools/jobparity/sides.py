@@ -68,10 +68,11 @@ RUST_ENV["MEDIA_GRANT_PRIVATE_KEY"] = stand_in_key()
 class Django:
     """The driver process; `call` runs one task and returns its answer."""
 
-    def __init__(self, log: Path):
+    def __init__(self, log: Path, env: dict | None = None):
         self.log = open(log, "a")
         self.proc = subprocess.Popen([str(VENV / "bin" / "python"), str(HERE / "django_driver.py")],
-                                     cwd=DJANGO_DIR, env={**os.environ, **DJANGO_ENV}, stdin=subprocess.PIPE,
+                                     cwd=DJANGO_DIR, env={**os.environ, **DJANGO_ENV, **(env or {})},
+                                     stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=self.log, text=True)
         ready = self._read(180)
         if not ready.get("ready"):
@@ -84,10 +85,11 @@ class Django:
             raise RuntimeError("the Django driver stopped answering")
         return json.loads(line)
 
-    def call(self, task: str, kwargs: dict) -> dict:
+    def call(self, task: str, kwargs: dict, args: list | None = None, follow: tuple = ()) -> dict:
         self.log.write(f"\n=== {task}\n")
         self.log.flush()
-        self.proc.stdin.write(json.dumps({"task": task, "kwargs": kwargs}) + "\n")
+        request = {"task": task, "args": args or [], "kwargs": kwargs, "follow": list(follow)}
+        self.proc.stdin.write(json.dumps(request) + "\n")
         self.proc.stdin.flush()
         return self._read(900)
 
@@ -109,10 +111,10 @@ def rust_run(task: str, log: Path) -> dict:
     return {"result": out.stdout.strip()[-500:], "error": error, "start": start, "end": end}
 
 
-def celery_message(task: str, kwargs: dict) -> str:
+def celery_message(task: str, kwargs: dict, args: list | None = None, queue: str = QUEUE) -> str:
     """A Celery protocol 2 message as kombu's Redis transport stores it (platform::celery::message)."""
     tid = str(uuid.uuid4())
-    body = json.dumps([[], kwargs, {"callbacks": None, "errbacks": None, "chain": None, "chord": None}])
+    body = json.dumps([args or [], kwargs, {"callbacks": None, "errbacks": None, "chain": None, "chord": None}])
     return json.dumps({
         "body": base64.b64encode(body.encode()).decode(), "content-encoding": "utf-8",
         "content-type": "application/json",
@@ -121,7 +123,7 @@ def celery_message(task: str, kwargs: dict) -> str:
                     "parent_id": None, "argsrepr": "()", "kwargsrepr": "{}", "origin": "jobparity",
                     "ignore_result": False, "replaced_task_nesting": 0, "stamped_headers": None, "stamps": {}},
         "properties": {"correlation_id": tid, "reply_to": str(uuid.uuid4()), "delivery_mode": 2,
-                       "delivery_info": {"exchange": "", "routing_key": QUEUE}, "priority": 0,
+                       "delivery_info": {"exchange": "", "routing_key": queue}, "priority": 0,
                        "body_encoding": "base64", "delivery_tag": str(uuid.uuid4())},
     })
 

@@ -19,6 +19,7 @@ PAIR = {
     "user_achievements_log": ("user_id", "achievement_id"),
     "achievement_audit_log": ("user_id", "achievement_id", "action"),
     "achievement_eligibility_grant": ("user_id", "achievement_id"),
+    "push_delivery_log": ("user_id", "dedupe_key", "status"),
 }
 MASK = {"notification": ("batch_id",)}
 

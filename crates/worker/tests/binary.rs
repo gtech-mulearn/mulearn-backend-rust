@@ -2,28 +2,77 @@
 //! starts from the settings, answers its probes, drops a message it does not
 //! serve while logging only the task's id and name (W5-CEL-1), counts it in
 //! `/metrics`, and stops cleanly on SIGTERM; it refuses an unknown scheduled
-//! job and runs one job by hand.
+//! job and runs one job by hand. A worker a test started never outlives it:
+//! a failed assertion kills it ([`Reaped`]) and a run that does not end in
+//! time is killed ([`finish`]).
 
 #[path = "../src/test_env.rs"]
 mod test_env;
 
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;
 
 use platform::celery::{Task, message};
 use serde_json::json;
 
-/// The worker under test, killed when the test fails before it stops it
-/// (a failed assert or a mutant would otherwise leave it polling for good).
-struct Running(Option<Child>);
+/// A started worker, killed when the test ends before it was waited for (a
+/// failed assertion unwinds through the drop).
+struct Reaped(Option<Child>);
 
-impl Drop for Running {
+impl Reaped {
+    /// The worker, no longer killed on drop.
+    fn take(&mut self) -> Child {
+        self.0.take().expect("the worker was already taken")
+    }
+}
+
+impl Drop for Reaped {
     fn drop(&mut self) {
-        if let Some(mut child) = self.0.take() {
-            child.kill().ok();
-            child.wait().ok();
+        if let Some(child) = self.0.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
+}
+
+/// Waits for `child` to end with its output, at most `limit`; past it the
+/// process is killed and `None` answered.
+fn wait_at_most(child: Child, limit: Duration) -> Option<Output> {
+    let pid = child.id().to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    let Ok(output) = rx.recv_timeout(limit) else {
+        let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        return None;
+    };
+    Some(output.expect("the worker's output"))
+}
+
+#[test]
+fn a_worker_is_killed_when_its_test_fails_or_it_overstays() {
+    let sleeper = || Command::new("sleep").arg("30").stdout(Stdio::piped()).spawn().unwrap();
+    let pid = {
+        let reaped = Reaped(Some(sleeper()));
+        reaped.0.as_ref().unwrap().id()
+    };
+    let alive = |pid: u32| {
+        Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().unwrap().success()
+    };
+    assert!(!alive(pid), "dropping the guard killed and reaped the process");
+    let child = sleeper();
+    let pid = child.id();
+    assert!(wait_at_most(child, Duration::from_millis(200)).is_none(), "an overstaying process answers None");
+    let gone = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        !alive(pid)
+    });
+    assert!(gone, "and is killed");
+    let quick = Command::new("true").stdout(Stdio::piped()).spawn().unwrap();
+    assert!(wait_at_most(quick, Duration::from_secs(10)).is_some_and(|o| o.status.success()));
+    let mut reaped = Reaped(Some(Command::new("true").spawn().unwrap()));
+    assert!(reaped.take().wait().unwrap().success());
 }
 
 #[tokio::test]
@@ -32,19 +81,20 @@ async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
     let env_file = std::env::var("MULEARN_RS_TEST_ENV_FILE").unwrap();
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let queue = format!("wtest-bin-{}", uuid::Uuid::new_v4().simple());
-    let child = Command::new(env!("CARGO_BIN_EXE_mulearn-worker"))
-        .env("MULEARN_RS_ENV_FILE", &env_file)
-        .envs(test_env::overrides())
-        .env("MULEARN_RS_WORKER_ADDR", format!("127.0.0.1:{port}"))
-        .env("MULEARN_RS_WORKER_QUEUE", &queue)
-        .env("MULEARN_RS_WORKER_NAME", "bin")
-        .env("RUST_LOG", "info")
-        .env_remove("MULEARN_RS_LOG_FORMAT")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut running = Running(Some(child));
+    let mut worker = Reaped(Some(
+        Command::new(env!("CARGO_BIN_EXE_mulearn-worker"))
+            .env("MULEARN_RS_ENV_FILE", &env_file)
+            .envs(test_env::overrides())
+            .env("MULEARN_RS_WORKER_ADDR", format!("127.0.0.1:{port}"))
+            .env("MULEARN_RS_WORKER_QUEUE", &queue)
+            .env("MULEARN_RS_WORKER_NAME", "bin")
+            .env("RUST_LOG", "info")
+            .env_remove("MULEARN_RS_LOG_FORMAT")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    ));
     let base = format!("http://127.0.0.1:{port}");
     let http = reqwest::Client::new();
     let mut up = false;
@@ -75,15 +125,11 @@ async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
     }
     assert!(dropped, "the drop is counted");
 
-    let child = running.0.take().expect("still running");
+    let child = worker.take();
     let pid = child.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
-    let output =
-        tokio::time::timeout(Duration::from_secs(15), tokio::task::spawn_blocking(move || child.wait_with_output()))
-            .await
-            .expect("the worker stops within its drain time")
-            .unwrap()
-            .unwrap();
+    let output = tokio::task::spawn_blocking(move || wait_at_most(child, Duration::from_secs(15))).await.unwrap();
+    let output = output.expect("the worker stops within its drain time");
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let keys: Vec<String> = redis::cmd("KEYS").arg(format!("{queue}*")).query_async(&mut conn).await.unwrap();
     if !keys.is_empty() {
@@ -98,18 +144,22 @@ async fn the_binary_serves_drops_unserved_tasks_quietly_and_stops_on_sigterm() {
     assert!(!text.contains("bin-secret"), "{text}");
 }
 
-/// Runs the binary with `args` and `env` to its end: success and output.
+/// Runs the binary with `args` and `env` to its end, killed after a minute:
+/// success and output.
 fn finish(args: &[&str], env: &[(&str, &str)]) -> (bool, String) {
     let env_file = std::env::var("MULEARN_RS_TEST_ENV_FILE").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_mulearn-worker"))
+    let child = Command::new(env!("CARGO_BIN_EXE_mulearn-worker"))
         .args(args)
         .env("MULEARN_RS_ENV_FILE", &env_file)
         .envs(test_env::overrides())
         .envs(env.iter().copied())
         .env("MULEARN_RS_WORKER_ADDR", "127.0.0.1:0")
         .env_remove("MULEARN_RS_LOG_FORMAT")
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    let output = wait_at_most(child, Duration::from_secs(60)).expect("the worker ends within a minute");
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     (output.status.success(), text)
 }
