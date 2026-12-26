@@ -64,7 +64,7 @@ alters() {
 
 # load SCRIPT SEED USERS TODAY: pipe one seeder's SQL into TARGET.
 load() {
-    python3 "$root/mulearn-rs/tools/$1" --seed "$2" --users "$3" --today "$4" | sql --default-character-set=utf8mb4 "$target"
+    python3 "$here/../tools/$1" --seed "$2" --users "$3" --today "$4" | sql --default-character-set=utf8mb4 "$target"
 }
 
 clone_from() {

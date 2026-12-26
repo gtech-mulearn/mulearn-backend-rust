@@ -164,6 +164,9 @@ Nine cheap routes run ×1,000 and five heavy ones (exports, analytics, the vouch
 | Build | Django | Rust | Geometric mean gain (14 routes) | Memory, Django → Rust (idle / peak) |
 |---|---|---|---|---|
 | release (sub-wave 5a) | 114.6 s | 7.2 s | ×7.3 | 1,328 / 2,164 → 67 / 169 MB |
+| PGO (trained on waves 0 to 5) | 103.3 s | 6.8 s | ×8.1 | 1,327 / 2,182 → 44 / 151 MB |
+
+The PGO build (`scripts/pgo_build.sh`, now with a third training run on the wave 5 layers) takes 6% less time than the release build in total, ×1.15 per route as a geometric mean, and 22% less CPU per request (39 against 50 ms summed over the routes). Django's own run was 11 s faster this time. The voucher list and search lost 9 to 13% of their time against the release build while their CPU fell by a third: both wait on MySQL.
 
 Where the time goes:
 - **The largest gains:**
@@ -190,6 +193,9 @@ The routes that call KKEM or QSeverse, and every write, are left out. Every requ
 | Build | Django | Rust | Geometric mean gain (11 routes) | Memory, Django → Rust (idle / peak) |
 |---|---|---|---|---|
 | release (sub-wave 5b) | 30.3 s | 7.0 s | ×4.3 | 1,327 / 2,119 → 57 / 91 MB |
+| PGO (trained on waves 0 to 5) | 26.4 s | 5.4 s | ×4.9 | 1,327 / 2,105 → 41 / 75 MB |
+
+The PGO build takes 23% less time than the release build in total, ×1.36 per route, and 26% less CPU per request (22 against 30 ms summed over the routes). Every route gained, from ×1.16 (the KKEM link status) to ×1.66 (the cover picture). The 1 MiB PDF stays slower than Django (×0.65): gunicorn's `sendfile`, below.
 
 Where the time goes:
 - **The largest gains:**

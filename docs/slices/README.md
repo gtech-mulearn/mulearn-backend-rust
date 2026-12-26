@@ -17,7 +17,7 @@ The backend moves to Rust in waves. Each wave is a slice of related routes, with
 | 2 | user, task, ig (including the new IG tasks), achievement, notification, push, register; the rest of profile (preferences, terms, account DELETE as a soft delete) | 185 | Done 2026-12-24 | [wave-2-learner-core.md](wave-2-learner-core.md) |
 | 3 | organisation, campus, zonal, district, affiliation, roles, enabler, home | 179 | Done 2026-12-25 | [wave-3-org-campus-roles.md](wave-3-org-campus-roles.md) |
 | 4 | learningcircle, events, mentor, company, intern, manage-interns, projects, problem-statements, career-lab, skill, category, channels, feature, referral, media-content, muComics; hackathon retired ([ADR 0035](../adr/0035-hackathon-module-retired.md)); and every route waves 0 to 3 left on Django | 562 | Done 2026-12-26 | [wave-4-learning-events-careers.md](wave-4-learning-events-careers.md) |
-| 5 | dynamic-management, karma-voucher, error-log, task-report, discord-moderator, url-shortener, integrations, media, protected, donate | 116 | 5a done 2026-12-26; 5b in progress | [wave-5-admin-integrations.md](wave-5-admin-integrations.md) |
+| 5 | dynamic-management, karma-voucher, error-log, task-report, discord-moderator, url-shortener, integrations, media, protected, donate | 116 | Done 2026-12-26 (5a, 5b, 5c) | [wave-5-admin-integrations.md](wave-5-admin-integrations.md) |
 | Late | share-user-profile GET ×2 and PUT-by-uuid, rank, permute, qrcode-get | 6 | Kept on Django ([ADR 0013](../adr/0013-keep-share-rank-permute-qrcode-routes.md)); ported in wave 4d (owner, 2026-12-25) | |
 | Retired | Launchpad (deprecated) | 52 | Not ported | |
 | Not API | the media file route and the API root | 2 | | |
