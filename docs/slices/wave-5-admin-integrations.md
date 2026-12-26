@@ -48,8 +48,8 @@ The owner's standing instructions apply: every working route is ported with its 
 | Sub-wave | Domains | Status |
 |---|---|---|
 | 5a | admin tools (dynamic management, error log, task report, discord moderator), short links, karma vouchers, donations; shared first: capability writes, 7 permissions and 12 audit actions in `platform` (497e7b8) | Built: vouchers and donate (c7b0afd), admin and links (37b7a20); verified ([results](#sub-wave-5a-results)) |
-| 5b | integrations (kkem, qseverse); `media/`, `/muback-media/`, media grants and covers on R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)) | In progress (two lanes) |
-| 5c | the `mulearn-worker` binary: Celery's queue and schedule, then each job in turn | After 5b |
+| 5b | integrations (kkem, qseverse); `media/`, `/muback-media/`, media grants and covers on R2 ([ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)) | Built: integrations (db1653b), media (e0d897c); integrations parity done; media parity and the benchmark next ([results](#sub-wave-5b-results)) |
+| 5c | the `mulearn-worker` binary: Celery's queue and schedule, then each job in turn | In progress: scaffold (e79dc04), the scheduled database jobs (a719c20); mail, push and onboarding next |
 
 ## Verification
 
@@ -62,3 +62,11 @@ Each sub-wave, like waves 1 to 4: unit, property and API tests for every functio
 - **Mutants:** 100 of 100 hand mutants killed: admin 38, links 29, vouchers 17, donate and the PDF writer 16; the shared platform piece 25 of 25.
 - **Parity:** all seven 5a areas on the merged build (6d92155), seeds 1 and 2: 291 requests a seed, 154 MATCH, 137 INTENDED under 45 rules, 0 REGRESSION. No request reaches Razorpay or any outside host (test keys, a dead proxy). The lanes' own runs found one difference to catalogue (W5-URL-11) and one to fix (a non-ASCII subscription signature now gets Django's text).
 - **Benchmark:** 14 GET routes on the 5a seed layer: Django 114.6 s, Rust 7.2 s (release), ×7.3 per route as a geometric mean, 67 MB idle and 169 MB peak against 1,328 and 2,164 MB. The voucher export gains ×215. The discord moderator's counts and leaderboard (×1.7, ×2.1) wait on MySQL on both servers. The link analytics was ×0.85 in the first run and is ×3.1 since Rust counts the clicks in memory ([performance](../performance/README.md#wave-5-results)).
+
+### Sub-wave 5b results
+
+- **Built:** `integrations` (11 operations: KKEM links, login, partner reads; QSeverse credentials) and media (`media/uploads/`, the worker's `complete/` and `resolve/`, `/muback-media/`, covers on R2 when the five `MEDIA_*` settings are set; [ADR 0015](../adr/0015-covers-move-to-r2-media-worker.md)). Erasing an account turns its R2 cover private, so the worker stops serving it while support can still restore it.
+- **Tests:** 2,790 pass after integrations merged; the API suite passes 804 of 804 after media merged.
+- **Mutants:** integrations 27 of 27, media 31 of 31.
+- **Parity (integrations):** `kk` and `qs` on db1653b, seeds 1 and 2: 112 requests a seed, 48 and 47 MATCH, 64 and 65 INTENDED, 0 REGRESSION. KKEM and QSeverse are local fakes on both servers (test keys; nothing leaves the machine). A corrupted Rust copy gives 14 REGRESSION, so the rules do not hide a real difference. Not compared: the mails, the 30-second KKEM timeout, and an authserver reply without `statusCode` (Rust reports the login service as failing; the real authserver always sends one).
+- **Parity (media)** and the **benchmark**: next.

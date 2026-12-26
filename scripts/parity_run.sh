@@ -57,10 +57,26 @@ export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=
 export PARITY_APP_LOGS="$logs/app-logs"
 rm -rf "$PARITY_APP_LOGS" && mkdir -p "$PARITY_APP_LOGS"
 export LOGGER_DIR_PATH="$PARITY_APP_LOGS"
-DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj \
+# QSeverse: a run with wave 5 gives both servers the QSeverse fake on 8199 (tools/paritylib/upstream.py; Django
+# appends paths to the base without a slash, so it ends in one) and its test key. Any other run keeps Rust's
+# issuer https://vc.parity.example, which the wave 2 achievement link rule (W2-IGA-39) needs: Rust takes a
+# credential link only from an https issuer host, so the fake's http URL would refuse wave 2's links.
+qs_django=() qs_rust=(QSEVERSE_BASE_URL=https://vc.parity.example)
+in_waves=0
+for arg in "$@"; do
+    case "$arg" in
+        --waves) in_waves=1 ;;
+        --*) in_waves=0 ;;
+        5) if (( in_waves )); then
+               qs_django=(QSEVERSE_BASE_URL=http://127.0.0.1:8199/qs/ QSEVERSE_API_KEY=parity-qseverse-key)
+               qs_rust=("${qs_django[@]}")
+           fi ;;
+    esac
+done
+env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj "${qs_django[@]}" \
     "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
 pids+=($!)
-DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_rs QSEVERSE_BASE_URL=https://vc.parity.example \
+env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_rs "${qs_rust[@]}" \
     "$here/serve_rust.sh" "$profile" 8201 >"$logs/rust.log" 2>&1 &
 pids+=($!)
 
