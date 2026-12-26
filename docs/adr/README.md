@@ -39,6 +39,7 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0033](0033-private-profiles-on-public-reads.md) | Private profiles: boards keep names; the user lookup treats private as missing | Accepted (owner, 2026-12-17) |
 | [0034](0034-read-committed-like-django.md) | Rust's MySQL connections use READ COMMITTED, as Django's do | Accepted (migration team, 2026-12-18) |
 | [0035](0035-hackathon-module-retired.md) | The hackathon module is retired: its routes are not ported | Accepted (owner, 2026-12-25) |
+| [0036](0036-rust-worker-at-least-once-due-entries-leader.md) | The Rust worker: its own list, acknowledgement after the handler, due entries, one scheduler leader | Accepted (migration team, 2026-12-26) |
 
 ## Template
 

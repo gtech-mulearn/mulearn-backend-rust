@@ -58,6 +58,7 @@ pub mod request_id;
 pub mod search;
 pub mod sheet;
 pub mod sheet_rows;
+pub mod shutdown;
 pub mod signed;
 pub mod slug;
 pub mod sql;

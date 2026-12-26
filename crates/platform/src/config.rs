@@ -4,6 +4,9 @@
 //! (`DATABASE_*`, `SECRET_KEY`, `BE_DOMAIN_NAME`, `AUTH_DOMAIN`, ...), so one
 //! `.env` drives both processes during the cutover. Rust-only knobs use the
 //! `MULEARN_RS_` prefix. Secrets are wrapped so they never reach logs.
+//! The worker binary's own settings are in [`worker`].
+
+pub mod worker;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

@@ -53,3 +53,23 @@ Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_A
 | `/metrics` | Prometheus text: `mulearn_http_requests_total{route,method,status}`, `mulearn_http_request_seconds{route,method}`, `mulearn_token_rejected_total{reason}`, `mulearn_internal_errors_total`, `mulearn_panics_total`, `mulearn_leaderboard_build_seconds`, `mulearn_leaderboard_build_failures_total`, and `mulearn_webhook_{sent,failed,dropped,skipped}_total`. |
 
 nginx should not expose `/metrics` publicly.
+
+## The worker (`mulearn-worker`)
+
+The worker reads every setting above that it uses (the database, `MULEARN_RS_DB_*`, `MULEARN_RS_ENV_FILE`, the log settings) and these. Its design is in [modules/worker](../modules/worker/README.md).
+
+| Variable | Default | Use |
+|---|---|---|
+| `MULEARN_RS_CELERY_BROKER` | `REDIS_HOST`/`REDIS_PORT`, database 2 | The Celery broker (Django's `CELERY_BROKER_URL`). The API queues tasks there; the worker reads its list there. The worker does not start without one. |
+| `MULEARN_RS_WORKER_ADDR` | `127.0.0.1:9201` | Listen address of the worker's `/healthz`, `/readyz` and `/metrics`. |
+| `MULEARN_RS_WORKER_NAME` | `main` | This instance's name: its processing list is `<queue>:processing:<name>`, and a restart under the same name returns what it left unfinished. Stable and distinct per instance; 1-64 of `A-Z a-z 0-9 - _ .`. |
+| `MULEARN_RS_WORKER_QUEUE` | `mulearn-rs` | The list it reads (`platform::celery::RUST_QUEUE`; Django routes moved tasks there). Same characters as the name. |
+| `MULEARN_RS_WORKER_CONCURRENCY` | `4` | Handlers running at once in this instance (at least 1). |
+| `MULEARN_RS_WORKER_DRAIN_SECS` | `25` | On SIGTERM or SIGINT, how long running handlers may finish before they are cancelled and their messages returned. Keep it below the orchestrator's kill timeout. |
+| `MULEARN_RS_WORKER_SCHEDULER` | `true` | Whether this instance competes to lead the scheduler. |
+
+| Path | Answer |
+|---|---|
+| `/healthz` | `ok` while the process runs. |
+| `/readyz` | `ready` (200) when MySQL answers `SELECT 1` and the broker `PING` within 2 s, 503 otherwise. |
+| `/metrics` | `mulearn_worker_jobs_total{task,outcome}` (outcome `processed`, `failed`, `retried`, `dropped`, `held`), `mulearn_worker_dropped_total{task,reason}`, `mulearn_worker_job_seconds{task}`, `mulearn_worker_scheduled_total{task}`, and the gauges `mulearn_worker_queue_length`, `mulearn_worker_due_entries`, `mulearn_worker_in_flight`, `mulearn_worker_scheduler_leader`. A task name no handler serves is labelled `unknown`. |

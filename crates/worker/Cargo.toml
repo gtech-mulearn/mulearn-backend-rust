@@ -1,0 +1,46 @@
+[package]
+name = "worker"
+description = "The mulearn-worker binary: μLearn's background jobs from the Celery broker, and their scheduler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "mulearn-worker"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
+platform.workspace = true
+redis.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# The readiness test's fake Redis reads and writes its socket directly.
+tokio = { workspace = true, features = ["io-util"] }
+dotenvy.workspace = true
+http-body-util.workspace = true
+proptest.workspace = true
+reqwest.workspace = true
+tower.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

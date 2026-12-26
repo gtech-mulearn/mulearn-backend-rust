@@ -42,6 +42,7 @@ Each crate is a module. Each page in a module's folder documents one service ins
 | `donate` | `donate/order/`, `verify/`, `subscription/create/`, `subscription/verify/`, `bank-transfer/` (wave 5, 5 operations) | anyone (public), limited per client address | [donate/](donate/README.md) |
 | `admin` | `dashboard/dynamic-management/`: `dynamic-role/`, `create/`, `update/{type_id}/`, `delete/{type_id}/`, the same under `dynamic-user/`, `types/`, `roles/`; `dashboard/error-log/`, `tab/`, `graph/`, `patch/{error_id}/`, `{log_name}/`, `view/{log_name}/`, `clear/{log_name}/`; `dashboard/task-report/`, `{report_id}/`; `dashboard/discord-moderator/tasklist/`, `pendingcounts/`, `leaderboard/` (wave 5a, 30 operations, and the patch route without its slash) | `capability.manage` (Admins); `error_log.manage` (Admins, Fellow, Tech Team), `error_log.clear` (Admins); `task_report.manage` (Admins, Fellow); `discord.moderate` (Admins, Discord Moderation capability) | [admin/](admin/README.md) |
 | `links` | `url-shortener/list/`, `create/`, `edit/{url_id}/`, `delete/{url_id}/`, `get-analytics/{url_id}/` (wave 5a, 9 operations) | `short_link.manage` (Admins, Fellow, Associate) | [links/](links/README.md) |
+| `worker` | no routes: the `mulearn-worker` binary runs the Celery tasks routed to the `mulearn-rs` list and the scheduled jobs (wave 5c) | n/a | [worker/](worker/README.md) |
 | `server` | wires the above | n/a | [server/](server/README.md) |
 
 ## How to read a service page

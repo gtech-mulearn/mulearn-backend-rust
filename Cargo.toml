@@ -31,6 +31,7 @@ members = [
     "crates/donate",
     "crates/admin",
     "crates/links",
+    "crates/worker",
     "crates/server",
 ]
 

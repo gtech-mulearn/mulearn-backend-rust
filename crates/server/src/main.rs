@@ -18,25 +18,5 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(settings.bind).await?;
     let pool = db::connect(&settings).await?;
     let core = Core::new(settings, pool).await?;
-    server::serve(listener, core, metrics, shutdown()).await
-}
-
-/// Resolves on SIGINT or SIGTERM; in-flight requests then finish.
-async fn shutdown() {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let term = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            s.recv().await;
-        }
-    };
-    #[cfg(not(unix))]
-    let term = std::future::pending::<()>();
-    tokio::select! {
-        () = ctrl_c => {}
-        () = term => {}
-    }
-    tracing::info!("shutdown signal received; draining");
+    server::serve(listener, core, metrics, platform::shutdown::signal()).await
 }
