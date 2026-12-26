@@ -6,8 +6,8 @@
 #   tools/run_django.sh runserver [port]            # as production runs it today (manage.py runserver)
 #
 # Reads mulearnbackend/.env for everything else (secrets stay there); the variables below override
-# it, because python-decouple prefers the process environment over .env. The MEDIA_* values are
-# dummies: dev's settings require them, and no endpoint in the migrated slice uses them. Nothing in
+# it, because python-decouple prefers the process environment over .env. The MEDIA_* values default to
+# dummies (dev's settings require them); a media parity run passes its own test values. Nothing in
 # the backend checkout is changed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -27,8 +27,9 @@ export FROM_MAIL=bench@example.test
 # Mail never leaves the process: role verification sends synchronously (dash_user_views.py:356), and
 # .env names a real SMTP server.
 export EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
-export MEDIA_GRANT_KEY_ID=bench MEDIA_GRANT_PRIVATE_KEY=bench MEDIA_PUBLIC_BASE_URL=http://media.invalid
-export MEDIA_SERVICE_SECRET=bench MEDIA_WORKER_URL=http://media-worker.invalid
+export MEDIA_GRANT_KEY_ID="${MEDIA_GRANT_KEY_ID:-bench}" MEDIA_GRANT_PRIVATE_KEY="${MEDIA_GRANT_PRIVATE_KEY:-bench}"
+export MEDIA_PUBLIC_BASE_URL="${MEDIA_PUBLIC_BASE_URL:-http://media.invalid}"
+export MEDIA_SERVICE_SECRET="${MEDIA_SERVICE_SECRET:-bench}" MEDIA_WORKER_URL="${MEDIA_WORKER_URL:-http://media-worker.invalid}"
 # No push leaves this machine: with empty credentials Django answers "Push is not configured".
 export FIREBASE_CREDENTIALS=""
 export R2_PUBLIC_BASE_URL=http://r2.invalid

@@ -35,7 +35,12 @@ export REDIS_HOST=127.0.0.1
 export REDIS_PORT="${BENCH_REDIS_PORT:-6390}"
 export MULEARN_RS_BIND="127.0.0.1:$port"
 export MULEARN_RS_MEDIA_ROOT="$root/mulearnbackend/media"
-export MEDIA_PUBLIC_BASE_URL="${MEDIA_PUBLIC_BASE_URL:-http://media.invalid}"  # as tools/run_django.sh
+# The five MEDIA_* settings are all or none (platform::config_media), and .env may hold real ones: set all five to
+# stand-ins (as tools/run_django.sh) so no run reaches a real media worker. The worker URL is a dead local port
+# (Rust takes https or a 127.0.0.1 URL); a media parity run passes its own test key and the fake on 8199.
+export MEDIA_GRANT_PRIVATE_KEY="${MEDIA_GRANT_PRIVATE_KEY:-bench}" MEDIA_GRANT_KEY_ID="${MEDIA_GRANT_KEY_ID:-bench}"
+export MEDIA_WORKER_URL="${MEDIA_WORKER_URL:-http://127.0.0.1:9}" MEDIA_SERVICE_SECRET="${MEDIA_SERVICE_SECRET:-bench}"
+export MEDIA_PUBLIC_BASE_URL="${MEDIA_PUBLIC_BASE_URL:-http://media.invalid}"
 export SYSTEM_ADMIN_ID=00000000-0000-4000-8000-000000000001  # as tools/run_django.sh
 # No push leaves this machine: empty credentials make push "not configured" (as on Django, see
 # tools/run_django.sh), and the FCM origin is the local fake if anything sends anyway.
