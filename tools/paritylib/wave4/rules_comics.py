@@ -30,6 +30,14 @@ phase's rows gone.
   (Django "", Rust 400), no row changed.
 - W4-MUC-19 `progress_list_body`: Django's 500, Rust's 400 "Validation failed." with DRF's text for a list body,
   no row changed.
+- W4-MUC-20 `embedded_contributor_order`: a comic list, detail or edit whose only differences are the order of a
+  comic's `contributors`: the same comics with the same fields, each comic's contributors alike (each server's
+  own link ids and times aside), Rust's in link id order (Django's in the order its key reads them: user id).
+- W4-MUC-17 `page_list_order`: a `chapters/{id}/pages/` list without `sortBy` in one page: the same pages of that
+  chapter and the same pagination, Rust's by number, then id.
+- W4-MUC-2 `deleted_comment_author` (confidential notes): a comment list where only the `user` of deleted
+  comments differs: each is a setup comment, by the author `COMMENTS` names, and Rust's list is Django's, in order,
+  with that `user` empty (the comments module's rule).
 """
 
 from __future__ import annotations
@@ -38,8 +46,8 @@ import re
 
 from ..core import sql
 from .comics_core import CHAPTERS, COMICS, COMMENTS, PAGES
-from .comics_facts import (ROLE_TEXT, alike, caller, change, fx, item_seen, items, key_of, m, manages, pages, query,
-                           route, sees_chapter, sees_comic, short, still)
+from .comics_facts import (ROLE_TEXT, alike, bare, caller, change, fx, item_seen, items, key_of, m, manages, pages,
+                           query, route, sees_chapter, sees_comic, short, still)
 from .comics_rules_writes import RULES as WRITES
 from .rules_answers import body, django_failed, says
 
@@ -284,6 +292,82 @@ def progress_list_body(req, dj, rs, diffs, ctx):
         else None
 
 
+COMIC_ONE = re.compile(r"comics/[0-9a-f-]{36}/")
+PAGE_LIST = re.compile(r"chapters/([0-9a-f-]{36})/pages/")
+COMMENT_LIST = re.compile(r"comments/(comic|chapter)/[0-9a-f-]{36}/list/")
+IN_CONTRIBUTORS = re.compile(r"\.response(\.data\[\d+\])?\.contributors\[\d+\]\.")
+DELETED_TEXT = "[deleted]"
+
+
+def no_rows(diffs: list[dict]) -> bool:
+    """No row, header or Discord difference: the answers alone differ."""
+    return not any(d["path"].startswith("<") for d in diffs)
+
+
+def comics_of(req: dict, res: dict) -> list | None:
+    """The comics an answer shows: a `comics/` list's items, or the comic of a detail or an edit."""
+    r, b = route(req), body(res)
+    if req["method"] == "GET" and r == "comics/":
+        return items(res)
+    if req["method"] in ("GET", "PATCH") and COMIC_ONE.fullmatch(r) and res["status"] == 200 \
+            and isinstance(b, dict) and isinstance(b.get("contributors"), list):
+        return [b]
+    return None
+
+
+def embedded_contributor_order(req, dj, rs, diffs, ctx):
+    a, b = comics_of(req, dj), comics_of(req, rs)
+    if not a or b is None or len(a) != len(b) or pages(dj) != pages(rs) or not diffs:
+        return None
+    if not all(IN_CONTRIBUTORS.match(d["path"]) for d in diffs):
+        return None
+    rest = lambda c: bare({k: v for k, v in c.items() if k != "contributors"})  # noqa: E731
+    for x, y in zip(a, b):
+        cx, cy = x.get("contributors"), y.get("contributors")
+        if x.get("id") != y.get("id") or rest(x) != rest(y) or not isinstance(cx, list) or not isinstance(cy, list):
+            return None
+        ids = [c.get("id") for c in cy]
+        if not alike(cx, cy) or None in ids or ids != sorted(ids):
+            return None
+    return "the same contributors; Rust's in link id order"
+
+
+def page_list_order(req, dj, rs, diffs, ctx):
+    a, b, hit = items(dj), items(rs), PAGE_LIST.fullmatch(route(req))
+    if req["method"] != "GET" or not hit or "sortBy" in query(req) or a is None or b is None or not no_rows(diffs):
+        return None
+    if pages(dj) != pages(rs) or pages(rs).get("totalPages") != 1 or pages(rs).get("count") != len(b):
+        return None
+    by = [(i.get("page_number"), str(i.get("id"))) for i in b]
+    if not alike(a, b) or by != sorted(by) or any(i.get("chapter") != hit[1] for i in a + b):
+        return None
+    return "the same pages; Rust's by number, then id"
+
+
+def unnamed(c: dict) -> dict:
+    """A comment as Rust shows it: once deleted, without its author (W4-MUC-2); its replies alike."""
+    out = {**c, "user": None} if c.get("is_deleted") else dict(c)
+    if isinstance(c.get("replies"), list):
+        out["replies"] = [unnamed(r) for r in c["replies"] if isinstance(r, dict)]
+    return out
+
+
+def deleted_comment_author(req, dj, rs, diffs, ctx):
+    a, b = items(dj), items(rs)
+    if req["method"] != "GET" or not COMMENT_LIST.fullmatch(route(req)) or a is None or b is None:
+        return None
+    if pages(dj) != pages(rs) or len(a) != len(b) or not no_rows(diffs):
+        return None
+    f, named = fx(req), [c for c in a if c.get("is_deleted") and c.get("user")]
+    for c in named:
+        k = key_of(f, "comment", c.get("id"))
+        if k is None or c.get("message") != DELETED_TEXT or c["user"].get("muid") != f[COMMENTS[k][3]][1]:
+            return None
+    if not named or [bare(unnamed(x)) for x in a] != [bare(y) for y in b]:
+        return None
+    return f"{len(named)} deleted comment(s) shown without their author (confidential notes)"
+
+
 RULES = [
     ("W4-MUC-5", admin_moderation_list),
     ("W4-MUC-2", hidden),
@@ -298,4 +382,7 @@ RULES = [
     ("W4-MUC-8", malayalam_slug),
     ("W4-MUC-13", genre_refusal_code),
     ("W4-MUC-19", progress_list_body),
+    ("W4-MUC-20", embedded_contributor_order),
+    ("W4-MUC-17", page_list_order),
+    ("W4-MUC-2", deleted_comment_author),
 ] + WRITES

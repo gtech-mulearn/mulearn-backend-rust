@@ -21,6 +21,8 @@ rows Django made that Rust refused are left out, the rows Rust left as they were
 - `W4-MEN-13-14-30` `w analytics after delete`: Django's counts less the refused creates and the early completion,
   plus the completed session Rust kept; the hours less that completion's hour.
 - `W4-MEN-18` `w slots`, `w public availability`: the slot whose move Rust refused is still in its group.
+- `W4-MEN-18-39` `w public availability`: the same, and Rust's slots by weekday, start time, then id (W4-MEN-39:
+  Django's list has no order).
 - `W4-MEN-23` `w opportunity publish`, `w public opportunities*`; `W4-MEN-11-23` `w opportunities`: without the
   opportunities only Django created, the link Rust refused not stored, the revoked creator's edits not made.
 The refusals are in `rules_mentors_more_writes` (the 400-line limit):
@@ -244,7 +246,8 @@ def r_analytics(req, dj, rs, diffs, ctx):
     return None
 
 
-def r_slot_lists(req, dj, rs, diffs, ctx):
+def slot_rows(req, dj, rs, ctx) -> list | None:
+    """Rust's slots of a slot list as Django's with the refused move undone (W4-MEN-18), or None."""
     f, n = fx(req), nm(req)
     if n not in ("w slots", "w public availability") or ok(dj) is None or ok(rs) is None:
         return None
@@ -255,10 +258,22 @@ def r_slot_lists(req, dj, rs, diffs, ctx):
         return None
     name = one(seed_db(ctx), "SELECT name FROM interest_group WHERE id = %s", f["ig"])
     fix = lambda x: {**x, "ig_id": f["ig"], "ig_name": name} if x["id"] == sl1 else x  # noqa: E731
-    if multiset(map(fix, rows(dj))) == multiset(rows(rs)) and all(p.endswith((".ig_id", ".ig_name"))
-                                                                  for p in paths(diffs)):
+    return rows(rs) if multiset(map(fix, rows(dj))) == multiset(rows(rs)) else None
+
+
+def r_slot_lists(req, dj, rs, diffs, ctx):
+    if slot_rows(req, dj, rs, ctx) is not None and all(p.endswith((".ig_id", ".ig_name")) for p in paths(diffs)):
         return "the slot Rust did not move is still in its group"
     return None
+
+
+def r_public_slot_order(req, dj, rs, diffs, ctx):
+    rows = slot_rows(req, dj, rs, ctx) if nm(req) == "w public availability" else None
+    if rows is None or any(p.startswith("<") for p in paths(diffs)):
+        return None
+    by = [(x["weekday"], x["start_time"], x["id"]) for x in rows]
+    return "the slot Rust did not move is still in its group; Rust's slots by weekday, start, then id" \
+        if by == sorted(by) else None
 
 
 def opp_fix(req, x: dict) -> dict:
@@ -312,5 +327,6 @@ def r_opp_publish(req, dj, rs, diffs, ctx):
 RULES = (("W4-MEN-10-15", r_available), ("W4-MEN-16", r_entity_names), ("W4-MEN-14", r_deleted_list),
          ("W4-MEN-9", r_dropdown), ("W4-MEN-13-30", r_session_lists), ("W4-MEN-10-13-15-30", r_w_available),
          ("W4-MEN-15", r_w_participants), ("W4-MEN-14-17", r_after_delete), ("W4-MEN-13-14-30", r_analytics),
-         ("W4-MEN-18", r_slot_lists), ("W4-MEN-11-23", r_opp_lists), ("W4-MEN-23", r_public_opps),
+         ("W4-MEN-18", r_slot_lists), ("W4-MEN-18-39", r_public_slot_order),
+         ("W4-MEN-11-23", r_opp_lists), ("W4-MEN-23", r_public_opps),
          ("W4-MEN-23", r_opp_publish)) + WRITE_RULES

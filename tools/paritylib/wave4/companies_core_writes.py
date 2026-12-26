@@ -9,6 +9,8 @@ request removes what the seed made.
 
 from __future__ import annotations
 
+import time
+
 from .b_common import NEW, adder, chain, drop_cache, fixed, iso, mark, slug
 from .companies_core import CO, forget_co
 
@@ -147,7 +149,8 @@ def company_mentors(add, fx: dict, seed: int) -> None:
     add("w nominate by co-admin", "POST", n, "coadmin", muid("member2"), mask=MASK)
     apply = {"company_id": acme, "about": f"{m} co mentor applicant", "expertise": "Rust, testing",
              "reason": f"{m} co wants to give back", "hours": "2-5"}
-    add("w mentor apply", "POST", a, "applier", apply, mask=MASK)
+    # Django stores the seconds only: one second after the nomination, so `mentor/list/`'s newest first has no tie
+    add("w mentor apply", "POST", a, "applier", apply, mask=MASK, before=lambda: time.sleep(1.1))
     add("w mentor apply again", "POST", a, "applier", apply)
     add("w mentor apply owner", "POST", a, "owner", {"company_id": acme})
     add("w mentor apply co-admin", "POST", a, "coadmin", {"company_id": acme})
