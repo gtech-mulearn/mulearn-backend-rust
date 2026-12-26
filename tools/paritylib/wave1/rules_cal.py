@@ -69,12 +69,21 @@ def r_b9_month(req, dj, rs, diffs, ctx):
     return None
 
 
+def sessions_reordered(dj: dict, rs: dict) -> bool:
+    """The dashboard calendar's sessions: Django's rows in each bucket, ordered by start then id (W1-B9; Django's
+    ties fell in the order the index gave)."""
+    a, b = lists(dj, "sessions"), lists(rs, "sessions")
+    return all(same_rows(a[x], b[x]) and b[x] == sorted(b[x], key=lambda r: (r["starts_at"], r["id"])) for x in BUCKETS)
+
+
 def r_b33_calendars(req, dj, rs, diffs, ctx):
     """Event calendars list what the viewer may see (ADR 0030), ordered by start then id (W1-B9)."""
     dashboard = req["name"].startswith("dash-calendar")
     if not (dashboard or req["name"].startswith("cal-events:")) or not ok(dj, rs):
         return None
-    if dashboard and not only_paths(diffs, ".response.events"):
+    if dashboard and not only_paths(diffs, ".response.events", ".response.sessions"):
+        return None
+    if dashboard and not sessions_reordered(dj, rs):
         return None
     part = "events" if dashboard else None
     a, b = lists(dj, part), lists(rs, part)

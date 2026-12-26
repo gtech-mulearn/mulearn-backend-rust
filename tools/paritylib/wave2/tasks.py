@@ -19,7 +19,7 @@ from ..core import mint, sql
 
 T = "/api/v1/dashboard/task"
 IGT = "/api/v1/dashboard/ig/tasks"
-AI = "736a947a-843f-4da7-b1ee-daffcc3d5506"
+AI_CODE = "AI"  # the group's code; its id is read from the copy (the e2e database's AI group is the dev clone's row)
 LEAD_ROLE, CLUSTER_ROLE = "AI IGLead", "coder ClusterIGLead"
 ROLELESS = """u.suspended_at IS NULL AND u.suspended_by IS NULL
     AND NOT EXISTS (SELECT 1 FROM user_role_link rl WHERE rl.user_id = u.id)
@@ -52,8 +52,9 @@ def task_fixtures(db: str, seed: int) -> dict:
     """Three roleless users of this seed: lead, cluster lead, learner; and the Admin."""
     users = sql(db, f"SELECT u.id, u.muid FROM user u WHERE {ROLELESS} ORDER BY u.id LIMIT 3 OFFSET {3 * seed}")
     general = sql(db, "SELECT id FROM task_type WHERE title = 'General' ORDER BY id LIMIT 1")[0][0]
+    ai = sql(db, "SELECT id FROM interest_group WHERE code = %s", AI_CODE)[0][0]
     return {"lead": users[0], "cluster": users[1], "learner": users[2], "admin": sql(db, ADMIN)[0],
-            "general": general}
+            "general": general, "ai": ai}
 
 
 def setup_tasks(args, fx: dict, seed: int) -> None:
@@ -78,7 +79,7 @@ def setup_tasks(args, fx: dict, seed: int) -> None:
                           {'%s' if ig_lead else 'NULL'}, {'%s' if ig_lead else 'NULL'}, %s,
                           {"'old reason'" if status == 'rejected' else 'NULL'})""",
                 *[tid(seed, name), prefix(seed) + name, f"PW2T{seed} {name}", ty]
-                + ([AI] if ig_lead else []) + [by, WHEN, by, WHEN] + ([lead, WHEN] if ig_lead else []) + [status])
+                + ([fx["ai"]] if ig_lead else []) + [by, WHEN, by, WHEN] + ([lead, WHEN] if ig_lead else []) + [status])
             if ig_lead:
                 sql(db, """INSERT INTO system_action_log (id, action_type, actor_user_id, entity_name, entity_id,
                              new_data, remarks, created_at)
@@ -138,7 +139,7 @@ def task_requests(fx: dict, seed: int) -> list[dict]:
     # The public list.
     add("public-anon", "GET", f"{T}/list/", who=None)
     add("public-learner", "GET", f"{T}/list/", who="learner")
-    add("public-preview", "GET", f"{T}/list/?ig_id={AI}", who=None)
+    add("public-preview", "GET", f"{T}/list/?ig_id={fx['ai']}", who=None)
     reqs.append({"name": "k:public-bad-token", "method": "GET", "path": f"{T}/list/",
                  "token": mint(*fx["learner"][:2], bad_signature=True), "meta": {"seed": s, "fx": fx}})
     # Writes.
@@ -155,7 +156,7 @@ def task_requests(fx: dict, seed: int) -> list[dict]:
     add("staff-create-learner", "POST", f"{T}/", task, who="learner", write=True)
     add("staff-edit", "PUT", one("staff"), {"title": f"PW2T{s} edited", "karma": 12}, write=True)
     add("staff-delete", "DELETE", one("staff_del"), write=True)
-    ig_task = {"hashtag": f"{p}ignew", "title": f"PW2T{s} ignew", "karma": 5, "type": fx["general"], "ig": AI}
+    ig_task = {"hashtag": f"{p}ignew", "title": f"PW2T{s} ignew", "karma": 5, "type": fx["general"], "ig": fx["ai"]}
     add("ig-create", "POST", f"{IGT}/", ig_task, who="lead", write=True, mask=NEW_ID)
     add("ig-create-locked", "POST", f"{IGT}/", {**ig_task, "hashtag": f"{p}x", "active": True}, who="lead",
         write=True)

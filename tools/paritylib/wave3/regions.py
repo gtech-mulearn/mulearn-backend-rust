@@ -75,9 +75,10 @@ def setup_regions(args, fx: dict, seed: int) -> None:
                 role_id(title), title, fx["plain"][0], fx["plain"][0])
         for who in ("lead", "decoy", "nolink"):
             for key, title in ROLES.items():
+                # By title: a copy that already holds the role (the e2e database's dev rows) kept its own id.
                 sql(db, f"""INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at)
-                            VALUES (%s, %s, %s, 1, %s, '{WHEN}')""",
-                    fixed(seed, f"{who}-{key}"), fx[who][0], role_id(title), fx[who][0])
+                            SELECT %s, %s, r.id, 1, %s, '{WHEN}' FROM role r WHERE r.title = %s""",
+                    fixed(seed, f"{who}-{key}"), fx[who][0], fx[who][0], title)
         sql(db, """INSERT INTO user_organization_link (id, user_id, org_id, verified, created_by, created_at)
                    VALUES (%s, %s, %s, 0, %s, '2026-12-20 09:00:00')""",
             fixed(seed, "decoy-link"), fx["decoy"][0], fx["other"], fx["decoy"][0])

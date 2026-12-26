@@ -178,6 +178,21 @@ def before_cut(rows: list, score: str, cap: int = 100) -> list:
     return [r for r in rows if r[score] != last]
 
 
+def r_b42_card(req, dj, rs, diffs, ctx):
+    """The external card lists the groups the user is in now (W1-B42), by link id; Django listed every link,
+    in the order the index gave."""
+    user = req["meta"].get("user")
+    if req["name"] != "external-user" or not user or not ok(dj, rs):
+        return None
+    if not only_paths(diffs, ".response.interest_groups"):
+        return None
+    want = column("SELECT ig_id FROM user_ig_link WHERE user_id = %s AND is_active = 1 ORDER BY id", ctx, user)
+    theirs, mine = response(dj)["interest_groups"], response(rs)["interest_groups"]
+    if ids(mine) == want and same_rows([g for g in theirs if g["id"] in set(want)], mine):
+        return f"current groups only ({len(theirs) - len(mine)} left out), by link id"
+    return None
+
+
 def r_b42_boards(req, dj, rs, diffs, ctx):
     """Boards list only the groups a user is in now; ties end on the user id (W1-B17)."""
     if not ok(dj, rs):
@@ -250,9 +265,25 @@ def campus_checks(a: dict, b: dict, org: str, ctx: dict) -> dict:
                           ORDER BY l.id LIMIT 1""", ctx, org)
         return (b["campus_details"]["campus_lead"] or {}).get("muid") == (want[0] if want else None)
 
+    def execom():
+        # Active execom role links (W1-B45), by link id; Django's list has no order (it follows the index).
+        want = column(f"""SELECT l.id FROM user_role_link l JOIN role r ON r.id = l.role_id
+                          WHERE l.user_id IN ({MEMBERS}) AND l.is_active = 1 AND r.is_execom_role = 1
+                          ORDER BY l.id""", ctx, org)
+        mine, theirs = b["campus_details"]["execom"], a["campus_details"]["execom"]
+        return ids(mine) == want and same_rows([r for r in theirs if r["id"] in set(want)], mine)
+
+    def circles():
+        # Most members first, then title, then id (W1-B44); Django's ties fell in the order the index gave.
+        want = column("""SELECT lc.title FROM learning_circle lc WHERE lc.org_id = %s ORDER BY
+                          (SELECT COUNT(*) FROM user_circle_link u WHERE u.circle_id = lc.id AND u.accepted = 1) DESC,
+                          lc.title, lc.id""", ctx, org)
+        return reordered(a["lc_details"], b["lc_details"], want, "title")
+
     return {".response.campus_details.social_links": social, ".response.top_learners": learners,
+            ".response.lc_details": circles,
             ".response.ig_details": igs, ".response.campus_details.active_ig_chapters": chapters,
-            ".response.campus_details.campus_lead": lead}
+            ".response.campus_details.campus_lead": lead, ".response.campus_details.execom": execom}
 
 
 def r_campus(req, dj, rs, diffs, ctx):
@@ -273,5 +304,5 @@ def r_campus(req, dj, rs, diffs, ctx):
 
 
 RULES = [("W1-B34", r_b34_private), ("W1-B18", r_b18_top100), ("W1-B16", r_b16_lists), ("W1-B37", r_b37_igs),
-         ("W1-B21", r_b21_colleges), ("W1-B14", r_b14_career), ("W1-B12", r_b12_jobs), ("W1-B42", r_b42_boards),
+         ("W1-B21", r_b21_colleges), ("W1-B14", r_b14_career), ("W1-B12", r_b12_jobs), ("W1-B42", r_b42_boards), ("W1-B42", r_b42_card),
          ("W1-B44", r_campus)] + rules_cal.RULES + rules_writes.RULES

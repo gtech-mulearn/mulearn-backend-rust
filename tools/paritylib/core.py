@@ -349,7 +349,10 @@ def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream 
         checks = req.get("check", ())
         before = {c: (wave.rows_for(args.dj_db, c, req), wave.rows_for(args.rs_db, c, req)) for c in checks} \
             if delta else {}
-        dj, rs = send(args.django, req), send(args.rust, req)
+        dj = send(args.django, req)
+        started = time.perf_counter()
+        rs = send(args.rust, req)
+        rs_ms = round((time.perf_counter() - started) * 1000, 2)
         diffs = compare(dj, rs, req.get("mask", ()))
         for check in checks:
             a, b = wave.rows_for(args.dj_db, check, req), wave.rows_for(args.rs_db, check, req)
@@ -368,7 +371,7 @@ def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream 
             req["after"](args)
         result = {"wave": wave.NAME, "phase": phase, "name": req["name"], "method": req["method"],
                   "path": req["path"], "verdict": verdict, "why": why, "diffs": diffs[:20],
-                  "status": [dj["status"], rs["status"]]}
+                  "status": [dj["status"], rs["status"]], "rs_ms": rs_ms}
         if verdict == "REGRESSION" and args.bodies:
             result["bodies"] = {"dj": dj["json"], "rs": rs["json"]}
         results.append(result)
