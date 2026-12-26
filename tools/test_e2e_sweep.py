@@ -45,6 +45,8 @@ class Fake(BaseHTTPRequestHandler):
                     return self._json(401, {"message": {"general": ["Token expired"]}})
         if self.path == "/things/":
             return self._json(200, {"response": {"data": [{"id": "t1"}, {"id": "t2"}]}})
+        if self.path == "/mine/":
+            return self._json(200, {"response": [{"id": "signed-in" if auth else "public"}]})
         if self.path == "/boom/":
             return self._json(500, {"message": {"general": ["x@y.org broke"]}})
         return self._json(200 if self.command != "POST" or body == "{}" else 400, {"response": {}})
@@ -104,10 +106,22 @@ class SweepTest(unittest.TestCase):
         listing = [r for r in rows if r["path"] == "/things/" and r["persona"] == "admin"][0]
         self.assertFalse(listing["real_id"])
 
-    def test_only_the_admins_reads_are_harvested(self):
+    def test_any_personas_list_gives_ids_and_the_first_kept(self):
         rows: list[dict] = []
         sw.sweep([("GET", "/things/"), ("PATCH", "/things/<str:pk>/")], self.base, {"anonymous": None}, rows)
-        self.assertIn(("PATCH", f"/things/{sw.DUMMY_UUID}/", ""), Fake.seen)
+        self.assertIn(("PATCH", "/things/t1/", ""), Fake.seen)
+
+    def test_the_first_persona_whose_list_gives_ids_keeps_them(self):
+        self.run_sweep([("GET", "/mine/"), ("DELETE", "/mine/<str:pk>/")])
+        deletes = [p for m, p, _ in Fake.seen if m == "DELETE"]
+        self.assertEqual(deletes, ["/mine/public/", "/mine/public/"])
+
+    def test_a_read_that_needs_a_query_gets_one(self):
+        rows: list[dict] = []
+        sw.sweep([("GET", "/api/v1/register/location/"), ("POST", "/api/v1/register/location/")], self.base,
+                 {"anonymous": None}, rows)
+        self.assertIn(("GET", "/api/v1/register/location/?q=ko", ""), Fake.seen)
+        self.assertIn(("POST", "/api/v1/register/location/", ""), Fake.seen)
 
     def test_an_expired_token_is_renewed_once_and_the_request_retried(self):
         rows = self.run_sweep([("GET", "/private/a/")])

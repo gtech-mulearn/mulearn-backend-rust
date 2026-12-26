@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The end-to-end report's per-operation sweep (tools/e2e_sweep.py): every operation of the Django census, once
-# logged out, once as the learner and once as the admin, against a second mulearn-api that serves a throwaway
+# logged out and once as each persona (E2E_SWEEP_AS: all, or keys such as learner,admin), against a second
+# mulearn-api that serves a throwaway
 # copy of the stack's database. The sweep deletes real rows on purpose, so it never runs on the database the
 # browser runs use: the copy (mu_test_e2e_sweep) is made at the start and dropped at the end.
 #
@@ -64,5 +65,5 @@ for _ in $(seq 1 90); do
     curl -s -o /dev/null -m 2 "http://127.0.0.1:$port/api/v1/leaderboard/college/" && break
     sleep 1
 done
-python3 "$ws/tools/e2e_sweep.py" --census "$census" --api "http://127.0.0.1:$port" --out "$out"
+python3 "$ws/tools/e2e_sweep.py" --census "$census" --api "http://127.0.0.1:$port" --out "$out" --as "${E2E_SWEEP_AS:-all}"
 echo "server log: $sweep_dir/api.log"

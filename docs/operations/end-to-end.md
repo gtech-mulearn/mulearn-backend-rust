@@ -96,8 +96,8 @@ A signed-in persona can be logged out by the crawl itself: a full page load canc
 E2E_ADMIN_PASSWORD=... scripts/e2e_sweep.sh API_BIN census.json sweep.json
 ```
 
-The browser reaches only the operations the dashboard calls. The sweep (`tools/e2e_sweep.py`) sends every operation of the Django census (`tools/census.py`) three times: logged out, as the learner and as the admin.
-- A path parameter takes a real id where a list the admin read earlier holds one under the same path prefix, and a dummy otherwise. Writes send `{}`.
+The browser reaches only the operations the dashboard calls. The sweep (`tools/e2e_sweep.py`) sends every operation of the Django census (`tools/census.py`) once logged out and once as each persona (`E2E_SWEEP_AS=all`, the default, with the admin last; or keys such as `learner,admin`).
+- A path parameter takes a real id where a list read earlier holds one under the same path prefix, and a dummy otherwise. A read that needs a query parameter gets a plausible one. Writes send `{}`.
 - The passes run in this order: reads, creates and edits, deletes, then deleting one's own account.
 - Each answer is recorded with its status, time and envelope message, with emails and muids masked.
 

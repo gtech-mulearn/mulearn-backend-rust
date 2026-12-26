@@ -5,13 +5,14 @@
         --login http://127.0.0.1:8080 --out sweep.json
 
 Each operation of the Django census (tools/census.py) is sent to a mulearn-api that serves a throwaway copy of
-the e2e database (scripts/e2e_sweep.sh starts it), as three personas: logged out, the learner and the admin.
-Path parameters take a real id where a list the admin read earlier in the sweep holds one under the same path
-prefix, and a dummy otherwise; writes send `{}`. The order is reads, then creates and edits, then deletes, and
+the e2e database (scripts/e2e_sweep.sh starts it), once logged out and once as each persona of
+e2e/.auth/personas.json (`--as all`, the admin last) or as the ones named (`--as learner,admin`).
+Path parameters take a real id where a list read earlier in the sweep holds one under the same path prefix,
+and a dummy otherwise; a read that needs a query parameter gets one (QUERY); writes send `{}`. The order is reads, then creates and edits, then deletes, and
 deleting one's own account comes last, so a delete cannot hide a later read. Real deletes are the point: the copy
 is dropped afterwards.
 
-Passwords: the admin's comes from E2E_ADMIN_PASSWORD, the learner's from e2e/.auth/personas.json (mode 0600).
+Passwords: the admin's comes from E2E_ADMIN_PASSWORD, the others' from e2e/.auth/personas.json (mode 0600).
 Neither is printed or written. Messages kept in the output have email addresses and muids masked.
 """
 
@@ -36,6 +37,13 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 MUID = re.compile(r"\b[\w.-]+@mulearn\b")
 PHASES = ("read", "write", "delete", "self-delete")
 SELF_DELETE = {("DELETE", "/api/v1/dashboard/profile/")}
+# Reads that answer 400 without a query parameter: the sweep sends a plausible one, so it reaches the query.
+QUERY = {
+    "/api/v1/register/location/": "q=ko",
+    "/api/v1/dashboard/campus/execom/search/": "q=a",
+    "/api/v1/dashboard/events/calendar/": "start_date=2026-12-01&end_date=2026-12-31",
+    "/api/v1/push/admin/audience-options/": "type=roles",
+}
 
 
 def clean(path: str) -> str:
@@ -238,16 +246,29 @@ def sweep(ops, api, personas, out_rows):
                 if phase(method, path) != current:
                     continue
                 real = id_for(path, harvested)
-                url = fill(path, real)
+                url = fill(path, real) + (f"?{QUERY[path]}" if method == "GET" and path in QUERY else "")
                 status, body, ms = send(api, method, url, tokens[name])
                 if status == 401 and get:  # a 15-minute access token ran out: log in again, once
                     tokens[name] = get()
                     status, body, ms = send(api, method, url, tokens[name])
-                if method == "GET" and name == "admin" and prefix(path) is None and status == 200:
+                if method == "GET" and prefix(path) is None and status == 200 and not harvested.get(path):
                     harvested[path] = ids_in(body)
                 out_rows.append({"method": method, "path": path, "persona": name, "phase": current,
                                  "real_id": real is not None and prefix(path) is not None, "status": status,
                                  "verdict": verdict(status), "ms": round(ms, 2), "message": message_of(body)})
+
+
+def order(keys: list[str], wanted: str) -> list[str]:
+    """The personas to sweep as, in order: logged out first and the admin last, so the admin's deletes come after
+    every other persona has tried the same rows.
+
+    >>> order(["admin", "learner", "mentor"], "all")
+    ['anonymous', 'learner', 'mentor', 'admin']
+    >>> order(["admin", "learner", "mentor"], "admin,learner")
+    ['anonymous', 'learner', 'admin']
+    """
+    picked = keys if wanted == "all" else [k for k in keys if k in wanted.split(",")]
+    return ["anonymous"] + [k for k in picked if k != "admin"] + (["admin"] if "admin" in picked else [])
 
 
 def main() -> int:
@@ -257,18 +278,20 @@ def main() -> int:
     ap.add_argument("--login", default="http://127.0.0.1:8080")
     ap.add_argument("--personas", default=str(HERE.parent / "e2e" / ".auth" / "personas.json"))
     ap.add_argument("--out", required=True)
+    ap.add_argument("--as", dest="who", default="learner,admin", help="'all' or persona keys, comma separated")
     args = ap.parse_args()
     admin_password = os.environ.get("E2E_ADMIN_PASSWORD")
     if not admin_password:
         print("set E2E_ADMIN_PASSWORD", file=sys.stderr)
         return 2
-    people = {p["key"]: p for p in json.loads(Path(args.personas).read_text())}
-    learner = people["learner"]
-    personas = {
-        "anonymous": None,
-        "learner": lambda: login(args.login, learner["muid"], learner["password"]),
-        "admin": lambda: login(args.login, people["admin"]["muid"], admin_password),
-    }
+    people = {p["key"]: p for p in json.loads(Path(args.personas).read_text()) if p.get("muid")}
+
+    def getter(key: str):
+        p = people[key]
+        secret = admin_password if key == "admin" else p.get("password") or os.environ.get(p.get("password_env", ""), "")
+        return lambda: login(args.login, p["muid"], secret)
+
+    personas = {k: (None if k == "anonymous" else getter(k)) for k in order(list(people), args.who)}
     rows: list[dict] = []
     sweep(operations(json.loads(Path(args.census).read_text())), args.api, personas, rows)
     Path(args.out).write_text(json.dumps(rows, indent=1))
