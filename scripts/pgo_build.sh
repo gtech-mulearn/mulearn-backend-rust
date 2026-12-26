@@ -6,8 +6,10 @@
 #      half scale by the wave 0 mix (tools/bench.py warm, three fixture seeds, about 30k requests),
 #      both wave 1 mixes, the wave 2 mix and the wave 3 mix (tools/bench_wave1.py, Rust only, about
 #      33k requests), then stopped with SIGTERM so it writes
-#      its profile on the normal shutdown path;
-#   3. llvm-profdata merge of the server's profile only. The instrumented build also runs build
+#      its profile on the normal shutdown path; then a second run on mu_parity_pgo4, a copy of
+#      mu_parity (events, circles, interns, the career lab: mu_bench has none), driven at half scale
+#      by the wave 4 mixes (wave4a_get, wave4b_get, wave4cd_get), stopped the same way;
+#   3. llvm-profdata merge of the server's profiles only. The instrumented build also runs build
 #      scripts and proc-macros, which write their own .profraw files into the same directory; their
 #      profiles describe the compiler's work, not the server's, so they are left out;
 #   4. the final `dist` build with -Cprofile-use, printed at the end.
@@ -36,6 +38,7 @@ if ss -ltn | grep -q ":8200 "; then echo "port 8200 is busy" >&2; exit 2; fi
 
 cd "$ws"
 "$here/local_db.sh" bench-w1 mu_parity_pgo
+"$here/local_db.sh" clone mu_parity_pgo4 mu_parity
 bash "$ws/../_worktrees/.tools/devclone.sh" sql mu_parity_pgo --default-character-set=utf8mb4 \
     -e "$(cat "$ws/bench/scenarios/wave3_layer.sql")"
 rm -rf "$data" && mkdir -p "$data"
@@ -65,10 +68,29 @@ done
 kill -TERM "$pid"
 wait "$pid" || true
 
-# The server's profile is the one file that appeared after the build.
-server_profile="$(comm -13 <(echo "$before") <(ls "$data") | grep '\.profraw$')"
-[[ $(echo "$server_profile" | wc -l) == 1 ]] || { echo "expected one new .profraw, got: $server_profile" >&2; exit 2; }
-"$profdata" merge -o "$data/merged.profdata" "$data/$server_profile"
+# The wave 4 routes read rows mu_bench does not have: a second run on the mu_parity copy.
+AUTH_DOMAIN=http://127.0.0.1:8199 DISCORD_WEBHOOK_LINK= MULEARN_RS_THROTTLE_FACTOR=100000 \
+    MULEARN_RS_BIN="$gen/dist/mulearn-api" BENCH_DB=mu_parity_pgo4 \
+    "$here/serve_rust.sh" pgo 8200 >"$work/server4.log" 2>&1 &
+pid=$!
+for _ in $(seq 1 120); do
+    [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8200/api/v1/leaderboard/students/ || true) == 200 ]] && break
+    sleep 1
+done
+for mix in wave4a_get wave4b_get wave4cd_get; do
+    python3 "$ws/tools/bench_wave1.py" --db mu_parity_pgo4 --scenarios "$ws/bench/scenarios/$mix.json" --no-django \
+        --rust http://127.0.0.1:8200 --rust-pgrep "^$gen/dist/mulearn-api\$" --scale 0.5 \
+        --label pgo-train --out "$work/train-$mix.json"
+done
+kill -TERM "$pid"
+wait "$pid" || true
+
+# The server's profiles are the files that appeared after the build: one per run, or one for both
+# when the runtime merged them into the same file.
+mapfile -t server_profiles < <(comm -13 <(echo "$before") <(ls "$data") | grep '\.profraw$')
+[[ ${#server_profiles[@]} -ge 1 && ${#server_profiles[@]} -le 2 ]] \
+    || { echo "expected one or two new .profraw files, got: ${server_profiles[*]}" >&2; exit 2; }
+"$profdata" merge -o "$data/merged.profdata" "${server_profiles[@]/#/$data/}"
 CARGO_TARGET_DIR="$use" RUSTFLAGS="-Cprofile-use=$data/merged.profdata -Cllvm-args=-pgo-warn-missing-function" \
     cargo build --profile dist -p server
 echo "PGO binary: $use/dist/mulearn-api"

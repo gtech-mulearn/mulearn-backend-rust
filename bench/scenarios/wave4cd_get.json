@@ -1,0 +1,152 @@
+{
+ "about": "Wave 4c and 4d (interns, media content, profile and register leftovers, sheets) GET workload on a copy of mu_parity (the dev clone: 8 intern teams, 171 intern karma rows, 15 media items over four shows; muComics has no rows, so it is left out). 10 cheap routes x1,000 requests, 9 lists and exports x160. The admin is the oldest verified Admin, the learner a plain student; the ranked muid is ASCII (seed muids with other characters cannot go in a path). Writes, uploads, push and the partner-key and worker-key routes are left out. BENCH_SOURCE_DB=mu_parity scripts/bench_wave1.sh BINARY -- --scenarios bench/scenarios/wave4cd_get.json",
+ "concurrency": 16,
+ "ids": {
+  "learner": [
+   "user",
+   "c7733119-ba9b-4d84-992c-5fd8bc0a10e7"
+  ],
+  "admin": [
+   "user",
+   "68815fda-88b7-4c6b-99c6-1aa86e671698"
+  ],
+  "team": [
+   "intern_teams",
+   "8aab9274-1065-46dc-ae9b-40870243cca5"
+  ],
+  "media_oh": [
+   "media_content",
+   "7059286f-179e-464e-a0a0-cdf6151fe968"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "profile rank",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/profile/rank/ann-nair-2087@mulearn/",
+   "auth": "learner"
+  },
+  {
+   "name": "profile share mine",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/profile/share-user-profile/",
+   "auth": "learner"
+  },
+  {
+   "name": "register user country",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/register/user-country/"
+  },
+  {
+   "name": "beat test count",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/public/beat-test-count/"
+  },
+  {
+   "name": "media office hours list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/media-content/office-hours/"
+  },
+  {
+   "name": "media office hours one",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/media-content/office-hours/{media_oh}/"
+  },
+  {
+   "name": "media salt mango tree list",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/media-content/salt-mango-tree/"
+  },
+  {
+   "name": "interns manage status",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/manage-interns/status/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns manage team",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/manage-interns/teams/{team}/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns leaderboard me",
+   "group": "cheap",
+   "n": 1000,
+   "path": "api/v1/dashboard/intern/leaderboard/me/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns manage list",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/manage-interns/interns/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns manage export",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/manage-interns/interns/export/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns manage teams",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/manage-interns/teams/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns manage tasks",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/manage-interns/tasks/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns manage leave",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/manage-interns/leave/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns missing timesheets",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/manage-interns/reviews/timesheets/missing/",
+   "auth": "admin"
+  },
+  {
+   "name": "interns leaderboard",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/intern/leaderboard/",
+   "auth": "admin"
+  },
+  {
+   "name": "ig csv",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/ig/csv/",
+   "auth": "admin"
+  },
+  {
+   "name": "task csv",
+   "group": "heavy",
+   "n": 160,
+   "path": "api/v1/dashboard/task/csv/",
+   "auth": "admin"
+  }
+ ]
+}
