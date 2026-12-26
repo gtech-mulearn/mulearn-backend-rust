@@ -62,17 +62,29 @@ export LOGGER_DIR_PATH="$PARITY_APP_LOGS"
 # issuer https://vc.parity.example, which the wave 2 achievement link rule (W2-IGA-39) needs: Rust takes a
 # credential link only from an https issuer host, so the fake's http URL would refuse wave 2's links.
 qs_django=() qs_rust=(QSEVERSE_BASE_URL=https://vc.parity.example)
-in_waves=0
+in_waves=0 wave5=0
 for arg in "$@"; do
     case "$arg" in
         --waves) in_waves=1 ;;
         --*) in_waves=0 ;;
-        5) if (( in_waves )); then
-               qs_django=(QSEVERSE_BASE_URL=http://127.0.0.1:8199/qs/ QSEVERSE_API_KEY=parity-qseverse-key)
-               qs_rust=("${qs_django[@]}")
-           fi ;;
+        5) if (( in_waves )); then wave5=1; fi ;;
     esac
 done
+if (( wave5 )); then
+    qs_django=(QSEVERSE_BASE_URL=http://127.0.0.1:8199/qs/ QSEVERSE_API_KEY=parity-qseverse-key)
+    qs_rust=("${qs_django[@]}")
+    # Media (wave 5 media areas): both servers and the harness get the same test settings. The grant key is a P-256
+    # key made for this run in the log folder (never committed, never .env's); the worker is the media-worker fake
+    # on 8199, which checks grants with the public key (PARITY_MEDIA_PUBLIC_KEY). Any other run keeps the
+    # launchers' stand-ins.
+    mkdir -p "$logs/media" && chmod 700 "$logs/media"
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$logs/media/grant-key.pem" 2>/dev/null
+    openssl pkey -in "$logs/media/grant-key.pem" -pubout -out "$logs/media/grant-pub.pem" 2>/dev/null
+    MEDIA_GRANT_PRIVATE_KEY="$(cat "$logs/media/grant-key.pem")"
+    export MEDIA_GRANT_PRIVATE_KEY MEDIA_GRANT_KEY_ID=parity-media-kid MEDIA_SERVICE_SECRET=parity-media-secret \
+        MEDIA_PUBLIC_BASE_URL=https://media.parity.example MEDIA_WORKER_URL=http://127.0.0.1:8199/media-worker \
+        PARITY_MEDIA_PUBLIC_KEY="$logs/media/grant-pub.pem"
+fi
 env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj "${qs_django[@]}" \
     "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
 pids+=($!)

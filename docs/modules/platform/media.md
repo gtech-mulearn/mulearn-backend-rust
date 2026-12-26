@@ -76,13 +76,13 @@ The media worker stores images in R2 ([ADR 0015](../../adr/0015-covers-move-to-r
 ## Serving files (`media/serve.rs`, `media/mime.rs`)
 
 `MediaStore::serve` answers `GET /muback-media/<path>` (Django `static.serve` behind `utils/media_serving.py`, W5-MDA-1):
-- the type comes from the file name (`guess_type`, Python's `mimetypes` table for common extensions, `application/octet-stream` otherwise), with `Content-Length`, `Last-Modified` and Django's `Content-Disposition: inline; filename="..."`;
+- the type comes from the requested file name (`guess_type`, Python's `mimetypes` table for common extensions, `application/octet-stream` otherwise), with `Content-Length`, `Last-Modified` and Django's `Content-Disposition: inline; filename="..."`; a link inside the root is served under its own name and type, not its target's;
 - every answer has `X-Content-Type-Options: nosniff`, and a sandboxing `Content-Security-Policy` unless it is a PDF; anything but an image or a PDF, and anything compressed, is `attachment`;
 - `If-Modified-Since` (any of the three HTTP date forms) gets `304` when the file is not newer, its policy taken from the requested name;
 - the path must name a file inside the root after links are resolved: no `..` part, absolute path, NUL or backslash, no directory. Each of these is the API's JSON `404`, the same as a missing file;
 - the bytes are streamed in 64 KiB chunks.
 
-Tests: `media_grants_tests.rs`, `media_worker_tests.rs` (a local fake worker), `media_attach_tests.rs`, `config_media.rs`, `media/serve_tests.rs` (header matrix, `304`, links out of the root, a 200 KB stream), `media/mime.rs`.
+Tests: `media_grants_tests.rs`, `media_worker_tests.rs` (a local fake worker), `media_attach_tests.rs`, `config_media.rs`, `media/serve_tests.rs` (header matrix, `304`, links in and out of the root, a 200 KB stream), `media/mime.rs`.
 
 ## Spreadsheets (`sheet.rs`)
 

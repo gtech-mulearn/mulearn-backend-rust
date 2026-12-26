@@ -161,13 +161,12 @@ fn stream(file: tokio::fs::File) -> Body {
 
 impl MediaStore {
     /// The answer to `GET /muback-media/<path>` with the request's
-    /// `If-Modified-Since`.
+    /// `If-Modified-Since`. The type, the policy and the file name come from
+    /// the requested name, as Django's (and this `304`'s): a link inside the
+    /// root is served under its own name, not its target's.
     pub async fn serve(&self, path: &str, if_modified_since: Option<&str>) -> Response {
-        let found = match relative_path(path) {
-            Some(rel) => inside(&self.root, &rel).await,
-            None => None,
-        };
-        let Some((full, meta)) = found else { return ApiError::NotFound.into_response() };
+        let Some(rel) = relative_path(path) else { return ApiError::NotFound.into_response() };
+        let Some((full, meta)) = inside(&self.root, &rel).await else { return ApiError::NotFound.into_response() };
         let mtime = meta.modified().map_or(0, unix_seconds);
         if if_modified_since.and_then(parse_http_date).is_some_and(|since| mtime <= since) {
             let (kind, encoding) = guess_type(path);
@@ -176,9 +175,9 @@ impl MediaStore {
             return response;
         }
         let Ok(file) = tokio::fs::File::open(&full).await else { return ApiError::NotFound.into_response() };
-        let (kind, encoding) = guess_type(&full.to_string_lossy());
+        let (kind, encoding) = guess_type(&rel.to_string_lossy());
         let kind = kind.unwrap_or("application/octet-stream");
-        let name = full.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut response = stream(file).into_response();
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));

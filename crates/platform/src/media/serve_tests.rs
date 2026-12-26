@@ -44,6 +44,7 @@ fn root(tag: &str) -> Root {
     std::fs::write(dir.join("secret.txt"), b"outside").unwrap();
     std::os::unix::fs::symlink(dir.join("secret.txt"), media.join("leak.txt")).unwrap();
     std::os::unix::fs::symlink(media.join("doc.pdf"), media.join("inner.pdf")).unwrap();
+    std::os::unix::fs::symlink(media.join("doc.pdf"), media.join("alias.html")).unwrap();
     Root { dir }
 }
 
@@ -141,6 +142,18 @@ async fn nothing_outside_the_root_and_no_directories() {
     assert_eq!(get(&store, "user\\cover\\u1.png", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&store, "inner.pdf", None).await.0, StatusCode::OK, "a link inside the root is served");
     assert_eq!(get(&store, "user//cover/./u1.png", None).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_link_is_served_under_its_own_name() {
+    let r = root("alias");
+    let (status, h, body) = get(&r.store(), "alias.html", None).await;
+    assert_eq!((status, body.as_slice()), (StatusCode::OK, &b"%PDF"[..]), "the target's bytes");
+    assert_eq!(header(&h, "content-type"), Some("text/html"), "the type of the requested name");
+    assert_eq!(header(&h, "content-disposition"), Some("attachment; filename=\"alias.html\""));
+    assert_eq!(header(&h, "content-security-policy"), Some(SANDBOX_CSP));
+    let (_, cached, _) = get(&r.store(), "alias.html", Some(&http_date(MTIME))).await;
+    assert_eq!(header(&cached, "content-disposition"), Some("attachment"), "the same policy as the 304");
 }
 
 #[tokio::test]

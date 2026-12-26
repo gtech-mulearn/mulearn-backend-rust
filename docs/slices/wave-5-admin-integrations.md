@@ -69,4 +69,6 @@ Each sub-wave, like waves 1 to 4: unit, property and API tests for every functio
 - **Tests:** 2,790 pass after integrations merged; the API suite passes 804 of 804 after media merged.
 - **Mutants:** integrations 27 of 27, media 31 of 31.
 - **Parity (integrations):** `kk` and `qs` on db1653b, seeds 1 and 2: 112 requests a seed, 48 and 47 MATCH, 64 and 65 INTENDED, 0 REGRESSION. KKEM and QSeverse are local fakes on both servers (test keys; nothing leaves the machine). A corrupted Rust copy gives 14 REGRESSION, so the rules do not hide a real difference. Not compared: the mails, the 30-second KKEM timeout, and an authserver reply without `statusCode` (Rust reports the login service as failing; the real authserver always sends one).
-- **Parity (media)** and the **benchmark**: next.
+- **Parity (media):** `mu` (uploads), `mw` (the worker's `complete/` and `resolve/`), `mf` (`/muback-media/`), `cv` (covers with media on) on a719c20, seeds 1 and 2: 113 requests a seed, 90 MATCH, 23 INTENDED, 0 REGRESSION. Both servers get one P-256 test key made for the run and a media-worker fake that verifies each grant; covers going to R2 are INTENDED under ADR 0015. A corrupted Rust copy gives 24 REGRESSION. The run found one fix: a link inside the media root is served under its own name and type, as Django serves it.
+- **Parity (all of wave 5 together):** every 5a, `kk`, `qs` and media area, seeds 1 and 2: 516 requests a seed, 292 MATCH, 224 INTENDED, 0 REGRESSION.
+- **Benchmark**: next.

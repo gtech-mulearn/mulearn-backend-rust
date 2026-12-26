@@ -72,9 +72,10 @@ def sql(db: str, query: str, *args: str) -> list[list[str]]:
     return [line.split("\t") for line in out.splitlines() if line]
 
 
-def contract_headers(raw) -> dict:
+def contract_headers(raw, kept=()) -> dict:
+    """The contract headers of an answer, and the ones a request keeps (`keep_headers`, e.g. a file's type)."""
     out = {}
-    for name in CONTRACT_HEADERS:
+    for name in CONTRACT_HEADERS + tuple(kept):
         value = raw.get(name)
         if value is not None and name in LIST_HEADERS:
             value = ", ".join(sorted(v.strip().lower() for v in value.split(",")))
@@ -91,6 +92,8 @@ def call(base: str, req: dict) -> dict:
     if req.get("client"):
         # As nginx would append it: both servers' per-client limits key on it.
         headers["X-Forwarded-For"] = req["client"]
+    # Any other header the request names (e.g. a service key, If-Modified-Since).
+    headers.update(req.get("headers") or {})
     data = None
     if "body" in req:
         if req.get("form"):
@@ -108,9 +111,9 @@ def call(base: str, req: dict) -> dict:
     r = urllib.request.Request(base + path, data=data, method=req["method"], headers=headers)
     try:
         with urllib.request.urlopen(r, timeout=180) as res:
-            status, raw, got = res.status, res.read(), contract_headers(res.headers)
+            status, raw, got = res.status, res.read(), contract_headers(res.headers, req.get("keep_headers", ()))
     except urllib.error.HTTPError as e:
-        status, raw, got = e.code, e.read(), contract_headers(e.headers)
+        status, raw, got = e.code, e.read(), contract_headers(e.headers, req.get("keep_headers", ()))
     try:
         body = json.loads(raw)
     except ValueError:
@@ -324,10 +327,12 @@ def change(before: list, after: list) -> dict:
 
 
 def send(base: str, req: dict) -> dict:
-    """`call`, after the request's `before` hook (e.g. dropping a cache key both servers share)."""
+    """`call`, after the request's `before` hook (e.g. dropping a cache key both servers share). A request's
+    `view(answer)` gives what of each answer compares (e.g. an upload grant's verified claims, not its random ids)."""
     if req.get("before"):
         req["before"]()
-    return call(base, req)
+    res = call(base, req)
+    return req["view"](res) if req.get("view") else res
 
 
 def run(args, wave, phase: str, reqs: list[dict], ctx: dict, upstream: Upstream | None = None) -> list[dict]:
