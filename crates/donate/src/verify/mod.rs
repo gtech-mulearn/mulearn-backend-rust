@@ -21,7 +21,8 @@
 //! W5-DON-9: a subscription's donation keeps the payment's amount.
 //! W5-DON-13: every failure of `verify/` is 400 "Payment Verification
 //! Failed" (Django: 500 for all but the signature); `subscription/verify/`
-//! keeps Django's two texts.
+//! keeps Django's two texts (a signature that is not ASCII is the second,
+//! as Django's comparison raised on it).
 
 pub mod notes;
 
@@ -117,6 +118,11 @@ pub async fn recurring(
     let t = Triple::read(&body, "razorpay_subscription_id");
     let error = |_| ApiError::bad(SUBSCRIPTION_ERROR);
     let rz = Razorpay::of(&st.core).map_err(error)?;
+    // Django's comparison could not take a signature that is not ASCII:
+    // its other failure text.
+    if !t.signature.is_ascii() {
+        return Err(ApiError::bad(SUBSCRIPTION_ERROR));
+    }
     if !t.checks(&rz, &format!("{}|{}", t.payment, t.source)) {
         return Err(ApiError::bad(SUBSCRIPTION_FAILED));
     }

@@ -195,6 +195,8 @@ async fn a_subscription_s_first_payment_is_recorded_at_its_paid_amount() {
     let mut bad = triple.clone();
     bad["razorpay_signature"] = json!(sign(&format!("{sub}|{payment}")));
     d.post("subscription/verify/", &bad, "198.51.100.5").await.assert_bad("Subscription Payment Verification Failed");
+    bad["razorpay_signature"] = json!("é".repeat(64));
+    d.post("subscription/verify/", &bad, "198.51.100.5").await.assert_bad("Error verifying subscription.");
     let unknown = json!({"razorpay_subscription_id": "sub_none", "razorpay_payment_id": payment,
                          "razorpay_signature": sign(&format!("{payment}|sub_none"))});
     d.post("subscription/verify/", &unknown, "198.51.100.5").await.assert_bad("Error verifying subscription.");
