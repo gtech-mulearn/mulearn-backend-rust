@@ -24,7 +24,7 @@ Not served (405), because Django always failed on them: PUT and DELETE on `creat
   - `title` (at most 100 characters) and `long_url` (at most 500) may be left out but not sent blank. A create stores a left-out one empty; an edit keeps it. `long_url` must be an absolute `http` or `https` URL ("Enter a valid URL.").
 - An edit finds the link first ("Invalid Url ID"), then checks the body. A delete of an unknown link is "invalid URL id". The link's clicks go with it (the foreign key cascades).
 - Each write locks the link row, and writes its audit row in the same transaction: `SHORT_LINK_CREATE`, `SHORT_LINK_UPDATE` or `SHORT_LINK_DELETE` (`entity_name` `url_shortener`, the old and new title, short URL and target).
-- Analytics count the link's clicks per browser, platform, device, source, IP address, city, region and country in one `GROUP BY` query, comparing values byte for byte (as Python's dict keys did); a missing value is the key `"null"`, and each map's keys come in the order of their first click. The series is one `[time, 1]` pair per click, oldest first. `created_on` and `updated_at` are the link's own dates. An unknown link is a 400 with `statusCode` 404, "Short URL not found". The link id is matched as the column compares it (case folded), as Django did.
+- Analytics read the link's clicks in one query, oldest first, and count them per browser, platform, device, source, IP address, city, region and country in Rust, comparing values byte for byte (as Python's dict keys did); a missing value is the key `"null"`, and each map's keys come in the order of their first click, ties by value. (Eight `GROUP BY`s in MySQL took 8 times longer than reading the rows: nearly every click has its own IP address.) The series is one `[time, 1]` pair per click, oldest first. `created_on` and `updated_at` are the link's own dates. An unknown link is a 400 with `statusCode` 404, "Short URL not found". The link id is matched as the column compares it (case folded), as Django did.
 
 ## Roles
 
@@ -41,7 +41,7 @@ Not served (405), because Django always failed on them: PUT and DELETE on `creat
 | Bug | Change |
 |---|---|
 | W5-URL-1 | `long_url` must be an absolute `http` or `https` URL of at most 500 characters |
-| W5-URL-2 | Owner decision Q6: unchanged, computed in SQL |
+| W5-URL-2 | Owner decision Q6: unchanged |
 | W5-URL-3 | 8 method and path pairs answer 405 |
 | W5-URL-4 | An edit writes `title` when it is sent |
 | W5-URL-5 | A new or changed `short_url` follows the character rule its message states; stored ones are untouched |

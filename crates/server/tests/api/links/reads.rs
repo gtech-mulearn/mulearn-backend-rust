@@ -1,5 +1,5 @@
 //! Short link reads: the list (empty table, order, search, sort keys,
-//! pages, row shape) and the click analytics counted in SQL.
+//! pages, row shape) and the click analytics.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -22,9 +22,27 @@ async fn the_list_is_newest_first_searched_sorted_and_paged() {
     let tag = s.admin.id[..8].to_owned();
     let alpha = s.user("lra", "Alpha", None).await;
     let beta = s.user("lrb", "Beta", None).await;
-    let c = stored(s.pool(), &alpha.id, ("Charlie", &format!("rs-lr-c-{tag}"), "https://x.org/1"), ("2026-01-01 10:00:00", "2026-03-01 00:00:00")).await;
-    let a = stored(s.pool(), &beta.id, ("Alpha", &format!("rs-lr-a-{tag}"), "https://x.org/2"), ("2026-01-03 10:00:00", "2026-02-01 00:00:00")).await;
-    stored(s.pool(), &alpha.id, ("Bravo", &format!("rs-lr-b-{tag}"), "https://x.org/3"), ("2026-01-02 10:00:00", "2026-01-15 00:00:00")).await;
+    let c = stored(
+        s.pool(),
+        &alpha.id,
+        ("Charlie", &format!("rs-lr-c-{tag}"), "https://x.org/1"),
+        ("2026-01-01 10:00:00", "2026-03-01 00:00:00"),
+    )
+    .await;
+    let a = stored(
+        s.pool(),
+        &beta.id,
+        ("Alpha", &format!("rs-lr-a-{tag}"), "https://x.org/2"),
+        ("2026-01-03 10:00:00", "2026-02-01 00:00:00"),
+    )
+    .await;
+    stored(
+        s.pool(),
+        &alpha.id,
+        ("Bravo", &format!("rs-lr-b-{tag}"), "https://x.org/3"),
+        ("2026-01-02 10:00:00", "2026-01-15 00:00:00"),
+    )
+    .await;
 
     let list = |query: &'static str| {
         let s = &s;
@@ -58,7 +76,10 @@ async fn the_list_is_newest_first_searched_sorted_and_paged() {
     assert_eq!(titles(&list("?search=chArl").await), ["Charlie"]);
     assert_eq!(list("?search=nothing-like-it").await["data"], json!([]));
     let page = list("?perPage=2").await;
-    assert_eq!((titles(&page), page["pagination"]["totalPages"].clone()), (vec!["Alpha".to_owned(), "Bravo".to_owned()], json!(2)));
+    assert_eq!(
+        (titles(&page), page["pagination"]["totalPages"].clone()),
+        (vec!["Alpha".to_owned(), "Bravo".to_owned()], json!(2))
+    );
     let last = list("?perPage=2&pageIndex=2").await;
     assert_eq!(last["data"][0]["id"], c);
     s.finish().await;
@@ -69,8 +90,18 @@ async fn analytics_count_each_value_and_list_clicks_oldest_first() {
     let Some((_turn, s)) = start().await else { return };
     let tag = s.admin.id[..8].to_owned();
     let short = format!("rs-ls-{tag}");
-    let id = stored(s.pool(), &s.admin.id, ("Stats", &short, "https://x.org/s"), ("2026-01-05 08:00:00", "2026-02-01 09:00:00")).await;
-    let name: String = sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?").bind(&s.admin.id).fetch_one(s.pool()).await.unwrap();
+    let id = stored(
+        s.pool(),
+        &s.admin.id,
+        ("Stats", &short, "https://x.org/s"),
+        ("2026-01-05 08:00:00", "2026-02-01 09:00:00"),
+    )
+    .await;
+    let name: String = sqlx::query_scalar("SELECT full_name FROM `user` WHERE id = ?")
+        .bind(&s.admin.id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
     let path = format!("{BASE}/get-analytics/{id}/");
 
     let missing = s.get(&format!("{BASE}/get-analytics/{}/", uuid::Uuid::new_v4())).await;
@@ -87,9 +118,22 @@ async fn analytics_count_each_value_and_list_clicks_oldest_first() {
     );
 
     let pc = [Some("Chrome"), Some("Windows"), Some("desktop"), Some("google"), Some("10.0.0.1")];
-    click(s.pool(), &id, [pc[0], pc[1], pc[2], pc[3], pc[4], Some("Kochi"), Some("Kerala"), Some("IN")], "2026-12-20 10:00:02").await;
-    click(s.pool(), &id, [Some("chrome"), Some("Android"), Some("mobile"), None, Some("10.0.0.2"), Some("Kochi"), Some("Kerala"), None], "2026-12-20 10:00:01").await;
-    click(s.pool(), &id, [pc[0], pc[1], pc[2], pc[3], pc[4], None, Some("Kerala"), Some("IN")], "2026-12-20 10:00:03").await;
+    click(
+        s.pool(),
+        &id,
+        [pc[0], pc[1], pc[2], pc[3], pc[4], Some("Kochi"), Some("Kerala"), Some("IN")],
+        "2026-12-20 10:00:02",
+    )
+    .await;
+    click(
+        s.pool(),
+        &id,
+        [Some("chrome"), Some("Android"), Some("mobile"), None, Some("10.0.0.2"), Some("Kochi"), Some("Kerala"), None],
+        "2026-12-20 10:00:01",
+    )
+    .await;
+    click(s.pool(), &id, [pc[0], pc[1], pc[2], pc[3], pc[4], None, Some("Kerala"), Some("IN")], "2026-12-20 10:00:03")
+        .await;
     let got = s.get(&path).await.ok().clone();
     let expected = json!({
         "total_clicks": 3, "created_on": "2026-01-05",

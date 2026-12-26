@@ -2,14 +2,18 @@
 //! counted per browser, platform, device, source, IP address, city, region
 //! and country, and one `[time, 1]` pair per click.
 //!
-//! The counts come from one `GROUP BY` query over the link's clicks
-//! (compared byte for byte, as Python's dict keys were; a missing value is
-//! the key `"null"`), each map's keys in the order of their first click;
-//! the series is in click order, oldest first (W5-URL-8: Django's order was
-//! the index's). `created_on` is always the link's own creation date
-//! (W5-URL-8: Django took one click's). The IP address counts are kept and
-//! computed in SQL (W5-URL-2, owner decision Q6). An unknown link is
-//! Django's 400 with `statusCode` 404, "Short URL not found".
+//! One query reads the link's clicks in order, oldest first; the counts are
+//! made from those rows in Rust (values compared byte for byte, as Python's
+//! dict keys were; a missing value is the key `"null"`), each map's keys in
+//! the order of their first click, ties by value; the series is in click
+//! order (W5-URL-8: Django's order was the index's). Eight `GROUP BY`s in
+//! MySQL took 8 times longer than reading the rows, because nearly every
+//! click has its own IP address. `created_on` is always the link's own
+//! creation date (W5-URL-8: Django took one click's). The IP address counts
+//! are kept (W5-URL-2, owner decision Q6). An unknown link is Django's 400
+//! with `statusCode` 404, "Short URL not found".
+
+use std::collections::HashMap;
 
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -18,6 +22,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok};
 use platform::permission::Permission;
 use serde_json::{Map, Value, json};
+use sqlx::Row;
 
 use crate::LinksState;
 
@@ -47,43 +52,57 @@ struct Link {
     updated_at: NaiveDateTime,
 }
 
-/// The count query: one branch per dimension over the link's clicks.
-fn counts_sql() -> String {
-    let branches: Vec<String> = DIMENSIONS
-        .iter()
-        .enumerate()
-        .map(|(n, (_, col))| {
-            format!(
-                "SELECT {n} AS d, {col} COLLATE utf8mb4_0900_bin AS v, COUNT(*) AS n, MIN(created_at) AS f \
-                 FROM c GROUP BY v"
-            )
-        })
-        .collect();
+/// One click: when it happened and its values, in [`DIMENSIONS`] order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Click {
+    /// `created_at`.
+    pub at: NaiveDateTime,
+    /// The counted columns, `None` where the column is `NULL`.
+    pub values: [Option<String>; DIMENSIONS.len()],
+}
+
+/// The click query: the counted columns of the link's clicks, oldest first.
+fn clicks_sql() -> String {
+    let cols: Vec<&str> = DIMENSIONS.iter().map(|(_, col)| *col).collect();
     format!(
-        "WITH c AS (SELECT * FROM url_shortener_tracker WHERE url_shortener_id = ?) \
-         SELECT d, v, n FROM ({}) x ORDER BY d, f, v",
-        branches.join(" UNION ALL ")
+        "SELECT created_at, {} FROM url_shortener_tracker WHERE url_shortener_id = ? ORDER BY created_at, id",
+        cols.join(", ")
     )
 }
 
-/// The count maps from `(dimension, value, clicks)` rows in their order: a
-/// missing value is the key `"null"`.
+/// The count maps of `clicks`: a missing value is the key `"null"`, and each
+/// map's keys come in the order of their first click, ties by value with a
+/// missing value first (as `ORDER BY MIN(created_at), value` in MySQL).
 ///
 /// ```
-/// let maps = links::analytics::maps(vec![(0, Some("Chrome".into()), 2), (0, None, 1), (7, Some("IN".into()), 3)]);
-/// assert_eq!(serde_json::Value::Object(maps[0].clone()), serde_json::json!({"Chrome": 2, "null": 1}));
-/// assert!(maps[1].is_empty());
-/// assert_eq!(maps[7]["IN"], 3);
+/// use links::analytics::{Click, maps};
+/// let at = |h| chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap().and_hms_opt(h, 0, 0).unwrap();
+/// let click = |h, browser: Option<&str>| {
+///     let mut values: [Option<String>; 8] = Default::default();
+///     values[0] = browser.map(str::to_owned);
+///     Click { at: at(h), values }
+/// };
+/// let maps = maps(&[click(9, Some("Edge")), click(10, Some("Chrome")), click(11, None), click(12, Some("Chrome"))]);
+/// assert_eq!(serde_json::Value::Object(maps[0].clone()), serde_json::json!({"Edge": 1, "Chrome": 2, "null": 1}));
+/// assert_eq!(maps[0].keys().collect::<Vec<_>>(), ["Edge", "Chrome", "null"]);
+/// assert_eq!(maps[7]["null"], 4);
 /// ```
-pub fn maps(rows: Vec<(i64, Option<String>, i64)>) -> Vec<Map<String, Value>> {
-    let mut maps = vec![Map::new(); DIMENSIONS.len()];
-    for (d, value, n) in rows {
-        let Some(map) = usize::try_from(d).ok().and_then(|d| maps.get_mut(d)) else { continue };
-        let key = value.unwrap_or_else(|| "null".to_owned());
-        let before = map.get(&key).and_then(Value::as_i64).unwrap_or(0);
-        map.insert(key, Value::from(before + n));
-    }
-    maps
+#[must_use]
+pub fn maps(clicks: &[Click]) -> Vec<Map<String, Value>> {
+    (0..DIMENSIONS.len())
+        .map(|d| {
+            let mut seen: HashMap<&str, ((NaiveDateTime, Option<&str>), i64)> = HashMap::new();
+            for click in clicks {
+                let raw = click.values[d].as_deref();
+                let entry = seen.entry(raw.unwrap_or("null")).or_insert(((click.at, raw), 0));
+                entry.0 = entry.0.min((click.at, raw));
+                entry.1 += 1;
+            }
+            let mut keys: Vec<_> = seen.into_iter().collect();
+            keys.sort_by(|a, b| a.1.0.cmp(&b.1.0));
+            keys.into_iter().map(|(key, (_, n))| (key.to_owned(), Value::from(n))).collect()
+        })
+        .collect()
 }
 
 /// A click's time as Django wrote it: UTC to the millisecond, then `Z`.
@@ -108,25 +127,29 @@ pub async fn analytics(State(st): State<LinksState>, user: AuthUser, Path(id): P
     .fetch_optional(&st.core.pool)
     .await?;
     let Some(link) = link else { return Err(ApiError::coded(404, "Short URL not found")) };
-    let rows: Vec<(i64, Option<String>, i64)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(counts_sql())).bind(&link.id).fetch_all(&st.core.pool).await?;
-    let clicks: Vec<NaiveDateTime> =
-        sqlx::query_scalar("SELECT created_at FROM url_shortener_tracker WHERE url_shortener_id = ? ORDER BY created_at, id")
-            .bind(&link.id)
-            .fetch_all(&st.core.pool)
-            .await?;
-    Ok(ok(&answer(link, maps(rows), &clicks)))
+    let rows = sqlx::query(sqlx::AssertSqlSafe(clicks_sql())).bind(&link.id).fetch_all(&st.core.pool).await?;
+    let clicks = rows
+        .iter()
+        .map(|row| {
+            let mut values: [Option<String>; DIMENSIONS.len()] = Default::default();
+            for (i, value) in values.iter_mut().enumerate() {
+                *value = row.try_get(i + 1)?;
+            }
+            Ok(Click { at: row.try_get(0)?, values })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+    Ok(ok(&answer(link, maps(&clicks), &clicks)))
 }
 
 /// The answer, in Django's key order.
-fn answer(link: Link, maps: Vec<Map<String, Value>>, clicks: &[NaiveDateTime]) -> Value {
+fn answer(link: Link, maps: Vec<Map<String, Value>>, clicks: &[Click]) -> Value {
     let mut out = Map::new();
     out.insert("total_clicks".to_owned(), Value::from(clicks.len()));
     out.insert("created_on".to_owned(), Value::String(link.created_at.format("%Y-%m-%d").to_string()));
     for ((name, _), map) in DIMENSIONS.iter().zip(maps) {
         out.insert((*name).to_owned(), Value::Object(map));
     }
-    let series: Vec<Value> = clicks.iter().map(|at| json!([click_time(*at), 1])).collect();
+    let series: Vec<Value> = clicks.iter().map(|c| json!([click_time(c.at), 1])).collect();
     out.insert("time_based_data".to_owned(), json!({"all_time": series}));
     out.insert("long_url".to_owned(), Value::String(link.long_url));
     out.insert("short_url".to_owned(), Value::String(link.short_url));
@@ -145,6 +168,12 @@ mod tests {
         chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap().and_hms_opt(h, 0, 0).unwrap()
     }
 
+    fn click(h: u32, d: usize, value: Option<&str>) -> Click {
+        let mut values: [Option<String>; DIMENSIONS.len()] = Default::default();
+        values[d] = value.map(str::to_owned);
+        Click { at: at(h), values }
+    }
+
     #[test]
     fn the_answer_keeps_djangos_keys_and_the_links_own_date() {
         let link = Link {
@@ -157,34 +186,72 @@ mod tests {
             created_at: at(1) - chrono::Days::new(3),
             updated_at: at(2),
         };
-        let v = answer(link, maps(vec![(4, Some("10.0.0.1".into()), 2)]), &[at(9), at(10)]);
+        let clicks = [click(9, 4, Some("10.0.0.1")), click(10, 4, Some("10.0.0.1"))];
+        let v = answer(link, maps(&clicks), &clicks);
         let keys: Vec<&String> = v.as_object().unwrap().keys().collect();
         assert_eq!(
             keys,
             [
-                "total_clicks", "created_on", "browsers", "platforms", "devices", "sources", "ip_address", "city",
-                "region", "countries", "time_based_data", "long_url", "short_url", "title", "created_by", "updated_by",
+                "total_clicks",
+                "created_on",
+                "browsers",
+                "platforms",
+                "devices",
+                "sources",
+                "ip_address",
+                "city",
+                "region",
+                "countries",
+                "time_based_data",
+                "long_url",
+                "short_url",
+                "title",
+                "created_by",
+                "updated_by",
                 "updated_at"
             ]
         );
         assert_eq!((v["total_clicks"].clone(), v["created_on"].clone()), (json!(2), json!("2026-12-17")));
         assert_eq!(v["ip_address"], json!({"10.0.0.1": 2}));
-        assert_eq!(v["time_based_data"], json!({"all_time": [["2026-12-20T09:00:00.000Z", 1], ["2026-12-20T10:00:00.000Z", 1]]}));
+        assert_eq!(
+            v["time_based_data"],
+            json!({"all_time": [["2026-12-20T09:00:00.000Z", 1], ["2026-12-20T10:00:00.000Z", 1]]})
+        );
         assert_eq!((v["updated_at"].clone(), v["created_by"].clone()), (json!("2026-12-20"), json!("A")));
     }
 
     #[test]
-    fn the_count_query_has_one_branch_per_map_and_binds_once() {
-        let sql = counts_sql();
-        assert_eq!(sql.matches("UNION ALL").count(), DIMENSIONS.len() - 1);
+    fn the_click_query_reads_every_counted_column_once_in_click_order() {
+        let sql = clicks_sql();
         assert_eq!(sql.matches('?').count(), 1);
-        assert!(sql.contains("referrer COLLATE utf8mb4_0900_bin") && sql.ends_with("ORDER BY d, f, v"));
+        for (_, col) in DIMENSIONS {
+            assert_eq!(sql.matches(&format!(" {col}")).count(), 1, "{col}");
+        }
+        assert!(sql.starts_with("SELECT created_at, browser, ") && sql.ends_with("ORDER BY created_at, id"));
     }
 
     #[test]
     fn a_null_and_a_null_named_value_share_their_key() {
-        let maps = maps(vec![(3, None, 1), (3, Some("null".into()), 2), (9, Some("x".into()), 1)]);
+        let maps = maps(&[click(1, 3, None), click(2, 3, Some("null")), click(3, 3, Some("null"))]);
         assert_eq!(maps[3]["null"], 3);
+        assert_eq!(maps[3].len(), 1);
         assert_eq!(maps.len(), DIMENSIONS.len());
+    }
+
+    #[test]
+    fn keys_follow_their_first_click_then_their_value_with_null_first() {
+        // Same first second: a missing value, then values in byte order.
+        let same = maps(&[click(5, 0, Some("b")), click(5, 0, Some("a")), click(5, 0, None), click(4, 0, Some("z"))]);
+        assert_eq!(same[0].keys().collect::<Vec<_>>(), ["z", "null", "a", "b"]);
+        // A merged "null" key takes its earliest member's place.
+        let merged =
+            maps(&[click(1, 0, Some("x")), click(2, 0, Some("null")), click(3, 0, Some("y")), click(0, 0, None)]);
+        assert_eq!(merged[0].keys().collect::<Vec<_>>(), ["null", "x", "y"]);
+        // In one second, a "null" string first: the missing value still puts the key before "a".
+        let tied = maps(&[click(5, 0, Some("null")), click(5, 0, Some("a")), click(5, 0, None)]);
+        assert_eq!(tied[0].keys().collect::<Vec<_>>(), ["null", "a"]);
+        // Values are compared byte for byte.
+        let bytes = maps(&[click(1, 0, Some("a")), click(2, 0, Some("A")), click(3, 0, Some("a "))]);
+        assert_eq!(bytes[0].len(), 3);
     }
 }
