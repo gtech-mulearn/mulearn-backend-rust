@@ -41,6 +41,42 @@ async fn campaign(env: &Env, users: &[String], status: &str, idle_minutes: i64) 
     id
 }
 
+/// Gives campaign `id` a creator and an audience size. A `ghost` creator
+/// names no account, written with the foreign key unchecked on a connection
+/// then closed: the start's log row then fails its own foreign key. Its
+/// campaign falls due an hour earlier, first in the dispatcher's order, so
+/// the campaigns after it show the run goes on.
+async fn owned(env: &Env, id: &str, creator: &str, ghost: bool) {
+    let mut conn = env.core.pool.acquire().await.unwrap();
+    if ghost {
+        sqlx::query("SET SESSION foreign_key_checks = 0").execute(&mut *conn).await.unwrap();
+    }
+    sqlx::query(
+        "UPDATE push_campaign SET created_by = ?, target_count = 42, scheduled_at = scheduled_at - INTERVAL ? MINUTE \
+         WHERE id = ?",
+    )
+    .bind(creator)
+    .bind(if ghost { 60 } else { 0 })
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    drop(conn.detach());
+}
+
+/// The `PUSH_CAMPAIGN_SEND` rows about campaign `id`: actor, entity, new
+/// data and remarks.
+async fn sends(env: &Env, id: &str) -> Vec<(String, String, String, Option<String>)> {
+    sqlx::query_as(
+        "SELECT actor_user_id, entity_name, CAST(new_data AS CHAR), remarks FROM system_action_log \
+         WHERE entity_id = ? AND action_type = 'PUSH_CAMPAIGN_SEND'",
+    )
+    .bind(id)
+    .fetch_all(&env.core.pool)
+    .await
+    .unwrap()
+}
+
 async fn muids(env: &Env, users: &[String]) -> Vec<String> {
     let sql = format!("SELECT muid FROM `user` WHERE id IN ({})", platform::sql::marks(users.len()));
     users
@@ -125,6 +161,10 @@ async fn the_dispatcher_starts_due_campaigns_and_resumes_stalled_ones() {
     let ctx = push_ctx(&env, &fake);
     let users = people(&env, "pc-disp").await;
     let due = campaign(&env, &users, "scheduled", 0).await;
+    owned(&env, &due, &users[0], false).await;
+    let unowned = campaign(&env, &users, "scheduled", 0).await;
+    let ghost = campaign(&env, &users, "scheduled", 0).await;
+    owned(&env, &ghost, &uuid::Uuid::new_v4().to_string(), true).await;
     let stalled = campaign(&env, &users, "sending", 30).await;
     let fresh = campaign(&env, &users, "sending", 1).await;
     sqlx::query(
@@ -143,21 +183,32 @@ async fn the_dispatcher_starts_due_campaigns_and_resumes_stalled_ones() {
 
     DispatchDueCampaigns.run(&ctx, NoArgs {}).await.unwrap();
     assert_eq!(state(&env, &due).await.0, "sending");
+    assert_eq!(state(&env, &unowned).await.0, "sending", "a campaign without a creator still goes out");
+    assert_eq!(state(&env, &ghost).await.0, "scheduled", "its log row failed: the start is rolled back");
+    let logged = sends(&env, &due).await;
+    let [(actor, entity, data, remarks)] = &logged[..] else { panic!("one log row: {logged:?}") };
+    assert_eq!((actor, entity.as_str(), remarks.as_deref()), (&users[0], "push_campaign", Some("42 people")));
+    let want = json!({"scheduled": true,
+                      "_audit": {"roles": [], "audience_size": 42, "audience_label": null, "title": "Lane Y"}});
+    assert_eq!(serde_json::from_str::<Value>(data).unwrap(), want);
+    assert!(sends(&env, &unowned).await.is_empty() && sends(&env, &ghost).await.is_empty());
     let mut chunks: Vec<(String, Value)> = queued(&env, step::CHUNK_TASK)
         .await
         .into_iter()
         .map(|m| (m.args[0].as_str().unwrap().to_owned(), m.args[1].clone()))
         .collect();
     chunks.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut want = vec![(due.clone(), Value::Null), (stalled.clone(), json!(users[1]))];
+    let mut want = vec![(due.clone(), Value::Null), (unowned.clone(), Value::Null), (stalled.clone(), json!(users[1]))];
     want.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(
         chunks, want,
-        "the due campaign from the start, the stalled one after its cursor, the live one left alone"
+        "the due campaigns from the start, the stalled one after its cursor, the live one left alone"
     );
     DispatchDueCampaigns.run(&ctx, NoArgs {}).await.unwrap();
-    assert_eq!(queued(&env, step::CHUNK_TASK).await.len(), 2, "each is started or resumed once");
-    forget(&env, &[&due, &stalled, &fresh], &users).await;
+    assert_eq!(queued(&env, step::CHUNK_TASK).await.len(), 3, "each is started or resumed once");
+    assert_eq!(sends(&env, &due).await.len(), 1, "and logged once");
+    assert_eq!(state(&env, &ghost).await.0, "scheduled", "tried again, rolled back again");
+    forget(&env, &[&due, &unowned, &ghost, &stalled, &fresh], &users).await;
 }
 
 #[tokio::test]

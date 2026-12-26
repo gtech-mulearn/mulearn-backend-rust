@@ -5,11 +5,13 @@
 use platform::audit::Action;
 use platform::celery::Task;
 use platform::envelope::{ApiError, ApiResult};
+use platform::permission::RoleSet;
 use platform::time::now_micros;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
 
 use crate::NotifyState;
+use crate::team::audit::Spec;
 
 /// Django's answer when FCM has no credentials.
 pub const NOT_CONFIGURED: &str = "Push is not configured on this server (FIREBASE_CREDENTIALS).";
@@ -87,6 +89,40 @@ impl Step {
         match self {
             Self::Send => Action::PushCampaignSend,
             Self::Cancel => Action::PushCampaignCancel,
+        }
+    }
+
+    /// The audit entry of this step by `actor` (holding `roles`) on a
+    /// campaign of `target` people titled `title`, with `new_data` (the
+    /// `AuditSpec` of Django's campaign actions and scheduled starts).
+    ///
+    /// ```
+    /// use notify::push::campaigns::step::Step;
+    /// use platform::audit::Action;
+    /// use platform::permission::RoleSet;
+    /// let roles = RoleSet::default();
+    /// let spec = Step::Send.spec("u1", &roles, 42, "Hackathon", None);
+    /// assert_eq!((spec.action, spec.actor_id, spec.audience_size, spec.title), (Action::PushCampaignSend, "u1", Some(42), Some("Hackathon")));
+    /// assert!(spec.new_data.is_none() && spec.old_data.is_none() && spec.audience_label.is_none());
+    /// ```
+    #[must_use]
+    pub fn spec<'a>(
+        self,
+        actor: &'a str,
+        roles: &'a RoleSet,
+        target: i32,
+        title: &'a str,
+        new_data: Option<Map<String, Value>>,
+    ) -> Spec<'a> {
+        Spec {
+            action: self.logged(),
+            actor_id: actor,
+            roles,
+            new_data,
+            old_data: None,
+            audience_size: Some(i64::from(target)),
+            audience_label: None,
+            title: Some(title),
         }
     }
 

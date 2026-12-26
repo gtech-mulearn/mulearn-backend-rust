@@ -23,6 +23,7 @@
 //! | `push/preferences/` | GET, PATCH | login | [`push::prefs`] |
 //! | `push/admin/config/` | GET, PATCH | team; PATCH Admin | [`push::config`] |
 //! | `push/admin/campaigns/` | GET, POST | team | [`push::campaigns`] |
+//! | `push/admin/campaigns/{id}/` | GET | team | [`push::campaigns`] |
 //! | `push/admin/campaigns/{id}/{action}/` | POST | team | [`push::campaigns`] |
 //! | `push/admin/stats/` | GET | team | [`push::stats`] |
 //! | `push/admin/audience-options/` | GET | team | [`push::options`] |
@@ -110,6 +111,7 @@ pub fn router(state: NotifyState) -> Router {
         .route("/api/v1/push/preferences/", get(prefs::get_prefs).patch(prefs::patch_prefs))
         .route("/api/v1/push/admin/config/", get(config::get_config).patch(config::patch_config))
         .route("/api/v1/push/admin/campaigns/", get(campaigns::list).post(campaigns::create))
+        .route("/api/v1/push/admin/campaigns/{id}/", get(campaigns::detail))
         .route("/api/v1/push/admin/campaigns/{id}/{action}/", post(campaigns::action))
         .route("/api/v1/push/admin/stats/", get(stats::stats))
         .route("/api/v1/push/admin/audience-options/", get(options::audience_options))

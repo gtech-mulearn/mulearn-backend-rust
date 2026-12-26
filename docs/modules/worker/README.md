@@ -164,6 +164,8 @@ The jobs reuse `notify::push` (settings, audiences, the per-minute budget and th
 
 A campaign resumes after a stop without a schema change. Each chunk stamps `push_campaign.updated_at` (the heartbeat) before it sends. The dispatcher, every minute, takes over a `sending` campaign whose heartbeat is 10 minutes old with a conditional `UPDATE` of `updated_at`, then queues the chunk after the last user a `sent` or `failed` delivery row records (the cursor). Each user's row is unique under the campaign's key, so a resumed campaign sends to nobody twice.
 
+The dispatcher starts each due `scheduled` campaign in its own transaction: the campaign becomes `sending` and, when it has a creator, `PUSH_CAMPAIGN_SEND` is logged for that creator (`new_data` `{"scheduled": true}`, the audience size, the title, entity `push_campaign`), as a send from the dashboard is. A campaign whose start or log row fails is rolled back alone, logged, and tried again next minute; the others go on. The log row follows Django PR #3538 (`fix/push-outreach-audit`), not yet merged when it was ported.
+
 ### Poster fetch
 
 `fetch_and_attach_poster` accepts only `subdir` `posters` and `field` `poster_thumbnail`, downloads through `platform::media::fetch` (public addresses only, redirects checked, size and bytes checked), stores the image under a server key of the poster folder, and sets the record's poster only when the download succeeded. It deletes the old file only when it is a poster key inside the media root, after the row changed.

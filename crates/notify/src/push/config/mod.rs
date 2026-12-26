@@ -3,9 +3,12 @@
 //! Reading needs the team's access; changing them needs a verified Admin
 //! (`push_config.write`). A change is checked whole before anything is
 //! written (Django rolled back on the first bad section), then each
-//! changed section is saved under a row lock (W2-NTF-12) and logged.
+//! changed section is saved under a row lock (W2-NTF-12) and logged. The
+//! hours a `global` change leaves are checked against the locked row
+//! ([`hours`]).
 
 pub mod defaults;
+pub mod hours;
 pub mod store;
 pub mod variants;
 
@@ -67,13 +70,20 @@ pub async fn patch_config(
 ) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::PushConfigWrite).await?;
     let body = Body::parse_object(&headers, &bytes)?;
-    let sections = plan(|k| body.get(k)).map_err(ApiError::bad)?;
+    let sections = match plan(|k| body.get(k)) {
+        Ok(sections) => sections,
+        Err(message) => return Err(ApiError::bad(hours_first(&st, &body).await?.unwrap_or(message))),
+    };
     let roles = st.core.permissions.roles(user.id()).await?;
     let keys: Vec<&str> = sections.iter().map(|s| s.key.as_str()).collect();
     let mut tx = st.core.pool.begin().await?;
     let committed = store::load(&mut tx, &keys, false).await?;
     store::ensure(&mut tx, &keys, user.id()).await?;
     let stored = store::load(&mut tx, &keys, true).await?;
+    if let Some(global) = sections.iter().find(|s| s.key == "global") {
+        // Nothing is kept on a refusal: the transaction rolls back.
+        hours::check(&store::global(&stored), &global.patch).map_err(ApiError::bad)?;
+    }
     let (mut old, mut new) = (Map::new(), Map::new());
     for s in &sections {
         let before = stored.get(&s.key).cloned().unwrap_or_else(|| Value::Object(Map::new()));
@@ -113,6 +123,21 @@ pub async fn patch_config(
         st.core.django_cache.delete(&[store::CACHE_KEY]).await;
     }
     answer(&st).await
+}
+
+/// The hours' refusal of a body whose later section is bad too: Django
+/// checks the hours as soon as `global` passes, before `rules` and `types`,
+/// so their message is the answer. `None` when `global` is missing or bad
+/// itself, or its hours pass.
+///
+/// # Errors
+/// The database fails.
+async fn hours_first(st: &NotifyState, body: &Body) -> ApiResult<Option<String>> {
+    let Ok(sections) = plan(|k| if k == "global" { body.get(k) } else { None }) else { return Ok(None) };
+    let Some(global) = sections.first().filter(|g| hours::touched(&g.patch)) else { return Ok(None) };
+    let mut conn = st.core.pool.acquire().await?;
+    let rows = store::load(&mut conn, &["global"], false).await?;
+    Ok(hours::check(&store::global(&rows), &global.patch).err().map(str::to_owned))
 }
 
 /// Django's checks of a settings change, in its order (`_apply_patch`):

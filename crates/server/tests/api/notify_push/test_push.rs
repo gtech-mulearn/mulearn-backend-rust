@@ -3,7 +3,7 @@
 //! the per-minute budget and the audit entry.
 
 use axum::http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{PUSH, fcm, forget, forget_tokens};
 use crate::common::{FakeFcm, cache};
@@ -71,9 +71,18 @@ async fn clear(team: &Team) {
     sqlx::query("DELETE FROM push_config").execute(&team.t.pool).await.unwrap();
 }
 
-fn nothing_sent(outcome: &str) -> String {
-    format!("No push was sent: register this account on a phone first ({outcome}).")
+/// A push that reached no phone: 400 with `text`, and the outcome plus its
+/// `reason` (Django PR #3538).
+#[track_caller]
+fn nothing_sent(res: &crate::common::Res, text: &str, outcome: &Value, reason: &str) {
+    res.assert_bad(text);
+    let mut want = outcome.clone();
+    want["reason"] = json!(reason);
+    assert_eq!(res.response(), &want);
 }
+
+const NO_PHONE: &str = "This account has no phone set up for pushes. Sign in to the app on a phone and allow \
+    notifications, then send the test again.";
 
 #[tokio::test]
 async fn a_test_push_reaches_each_active_device_and_keeps_the_books() {
@@ -89,9 +98,8 @@ async fn a_test_push_reaches_each_active_device_and_keeps_the_books() {
     assert!(team.last_log(&team.holder.id, "PUSH_TEST_SEND").await.is_none(), "refused fields are not logged");
 
     let none = team.holder("POST", PATH, &json!({})).await;
-    none.assert_bad(&nothing_sent(
-        "{'sent': 0, 'failed': 0, 'skipped': {'no_device': 1}, 'deferred': 0, 'retry_after': 0}",
-    ));
+    let outcome = json!({"sent": 0, "failed": 0, "skipped": {"no_device": 1}, "deferred": 0, "retry_after": 0});
+    nothing_sent(&none, NO_PHONE, &outcome, "no_device");
     let skipped = rows(&team).await;
     assert_eq!(skipped.len(), 1);
     let (key, status, title, body, route, devices) = &skipped[0];
@@ -170,7 +178,8 @@ async fn kill_switch_budget_and_a_failed_call_send_nothing() {
         .unwrap();
     }
     let again = team.holder("POST", PATH, &json!({})).await;
-    again.assert_bad(&nothing_sent("{'sent': 0, 'failed': 0, 'skipped': {}, 'deferred': 0, 'retry_after': 0}"));
+    let none = json!({"sent": 0, "failed": 0, "skipped": {}, "deferred": 0, "retry_after": 0});
+    nothing_sent(&again, "No push was sent. Try again in a minute.", &none, "unknown");
     assert_eq!(fake.sent_to(), Vec::<String>::new(), "nothing sent twice");
     sqlx::query("DELETE FROM push_delivery_log WHERE user_id = ?")
         .bind(&team.holder.id)
@@ -185,9 +194,9 @@ async fn kill_switch_budget_and_a_failed_call_send_nothing() {
         .await
         .unwrap();
     let off = team.holder("POST", PATH, &json!({})).await;
-    off.assert_bad(&nothing_sent(
-        "{'sent': 0, 'failed': 0, 'skipped': {'skipped_disabled': 1}, 'deferred': 0, 'retry_after': 0}",
-    ));
+    let paused = json!({"sent": 0, "failed": 0, "skipped": {"skipped_disabled": 1}, "deferred": 0, "retry_after": 0});
+    let text = "Pushes are paused for everyone. Turn them back on in Push settings, then send the test again.";
+    nothing_sent(&off, text, &paused, "paused");
     assert!(rows(&team).await[0].0.contains("~skipped_disabled:"));
     sqlx::query("DELETE FROM push_config").execute(&team.t.pool).await.unwrap();
 
@@ -199,10 +208,11 @@ async fn kill_switch_budget_and_a_failed_call_send_nothing() {
         let _: () = redis::cmd("SET").arg(k).arg(1_000_000).arg("EX").arg(240).query_async(&mut cache).await.unwrap();
     }
     let busy = team.holder("POST", PATH, &json!({})).await;
-    assert_eq!(busy.status, StatusCode::BAD_REQUEST);
-    let shown = busy.general().unwrap().to_owned();
-    assert!(shown.contains("'sent': 0, 'failed': 0, 'skipped': {}, 'deferred': 0, 'retry_after': "), "{shown}");
-    assert!(!shown.contains("'retry_after': 0}"), "{shown}");
+    let wait = busy.response()["retry_after"].as_i64().unwrap();
+    assert!((1..=60).contains(&wait), "{}", busy.json);
+    let throttled = json!({"sent": 0, "failed": 0, "skipped": {}, "deferred": 0, "retry_after": wait});
+    let text = format!("This minute's sending limit is used up. Try again in {wait} seconds.");
+    nothing_sent(&busy, &text, &throttled, "throttled");
     let left: Vec<i64> = redis::cmd("MGET").arg(&spent).query_async(&mut cache).await.unwrap();
     assert!(left.iter().all(|n| *n == 1_000_000), "the unsent share is given back");
     let _: () = redis::cmd("DEL").arg(&spent).query_async(&mut cache).await.unwrap();
@@ -212,7 +222,10 @@ async fn kill_switch_budget_and_a_failed_call_send_nothing() {
     // The token endpoint refuses: every device failed, softly.
     fake.refuse_tokens();
     let failed = team.holder("POST", PATH, &json!({})).await;
-    failed.assert_bad(&nothing_sent("{'sent': 0, 'failed': 1, 'skipped': {}, 'deferred': 0, 'retry_after': 0}"));
+    let refused = json!({"sent": 0, "failed": 1, "skipped": {}, "deferred": 0, "retry_after": 0});
+    let text = "Firebase refused the push to your phone. Try again, or sign in to the app again on the phone to \
+        refresh it.";
+    nothing_sent(&failed, text, &refused, "failed");
     assert_eq!(rows(&team).await.pop().unwrap().1, "failed");
     assert_eq!(books(&team, &ok).await, (true, 1));
     clear(&team).await;

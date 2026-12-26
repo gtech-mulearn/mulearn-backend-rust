@@ -1,7 +1,7 @@
 //! `POST push/admin/test/`: Django's `AdminTestAPI`. A team member sends a
 //! push to their own devices, to check copy and links; it goes out at once
 //! through [`super::sender`]. Every try is logged (`PUSH_TEST_SEND`, with
-//! its outcome).
+//! its outcome). A try that reaches no phone says why ([`reason`]).
 
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -88,25 +88,63 @@ async fn log(st: &NotifyState, user: &AuthUser, m: &Message, outcome: Value) -> 
     Ok(())
 }
 
-/// The answer to a delivery: sent to a device, or why not (Django shows the
-/// outcome as a Python dict).
+/// Why a test push reached no phone (`_test_failure`, Django PR #3538): a
+/// code clients can branch on, and a sentence to show. The first cause that
+/// applies wins; `unknown` covers a push already sent under this second's
+/// key.
 ///
 /// ```
 /// use notify::push::sender::Outcome;
-/// let none = notify::push::test_push::answer(&Outcome { skipped: Some("no_device"), ..Outcome::default() });
-/// assert_eq!(none.unwrap_err(), "No push was sent: register this account on a phone first \
-///     ({'sent': 0, 'failed': 0, 'skipped': {'no_device': 1}, 'deferred': 0, 'retry_after': 0}).");
-/// assert!(notify::push::test_push::answer(&Outcome { sent: 1, ..Outcome::default() }).is_ok());
+/// use notify::push::test_push::reason;
+/// let (code, text) = reason(&Outcome { retry_after: 17, ..Outcome::default() });
+/// assert_eq!((code, text.as_str()), ("throttled", "This minute's sending limit is used up. Try again in 17 seconds."));
+/// assert_eq!(reason(&Outcome::default()), ("unknown", "No push was sent. Try again in a minute.".into()));
+/// ```
+#[must_use]
+pub fn reason(outcome: &Outcome) -> (&'static str, String) {
+    if outcome.skipped == Some("skipped_disabled") {
+        let text = "Pushes are paused for everyone. Turn them back on in Push settings, then send the test again.";
+        return ("paused", text.into());
+    }
+    if outcome.retry_after > 0 {
+        let text = format!("This minute's sending limit is used up. Try again in {} seconds.", outcome.retry_after);
+        return ("throttled", text);
+    }
+    if outcome.skipped == Some("no_device") {
+        let text = "This account has no phone set up for pushes. Sign in to the app on a phone and allow \
+                    notifications, then send the test again.";
+        return ("no_device", text.into());
+    }
+    if outcome.failed > 0 {
+        let text = "Firebase refused the push to your phone. Try again, or sign in to the app again on the phone \
+                    to refresh it.";
+        return ("failed", text.into());
+    }
+    ("unknown", "No push was sent. Try again in a minute.".into())
+}
+
+/// The answer to a delivery: the outcome when it reached a device, else
+/// 400 with the [`reason`]'s sentence and the outcome plus `reason`.
+///
+/// ```
+/// use notify::push::sender::Outcome;
+/// use notify::push::test_push::answer;
+/// assert!(answer(&Outcome { sent: 1, ..Outcome::default() }).is_ok());
+/// assert!(answer(&Outcome { skipped: Some("no_device"), ..Outcome::default() }).is_err());
 /// ```
 ///
 /// # Errors
 /// Nothing was sent.
-pub fn answer(outcome: &Outcome) -> Result<Value, String> {
-    let shown = outcome.to_json();
+pub fn answer(outcome: &Outcome) -> Result<Value, ApiError> {
+    let mut shown = outcome.to_json();
     if outcome.sent > 0 {
         return Ok(shown);
     }
-    Err(format!("No push was sent: register this account on a phone first ({}).", py::repr(&shown)))
+    let (code, text) = reason(outcome);
+    if let Value::Object(map) = &mut shown {
+        map.insert("reason".into(), json!(code));
+    }
+    Err(ApiError::BadRequest { message: Box::new(Text::general(text)), response: Box::new(shown) })
 }
 
 /// `POST push/admin/test/`.
@@ -131,6 +169,47 @@ pub async fn send(
     let key = format!("TEST:{}", now.format("%Y%m%d%H%M%S"));
     let outcome = sender::deliver(&st, user.id(), &m, &key, now).await?;
     log(&st, &user, &m, outcome.to_json()).await?;
-    let shown = answer(&outcome).map_err(ApiError::bad)?;
+    let shown = answer(&outcome)?;
     Ok(ok_with(&Text::general("Test push sent to your devices."), &shown))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_cause_that_applies_wins() {
+        let code = |o: Outcome| reason(&o).0;
+        let paused = Outcome { skipped: Some("skipped_disabled"), retry_after: 5, failed: 1, ..Outcome::default() };
+        assert_eq!(code(paused), "paused");
+        assert_eq!(code(Outcome { retry_after: 5, failed: 1, ..Outcome::default() }), "throttled");
+        assert_eq!(code(Outcome { skipped: Some("no_device"), failed: 1, ..Outcome::default() }), "no_device");
+        assert_eq!(code(Outcome { failed: 1, ..Outcome::default() }), "failed");
+        assert_eq!(code(Outcome { skipped: Some("other"), ..Outcome::default() }), "unknown");
+        let (_, text) = reason(&Outcome { skipped: Some("no_device"), ..Outcome::default() });
+        assert_eq!(
+            text,
+            "This account has no phone set up for pushes. Sign in to the app on a phone and allow notifications, \
+             then send the test again."
+        );
+        let (_, text) = reason(&Outcome { failed: 1, ..Outcome::default() });
+        assert_eq!(
+            text,
+            "Firebase refused the push to your phone. Try again, or sign in to the app again on the phone to refresh it."
+        );
+    }
+
+    #[test]
+    fn nothing_sent_answers_the_outcome_with_its_reason() {
+        let Err(ApiError::BadRequest { message, response }) = answer(&Outcome { retry_after: 3, ..Outcome::default() })
+        else {
+            unreachable!("nothing was sent")
+        };
+        assert_eq!(message.general, [json!("This minute's sending limit is used up. Try again in 3 seconds.")]);
+        assert_eq!(
+            response.to_string(),
+            r#"{"sent":0,"failed":0,"skipped":{},"deferred":0,"retry_after":3,"reason":"throttled"}"#
+        );
+        assert_eq!(answer(&Outcome { sent: 1, ..Outcome::default() }).unwrap()["sent"], json!(1));
+    }
 }

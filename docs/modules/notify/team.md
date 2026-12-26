@@ -31,6 +31,16 @@ The list shows every announcement, including event, circle and system ones, newe
 | `created_by`, `created_by_name` | the writing account |
 | `created_at`, `expires_at` | DRF datetimes (`Z`) |
 
+It takes these filters, checked in this order, on both the bare list and the paged one (the count too):
+
+| Parameter | Effect |
+|---|---|
+| `search` | the title or description contains the text (`%` and `_` match themselves) |
+| `status` | `live` (expires later than now) or `expired`, else 400 "status must be live or expired" |
+| `source` | one of the `source` values, else 400 "source must be one of team, learning_circle, event, project, system". The filter is the same rule as the row's `source`, so every row it returns carries that label (W2-NTF-40) |
+
+Blank values are ignored. The filters follow Django PR #3538 (`fix/push-outreach-audit`), not yet merged when they were ported.
+
 Without `page` and `page_size` the answer is the bare list. With either one it is `{count, page, page_size, results}`, where `page_size` is capped at 100, as in the feed. Django looked up each row's target name with its own query. Here one query per target type covers the whole page (W2-NTF-7).
 
 ## Writing announcements
@@ -61,7 +71,8 @@ Each item has the action's label, the actor's name and muid, the roles, a title 
 |---|---|---|
 | W2-NTF-25 | Any announcement could be edited or deleted, including event, circle and system ones, and delete-all removed all of them | Only team announcements (`source` `team`: sent with `admin/broadcast/`, or a global row from `create`) can be edited or deleted. Others answer 400 "Only team announcements can be edited or deleted". Delete-all removes only team announcements |
 | W2-NTF-24 | A link could be any text, including `javascript:` and `data:` URLs | A link must be an `https://` URL on any host, or an app path starting with `/`. Anything else is a field error: "Enter an https:// link or an app path starting with /." The dashboard and the app open only these two kinds, so a refused link could never have opened |
-| W2-NTF-3 | `redirect_url` allowed 255 characters into a 100-character column: 500 from 101 | At most 100 characters, a field error |
+| W2-NTF-3 | `redirect_url` allowed 255 characters into a 100-character column: 500 from 101 | At most 100 characters, a field error (Django PR #3538 makes the same fix) |
+| W2-NTF-40 | (Django PR #3538) The `source` filter compared `notif_type` and `target_type` ignoring case, while the row's label compares them exactly, so `source=event` also listed rows labelled `system` (a type such as `event_x` or `EVENTS`) | The filter is the label's own rule, compared byte for byte, with `_` matched literally |
 | W2-NTF-19 | A double click sent the announcement twice | The same title and body from the same sender within 60 seconds is refused: "This announcement was sent a moment ago" |
 | W2-NTF-26 | No limit on sends to everyone | One sender sends at most 5 in 24 hours: "You can send at most 5 announcements to everyone in 24 hours". Both checks read the activity log under a lock on the sender, so deleting an announcement does not reset them |
 | W2-NTF-8 | Delete-all counted, listed and deleted in separate statements, so a row written in between was deleted without being counted or logged | One transaction locks the rows, deletes them with their receipts and logs the count |

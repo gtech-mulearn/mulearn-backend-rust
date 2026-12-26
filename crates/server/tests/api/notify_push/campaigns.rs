@@ -194,3 +194,32 @@ async fn a_role_audience_leaves_out_revoked_links() {
         .unwrap();
     clear(&team).await;
 }
+
+/// `GET push/admin/campaigns/{id}/` (Django PR #3538): one campaign as the
+/// list shows it, beside the actions on `{id}/{action}/`.
+#[tokio::test]
+async fn one_campaign_is_read_by_id() {
+    let _push = PUSH.lock().await;
+    let Some(team) = Team::start(14).await else { return };
+    clear(&team).await;
+    let path = "push/admin/campaigns/";
+    let saved = team.holder("POST", path, &json!({"title": "One", "body": "b"})).await;
+    let id = saved.ok()["id"].as_str().unwrap().to_owned();
+    let list = team.t.get(path, Some(&team.holder_token)).await;
+    let listed = list.ok()["campaigns"].as_array().unwrap().iter().find(|c| c["id"] == json!(id)).unwrap().clone();
+
+    let one = team.t.get(&format!("{path}{id}/"), Some(&team.admin_token)).await;
+    assert_eq!(one.ok(), &json!({"campaign": listed}), "the list's item, for the Admin too");
+    assert_eq!(one.ok()["campaign"]["created_by"], saved.ok()["created_by"]);
+    let missing = team.t.get(&format!("{path}nope/"), Some(&team.holder_token)).await;
+    assert_eq!((missing.status, &missing.json["statusCode"]), (StatusCode::NOT_FOUND, &json!(400)));
+    assert_eq!(missing.general(), Some("Campaign not found."));
+    assert_eq!(team.t.get(&format!("{path}{id}/"), Some(&team.plain_token)).await.status, StatusCode::FORBIDDEN);
+    let posted = team.holder("POST", &format!("{path}{id}/"), &json!({})).await;
+    assert_eq!(posted.status, StatusCode::METHOD_NOT_ALLOWED);
+    let cancelled = team.holder("POST", &format!("{path}{id}/cancel/"), &json!({})).await;
+    assert_eq!(cancelled.general(), Some("Campaign cancelled."), "the actions still route");
+    let after = team.t.get(&format!("{path}{id}/"), Some(&team.holder_token)).await;
+    assert_eq!(after.ok()["campaign"]["status"], json!("cancelled"));
+    clear(&team).await;
+}

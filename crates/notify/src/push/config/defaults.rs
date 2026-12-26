@@ -41,6 +41,20 @@ pub const GLOBAL_LIMITS: [(&str, i64, i64); 10] = [
     ("chunk_size", 50, 5000),
 ];
 
+/// `{name: [lo, hi]}` of [`GLOBAL_LIMITS`], in its order: the `limits` of
+/// the settings answer, so editors bound their inputs as PATCH checks them.
+///
+/// ```
+/// let limits = notify::push::config::defaults::limits();
+/// assert_eq!(limits["daily_cap"], serde_json::json!([0, 50]));
+/// assert_eq!(limits.as_object().unwrap().keys().next().map(String::as_str), Some("daily_cap"));
+/// assert_eq!(limits.as_object().unwrap().len(), 10);
+/// ```
+#[must_use]
+pub fn limits() -> Value {
+    Value::Object(GLOBAL_LIMITS.iter().map(|&(name, lo, hi)| (name.to_owned(), json!([lo, hi]))).collect())
+}
+
 /// `DEFAULT_RULES`, in Django's rule and key order.
 pub static RULES: LazyLock<Value> = LazyLock::new(|| {
     json!({

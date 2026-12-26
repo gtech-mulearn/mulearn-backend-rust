@@ -7,6 +7,7 @@
 
 mod admin;
 mod campaigns;
+mod config_hours;
 mod devices;
 mod prefs;
 mod sending;

@@ -18,6 +18,7 @@ Rust keeps the rows, starts campaigns and sends the test push (wave 4d). The pus
 | GET | `push/admin/config/` | team | `AdminConfigAPI` | `config/` |
 | PATCH | `push/admin/config/` | verified Admin | `AdminConfigAPI` | `config/` |
 | GET, POST | `push/admin/campaigns/` | team | `AdminCampaignAPI` | `campaigns/` |
+| GET | `push/admin/campaigns/{id}/` | team | `AdminCampaignDetailAPI` | `campaigns/` |
 | POST | `push/admin/campaigns/{id}/cancel/`, `{id}/send/` | team | `AdminCampaignActionAPI` | `campaigns/` |
 | POST | `push/admin/test/` | team | `AdminTestAPI` | `test_push.rs`, `sender.rs` |
 | GET | `push/admin/stats/` | team | `AdminStatsAPI` | `stats.rs` |
@@ -35,20 +36,23 @@ A token belongs to whoever registered it last, so a phone shared by two accounts
 
 ## Settings
 
-`GET push/preferences/` answers the learner's settings. Before the first save, those are the defaults of the push config: push and engagement on, nothing muted, and the default quiet hours and zone. `PATCH` changes any of:
+`GET push/preferences/` answers the learner's settings. Before the first save, those are the defaults of the push config: push and engagement on, nothing muted, and the default quiet hours and zone. The answer ends with `quiet_hours_enabled`, true when the stored hours differ: equal hours mean no quiet hours, which the senders already honour, so the switch has no column of its own. `PATCH` changes any of, checked in this order:
 
-- `push_enabled`, `engagement_enabled`: JSON booleans.
+- `push_enabled`, `engagement_enabled`, `quiet_hours_enabled`: JSON booleans, all three checked first ("{name} must be true or false.").
+- `quiet_hours_enabled` false stores `quiet_end` equal to `quiet_start`, keeping the start hour. True with equal hours stores the config's `default_quiet_start` and `default_quiet_end`; hours that already differ are kept.
 - `muted_categories`: a list of names, sorted, each kept once, at most 20.
-- `quiet_start`, `quiet_end`: whole hours from 0 to 23.
+- `quiet_start`, `quiet_end`: whole hours from 0 to 23. Hours sent with the switch win over what it restores.
 - `timezone`: an IANA name.
+- Last, `quiet_hours_enabled` true that still leaves equal hours (both sent equal) is 400 "Quiet hours need different start and end hours." and nothing is saved.
 
-It saves every field and answers "Notification settings saved." with them.
+It saves every field and answers "Notification settings saved." with them and `quiet_hours_enabled`. The switch follows Django PR #3538 (`fix/push-outreach-audit`), not yet merged when it was ported.
 
 ## Push config
 
-`GET push/admin/config/` answers `{configured, global, rules, types}`. These are the code defaults merged with the `push_config` rows. `types` lists the 43 notification types that can push, with each one's switch. `PATCH` takes any of `global`, `rules` and `types`:
+`GET push/admin/config/` answers `{configured, global, rules, types, limits}`. These are the code defaults merged with the `push_config` rows. `types` lists the 43 notification types that can push, with each one's switch. `limits` gives each numeric global setting's `[lowest, highest]`, the ranges `PATCH` checks, so the editor bounds its inputs by the same rule. `PATCH` takes any of `global`, `rules` and `types`:
 
 - Every value is checked before anything is written, with Django's messages.
+- Hours a `global` change touches must stay usable, over the saved row and the defaults: the default quiet hours must differ ("Default quiet hours need different start and end hours.", since turning a learner's quiet hours back on restores them), and the reminder window must end after it starts ("The reminder window must end after it starts.", the window does not wrap midnight). A pair the change does not touch is not checked, so other settings still save over an old row with equal hours. These checks come before the `rules` and `types` checks, as in Django, and run again on the row read under the section's lock, so two admins each moving one end cannot store an unusable pair (W2-NTF-12). `limits` and these checks follow Django PR #3538.
 - Each section that changes is saved under a row lock (made first when the section has none, W2-NTF-37) and logged as `PUSH_CONFIG_UPDATE`, with the sections before and after.
 - A rule change that sets `variants` drops the rule's old single-copy fields, as in Django.
 - After the commit, Rust deletes Django's cached copy (`:1:push:config:v1`), so the Python engine reads the new settings at once.
@@ -57,7 +61,7 @@ The defaults live in `config/defaults.rs` and in Django's `api/push/config.py`. 
 
 ## Campaigns
 
-`GET push/admin/campaigns/` lists the newest 100 campaigns. `POST` saves one, with Django's checks and messages, in this order:
+`GET push/admin/campaigns/` lists the newest 100 campaigns. `GET push/admin/campaigns/{id}/` answers `{"campaign": …}`, one campaign in the list's form, for the Sent history's links to older campaigns; an unknown id answers 404 with statusCode 400 "Campaign not found." (Django PR #3538). `POST` saves one, with Django's checks and messages, in this order:
 
 1. `title`: 1 to 100 characters.
 2. `body`: 1 to 240 characters.
@@ -74,7 +78,15 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 
 ## Test push
 
-`POST push/admin/test/` sends `title` (default "Test push", 100 characters), `body` (default "Push notifications work on this device.", 240 characters) and `route` (an app path) to the caller's own active devices, at once, as Django's `sender.deliver` does: the kill switch and having no device are the only checks; the tokens take their share of the per-minute budget in Django's cache (`push:rate:<minute>`, shared with the Python workers; over it nothing is sent and the wait is reported); a dead token is retired and any other failure counts towards retiring it at ten; one `push_delivery_log` row (source `test`, kind `TEST`) records the try. Every try is logged as `PUSH_TEST_SEND` with its outcome. Nothing delivered answers 400 with Django's reason and outcome.
+`POST push/admin/test/` sends `title` (default "Test push", 100 characters), `body` (default "Push notifications work on this device.", 240 characters) and `route` (an app path) to the caller's own active devices, at once, as Django's `sender.deliver` does: the kill switch and having no device are the only checks; the tokens take their share of the per-minute budget in Django's cache (`push:rate:<minute>`, shared with the Python workers; over it nothing is sent and the wait is reported); a dead token is retired and any other failure counts towards retiring it at ten; one `push_delivery_log` row (source `test`, kind `TEST`) records the try. Every try is logged as `PUSH_TEST_SEND` with its outcome. Nothing delivered answers 400 with the outcome and a `reason`, the first that applies (Django PR #3538):
+
+| `reason` | When | Message |
+|---|---|---|
+| `paused` | the kill switch skipped every device | "Pushes are paused for everyone. Turn them back on in Push settings, then send the test again." |
+| `throttled` | the minute's budget was spent (`retry_after` seconds) | "This minute's sending limit is used up. Try again in {n} seconds." |
+| `no_device` | the caller has no active device | "This account has no phone set up for pushes. Sign in to the app on a phone and allow notifications, then send the test again." |
+| `failed` | Firebase refused every token | "Firebase refused the push to your phone. Try again, or sign in to the app again on the phone to refresh it." |
+| `unknown` | anything else | "No push was sent. Try again in a minute." |
 
 ## Stats and the audience picker
 

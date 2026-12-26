@@ -159,6 +159,7 @@ The terms row is two operations. `cover-pic/` is served, and with the media work
 | PATCH | `push/admin/config/` | `push_config.write` | Admins only; capability holders get 403 |
 | GET | `push/admin/campaigns/` | `team_notify.manage` | Same as the config read |
 | POST | `push/admin/campaigns/` | `team_notify.manage` | Same; the actor's team roles go into the log row |
+| GET | `push/admin/campaigns/{id}/` | `team_notify.manage` | Same as the config read |
 | POST | `push/admin/campaigns/{id}/cancel/`, `{id}/send/` | `team_notify.manage` | Same (`send`: wave 4d) |
 | POST | `push/admin/test/` | `team_notify.manage` | Same; sends to the caller's own devices only (wave 4d) |
 | GET | `push/admin/stats/` | `team_notify.manage` | Same |

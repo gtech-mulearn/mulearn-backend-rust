@@ -53,7 +53,7 @@ The users module owns the routes under `dashboard/user/`: the caller's own accou
 | W2-USR-13 | Organisation posts lock the caller and do not duplicate a membership. |
 | W2-USR-14 | A reset needs a real password ([ADR 0014](../../adr/0014-passwords-are-not-trimmed.md)). |
 | W2-USR-15 | The verification queue reads each part in one query per page; the export is streamed. |
-| W2-USR-16 | `info/` derives capabilities and the company from verified links only. |
+| W2-USR-16 | `info/` derives capabilities and the company from verified links only. Django PR #3538 makes the same fix for the dynamic types in `dash_user_serializer`. |
 | W2-USR-17 | Search orders by karma, then the id. |
 | W2-USR-18 | A new picture replaces the old one by a rename, with a size cap and a short list of image formats. |
 | W2-USR-20 | Organisation verification is audited, and a Campus Lead cannot take a verification away. |

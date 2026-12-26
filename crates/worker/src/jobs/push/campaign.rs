@@ -2,7 +2,12 @@
 //! `send_campaign_chunk(campaign_id, after)` (job #7).
 //!
 //! The dispatcher starts each scheduled campaign whose time has come
-//! (`start_campaign`: `notify`'s `Step::Send`, then the first chunk). A
+//! (`start_campaign`: `notify`'s `Step::Send`, then the first chunk), and
+//! logs the start as `PUSH_CAMPAIGN_SEND` for whoever scheduled it, marked
+//! `{"scheduled": true}`, as Send now logs it (Django PR #3538). Each start
+//! and its log row share a transaction: when the log cannot be written the
+//! campaign stays `scheduled`, is tried again next minute, and the other
+//! campaigns go on. A
 //! chunk sends to the next `chunk_size` people of the audience after the
 //! cursor `after`, adds to the counts, and queues the next chunk two
 //! seconds later on the worker's list; the last chunk marks the campaign
@@ -21,7 +26,8 @@
 use std::time::Duration;
 
 use chrono::Utc;
-use notify::push::campaigns::{audience, step};
+use notify::push::campaigns::{ENTITY, audience, step};
+use notify::team::audit::record;
 use platform::celery::Task;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -54,16 +60,24 @@ impl Job for DispatchDueCampaigns {
     async fn run(&self, ctx: &Ctx, _: NoArgs) -> Result<(), JobError> {
         let pool = &ctx.core.pool;
         let now = Utc::now().naive_utc();
-        let due: Vec<String> = sqlx::query_scalar(
-            "SELECT id FROM push_campaign WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at",
+        let due: Vec<Due> = sqlx::query_as(
+            "SELECT id, created_by, target_count, title FROM push_campaign \
+             WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at",
         )
         .bind(now)
         .fetch_all(pool)
         .await?;
-        for id in due {
-            let mut conn = pool.acquire().await?;
-            if step::Step::Send.apply(&mut conn, &id).await? {
-                requeue(ctx, step::first_chunk(&id), None).await?;
+        for campaign in &due {
+            let started = match start(ctx, campaign).await {
+                Ok(started) => started,
+                Err(err) => {
+                    tracing::error!(campaign = %campaign.id, error = %err, "push: a scheduled campaign could not start");
+                    continue;
+                }
+            };
+            if started && let Err(err) = requeue(ctx, step::first_chunk(&campaign.id), None).await {
+                // Left `sending`: the stall check below resumes it later.
+                tracing::error!(campaign = %campaign.id, error = %err, "push: a started campaign was not queued");
             }
         }
         let cutoff = now - chrono::Duration::minutes(STALL_MINUTES);
@@ -89,6 +103,40 @@ impl Job for DispatchDueCampaigns {
         }
         Ok(())
     }
+}
+
+/// A scheduled campaign whose time has come.
+#[derive(sqlx::FromRow)]
+pub struct Due {
+    /// `push_campaign.id`.
+    pub id: String,
+    /// Who scheduled it, if the account still exists.
+    pub created_by: Option<String>,
+    /// The audience size counted when it was saved.
+    pub target_count: i32,
+    /// Its title, for the log row.
+    pub title: String,
+}
+
+/// Starts `c` and logs the start for its creator, in one transaction;
+/// whether it started (another run may have started or cancelled it).
+///
+/// # Errors
+/// The database fails, the log row included; nothing is kept then.
+pub async fn start(ctx: &Ctx, c: &Due) -> Result<bool, JobError> {
+    let mut tx = ctx.core.pool.begin().await?;
+    if !step::Step::Send.apply(&mut tx, &c.id).await? {
+        return Ok(false);
+    }
+    if let Some(actor) = c.created_by.as_deref() {
+        let roles = ctx.core.permissions.roles(actor).await?;
+        let mut scheduled = Map::new();
+        scheduled.insert("scheduled".into(), Value::Bool(true));
+        let spec = step::Step::Send.spec(actor, &roles, c.target_count, &c.title, Some(scheduled));
+        record(&mut tx, spec, ENTITY, &c.id).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// The last person campaign `id` was sent to (or failed for), by user id.

@@ -8,6 +8,7 @@
 //! writes and removes), and another one gets nothing.
 
 mod broadcasts;
+mod list_filters;
 mod send;
 
 use serde_json::Value;

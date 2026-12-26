@@ -1,4 +1,4 @@
-//! `GET`/`POST push/admin/campaigns/` and
+//! `GET`/`POST push/admin/campaigns/`, `GET push/admin/campaigns/{id}/` and
 //! `POST push/admin/campaigns/{id}/{action}/`: the team's push campaigns.
 //!
 //! A campaign is saved as a draft, or as scheduled when it has a time; the
@@ -31,7 +31,7 @@ use crate::team::audit::{Spec, record};
 use crate::team::require;
 
 /// The table campaigns are logged under.
-const ENTITY: &str = "push_campaign";
+pub const ENTITY: &str = "push_campaign";
 /// The list shows the newest this many.
 const LIST_MAX: i64 = 100;
 
@@ -69,23 +69,43 @@ impl CampaignRow {
     }
 }
 
+/// The columns of a [`CampaignRow`], the creator's name joined (alias `c`).
+const SELECT: &str = "SELECT c.id, c.title, c.body, c.route, CAST(c.audience AS CHAR) AS audience, c.status, \
+     c.scheduled_at, c.respect_quiet_hours, c.target_count, c.sent_count, c.skipped_count, c.failed_count, \
+     c.created_at, c.sent_at, u.full_name AS created_by_name FROM push_campaign c \
+     LEFT JOIN `user` u ON u.id = c.created_by";
+
 /// `GET push/admin/campaigns/`: the newest [`LIST_MAX`] campaigns.
 ///
 /// # Errors
 /// No access, or the database fails.
 pub async fn list(State(st): State<NotifyState>, user: AuthUser) -> ApiResult<Response> {
     require(&st.core, &user).await?;
-    let rows: Vec<CampaignRow> = sqlx::query_as(
-        "SELECT c.id, c.title, c.body, c.route, CAST(c.audience AS CHAR) AS audience, c.status, c.scheduled_at, \
-         c.respect_quiet_hours, c.target_count, c.sent_count, c.skipped_count, c.failed_count, c.created_at, \
-         c.sent_at, u.full_name AS created_by_name FROM push_campaign c LEFT JOIN `user` u ON u.id = c.created_by \
-         ORDER BY c.created_at DESC, c.id DESC LIMIT ?",
-    )
-    .bind(LIST_MAX)
-    .fetch_all(&st.core.pool)
-    .await?;
+    let sql = format!("{SELECT} ORDER BY c.created_at DESC, c.id DESC LIMIT ?");
+    let rows: Vec<CampaignRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(LIST_MAX).fetch_all(&st.core.pool).await?;
     let campaigns: Vec<Value> = rows.iter().map(CampaignRow::to_json).collect();
     Ok(ok(&json!({"campaigns": campaigns})))
+}
+
+/// `GET push/admin/campaigns/{id}/` (`AdminCampaignDetailAPI`, Django PR
+/// #3538): one campaign as the list shows it, so a link from the activity
+/// log reaches a campaign older than the list's newest [`LIST_MAX`].
+///
+/// # Errors
+/// No access, an unknown campaign (404 with statusCode 400, as Django), or
+/// the database fails.
+pub async fn detail(
+    State(st): State<NotifyState>,
+    user: AuthUser,
+    Path(campaign_id): Path<String>,
+) -> ApiResult<Response> {
+    require(&st.core, &user).await?;
+    let sql = format!("{SELECT} WHERE c.id = ?");
+    let row: Option<CampaignRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(&campaign_id).fetch_optional(&st.core.pool).await?;
+    let row = row.ok_or_else(|| ApiError::Missing("Campaign not found.".into()))?;
+    Ok(ok(&json!({"campaign": row.to_json()})))
 }
 
 /// A campaign to save, checked.
@@ -257,17 +277,7 @@ pub async fn action(
         return Err(ApiError::bad(format!("This campaign is already {status}.")));
     }
     let roles = st.core.permissions.roles(user.id()).await?;
-    let spec = Spec {
-        action: step.logged(),
-        actor_id: user.id(),
-        roles: &roles,
-        new_data: None,
-        old_data: None,
-        audience_size: Some(i64::from(target)),
-        audience_label: None,
-        title: Some(&title),
-    };
-    record(&mut tx, spec, ENTITY, &campaign_id).await?;
+    record(&mut tx, step.spec(user.id(), &roles, target, &title, None), ENTITY, &campaign_id).await?;
     tx.commit().await?;
     if step == Step::Send {
         step::queue_first_chunk(&st, &campaign_id, &status).await?;

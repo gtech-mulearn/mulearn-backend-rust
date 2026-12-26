@@ -11,7 +11,7 @@ use platform::sql::{IDS, fetch_in};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
 
-use super::defaults::{GLOBAL, PUSH_TYPES, RULES, TYPES_OFF};
+use super::defaults::{GLOBAL, PUSH_TYPES, RULES, TYPES_OFF, limits};
 
 /// Django's cache key for the merged settings.
 pub const CACHE_KEY: &str = "push:config:v1";
@@ -87,7 +87,9 @@ pub fn type_on(rows: &Rows, notif_type: &str) -> bool {
 }
 
 /// The `admin/config/` answer (`AdminConfigAPI.get`): whether FCM is set
-/// up, the merged settings, and each push-eligible type's switch.
+/// up, the merged settings, each push-eligible type's switch, and the range
+/// PATCH accepts for each whole-number global setting (`limits`, Django PR
+/// #3538).
 pub fn answer(rows: &Rows, configured: bool) -> Value {
     let rules: Map<String, Value> = RULES
         .as_object()
@@ -97,7 +99,7 @@ pub fn answer(rows: &Rows, configured: bool) -> Value {
         .collect();
     let types: Map<String, Value> =
         PUSH_TYPES.iter().map(|t| ((*t).to_owned(), Value::Bool(type_on(rows, t)))).collect();
-    json!({"configured": configured, "global": global(rows), "rules": rules, "types": types})
+    json!({"configured": configured, "global": global(rows), "rules": rules, "types": types, "limits": limits()})
 }
 
 /// Gives every section of `keys` a row, empty when it had none, and holds
