@@ -77,6 +77,18 @@ pub const BUNDLES: &[Bundle] = &[
         ],
     },
     Bundle {
+        name: "task.admin",
+        label: "Task types and review",
+        actions: &[
+            Permission::TaskViewEvents,
+            Permission::TaskCreateType,
+            Permission::TaskEditType,
+            Permission::TaskDeleteType,
+            Permission::TaskReview,
+            Permission::TaskViewHistory,
+        ],
+    },
+    Bundle {
         name: "achievement.manage",
         label: "Achievement admin",
         actions: &[

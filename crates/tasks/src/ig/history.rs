@@ -14,6 +14,7 @@ use platform::dateparse::{parse_date, parse_datetime};
 use platform::envelope::{ApiError, ApiResult};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, query_last};
+use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use platform::time::drf_datetime;
 use serde::Serialize;
@@ -118,11 +119,12 @@ pub async fn list(
     // The roles first and the connection let go before the page is read:
     // one request holds one connection at a time.
     let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
+    let admin = st.core.permissions.everywhere(&user, Permission::TaskViewHistory).await?;
     let task = {
         let mut conn = st.core.pool.acquire().await?;
         let task =
             load(&mut conn, &id, Scope::Any, false).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;
-        let may = roles.admin() || {
+        let may = admin || {
             let ig_lead = task.is_ig_lead_task(&mut conn).await?;
             ig_lead && (roles.reviews_cluster(task.ig_category.as_deref()) || roles.leads(task.ig_code.as_deref()))
         };

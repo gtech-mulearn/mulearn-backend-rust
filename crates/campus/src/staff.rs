@@ -16,7 +16,7 @@
 
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult};
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use sqlx::MySqlPool;
 
 use crate::CampusState;
@@ -81,7 +81,7 @@ pub async fn college(pool: &MySqlPool, user_id: &str) -> sqlx::Result<Option<Str
 /// # Errors
 /// 403 for anyone else, the view's [`NoCollege`] answer, or a failed query.
 pub async fn read(st: &CampusState, user: &AuthUser, none: NoCollege) -> ApiResult<String> {
-    let staff = st.core.permissions.access(user, Permission::CampusRead).await? == Access::Everywhere;
+    let staff = st.core.permissions.everywhere(user, Permission::CampusRead).await?;
     let college = college(&st.core.pool, user.id()).await?;
     if !staff {
         let mentor = match &college {

@@ -15,7 +15,7 @@
 use platform::Core;
 use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use sqlx::MySqlConnection;
 
@@ -36,7 +36,7 @@ impl Viewer {
     /// Database errors.
     pub async fn of(core: &Core, user: Option<&AuthUser>) -> ApiResult<Self> {
         let Some(user) = user else { return Ok(Self::default()) };
-        let admin = core.permissions.access(user, Permission::ComicManage).await? == Access::Everywhere;
+        let admin = core.permissions.everywhere(user, Permission::ComicManage).await?;
         Ok(Self { id: Some(user.id().to_owned()), admin })
     }
 

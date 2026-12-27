@@ -11,7 +11,7 @@
 
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult};
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use platform::sql::Arg;
 use sqlx::MySqlConnection;
 
@@ -41,15 +41,6 @@ pub async fn active_mentor(st: &MentorsState, user: &AuthUser) -> ApiResult<()> 
     } else {
         Err(ApiError::Forbidden(companies::actor::MENTOR_INACTIVE.into()))
     }
-}
-
-/// Whether the caller may take the Admin `action` (`mentor.verify`,
-/// `mentor.view`, ...) on every application, for routes open to others too.
-///
-/// # Errors
-/// A failed role read.
-pub async fn is_admin(st: &MentorsState, user: &AuthUser, action: Permission) -> ApiResult<bool> {
-    Ok(st.core.permissions.access(user, action).await? == Access::Everywhere)
 }
 
 /// The application facts a decision depends on.

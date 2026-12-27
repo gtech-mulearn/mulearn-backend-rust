@@ -53,7 +53,7 @@ async fn allowed(
     id: &str,
     ask: &Ask,
 ) -> ApiResult<Decided> {
-    let admin = access::is_admin(st, user, ask.action).await?;
+    let admin = st.core.permissions.everywhere(user, ask.action).await?;
     let sql = format!(
         "SELECT {} FROM mentor_application a WHERE a.id = ?{}",
         Decided::COLUMNS,

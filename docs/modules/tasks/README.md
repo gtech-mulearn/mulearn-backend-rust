@@ -4,11 +4,11 @@ The tasks module owns the task catalogue: task types, the reference lists of the
 
 | Part | Routes | Access | Status |
 |---|---|---|---|
-| Task types | `dashboard/task/list-task-type/` (GET, POST), `task-type/{id}/` (PUT, DELETE) | list: login; writes: `task.admin` | served |
-| Reference lists | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/`; `events/` | login; `events/`: `task.admin` | served |
+| Task types | `dashboard/task/list-task-type/` (GET, POST), `task-type/{id}/` (PUT, DELETE) | list: login; writes: `task.create_type`, `.edit_type`, `.delete_type` (Admins) | served |
+| Reference lists | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/`; `events/` | login; `events/`: `task.view_events` (Admins) | served |
 | Staff tasks | `dashboard/task/` (GET, POST), `active/`, `inactive/`, `{id}/` (GET, PUT, DELETE) | `task.view`, `.create`, `.edit`, `.delete` (Admins, Fellow, Associate) | served |
-| Review queue | `dashboard/task/pending/` (GET), `{id}/review/` (PATCH) | Admins (any task), cluster leads (IG-lead tasks of their cluster) | served |
-| IG-lead submissions | `dashboard/ig/tasks/` (GET, POST), `{id}/` (GET, PUT, PATCH, DELETE), `{id}/history/` (GET) | IG leads of the task's group; history also Admins and the cluster's leads | served |
+| Review queue | `dashboard/task/pending/` (GET), `{id}/review/` (PATCH) | `task.review` (Admins: any task), cluster leads (IG-lead tasks of their cluster) | served |
+| IG-lead submissions | `dashboard/ig/tasks/` (GET, POST), `{id}/` (GET, PUT, PATCH, DELETE), `{id}/history/` (GET) | IG leads of the task's group; history also `task.view_history` (Admins) and the cluster's leads | served |
 | Public list | `dashboard/task/list/` (GET) | anyone; a login adds the caller's campus, IGs and `completed` | served |
 | Event tasks | `dashboard/events/manage/{id}/tasks/` (GET, POST), `meta/` (GET), `{task_id}/` (GET, PATCH, DELETE) | the event's managers (`events::dash::manage`) | served (`event/`) |
 | Event task feed | `dashboard/events/tasks/` (GET) | login | served (`event/feed.rs`) |

@@ -42,7 +42,7 @@ use axum::routing::{MethodRouter, get};
 use chrono::{Duration, NaiveDateTime};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, Message};
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use serde_json::{Map, Value, json};
 
 use crate::CampusState;
@@ -139,7 +139,7 @@ pub async fn staff_of(st: &CampusState, user: &AuthUser, college: &str) -> ApiRe
     if users::org_verify::campus_college(&mut conn, user.id()).await?.as_deref() != Some(college) {
         return Ok(false);
     }
-    if st.core.permissions.access(user, Permission::CampusRead).await? == Access::Everywhere {
+    if st.core.permissions.everywhere(user, Permission::CampusRead).await? {
         return Ok(true);
     }
     Ok(scope::campus_mentor(&mut conn, user.id(), college).await?)

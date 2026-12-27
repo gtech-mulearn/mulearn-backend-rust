@@ -1,7 +1,8 @@
 //! Who may act on a task beyond the staff permissions.
 //!
-//! Staff routes ask `platform::permission` for a `task.*` action or
-//! `task.admin`. Review, IG-lead submissions and task history also depend on
+//! Staff routes ask `platform::permission` for a `task.*` action; review and
+//! history ask for `task.review` and `task.view_history` for any task.
+//! Review, IG-lead submissions and task history also depend on
 //! two scoped roles, read here from the caller's role set
 //! ([`Permissions::roles`]: verified, active, unrevoked links, cached):
 //!
@@ -18,7 +19,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use platform::envelope::ApiError;
-use platform::permission::{Permissions, RoleSet, role};
+use platform::permission::{Permissions, RoleSet};
 use sqlx::MySqlPool;
 
 /// The caller's verified, active, unrevoked role titles.
@@ -36,11 +37,6 @@ impl TaskRoles {
     /// Roles from titles (tests).
     pub fn from_titles<I: IntoIterator<Item = String>>(titles: I) -> Self {
         Self { set: Arc::new(RoleSet::from_titles(titles)) }
-    }
-
-    /// Whether the caller is an Admin.
-    pub fn admin(&self) -> bool {
-        self.set.contains(role::ADMINS)
     }
 
     /// The interest group codes the caller leads.
@@ -107,11 +103,5 @@ mod tests {
         let r = roles(&["Coder ClusterIGLead"]);
         assert!(r.reviews_cluster(Some(" CODER ")));
         assert!(!r.reviews_cluster(Some("maker")) && !r.reviews_cluster(None) && !r.reviews_cluster(Some("")));
-    }
-
-    #[test]
-    fn admin_needs_the_exact_title() {
-        assert!(roles(&["Admins"]).admin());
-        assert!(!roles(&["admins"]).admin());
     }
 }

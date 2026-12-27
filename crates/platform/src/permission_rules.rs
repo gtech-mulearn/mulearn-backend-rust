@@ -129,9 +129,15 @@ const PARTNERS: Grant = Grant::to(
 /// Every `organisation.*` action but the transfer.
 const ORGANISATIONS: Grant =
     Grant::to(ADMINS, "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`");
-/// Every `task.*` action but `task.admin`.
+/// Every `task.*` action but the Admins' (`TASK_ADMIN`).
 const TASKS: Grant =
     Grant::to(STAFF_TASKS, "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`");
+/// The Admins' `task.*` actions: task types, the legacy event list, and any
+/// task's review and history.
+const TASK_ADMIN: Grant = Grant::to(
+    ADMINS,
+    "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`",
+);
 /// Every `achievement.*` action.
 const ACHIEVEMENTS: Grant =
     Grant::to(ADMINS, "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`")
@@ -178,16 +184,12 @@ const PART_1: &[Rule] = &[
     Rule::new(P::TaskDelete, "task.delete", "Delete tasks", TASKS),
     Rule::new(P::TaskImport, "task.import", "Import tasks", TASKS),
     Rule::new(P::TaskExport, "task.export", "Export tasks", TASKS),
-    Rule::new(
-        P::TaskAdmin,
-        "task.admin",
-        "Task types, the legacy event list, and any task's review and history",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history \
-            `is_admin_user`",
-        ),
-    ),
+    Rule::new(P::TaskViewEvents, "task.view_events", "See the legacy event list", TASK_ADMIN),
+    Rule::new(P::TaskCreateType, "task.create_type", "Create task types", TASK_ADMIN),
+    Rule::new(P::TaskEditType, "task.edit_type", "Rename task types", TASK_ADMIN),
+    Rule::new(P::TaskDeleteType, "task.delete_type", "Delete task types", TASK_ADMIN),
+    Rule::new(P::TaskReview, "task.review", "Review any task", TASK_ADMIN),
+    Rule::new(P::TaskViewHistory, "task.view_history", "See any task's history", TASK_ADMIN),
     Rule::new(
         P::IgRequest,
         "ig.request",

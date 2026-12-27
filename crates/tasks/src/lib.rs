@@ -3,19 +3,19 @@
 //!
 //! | Route | Methods | Access | Module |
 //! |---|---|---|---|
-//! | `dashboard/task/list-task-type/` | GET; POST | login; `task.admin` | [`types`] |
-//! | `dashboard/task/task-type/{id}/` | PUT, DELETE | `task.admin` | [`types`] |
+//! | `dashboard/task/list-task-type/` | GET; POST | login; `task.create_type` | [`types`] |
+//! | `dashboard/task/task-type/{id}/` | PUT, DELETE | `task.edit_type`, `task.delete_type` | [`types`] |
 //! | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/` | GET | login | [`dropdowns`] |
-//! | `dashboard/task/events/` | GET | `task.admin` | [`dropdowns`] |
+//! | `dashboard/task/events/` | GET | `task.view_events` | [`dropdowns`] |
 //! | `dashboard/task/` | GET, POST | `task.view`, `task.create` | [`staff::list`], [`staff::write`] |
 //! | `dashboard/task/active/`, `inactive/` | GET | `task.view` | [`staff::list`] |
 //! | `dashboard/task/{id}/` | GET, PUT, DELETE | `task.view`, `task.edit`, `task.delete` | [`staff::one`], [`staff::write`] |
 //! | `dashboard/task/list/` | GET | anyone (a bad token is refused) | [`public`] |
-//! | `dashboard/task/pending/` | GET | Admins, cluster leads | [`review::queue`] |
-//! | `dashboard/task/{id}/review/` | PATCH | Admins, cluster leads | [`review::act`] |
+//! | `dashboard/task/pending/` | GET | `task.review`, cluster leads | [`review::queue`] |
+//! | `dashboard/task/{id}/review/` | PATCH | `task.review`, cluster leads | [`review::act`] |
 //! | `dashboard/ig/tasks/` | GET, POST | IG leads | [`ig::list`], [`ig::write`] |
 //! | `dashboard/ig/tasks/{id}/` | GET, PUT, PATCH, DELETE | IG leads of the task's group | [`ig::view`], [`ig::write`] |
-//! | `dashboard/ig/tasks/{id}/history/` | GET | Admins, cluster leads, the group's leads | [`ig::history`] |
+//! | `dashboard/ig/tasks/{id}/history/` | GET | `task.view_history`, cluster leads, the group's leads | [`ig::history`] |
 //! | `dashboard/events/manage/{id}/tasks/`, `…/meta/`, `…/{task_id}/` | GET, POST; GET; GET, PATCH, DELETE | the event's managers | [`event`] |
 //! | `dashboard/events/tasks/` | GET | login | [`event::feed`] |
 //! | `dashboard/task/csv/`, `import/`, `base-template/` | GET; POST; GET | `task.export`; `task.import`; `task.import` | [`sheets`] |

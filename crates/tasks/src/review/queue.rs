@@ -19,6 +19,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::paged::List;
 use platform::pagination::{PageQuery, SortMap, query_last};
+use platform::permission::Permission;
 use platform::search::like_contains;
 use platform::sql::{Arg, Where, marks};
 use platform::time::drf_datetime;
@@ -163,12 +164,12 @@ impl<'a> From<&'a Row> for Item<'a> {
     }
 }
 
-/// The query's filters for a caller with `roles`.
-fn filters(roles: &TaskRoles, raw: Option<&str>) -> Result<Where, ApiError> {
+/// The query's filters for a caller with `roles`; `admin` (`task.review`)
+/// sees every task.
+fn filters(roles: &TaskRoles, admin: bool, raw: Option<&str>) -> Result<Where, ApiError> {
     let param = |key: &str| query_last(raw, key).filter(|v| !v.is_empty());
     let mut w = Where::default();
     w.and("t.is_deleted = 0", []);
-    let admin = roles.admin();
     if !admin {
         let clusters: Vec<Arg> = roles.clusters().into_iter().map(Arg::Str).collect();
         w.and(format!("g.category IN ({})", marks(clusters.len())), clusters);
@@ -226,10 +227,11 @@ fn filters(roles: &TaskRoles, raw: Option<&str>) -> Result<Where, ApiError> {
 /// `GET dashboard/task/pending/`.
 pub async fn pending(State(st): State<TasksState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
-    if !roles.admin() && roles.clusters().is_empty() {
+    let admin = st.core.permissions.everywhere(&user, Permission::TaskReview).await?;
+    if !admin && roles.clusters().is_empty() {
         return Err(ApiError::Forbidden(NO_REVIEW.into()));
     }
-    let w = filters(&roles, raw.as_deref())?;
+    let w = filters(&roles, admin, raw.as_deref())?;
     let select = format!("{SELECT} {FROM}");
     let list = List {
         count_from: FROM,
@@ -256,36 +258,37 @@ mod tests {
 
     #[test]
     fn cluster_leads_see_only_ig_lead_tasks_of_their_clusters() {
-        let w = filters(&roles(&["Coder ClusterIGLead"]), None).unwrap_or_default();
+        let w = filters(&roles(&["Coder ClusterIGLead"]), false, None).unwrap_or_default();
         assert!(w.sql().contains("g.category IN (?)") && w.sql().contains(IG_LEAD_TASK));
         assert_eq!(w.args()[0], Arg::Str("coder".into()));
-        let w = filters(&roles(&["Admins"]), None).unwrap_or_default();
+        let w = filters(&roles(&[]), true, None).unwrap_or_default();
         assert!(!w.sql().contains("g.category IN"));
     }
 
     #[test]
     fn status_defaults_to_pending_and_is_checked() {
-        let admin = roles(&["Admins"]);
-        let w = filters(&admin, None).unwrap_or_default();
+        let admin = roles(&[]);
+        let w = filters(&admin, true, None).unwrap_or_default();
         assert!(w.args().contains(&Arg::Str("pending".into())));
-        let w = filters(&admin, Some("approval_status=")).unwrap_or_default();
+        let w = filters(&admin, true, Some("approval_status=")).unwrap_or_default();
         assert!(!w.sql().contains("approval_status"));
-        assert!(filters(&admin, Some("approval_status=PENDING")).is_err());
+        assert!(filters(&admin, true, Some("approval_status=PENDING")).is_err());
     }
 
     #[test]
     fn name_filters_are_for_admins() {
-        let lead = filters(&roles(&["Coder ClusterIGLead"]), Some("company_name=x&mentor_name=y")).unwrap_or_default();
+        let lead =
+            filters(&roles(&["Coder ClusterIGLead"]), false, Some("company_name=x&mentor_name=y")).unwrap_or_default();
         assert!(!lead.sql().contains("co.name LIKE"));
-        let admin = filters(&roles(&["Admins"]), Some("company_name=x&mentor_name=y")).unwrap_or_default();
+        let admin = filters(&roles(&[]), true, Some("company_name=x&mentor_name=y")).unwrap_or_default();
         assert!(admin.sql().contains("co.name LIKE ?") && admin.sql().contains("ru.full_name LIKE ?"));
     }
 
     #[test]
     fn source_role_is_an_alias() {
-        let admin = roles(&["Admins"]);
-        let a = filters(&admin, Some("source=admin")).unwrap_or_default();
-        let b = filters(&admin, Some("role=admin")).unwrap_or_default();
+        let admin = roles(&[]);
+        let a = filters(&admin, true, Some("source=admin")).unwrap_or_default();
+        let b = filters(&admin, true, Some("role=admin")).unwrap_or_default();
         assert_eq!(a.sql(), b.sql());
         assert!(a.sql().contains("t.requested_by IS NULL"));
     }

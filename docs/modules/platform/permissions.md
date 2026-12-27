@@ -21,6 +21,9 @@ Admin areas are split by action (plan, D2): `voucher.view`, `.create`, `.edit`, 
 // everywhere, or Django's 403
 st.core.permissions.require(&user, Permission::LocationCreate).await?;
 
+// whether it is held everywhere, for routes open to others too
+let admin = st.core.permissions.everywhere(&user, Permission::TaskReview).await?;
+
 // everywhere or in some interest groups, or Django's 403 when nowhere
 match st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerEdit).await? {
     Access::Everywhere => { … }

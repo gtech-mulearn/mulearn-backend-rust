@@ -3,7 +3,7 @@
 
 use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 
 use crate::InternsState;
 
@@ -45,5 +45,5 @@ pub async fn manage(st: &InternsState, user: &AuthUser) -> ApiResult<()> {
 /// # Errors
 /// A failed role read.
 pub async fn is_admin(st: &InternsState, user: &AuthUser) -> ApiResult<bool> {
-    Ok(st.core.permissions.access(user, Permission::InternAdmin).await? == Access::Everywhere)
+    st.core.permissions.everywhere(user, Permission::InternAdmin).await
 }

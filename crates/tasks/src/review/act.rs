@@ -18,6 +18,7 @@ use platform::audit::Action;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
+use platform::permission::Permission;
 use platform::time::{now_micros, py_isoformat_utc, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -116,19 +117,20 @@ pub async fn review(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     let roles = TaskRoles::load(&st.core.permissions, user.id()).await?;
-    if !roles.admin() && roles.clusters().is_empty() {
+    let admin = st.core.permissions.everywhere(&user, Permission::TaskReview).await?;
+    if !admin && roles.clusters().is_empty() {
         return Err(ApiError::Forbidden(NO_REVIEW.into()));
     }
     let body = Body::parse(&headers, &bytes)?;
     if let Some(err) = body.shape_error() {
         return Err(err);
     }
-    let review = input::read(&body, roles.admin())?;
+    let review = input::read(&body, admin)?;
     let mut tx = st.core.pool.begin().await?;
     let task =
         load(&mut tx, &id, Scope::Live, true).await?.ok_or_else(|| coded("Task not found.", "TASK_NOT_FOUND"))?;
     let ig_lead = task.is_ig_lead_task(&mut tx).await?;
-    let may = roles.admin() || (ig_lead && roles.reviews_cluster(task.ig_category.as_deref()));
+    let may = admin || (ig_lead && roles.reviews_cluster(task.ig_category.as_deref()));
     admissible(&task, &review, user.id(), may)?;
     if review.verdict == Verdict::Approve {
         approvable(&mut tx, &task).await?;

@@ -3,7 +3,7 @@
 //!
 //! - The list is login-only (owner decision Q10: Django granted it to Admins,
 //!   Company and Mentor; the rule table never grants on a data role, and the
-//!   titles are public reference data). Writes need `task.admin`.
+//!   titles are public reference data). Writes need `task.create_type`, `.edit_type`, `.delete_type`.
 //! - Only the method and path pairs that work are routed; the other four
 //!   answer 405 (W2-TSK-1: Django answered 500).
 //! - The error shapes stay Django's (W2-TSK-24): POST puts the field errors
@@ -114,7 +114,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskAdmin).await?;
+    st.core.permissions.require(&user, Permission::TaskCreateType).await?;
     let body = Body::parse(&headers, &bytes)?;
     let title = title(&body).map_err(Errors::into_general_error)?;
     let now = now_micros();
@@ -140,7 +140,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskAdmin).await?;
+    st.core.permissions.require(&user, Permission::TaskEditType).await?;
     let body = Body::parse(&headers, &bytes)?;
     let found: Option<String> =
         sqlx::query_scalar("SELECT id FROM task_type WHERE id = ?").bind(&id).fetch_optional(&st.core.pool).await?;
@@ -169,7 +169,7 @@ fn in_use(counts: &[(&str, i64)]) -> Option<String> {
 
 /// `DELETE dashboard/task/task-type/{id}/`: refused while in use.
 pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskAdmin).await?;
+    st.core.permissions.require(&user, Permission::TaskDeleteType).await?;
     let mut tx = st.core.pool.begin().await?;
     // The row lock makes an insert that refers to the type wait for the
     // delete, so nothing starts using it between the counts and the delete.

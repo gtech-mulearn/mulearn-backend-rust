@@ -183,6 +183,15 @@ impl Permissions {
         Ok(if ids.is_empty() { Access::Nowhere } else { Access::InIgs(ids) })
     }
 
+    /// Whether `user` holds `permission` everywhere: for routes open to
+    /// others too, where the action widens what the caller may see or do.
+    ///
+    /// # Errors
+    /// A failed role or capability read.
+    pub async fn everywhere(&self, user: &AuthUser, permission: Permission) -> Result<bool, ApiError> {
+        Ok(self.access(user, permission).await? == Access::Everywhere)
+    }
+
     /// `Ok` when `user` holds `permission` everywhere; otherwise Django's 403.
     pub async fn require(&self, user: &AuthUser, permission: Permission) -> Result<(), ApiError> {
         match self.access(user, permission).await? {

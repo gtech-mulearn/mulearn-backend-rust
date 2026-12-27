@@ -170,26 +170,26 @@ The terms row is two operations. `cover-pic/` is served, and with the media work
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
 | GET | `dashboard/task/list-task-type/` | login | No (Q10; Django: staff, Company, Mentor, IG and cluster leads) |
-| POST | `dashboard/task/list-task-type/` | role: Admins (`task.admin`) | No |
-| PUT | `dashboard/task/task-type/{id}/` | role: Admins (`task.admin`) | No |
-| DELETE | `dashboard/task/task-type/{id}/` | role: Admins (`task.admin`) | No; a type in use is kept (W2-TSK-2) |
+| POST | `dashboard/task/list-task-type/` | role: Admins (`task.create_type`) | No |
+| PUT | `dashboard/task/task-type/{id}/` | role: Admins (`task.edit_type`) | No |
+| DELETE | `dashboard/task/task-type/{id}/` | role: Admins (`task.delete_type`) | No; a type in use is kept (W2-TSK-2) |
 | GET | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/` | login | No (Q10) |
-| GET | `dashboard/task/events/` | role: Admins (`task.admin`) | No |
+| GET | `dashboard/task/events/` | role: Admins (`task.view_events`) | No |
 | GET | `dashboard/task/` | role: Admins, Fellow, Associate (`task.view`) | No |
 | POST | `dashboard/task/` | role: Admins, Fellow, Associate (`task.create`) | No |
 | GET | `dashboard/task/active/`, `inactive/` | role: Admins, Fellow, Associate (`task.view`) | No |
 | GET | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.view`) | No |
 | PUT | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.edit`) | No |
 | DELETE | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.delete`) | No |
-| GET | `dashboard/task/pending/` | role: Admins, `{cluster} ClusterIGLead` | Cluster leads see the IG-lead tasks of their cluster's groups only |
-| PATCH | `dashboard/task/{id}/review/` | role: Admins, `{cluster} ClusterIGLead` | Same; nobody reviews a task they created or requested |
+| GET | `dashboard/task/pending/` | role: Admins (`task.review`), `{cluster} ClusterIGLead` | Cluster leads see the IG-lead tasks of their cluster's groups only |
+| PATCH | `dashboard/task/{id}/review/` | role: Admins (`task.review`), `{cluster} ClusterIGLead` | Same; nobody reviews a task they created or requested |
 | GET | `dashboard/ig/tasks/` | role: `{code} IGLead` | The tasks of the groups the caller leads |
 | POST | `dashboard/ig/tasks/` | role: `{code} IGLead` | For the groups the caller leads |
 | GET | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | The task's group must be one the caller leads |
 | PUT | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same; approved tasks are not edited |
 | PATCH | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same |
 | DELETE | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same |
-| GET | `dashboard/ig/tasks/{id}/history/` | role: `{code} IGLead`, Admins, `{cluster} ClusterIGLead` | Leads of the task's group, Admins, the leads of its cluster |
+| GET | `dashboard/ig/tasks/{id}/history/` | role: `{code} IGLead`, Admins (`task.view_history`), `{cluster} ClusterIGLead` | Leads of the task's group, Admins, the leads of its cluster |
 | GET | `dashboard/task/list/` | public; a refused token is 403/1000 | A login adds the caller's campus, groups and `completed` |
 | GET | `dashboard/task/csv/`, `base-template/` | role: Admins, Fellow, Associate (`task.export`, `task.import`) | No (wave 4d) |
 | POST | `dashboard/task/import/` | role: Admins, Fellow, Associate (`task.import`) | No (wave 4d) |
@@ -420,7 +420,12 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `task.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
 | `task.import` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
 | `task.export` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.admin` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `task.view_events` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `task.create_type` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `task.edit_type` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `task.delete_type` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `task.review` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
+| `task.view_history` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
 | `ig.request` | Admins (everywhere), Company (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete` |
 | `ig.review` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch` |
 | `ig.manage` | Admins (everywhere), IG Lead (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate |

@@ -16,7 +16,7 @@ use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::multipart::read_files;
 use platform::media_attach::{Purpose, UploadRule, purpose};
 use platform::media_worker::check_files;
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use serde_json::{Value, json};
 
 use crate::SiteState;
@@ -62,8 +62,8 @@ async fn may_upload(st: &SiteState, user: &AuthUser, purpose: &Purpose, target: 
         (UploadRule::Owner, target) => Ok(target.is_none_or(|t| t == user.id())),
         (UploadRule::IgImage, None) => {
             let permissions = &st.core.permissions;
-            Ok(permissions.access(user, Permission::IgManage).await? == Access::Everywhere
-                || permissions.access(user, Permission::IgRequest).await? == Access::Everywhere)
+            Ok(permissions.everywhere(user, Permission::IgManage).await?
+                || permissions.everywhere(user, Permission::IgRequest).await?)
         }
         (UploadRule::IgImage, Some(id)) => {
             let code: Option<String> = sqlx::query_scalar("SELECT code FROM interest_group WHERE id = ?")

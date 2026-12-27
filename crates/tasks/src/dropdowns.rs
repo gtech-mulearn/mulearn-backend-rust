@@ -77,6 +77,6 @@ pub async fn task_types(State(st): State<TasksState>, _user: AuthUser) -> ApiRes
 
 /// `GET dashboard/task/events/`: Admins only.
 pub async fn events(State(st): State<TasksState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskAdmin).await?;
+    st.core.permissions.require(&user, Permission::TaskViewEvents).await?;
     Ok(envelope::ok(&LEGACY_EVENTS))
 }

@@ -200,9 +200,69 @@
       "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
     },
     {
-      "name": "task.admin",
+      "name": "task.view_events",
       "area": "task",
-      "label": "Task types, the legacy event list, and any task's review and history",
+      "label": "See the legacy event list",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+    },
+    {
+      "name": "task.create_type",
+      "area": "task",
+      "label": "Create task types",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+    },
+    {
+      "name": "task.edit_type",
+      "area": "task",
+      "label": "Rename task types",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+    },
+    {
+      "name": "task.delete_type",
+      "area": "task",
+      "label": "Delete task types",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+    },
+    {
+      "name": "task.review",
+      "area": "task",
+      "label": "Review any task",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+    },
+    {
+      "name": "task.view_history",
+      "area": "task",
+      "label": "See any task's history",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -1322,6 +1382,18 @@
         "task.delete",
         "task.import",
         "task.export"
+      ]
+    },
+    {
+      "name": "task.admin",
+      "label": "Task types and review",
+      "actions": [
+        "task.view_events",
+        "task.create_type",
+        "task.edit_type",
+        "task.delete_type",
+        "task.review",
+        "task.view_history"
       ]
     },
     {

@@ -37,9 +37,19 @@ pub enum Permission {
     TaskImport,
     /// Export the tasks as CSV.
     TaskExport,
-    /// Admin-only task actions: task-type writes, the legacy event list, and
-    /// reviewing or reading the history of any task.
-    TaskAdmin,
+    /// See the legacy event list.
+    TaskViewEvents,
+    /// Create a task type.
+    TaskCreateType,
+    /// Rename a task type.
+    TaskEditType,
+    /// Delete a task type no task uses.
+    TaskDeleteType,
+    /// Review any task (cluster leads review their cluster's IG-lead tasks
+    /// by their title).
+    TaskReview,
+    /// See any task's history (leads see their groups' by their titles).
+    TaskViewHistory,
     /// Ask for a new interest group, list and cancel one's requests.
     IgRequest,
     /// Approve, reject or cancel any interest-group request.
@@ -239,7 +249,12 @@ impl Permission {
         Self::TaskDelete,
         Self::TaskImport,
         Self::TaskExport,
-        Self::TaskAdmin,
+        Self::TaskViewEvents,
+        Self::TaskCreateType,
+        Self::TaskEditType,
+        Self::TaskDeleteType,
+        Self::TaskReview,
+        Self::TaskViewHistory,
         Self::IgRequest,
         Self::IgReview,
         Self::IgManage,

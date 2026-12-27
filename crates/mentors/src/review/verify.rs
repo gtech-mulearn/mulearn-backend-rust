@@ -312,7 +312,7 @@ pub async fn verify(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     let body = Body::parse(&headers, &bytes)?;
-    let admin = access::is_admin(&st, &user, Permission::MentorVerify).await?;
+    let admin = st.core.permissions.everywhere(&user, Permission::MentorVerify).await?;
     let mut tx = st.core.pool.begin().await?;
     let app = open_for(&mut tx, user.id(), admin, &id).await?;
     if let Some(e) = body.shape_errors() {
