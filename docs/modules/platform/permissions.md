@@ -8,10 +8,10 @@ Each `Rule` is one entry of the catalogue (roles-as-data plan, 4.1):
 |---|---|
 | `name` | `area.action`, stable; `Rule::area()` is the part before the dot |
 | `label` | What the role editor shows; distinct across the table |
-| `grant` | Who holds it today, a `Grant`: the titles that grant it everywhere, whether `"{code} IGLead"` grants it in that group, a capability type, and the Django check it copies. The actions split from one area share one `Grant` value, so their default holders cannot drift apart |
+| `grant` | Who holds it today, a `Grant`: the titles that grant it everywhere, whether `"{code} IGLead"` grants it in that group, and a capability type. The actions split from one area share one `Grant` value, so their default holders cannot drift apart |
 | `sensitive` | Whether holding it lets someone give access: the meta areas of the plan's rule 15 (role, capability and user management, role verification). A test keeps those areas Admin-only and the only sensitive ones |
 
-Admin areas are split by action (plan, D2): `voucher.view`, `.create`, `.edit`, `.delete`, `.import`, `.export`, each handler asking for its own. `catalogue::BUNDLES` keeps each old coarse name (`voucher.manage`) as an editor preset that ticks every action of the area; code never checks a bundle. A bundle is exactly the actions of one area that share a `Grant` (two or more), in table order; an action granted more widely stays out (`organisation.transfer`, which the Manage Organization capability also grants). Tests keep that, and the bundles in table order. Split so far: `location`, `community_partner`, `task`, `achievement`, `organisation`, `event` (the Admins' reach over every event), `catalog`, `company`, `mentor`, `media_content`, `career_lab`, `error_log`, `task_report`, `voucher`, `short_link`.
+Admin areas are split by action (plan, D2): `voucher.view`, `.create`, `.edit`, `.delete`, `.import`, `.export`, each handler asking for its own. `catalogue::BUNDLES` keeps each old coarse name (`voucher.manage`) as an editor preset that ticks every action of the area; code never checks a bundle. A bundle is exactly the actions of one area that share a `Grant`, that is the same default holders (two or more), in table order; an action granted more widely stays out (`organisation.transfer`, which the Manage Organization capability also grants). Tests keep that, and the bundles in table order. Bundles so far: `location`, `community_partner`, `task`, `ig` (review and delete), `achievement`, `role` (verify and manage), `organisation`, `event` (the Admins' powers over every event: review, see, manage, organise for anyone), `catalog`, `company`, `mentor`, `media_content`, `career_lab`, `error_log`, `task_report`, `voucher`, `short_link`.
 
 `catalogue::RESOURCE_RULES` lists the rules that stay in code and narrow a permission to related records (an event's managers, a mentor's scopes, a company's staff, an intern's team). `catalogue::json()` renders the whole catalogue; [docs/roles/catalogue.json](../../roles/catalogue.json) keeps a copy that a test checks (regenerate with `MULEARN_RS_BLESS_CATALOGUE=1 cargo test -p platform --lib catalogue`). Tools read the copy, not the Rust source.
 
@@ -84,7 +84,7 @@ Neither table has a unique key on the type and the role or user, so each write l
 
 ## Adding a permission
 
-1. Add a variant to `Permission`, append it to `Permission::ALL` and its `Rule` to `RULES` at the same position, with a label and its `Grant` (the Django check it copies). An action of an existing area reuses the area's `Grant` constant and joins its bundle in `catalogue::BUNDLES`.
+1. Add a variant to `Permission`, append it to `Permission::ALL` and its `Rule` to `RULES` at the same position, with a label and its `Grant`. An action of an existing area reuses the area's `Grant` constant and joins its bundle in `catalogue::BUNDLES`.
 2. Add the row to the `Permissions` table in `docs/roles/permission-matrix.md` (the unit test prints the expected row), and regenerate `docs/roles/catalogue.json`.
 3. Add the routes to part 1 of the matrix.
 

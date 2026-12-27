@@ -403,117 +403,117 @@ Rows naming two or three paths are that many operations. `kkem/authorization/{to
 
 Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database that are not revoked (Django ignored `revoked_at`, W2-TSK-23), matched exactly (case and accents count).
 
-| Permission | Granted to | Django check it copies |
+| Permission | What it allows | Granted to |
 |---|---|---|
-| `location.view` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `location.create` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `location.edit` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `location.delete` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `community_partner.create` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
-| `community_partner.edit` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
-| `community_partner.delete` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
-| `team_notify.manage` | Admins (everywhere), holders of the `Push Notifications` capability (everywhere) | api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)` |
-| `push_config.write` | Admins (everywhere) | api/push/views.py `@verified_role_required([ADMINS])` on config `patch` |
-| `task.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.import` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.export` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `task.view_events` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
-| `task.create_type` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
-| `task.edit_type` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
-| `task.delete_type` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
-| `task.review` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
-| `task.view_history` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
-| `ig.request` | Admins (everywhere), Company (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete` |
-| `ig.review` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch` |
-| `ig.manage` | Admins (everywhere), IG Lead (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate |
-| `ig.delete` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only) |
-| `achievement.view` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
-| `achievement.create` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
-| `achievement.edit` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
-| `achievement.delete` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
-| `achievement.issue` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
-| `achievement.revoke` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
-| `user.manage` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/` |
-| `role.verify` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/` |
-| `org_link.verify` | Admins (everywhere), Campus Lead (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college |
-| `zonal.dashboard` | Zonal Campus Lead (everywhere) | api/dashboard/zonal/zonal_views.py `@role_required([ZONAL_CAMPUS_LEAD])`; the zone is the caller's verified college's |
-| `district.dashboard` | District Campus Lead (everywhere) | api/dashboard/district/district_views.py `@role_required([DISTRICT_CAMPUS_LEAD])`; the district is the caller's verified college's |
-| `campus.read` | Campus Lead (everywhere), Lead Enabler (everywhere), Enabler (everywhere) | api/dashboard/campus `campus_staff_required` (Campus Lead, Lead Enabler, Enabler, approved Campus Mentor); own verified college |
-| `campus.manage` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/campus `@role_required([CAMPUS_LEAD, LEAD_ENABLER])`; own verified college; the lead transfers are the Campus Lead's |
-| `enabler.workspace` | Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])` |
-| `role.manage` | Admins (everywhere) | api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])` |
-| `organisation.view` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.create` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.edit` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.delete` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.import` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.export` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.verify` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.merge` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
-| `organisation.transfer` | Admins (everywhere), holders of the `Manage Organization` capability (everywhere) | api/dashboard/organisation/organisation_views.py `TransferAPI` `@capability_required(MANAGE_ORGANIZATION)` |
-| `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler |
-| `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
-| `event.view_any` | Admins (everywhere) | api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check |
-| `event.manage_any` | Admins (everywhere) | api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check |
-| `event.organise_as_mulearn` | Admins (everywhere), Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/events/meta_views.py organizer options: `can_create_as_admin` for Admins, Enabler, Lead Enabler |
-| `event.organise_any` | Admins (everywhere) | api/dashboard/events/manage_views.py `_validate_campus_event_ownership`: Admins skip it |
-| `catalog.create` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
-| `catalog.edit` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
-| `catalog.delete` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
-| `settings.manage` | Admins (everywhere) | api/dashboard/feature/feature_views.py `@role_required([ADMIN])` |
-| `problem_statement.admin` | Admins (everywhere) | api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])` |
-| `company.workspace` | Company (everywhere) | Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler |
-| `company.view` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
-| `company.verify` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
-| `company.review_sponsorship` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
-| `company.deactivate` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
-| `mentor.workspace` | Mentor (everywhere) | api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`) |
-| `mentor.activity` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace` |
-| `mentor.view` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `mentor.verify` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `mentor.verify_session` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `mentor.assign` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `mentor.revoke` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `mentor.deactivate` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `media_content.create` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
-| `media_content.edit` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
-| `media_content.delete` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
-| `media_content.import` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
-| `media_content.export` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
-| `media_content.announce` | Admins (everywhere), `{code} IGLead` (that IG only), holders of the `Push Notifications` capability (everywhere) | api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3) |
-| `comic.manage` | Admins (everywhere) | api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8) |
-| `comic.moderate` | Comic Admin (everywhere), Admins (everywhere) | api/muComics/comment/admin_views.py `role_required(["Comic Admin"])`; Admins added (owner default H-Q4) |
-| `intern.self` | Intern (everywhere) | api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership |
-| `intern.board` | Intern (everywhere), Admins (everywhere) | api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])` |
-| `intern.minutes_read` | Intern (everywhere), Intern Lead (everywhere), Admins (everywhere) | api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4) |
-| `intern.manage` | Admins (everywhere), Intern Lead (everywhere) | api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`) |
-| `intern.admin` | Admins (everywhere) | api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches |
-| `career_lab.view` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
-| `career_lab.create` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
-| `career_lab.edit` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
-| `career_lab.delete` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
-| `career_lab.import` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
-| `career_lab.export` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
-| `capability.manage` | Admins (everywhere) | api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5) |
-| `error_log.view` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
-| `error_log.edit` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
-| `error_log.clear` | Admins (everywhere) | api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only) |
-| `discord.moderate` | Admins (everywhere), holders of the `Discord Moderation` capability (everywhere) | api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)` |
-| `task_report.view` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
-| `task_report.edit` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
-| `voucher.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `voucher.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `voucher.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `voucher.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `voucher.import` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `voucher.export` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `short_link.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `short_link.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `short_link.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
-| `short_link.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `location.view` | See countries, states, zones and districts | Admins (everywhere) |
+| `location.create` | Create countries, states, zones and districts | Admins (everywhere) |
+| `location.edit` | Edit countries, states, zones and districts | Admins (everywhere) |
+| `location.delete` | Delete countries, states, zones and districts | Admins (everywhere) |
+| `community_partner.create` | Create community partners | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) |
+| `community_partner.edit` | Edit community partners | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) |
+| `community_partner.delete` | Delete community partners | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) |
+| `team_notify.manage` | Send team announcements and push campaigns | Admins (everywhere), holders of the `Push Notifications` capability (everywhere) |
+| `push_config.write` | Change the push settings | Admins (everywhere) |
+| `task.view` | See staff task lists | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `task.create` | Create tasks | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `task.edit` | Edit tasks | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `task.delete` | Delete tasks | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `task.import` | Import tasks | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `task.export` | Export tasks | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `task.view_events` | See the legacy event list | Admins (everywhere) |
+| `task.create_type` | Create task types | Admins (everywhere) |
+| `task.edit_type` | Rename task types | Admins (everywhere) |
+| `task.delete_type` | Delete task types | Admins (everywhere) |
+| `task.review` | Review any task | Admins (everywhere) |
+| `task.view_history` | See any task's history | Admins (everywhere) |
+| `ig.request` | Ask for new interest groups | Admins (everywhere), Company (everywhere) |
+| `ig.review` | Review interest group requests | Admins (everywhere) |
+| `ig.manage` | Create, activate and deactivate interest groups | Admins (everywhere), IG Lead (everywhere) |
+| `ig.delete` | Delete an interest group no one uses | Admins (everywhere) |
+| `achievement.view` | See achievement rules, logs and simulations | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
+| `achievement.create` | Create achievements and rules | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
+| `achievement.edit` | Edit achievements and rules | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
+| `achievement.delete` | Delete achievements | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
+| `achievement.issue` | Issue achievements by hand | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
+| `achievement.revoke` | Revoke achievements | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
+| `user.manage` | Manage users | Admins (everywhere) |
+| `role.verify` | Verify role links | Admins (everywhere) |
+| `org_link.verify` | Verify organisation links | Admins (everywhere), Campus Lead (everywhere) |
+| `zonal.dashboard` | The zonal dashboard | Zonal Campus Lead (everywhere) |
+| `district.dashboard` | The district dashboard | District Campus Lead (everywhere) |
+| `campus.read` | See one's own campus | Campus Lead (everywhere), Lead Enabler (everywhere), Enabler (everywhere) |
+| `campus.manage` | Manage one's own campus | Campus Lead (everywhere), Lead Enabler (everywhere) |
+| `enabler.workspace` | The enabler workspace | Enabler (everywhere), Lead Enabler (everywhere) |
+| `role.manage` | Manage roles | Admins (everywhere) |
+| `organisation.view` | See organisations, affiliations and departments | Admins (everywhere) |
+| `organisation.create` | Create organisations, affiliations and departments | Admins (everywhere) |
+| `organisation.edit` | Edit organisations, affiliations and departments | Admins (everywhere) |
+| `organisation.delete` | Delete organisations, affiliations and departments | Admins (everywhere) |
+| `organisation.import` | Import organisations | Admins (everywhere) |
+| `organisation.export` | Export organisations | Admins (everywhere) |
+| `organisation.verify` | Review organisation requests | Admins (everywhere) |
+| `organisation.merge` | Merge organisations | Admins (everywhere) |
+| `organisation.transfer` | Transfer one organisation into another | Admins (everywhere), holders of the `Manage Organization` capability (everywhere) |
+| `event.create` | Create events and manage one's own | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) |
+| `event.review` | Review and feature events | Admins (everywhere) |
+| `event.view_any` | See any event as its managers do | Admins (everywhere) |
+| `event.manage_any` | Manage any event as its managers do | Admins (everywhere) |
+| `event.organise_as_mulearn` | Create events as μLearn | Admins (everywhere), Enabler (everywhere), Lead Enabler (everywhere) |
+| `event.organise_any` | Organise events for any company or campus | Admins (everywhere) |
+| `catalog.create` | Create skills, categories and task channels | Admins (everywhere) |
+| `catalog.edit` | Edit skills, categories and task channels | Admins (everywhere) |
+| `catalog.delete` | Delete skills, categories and task channels | Admins (everywhere) |
+| `settings.manage` | Change feature flags and app versions | Admins (everywhere) |
+| `problem_statement.admin` | Manage every problem statement | Admins (everywhere) |
+| `company.workspace` | The company workspace | Company (everywhere) |
+| `company.view` | See every company | Admins (everywhere) |
+| `company.verify` | Verify companies | Admins (everywhere) |
+| `company.review_sponsorship` | Review IG sponsorship requests | Admins (everywhere) |
+| `company.deactivate` | Deactivate and reactivate companies | Admins (everywhere) |
+| `mentor.workspace` | The mentor workspace | Mentor (everywhere) |
+| `mentor.activity` | See the mentor activity feed | Campus Lead (everywhere), Lead Enabler (everywhere) |
+| `mentor.view` | See every mentor | Admins (everywhere) |
+| `mentor.verify` | Decide mentor applications | Admins (everywhere) |
+| `mentor.verify_session` | Verify mentor sessions | Admins (everywhere) |
+| `mentor.assign` | Assign mentors | Admins (everywhere) |
+| `mentor.revoke` | Revoke mentors and their grants | Admins (everywhere) |
+| `mentor.deactivate` | Deactivate and reactivate mentors | Admins (everywhere) |
+| `media_content.create` | Create media content | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) |
+| `media_content.edit` | Edit media content | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) |
+| `media_content.delete` | Delete media content | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) |
+| `media_content.import` | Import media content | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) |
+| `media_content.export` | Export media content | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) |
+| `media_content.announce` | Announce media content | Admins (everywhere), `{code} IGLead` (that IG only), holders of the `Push Notifications` capability (everywhere) |
+| `comic.manage` | Manage muComics | Admins (everywhere) |
+| `comic.moderate` | Moderate muComics comments | Comic Admin (everywhere), Admins (everywhere) |
+| `intern.self` | Intern self-service | Intern (everywhere) |
+| `intern.board` | The intern leaderboard and team list | Intern (everywhere), Admins (everywhere) |
+| `intern.minutes_read` | Read guild minutes | Intern (everywhere), Intern Lead (everywhere), Admins (everywhere) |
+| `intern.manage` | Manage interns | Admins (everywhere), Intern Lead (everywhere) |
+| `intern.admin` | Intern administration | Admins (everywhere) |
+| `career_lab.view` | See hiring posts | Admins (everywhere), Associate (everywhere) |
+| `career_lab.create` | Create hiring posts | Admins (everywhere), Associate (everywhere) |
+| `career_lab.edit` | Edit hiring posts | Admins (everywhere), Associate (everywhere) |
+| `career_lab.delete` | Delete hiring posts | Admins (everywhere), Associate (everywhere) |
+| `career_lab.import` | Import hiring posts | Admins (everywhere), Associate (everywhere) |
+| `career_lab.export` | Export hiring posts | Admins (everywhere), Associate (everywhere) |
+| `capability.manage` | Manage capabilities | Admins (everywhere) |
+| `error_log.view` | See the error logs | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) |
+| `error_log.edit` | Mark errors patched | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) |
+| `error_log.clear` | Clear an error log | Admins (everywhere) |
+| `discord.moderate` | The Discord moderation pages | Admins (everywhere), holders of the `Discord Moderation` capability (everywhere) |
+| `task_report.view` | See task reports | Admins (everywhere), Fellow (everywhere) |
+| `task_report.edit` | Set task report statuses | Admins (everywhere), Fellow (everywhere) |
+| `voucher.view` | See karma vouchers | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `voucher.create` | Create karma vouchers | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `voucher.edit` | Edit karma vouchers | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `voucher.delete` | Delete karma vouchers | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `voucher.import` | Import karma vouchers | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `voucher.export` | Export karma vouchers | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `short_link.view` | See short links and their analytics | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `short_link.create` | Create short links | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `short_link.edit` | Edit short links | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `short_link.delete` | Delete short links | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

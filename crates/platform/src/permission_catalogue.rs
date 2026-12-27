@@ -88,6 +88,7 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::TaskViewHistory,
         ],
     },
+    Bundle { name: "ig.admin", label: "Interest group admin", actions: &[Permission::IgReview, Permission::IgDelete] },
     Bundle {
         name: "achievement.manage",
         label: "Achievement admin",
@@ -100,6 +101,7 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::AchievementRevoke,
         ],
     },
+    Bundle { name: "role.admin", label: "Role admin", actions: &[Permission::RoleVerify, Permission::RoleManage] },
     Bundle {
         name: "organisation.manage",
         label: "Organisation admin",
@@ -117,7 +119,12 @@ pub const BUNDLES: &[Bundle] = &[
     Bundle {
         name: "event.admin",
         label: "Event admin",
-        actions: &[Permission::EventViewAny, Permission::EventManageAny],
+        actions: &[
+            Permission::EventReview,
+            Permission::EventViewAny,
+            Permission::EventManageAny,
+            Permission::EventOrganiseAny,
+        ],
     },
     Bundle {
         name: "catalog.manage",
@@ -255,7 +262,6 @@ pub fn json() -> Value {
                 "everywhere": r.grant.everywhere,
                 "per_ig_lead": r.grant.per_ig_lead,
                 "capability": r.grant.capability,
-                "django": r.grant.django,
             })
         })
         .collect();

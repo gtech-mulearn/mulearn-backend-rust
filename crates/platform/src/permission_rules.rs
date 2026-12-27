@@ -26,8 +26,6 @@ pub struct Grant {
     pub per_ig_lead: bool,
     /// A dynamic management type ([`crate::capability::kind`]) whose holders have it everywhere.
     pub capability: Option<&'static str>,
-    /// The Django check it copies (backend `dev`).
-    pub django: &'static str,
 }
 
 impl Grant {
@@ -35,11 +33,11 @@ impl Grant {
     ///
     /// ```
     /// use platform::permission::{Grant, role};
-    /// let g = Grant::to(&[role::ADMINS], "views.py").and_ig_leads().or_capability("Push Notifications");
+    /// let g = Grant::to(&[role::ADMINS]).and_ig_leads().or_capability("Push Notifications");
     /// assert_eq!((g.everywhere, g.per_ig_lead, g.capability), (&["Admins"][..], true, Some("Push Notifications")));
     /// ```
-    pub const fn to(everywhere: &'static [&'static str], django: &'static str) -> Self {
-        Self { everywhere, per_ig_lead: false, capability: None, django }
+    pub const fn to(everywhere: &'static [&'static str]) -> Self {
+        Self { everywhere, per_ig_lead: false, capability: None }
     }
 
     /// Also granted to `"{code} IGLead"`, inside that group only.
@@ -119,45 +117,26 @@ use Permission as P;
 
 const ADMINS: &[&str] = &[role::ADMINS];
 /// Every `location.*` action.
-const LOCATIONS: Grant = Grant::to(ADMINS, "api/dashboard/location/location_views.py `@role_required([ADMIN])`");
+const LOCATIONS: Grant = Grant::to(ADMINS);
 /// Every `community_partner.*` action.
-const PARTNERS: Grant = Grant::to(
-    &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD],
-    "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032",
-)
-.and_ig_leads();
+const PARTNERS: Grant = Grant::to(&[role::ADMINS, role::ASSOCIATE, role::IG_LEAD]).and_ig_leads();
 /// Every `organisation.*` action but the transfer.
-const ORGANISATIONS: Grant =
-    Grant::to(ADMINS, "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`");
+const ORGANISATIONS: Grant = Grant::to(ADMINS);
 /// Every `task.*` action but the Admins' (`TASK_ADMIN`).
-const TASKS: Grant =
-    Grant::to(STAFF_TASKS, "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`");
+const TASKS: Grant = Grant::to(STAFF_TASKS);
 /// The Admins' `task.*` actions: task types, the legacy event list, and any
 /// task's review and history.
-const TASK_ADMIN: Grant = Grant::to(
-    ADMINS,
-    "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`",
-);
+const TASK_ADMIN: Grant = Grant::to(ADMINS);
 /// Every `achievement.*` action.
-const ACHIEVEMENTS: Grant =
-    Grant::to(ADMINS, "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`")
-        .or_capability(capability::kind::ACHIEVEMENT_MANAGEMENT);
+const ACHIEVEMENTS: Grant = Grant::to(ADMINS).or_capability(capability::kind::ACHIEVEMENT_MANAGEMENT);
 /// Every `catalog.*` action.
-const CATALOG: Grant = Grant::to(ADMINS, "api/dashboard/skill, category and channels `@role_required([ADMIN])`");
+const CATALOG: Grant = Grant::to(ADMINS);
 /// The Admins' reach over every event: Django's manager checks pass an Admin.
-const EVENTS_ANY: Grant = Grant::to(
-    ADMINS,
-    "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` \
-     passes every manager check",
-);
+const EVENTS_ANY: Grant = Grant::to(ADMINS);
 /// Creating events as μLearn: the organizer options' `can_create_as_admin`.
-const EVENTS_AS_MULEARN: Grant = Grant::to(
-    &[role::ADMINS, role::ENABLER, role::LEAD_ENABLER],
-    "api/dashboard/events/meta_views.py organizer options: `can_create_as_admin` for Admins, Enabler, Lead Enabler",
-);
+const EVENTS_AS_MULEARN: Grant = Grant::to(&[role::ADMINS, role::ENABLER, role::LEAD_ENABLER]);
 /// Organising for any company or campus.
-const EVENTS_ANY_ORGANISER: Grant =
-    Grant::to(ADMINS, "api/dashboard/events/manage_views.py `_validate_campus_event_ownership`: Admins skip it");
+const EVENTS_ANY_ORGANISER: Grant = Grant::to(ADMINS);
 const STAFF_TASKS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 const EVENT_MANAGERS: &[&str] = &[
     role::ADMINS,
@@ -183,15 +162,9 @@ const PART_1: &[Rule] = &[
         P::TeamNotifyManage,
         "team_notify.manage",
         "Send team announcements and push campaigns",
-        Grant::to(ADMINS, "api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)`")
-            .or_capability(capability::kind::PUSH_NOTIFICATIONS),
+        Grant::to(ADMINS).or_capability(capability::kind::PUSH_NOTIFICATIONS),
     ),
-    Rule::new(
-        P::PushConfigWrite,
-        "push_config.write",
-        "Change the push settings",
-        Grant::to(ADMINS, "api/push/views.py `@verified_role_required([ADMINS])` on config `patch`"),
-    ),
+    Rule::new(P::PushConfigWrite, "push_config.write", "Change the push settings", Grant::to(ADMINS)),
     Rule::new(P::TaskView, "task.view", "See staff task lists", TASKS),
     Rule::new(P::TaskCreate, "task.create", "Create tasks", TASKS),
     Rule::new(P::TaskEdit, "task.edit", "Edit tasks", TASKS),
@@ -204,135 +177,50 @@ const PART_1: &[Rule] = &[
     Rule::new(P::TaskDeleteType, "task.delete_type", "Delete task types", TASK_ADMIN),
     Rule::new(P::TaskReview, "task.review", "Review any task", TASK_ADMIN),
     Rule::new(P::TaskViewHistory, "task.view_history", "See any task's history", TASK_ADMIN),
-    Rule::new(
-        P::IgRequest,
-        "ig.request",
-        "Ask for new interest groups",
-        Grant::to(
-            &[role::ADMINS, role::COMPANY],
-            "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete`",
-        ),
-    ),
-    Rule::new(
-        P::IgReview,
-        "ig.review",
-        "Review interest group requests",
-        Grant::to(ADMINS, "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch`"),
-    ),
+    Rule::new(P::IgRequest, "ig.request", "Ask for new interest groups", Grant::to(&[role::ADMINS, role::COMPANY])),
+    Rule::new(P::IgReview, "ig.review", "Review interest group requests", Grant::to(ADMINS)),
     Rule::new(
         P::IgManage,
         "ig.manage",
         "Create, activate and deactivate interest groups",
-        Grant::to(
-            &[role::ADMINS, role::IG_LEAD],
-            "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate",
-        ),
+        Grant::to(&[role::ADMINS, role::IG_LEAD]),
     ),
-    Rule::new(
-        P::IgDelete,
-        "ig.delete",
-        "Delete an interest group no one uses",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins \
-                only)",
-        ),
-    ),
+    Rule::new(P::IgDelete, "ig.delete", "Delete an interest group no one uses", Grant::to(ADMINS)),
     Rule::new(P::AchievementView, "achievement.view", "See achievement rules, logs and simulations", ACHIEVEMENTS),
     Rule::new(P::AchievementCreate, "achievement.create", "Create achievements and rules", ACHIEVEMENTS),
     Rule::new(P::AchievementEdit, "achievement.edit", "Edit achievements and rules", ACHIEVEMENTS),
     Rule::new(P::AchievementDelete, "achievement.delete", "Delete achievements", ACHIEVEMENTS),
     Rule::new(P::AchievementIssue, "achievement.issue", "Issue achievements by hand", ACHIEVEMENTS),
     Rule::new(P::AchievementRevoke, "achievement.revoke", "Revoke achievements", ACHIEVEMENTS),
-    Rule::new(
-        P::UserManage,
-        "user.manage",
-        "Manage users",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and \
-                `<user_id>/`",
-        ),
-    )
-    .sensitive(),
-    Rule::new(
-        P::RoleVerify,
-        "role.verify",
-        "Verify role links",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on \
-            `verification/`",
-        ),
-    )
-    .sensitive(),
+    Rule::new(P::UserManage, "user.manage", "Manage users", Grant::to(ADMINS)).sensitive(),
+    Rule::new(P::RoleVerify, "role.verify", "Verify role links", Grant::to(ADMINS)).sensitive(),
     Rule::new(
         P::OrgLinkVerify,
         "org_link.verify",
         "Verify organisation links",
-        Grant::to(
-            &[role::ADMINS, role::CAMPUS_LEAD],
-            "api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; \
-             a Campus Lead acts on their own college",
-        ),
+        Grant::to(&[role::ADMINS, role::CAMPUS_LEAD]),
     ),
-    Rule::new(
-        P::ZonalDashboard,
-        "zonal.dashboard",
-        "The zonal dashboard",
-        Grant::to(
-            &[role::ZONAL_CAMPUS_LEAD],
-            "api/dashboard/zonal/zonal_views.py `@role_required([ZONAL_CAMPUS_LEAD])`; the zone is the caller's \
-                verified college's",
-        ),
-    ),
+    Rule::new(P::ZonalDashboard, "zonal.dashboard", "The zonal dashboard", Grant::to(&[role::ZONAL_CAMPUS_LEAD])),
     Rule::new(
         P::DistrictDashboard,
         "district.dashboard",
         "The district dashboard",
-        Grant::to(
-            &[role::DISTRICT_CAMPUS_LEAD],
-            "api/dashboard/district/district_views.py `@role_required([DISTRICT_CAMPUS_LEAD])`; \
-             the district is the caller's verified college's",
-        ),
+        Grant::to(&[role::DISTRICT_CAMPUS_LEAD]),
     ),
-    Rule::new(
-        P::CampusRead,
-        "campus.read",
-        "See one's own campus",
-        Grant::to(
-            role::CAMPUS_STAFF,
-            "api/dashboard/campus `campus_staff_required` (Campus Lead, Lead Enabler, Enabler, approved Campus \
-                Mentor); \
-             own verified college",
-        ),
-    ),
+    Rule::new(P::CampusRead, "campus.read", "See one's own campus", Grant::to(role::CAMPUS_STAFF)),
     Rule::new(
         P::CampusManage,
         "campus.manage",
         "Manage one's own campus",
-        Grant::to(
-            &[role::CAMPUS_LEAD, role::LEAD_ENABLER],
-            "api/dashboard/campus `@role_required([CAMPUS_LEAD, LEAD_ENABLER])`; own verified college; \
-             the lead transfers are the Campus Lead's",
-        ),
+        Grant::to(&[role::CAMPUS_LEAD, role::LEAD_ENABLER]),
     ),
     Rule::new(
         P::EnablerWorkspace,
         "enabler.workspace",
         "The enabler workspace",
-        Grant::to(
-            &[role::ENABLER, role::LEAD_ENABLER],
-            "api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])`",
-        ),
+        Grant::to(&[role::ENABLER, role::LEAD_ENABLER]),
     ),
-    Rule::new(
-        P::RoleManage,
-        "role.manage",
-        "Manage roles",
-        Grant::to(ADMINS, "api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])`"),
-    )
-    .sensitive(),
+    Rule::new(P::RoleManage, "role.manage", "Manage roles", Grant::to(ADMINS)).sensitive(),
     Rule::new(P::OrgView, "organisation.view", "See organisations, affiliations and departments", ORGANISATIONS),
     Rule::new(P::OrgCreate, "organisation.create", "Create organisations, affiliations and departments", ORGANISATIONS),
     Rule::new(P::OrgEdit, "organisation.edit", "Edit organisations, affiliations and departments", ORGANISATIONS),
@@ -345,31 +233,15 @@ const PART_1: &[Rule] = &[
         P::OrgTransfer,
         "organisation.transfer",
         "Transfer one organisation into another",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/organisation/organisation_views.py `TransferAPI` \
-            `@capability_required(MANAGE_ORGANIZATION)`",
-        )
-        .or_capability(capability::kind::MANAGE_ORGANIZATION),
+        Grant::to(ADMINS).or_capability(capability::kind::MANAGE_ORGANIZATION),
     ),
     Rule::new(
         P::EventCreate,
         "event.create",
         "Create events and manage one's own",
-        Grant::to(
-            EVENT_MANAGERS,
-            "api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its \
-                approved \
-             scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler",
-        )
-        .and_ig_leads(),
+        Grant::to(EVENT_MANAGERS).and_ig_leads(),
     ),
-    Rule::new(
-        P::EventReview,
-        "event.review",
-        "Review and feature events",
-        Grant::to(ADMINS, "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"),
-    ),
+    Rule::new(P::EventReview, "event.review", "Review and feature events", Grant::to(ADMINS)),
     Rule::new(P::EventViewAny, "event.view_any", "See any event as its managers do", EVENTS_ANY),
     Rule::new(P::EventManageAny, "event.manage_any", "Manage any event as its managers do", EVENTS_ANY),
     Rule::new(P::EventOrganiseAsMulearn, "event.organise_as_mulearn", "Create events as μLearn", EVENTS_AS_MULEARN),
@@ -382,16 +254,6 @@ const PART_1: &[Rule] = &[
     Rule::new(P::CatalogCreate, "catalog.create", "Create skills, categories and task channels", CATALOG),
     Rule::new(P::CatalogEdit, "catalog.edit", "Edit skills, categories and task channels", CATALOG),
     Rule::new(P::CatalogDelete, "catalog.delete", "Delete skills, categories and task channels", CATALOG),
-    Rule::new(
-        P::SettingsManage,
-        "settings.manage",
-        "Change feature flags and app versions",
-        Grant::to(ADMINS, "api/dashboard/feature/feature_views.py `@role_required([ADMIN])`"),
-    ),
-    Rule::new(
-        P::ProblemStatementAdmin,
-        "problem_statement.admin",
-        "Manage every problem statement",
-        Grant::to(ADMINS, "api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])`"),
-    ),
+    Rule::new(P::SettingsManage, "settings.manage", "Change feature flags and app versions", Grant::to(ADMINS)),
+    Rule::new(P::ProblemStatementAdmin, "problem_statement.admin", "Manage every problem statement", Grant::to(ADMINS)),
 ];

@@ -122,7 +122,7 @@ fn expected_row(rule: &Rule) -> String {
     if let Some(kind) = rule.grant.capability {
         granted.push(format!("holders of the `{kind}` capability (everywhere)"));
     }
-    format!("| `{}` | {} | {} |", rule.name, granted.join(", "), rule.grant.django)
+    format!("| `{}` | {} | {} |", rule.name, rule.label, granted.join(", "))
 }
 
 #[test]

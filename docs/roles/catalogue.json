@@ -10,8 +10,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "location.create",
@@ -22,8 +21,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "location.edit",
@@ -34,8 +32,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "location.delete",
@@ -46,8 +43,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "community_partner.create",
@@ -60,8 +56,7 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null,
-      "django": "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032"
+      "capability": null
     },
     {
       "name": "community_partner.edit",
@@ -74,8 +69,7 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null,
-      "django": "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032"
+      "capability": null
     },
     {
       "name": "community_partner.delete",
@@ -88,8 +82,7 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null,
-      "django": "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032"
+      "capability": null
     },
     {
       "name": "team_notify.manage",
@@ -100,8 +93,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Push Notifications",
-      "django": "api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)`"
+      "capability": "Push Notifications"
     },
     {
       "name": "push_config.write",
@@ -112,8 +104,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/push/views.py `@verified_role_required([ADMINS])` on config `patch`"
+      "capability": null
     },
     {
       "name": "task.view",
@@ -126,8 +117,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "task.create",
@@ -140,8 +130,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "task.edit",
@@ -154,8 +143,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "task.delete",
@@ -168,8 +156,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "task.import",
@@ -182,8 +169,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "task.export",
@@ -196,8 +182,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "task.view_events",
@@ -208,8 +193,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+      "capability": null
     },
     {
       "name": "task.create_type",
@@ -220,8 +204,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+      "capability": null
     },
     {
       "name": "task.edit_type",
@@ -232,8 +215,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+      "capability": null
     },
     {
       "name": "task.delete_type",
@@ -244,8 +226,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+      "capability": null
     },
     {
       "name": "task.review",
@@ -256,8 +237,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+      "capability": null
     },
     {
       "name": "task.view_history",
@@ -268,8 +248,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+      "capability": null
     },
     {
       "name": "ig.request",
@@ -281,8 +260,7 @@
         "Company"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete`"
+      "capability": null
     },
     {
       "name": "ig.review",
@@ -293,8 +271,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch`"
+      "capability": null
     },
     {
       "name": "ig.manage",
@@ -306,8 +283,7 @@
         "IG Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate"
+      "capability": null
     },
     {
       "name": "ig.delete",
@@ -318,8 +294,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only)"
+      "capability": null
     },
     {
       "name": "achievement.view",
@@ -330,8 +305,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management",
-      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+      "capability": "Achievement Management"
     },
     {
       "name": "achievement.create",
@@ -342,8 +316,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management",
-      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+      "capability": "Achievement Management"
     },
     {
       "name": "achievement.edit",
@@ -354,8 +327,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management",
-      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+      "capability": "Achievement Management"
     },
     {
       "name": "achievement.delete",
@@ -366,8 +338,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management",
-      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+      "capability": "Achievement Management"
     },
     {
       "name": "achievement.issue",
@@ -378,8 +349,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management",
-      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+      "capability": "Achievement Management"
     },
     {
       "name": "achievement.revoke",
@@ -390,8 +360,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management",
-      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+      "capability": "Achievement Management"
     },
     {
       "name": "user.manage",
@@ -402,8 +371,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/`"
+      "capability": null
     },
     {
       "name": "role.verify",
@@ -414,8 +382,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/`"
+      "capability": null
     },
     {
       "name": "org_link.verify",
@@ -427,8 +394,7 @@
         "Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college"
+      "capability": null
     },
     {
       "name": "zonal.dashboard",
@@ -439,8 +405,7 @@
         "Zonal Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/zonal/zonal_views.py `@role_required([ZONAL_CAMPUS_LEAD])`; the zone is the caller's verified college's"
+      "capability": null
     },
     {
       "name": "district.dashboard",
@@ -451,8 +416,7 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/district/district_views.py `@role_required([DISTRICT_CAMPUS_LEAD])`; the district is the caller's verified college's"
+      "capability": null
     },
     {
       "name": "campus.read",
@@ -465,8 +429,7 @@
         "Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/campus `campus_staff_required` (Campus Lead, Lead Enabler, Enabler, approved Campus Mentor); own verified college"
+      "capability": null
     },
     {
       "name": "campus.manage",
@@ -478,8 +441,7 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/campus `@role_required([CAMPUS_LEAD, LEAD_ENABLER])`; own verified college; the lead transfers are the Campus Lead's"
+      "capability": null
     },
     {
       "name": "enabler.workspace",
@@ -491,8 +453,7 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])`"
+      "capability": null
     },
     {
       "name": "role.manage",
@@ -503,8 +464,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.view",
@@ -515,8 +475,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.create",
@@ -527,8 +486,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.edit",
@@ -539,8 +497,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.delete",
@@ -551,8 +508,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.import",
@@ -563,8 +519,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.export",
@@ -575,8 +530,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.verify",
@@ -587,8 +541,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.merge",
@@ -599,8 +552,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "organisation.transfer",
@@ -611,8 +563,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Manage Organization",
-      "django": "api/dashboard/organisation/organisation_views.py `TransferAPI` `@capability_required(MANAGE_ORGANIZATION)`"
+      "capability": "Manage Organization"
     },
     {
       "name": "event.create",
@@ -630,8 +581,7 @@
         "Lead Enabler"
       ],
       "per_ig_lead": true,
-      "capability": null,
-      "django": "api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler"
+      "capability": null
     },
     {
       "name": "event.review",
@@ -642,8 +592,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "event.view_any",
@@ -654,8 +603,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check"
+      "capability": null
     },
     {
       "name": "event.manage_any",
@@ -666,8 +614,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check"
+      "capability": null
     },
     {
       "name": "event.organise_as_mulearn",
@@ -680,8 +627,7 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/events/meta_views.py organizer options: `can_create_as_admin` for Admins, Enabler, Lead Enabler"
+      "capability": null
     },
     {
       "name": "event.organise_any",
@@ -692,8 +638,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/events/manage_views.py `_validate_campus_event_ownership`: Admins skip it"
+      "capability": null
     },
     {
       "name": "catalog.create",
@@ -704,8 +649,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/skill, category and channels `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "catalog.edit",
@@ -716,8 +660,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/skill, category and channels `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "catalog.delete",
@@ -728,8 +671,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/skill, category and channels `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "settings.manage",
@@ -740,8 +682,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/feature/feature_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "problem_statement.admin",
@@ -752,8 +693,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])`"
+      "capability": null
     },
     {
       "name": "company.workspace",
@@ -764,8 +704,7 @@
         "Company"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler"
+      "capability": null
     },
     {
       "name": "company.view",
@@ -776,8 +715,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "company.verify",
@@ -788,8 +726,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "company.review_sponsorship",
@@ -800,8 +737,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "company.deactivate",
@@ -812,8 +748,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+      "capability": null
     },
     {
       "name": "mentor.workspace",
@@ -824,8 +759,7 @@
         "Mentor"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`)"
+      "capability": null
     },
     {
       "name": "mentor.activity",
@@ -837,8 +771,7 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace`"
+      "capability": null
     },
     {
       "name": "mentor.view",
@@ -849,8 +782,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+      "capability": null
     },
     {
       "name": "mentor.verify",
@@ -861,8 +793,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+      "capability": null
     },
     {
       "name": "mentor.verify_session",
@@ -873,8 +804,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+      "capability": null
     },
     {
       "name": "mentor.assign",
@@ -885,8 +815,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+      "capability": null
     },
     {
       "name": "mentor.revoke",
@@ -897,8 +826,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+      "capability": null
     },
     {
       "name": "mentor.deactivate",
@@ -909,8 +837,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+      "capability": null
     },
     {
       "name": "media_content.create",
@@ -925,8 +852,7 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+      "capability": null
     },
     {
       "name": "media_content.edit",
@@ -941,8 +867,7 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+      "capability": null
     },
     {
       "name": "media_content.delete",
@@ -957,8 +882,7 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+      "capability": null
     },
     {
       "name": "media_content.import",
@@ -973,8 +897,7 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+      "capability": null
     },
     {
       "name": "media_content.export",
@@ -989,8 +912,7 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+      "capability": null
     },
     {
       "name": "media_content.announce",
@@ -1001,8 +923,7 @@
         "Admins"
       ],
       "per_ig_lead": true,
-      "capability": "Push Notifications",
-      "django": "api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3)"
+      "capability": "Push Notifications"
     },
     {
       "name": "comic.manage",
@@ -1013,8 +934,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8)"
+      "capability": null
     },
     {
       "name": "comic.moderate",
@@ -1026,8 +946,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/muComics/comment/admin_views.py `role_required([\"Comic Admin\"])`; Admins added (owner default H-Q4)"
+      "capability": null
     },
     {
       "name": "intern.self",
@@ -1038,8 +957,7 @@
         "Intern"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership"
+      "capability": null
     },
     {
       "name": "intern.board",
@@ -1051,8 +969,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])`"
+      "capability": null
     },
     {
       "name": "intern.minutes_read",
@@ -1065,8 +982,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4)"
+      "capability": null
     },
     {
       "name": "intern.manage",
@@ -1078,8 +994,7 @@
         "Intern Lead"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`)"
+      "capability": null
     },
     {
       "name": "intern.admin",
@@ -1090,8 +1005,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches"
+      "capability": null
     },
     {
       "name": "career_lab.view",
@@ -1103,8 +1017,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "career_lab.create",
@@ -1116,8 +1029,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "career_lab.edit",
@@ -1129,8 +1041,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "career_lab.delete",
@@ -1142,8 +1053,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "career_lab.import",
@@ -1155,8 +1065,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "career_lab.export",
@@ -1168,8 +1077,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "capability.manage",
@@ -1180,8 +1088,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5)"
+      "capability": null
     },
     {
       "name": "error_log.view",
@@ -1194,8 +1101,7 @@
         "Tech Team"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`"
+      "capability": null
     },
     {
       "name": "error_log.edit",
@@ -1208,8 +1114,7 @@
         "Tech Team"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`"
+      "capability": null
     },
     {
       "name": "error_log.clear",
@@ -1220,8 +1125,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only)"
+      "capability": null
     },
     {
       "name": "discord.moderate",
@@ -1232,8 +1136,7 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Discord Moderation",
-      "django": "api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)`"
+      "capability": "Discord Moderation"
     },
     {
       "name": "task_report.view",
@@ -1245,8 +1148,7 @@
         "Fellow"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"
+      "capability": null
     },
     {
       "name": "task_report.edit",
@@ -1258,8 +1160,7 @@
         "Fellow"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"
+      "capability": null
     },
     {
       "name": "voucher.view",
@@ -1272,8 +1173,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+      "capability": null
     },
     {
       "name": "voucher.create",
@@ -1286,8 +1186,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+      "capability": null
     },
     {
       "name": "voucher.edit",
@@ -1300,8 +1199,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+      "capability": null
     },
     {
       "name": "voucher.delete",
@@ -1314,8 +1212,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+      "capability": null
     },
     {
       "name": "voucher.import",
@@ -1328,8 +1225,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+      "capability": null
     },
     {
       "name": "voucher.export",
@@ -1342,8 +1238,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+      "capability": null
     },
     {
       "name": "short_link.view",
@@ -1356,8 +1251,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "short_link.create",
@@ -1370,8 +1264,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "short_link.edit",
@@ -1384,8 +1277,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     },
     {
       "name": "short_link.delete",
@@ -1398,8 +1290,7 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null,
-      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+      "capability": null
     }
   ],
   "bundles": [
@@ -1447,6 +1338,14 @@
       ]
     },
     {
+      "name": "ig.admin",
+      "label": "Interest group admin",
+      "actions": [
+        "ig.review",
+        "ig.delete"
+      ]
+    },
+    {
       "name": "achievement.manage",
       "label": "Achievement admin",
       "actions": [
@@ -1456,6 +1355,14 @@
         "achievement.delete",
         "achievement.issue",
         "achievement.revoke"
+      ]
+    },
+    {
+      "name": "role.admin",
+      "label": "Role admin",
+      "actions": [
+        "role.verify",
+        "role.manage"
       ]
     },
     {
@@ -1476,8 +1383,10 @@
       "name": "event.admin",
       "label": "Event admin",
       "actions": [
+        "event.review",
         "event.view_any",
-        "event.manage_any"
+        "event.manage_any",
+        "event.organise_any"
       ]
     },
     {
