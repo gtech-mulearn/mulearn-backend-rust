@@ -14,6 +14,29 @@ const ACTIVE: &str =
     "e.deleted_at IS NULL AND e.status IN ('published', 'ongoing') AND e.end_datetime >= UTC_TIMESTAMP()
     AND e.created_at < ?";
 
+/// The test app, after [`fresh_featured`].
+async fn app() -> Option<TestApp> {
+    let t = TestApp::start().await?;
+    fresh_featured(&t.pool).await;
+    Some(t)
+}
+
+/// The seed dates its events from the day it ran (`--today`): once that day
+/// is three days gone, the featured event is moved ahead again. Every test
+/// here runs this before it reads the active set: a move made by a test
+/// running beside it could otherwise turn the event active between that
+/// test's expected set and its request.
+async fn fresh_featured(pool: &MySqlPool) {
+    sqlx::query(
+        "UPDATE events SET start_datetime = UTC_TIMESTAMP() + INTERVAL 3 DAY,
+                           end_datetime = UTC_TIMESTAMP() + INTERVAL 3 DAY + INTERVAL 3 HOUR
+          WHERE slug = 'w1-upcoming-featured' AND end_datetime < UTC_TIMESTAMP()",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// The seed's active events matching `filter`, in the list's order.
 async fn ids(pool: &MySqlPool, filter: &str) -> Vec<String> {
     let sql = format!("SELECT e.id FROM events e WHERE {ACTIVE} AND {filter} ORDER BY e.start_datetime DESC, e.id");
@@ -58,7 +81,7 @@ async fn campus_member(pool: &MySqlPool) -> Fixture {
 
 #[tokio::test]
 async fn anonymous_viewers_see_active_global_events() {
-    let Some(t) = TestApp::start().await else { return };
+    let Some(t) = app().await else { return };
     let seed = seeded(&t.pool).await;
     let want = ids(&t.pool, "e.scope = 'global'").await;
     assert!(want.len() > 10, "the seed has active global events");
@@ -82,7 +105,7 @@ async fn anonymous_viewers_see_active_global_events() {
 
 #[tokio::test]
 async fn logged_in_viewers_also_see_their_scoped_events() {
-    let Some(t) = TestApp::start().await else { return };
+    let Some(t) = app().await else { return };
     let user = campus_member(&t.pool).await;
     let id = &user.id;
     let orgs = format!("SELECT org_id FROM user_organization_link WHERE user_id = '{id}' AND verified = 1");
@@ -124,7 +147,7 @@ async fn logged_in_viewers_also_see_their_scoped_events() {
 
 #[tokio::test]
 async fn filters_and_sorting() {
-    let Some(t) = TestApp::start().await else { return };
+    let Some(t) = app().await else { return };
     let seed = seeded(&t.pool).await;
     let get = |q: String| {
         let (t, seed) = (&t, &seed);
@@ -197,7 +220,7 @@ async fn filters_and_sorting() {
 
 #[tokio::test]
 async fn list_items_have_djangos_shape() {
-    let Some(t) = TestApp::start().await else { return };
+    let Some(t) = app().await else { return };
     let res = t.get("public/events/?perPage=1000", None).await;
     let body = std::str::from_utf8(&res.bytes).unwrap();
     assert!(body.contains(r#"{"data":[{"id":"#), "{body}");
@@ -247,17 +270,7 @@ async fn list_items_have_djangos_shape() {
 
 #[tokio::test]
 async fn detail_shows_accepted_collaborators_and_live_tasks() {
-    let Some(t) = TestApp::start().await else { return };
-    // The seed dates its events from the day it ran (`--today`): once that
-    // day is three days gone, the featured event is moved ahead again.
-    sqlx::query(
-        "UPDATE events SET start_datetime = UTC_TIMESTAMP() + INTERVAL 3 DAY,
-                           end_datetime = UTC_TIMESTAMP() + INTERVAL 3 DAY + INTERVAL 3 HOUR
-          WHERE slug = 'w1-upcoming-featured' AND end_datetime < UTC_TIMESTAMP()",
-    )
-    .execute(&t.pool)
-    .await
-    .unwrap();
+    let Some(t) = app().await else { return };
     let id: String = sqlx::query_scalar("SELECT id FROM events WHERE slug = 'w1-upcoming-featured'")
         .fetch_one(&t.pool)
         .await
