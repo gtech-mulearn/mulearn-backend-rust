@@ -62,6 +62,25 @@ class Pick(unittest.TestCase):
         self.assertEqual((got["mentor"]["user_id"], got["mentor"]["seeded"]), ("u2", False))  # u1 already used
         self.assertTrue(got["fellow"]["missing"] and got["tech_team"]["missing"])  # no student to grant to
 
+    def test_inactive_or_revoked_links_never_count_and_campus_personas_need_a_verified_college(self):
+        plain = e2e_personas.candidates_query("r.title = 'Mentor'")
+        campus = e2e_personas.candidates_query("r.title = 'Campus Lead'", campus=True)
+        for q in (plain, campus):
+            self.assertIn("l.is_active = 1 AND l.revoked_at IS NULL", q)
+        self.assertNotIn("user_organization_link m", plain)
+        self.assertIn("m.verified = 1 AND c.org_type = 'College'", campus)
+
+    def test_only_campus_personas_ask_for_the_college(self):
+        e2e_personas.PERSONAS = [("campus_lead", "Campus Lead", "r.title = 'Campus Lead'", "x"),
+                                 ("mentor", "Mentor", "r.title = 'Mentor'", "x")]
+        db = FakeDb([])
+        with mock.patch.object(e2e_personas, "run_sql", db):
+            e2e_personas.pick("mu_test_x")
+        lead = [q for q in db.queries if "'Campus Lead'" in q]
+        mentor = [q for q in db.queries if "'Mentor'" in q]
+        self.assertTrue(lead and all("user_organization_link m" in q for q in lead))
+        self.assertTrue(mentor and not any("user_organization_link m" in q for q in mentor))
+
     def test_a_granted_role_is_reused_on_a_rerun_and_granted_once_otherwise(self):
         db = FakeDb([("r.title = 'Fellow' ORDER", [["role-f", "Fellow"]]),
                      ("WHERE r.title = 'Fellow'", []),

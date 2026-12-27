@@ -60,6 +60,10 @@ PERSONAS = [
 # Roles given for the run to a fresh seeded student: on the dev clone nobody holds them, or only accounts that
 # hold many roles at once (Admins among them).
 GRANTED = {"zonal_lead", "district_lead", "fellow", "tech_team", "comic_admin", "appraiser"}
+# Personas whose pages read their campus: Rust (like Django) needs a verified membership of a college for them.
+CAMPUS = {"campus_lead", "lead_enabler", "enabler", "campus_ig_lead"}
+VERIFIED_COLLEGE = """EXISTS (SELECT 1 FROM user_organization_link m JOIN organization c ON c.id = m.org_id
+                                   WHERE m.user_id = u.id AND m.verified = 1 AND c.org_type = 'College')"""
 
 
 def run_sql(db: str, query: str) -> list[list[str]]:
@@ -68,10 +72,13 @@ def run_sql(db: str, query: str) -> list[list[str]]:
     return [line.split("\t") for line in out.splitlines() if line]
 
 
-def candidates_query(condition: str) -> str:
-    """Active holders of a verified matching role, fewest other roles first, seeded accounts first.
+def candidates_query(condition: str, campus: bool = False) -> str:
+    """Active holders of a verified, active, unrevoked matching role (with `campus`, also a verified member of a
+    college), fewest other roles first, seeded accounts first.
 
     >>> "r.title = 'Mentor'" in candidates_query("r.title = 'Mentor'")
+    True
+    >>> "l.is_active = 1 AND l.revoked_at IS NULL" in candidates_query("x")
     True
     """
     return f"""
@@ -79,7 +86,8 @@ def candidates_query(condition: str) -> str:
                (SELECT COUNT(*) FROM user_role_link o WHERE o.user_id = u.id AND o.verified = 1) AS roles,
                u.email LIKE '%@example.test' AS seeded
         FROM user_role_link l JOIN role r ON r.id = l.role_id JOIN `user` u ON u.id = l.user_id
-        WHERE l.verified = 1 AND u.suspended_at IS NULL AND u.muid <> '{ADMIN_MUID}' AND ({condition})
+        WHERE l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL AND u.suspended_at IS NULL
+          AND u.muid <> '{ADMIN_MUID}' AND ({condition}){f" AND {VERIFIED_COLLEGE}" if campus else ""}
           AND u.muid NOT IN ('system@mulearn', 'system-dev@mulearn', 'systemadmin@mulearn')
           AND NOT EXISTS (SELECT 1 FROM user_role_link a JOIN role ra ON ra.id = a.role_id
                           WHERE a.user_id = u.id AND a.verified = 1 AND ra.title = 'Admins')
@@ -144,7 +152,7 @@ def pick(db: str) -> list[dict]:
             chosen.append({"key": key, "label": label, "does": does, "user_id": uid, "muid": muid, "name": name,
                            "role": title, "verified_roles": 2, "seeded": True, "granted": True})
             continue
-        rows = [r for r in run_sql(db, candidates_query(condition)) if r[0] not in used]
+        rows = [r for r in run_sql(db, candidates_query(condition, key in CAMPUS)) if r[0] not in used]
         if not rows:
             chosen.append({"key": key, "label": label, "does": does, "missing": True})
             continue
