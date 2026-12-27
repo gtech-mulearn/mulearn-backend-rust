@@ -21,8 +21,8 @@ Every path is under `/api/v1/dashboard/`. 30 operations, and the patch route als
 | GET | `error-log/{log_name}/` | `error_log.manage` | `DownloadErrorLogAPI.get` | the file, as an attachment |
 | GET | `error-log/view/{log_name}/` | `error_log.manage` | `ViewErrorLogAPI.get` | the file's text |
 | POST | `error-log/clear/{log_name}/` | `error_log.clear` | `ClearErrorLogAPI.post` | message |
-| GET | `task-report/` | `task_report.manage` | `TaskReportInfoView.get` | `[{id, reporter, offender, message_id, reason, proof_link, status, created_at, updated_at}]` |
-| PUT | `task-report/{report_id}/` | `task_report.manage` | `TaskReportInfoView.put` | message |
+| GET | `task-report/` | `task_report.view` | `TaskReportInfoView.get` | `[{id, reporter, offender, message_id, reason, proof_link, status, created_at, updated_at}]` |
+| PUT | `task-report/{report_id}/` | `task_report.edit` | `TaskReportInfoView.put` | message |
 | GET | `discord-moderator/tasklist/` | `discord.moderate` | `TaskList.get` | `{data: [{id, full_name, task_name, status, discordlink}], pagination}` |
 | GET | `discord-moderator/pendingcounts/` | `discord.moderate` | `PendingTasks.get` | `{peer_pending, appraise_pending}` |
 | GET | `discord-moderator/leaderboard/` | `discord.moderate` | `LeaderBoard.get` | `{data: [{name, count, muid}], pagination}` |
@@ -65,7 +65,7 @@ Not served (405), because Django always failed on them: PATCH and DELETE on the 
 
 - `capability.manage`: Admins, everywhere (the dropdowns too).
 - `error_log.manage`: Admins, Fellow and Tech Team. `error_log.clear`: Admins only.
-- `task_report.manage`: Admins and Fellow.
+- `task_report.view` and `task_report.edit` (the `task_report.manage` bundle): Admins and Fellow.
 - `discord.moderate`: Admins and holders of the "Discord Moderation" capability.
 - See [the permission matrix](../../roles/permission-matrix.md). Anyone else gets 403.
 

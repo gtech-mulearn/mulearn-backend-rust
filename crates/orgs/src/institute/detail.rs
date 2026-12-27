@@ -101,14 +101,14 @@ async fn find(pool: &MySqlPool, code: &str) -> sqlx::Result<Option<Located>> {
 
 /// `GET institutes/info/{org_code}/`.
 pub async fn info(State(st): State<OrgsState>, user: AuthUser, Path(code): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgView).await?;
     let found = find(&st.core.pool, &code).await?;
     Ok(envelope::ok(&found.iter().map(Located::info).collect::<Vec<_>>()))
 }
 
 /// `GET institutes/prefill/{org_code}/`.
 pub async fn prefill(State(st): State<OrgsState>, user: AuthUser, Path(code): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgView).await?;
     let found = find(&st.core.pool, &code).await?.ok_or_else(|| ApiError::bad(UNKNOWN_CODE))?;
     Ok(envelope::ok(&found.prefill()))
 }

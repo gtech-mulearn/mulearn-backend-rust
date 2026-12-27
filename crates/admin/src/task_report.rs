@@ -44,7 +44,7 @@ struct Row {
 /// `GET task-report/`: every report in id order (the table's own order,
 /// unpaged as in Django); `?status=` keeps one status, compared in SQL.
 pub async fn list(State(st): State<AdminState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskReportManage).await?;
+    st.core.permissions.require(&user, Permission::TaskReportView).await?;
     let status = query_last(raw.as_deref(), "status").filter(|s| !s.is_empty());
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT t.id, ru.full_name AS reporter, ou.full_name AS offender, t.message_id, t.reason, t.proof_link, \
@@ -127,7 +127,7 @@ pub async fn update(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskReportManage).await?;
+    st.core.permissions.require(&user, Permission::TaskReportEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     let found: Option<(String, String)> =
         sqlx::query_as("SELECT status, offender_id FROM task_report WHERE id = ? FOR UPDATE")

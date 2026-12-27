@@ -317,9 +317,9 @@
       "django": "api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])`"
     },
     {
-      "name": "organisation.manage",
+      "name": "organisation.view",
       "area": "organisation",
-      "label": "Manage organisations",
+      "label": "See organisations, affiliations and departments",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -327,6 +327,102 @@
       "per_ig_lead": false,
       "capability": null,
       "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.create",
+      "area": "organisation",
+      "label": "Create organisations, affiliations and departments",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.edit",
+      "area": "organisation",
+      "label": "Edit organisations, affiliations and departments",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.delete",
+      "area": "organisation",
+      "label": "Delete organisations, affiliations and departments",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.import",
+      "area": "organisation",
+      "label": "Import organisations",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.export",
+      "area": "organisation",
+      "label": "Export organisations",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.verify",
+      "area": "organisation",
+      "label": "Review organisation requests",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.merge",
+      "area": "organisation",
+      "label": "Merge organisations",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.transfer",
+      "area": "organisation",
+      "label": "Transfer one organisation into another",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Manage Organization",
+      "django": "api/dashboard/organisation/organisation_views.py `TransferAPI` `@capability_required(MANAGE_ORGANIZATION)`"
     },
     {
       "name": "event.create",
@@ -726,9 +822,22 @@
       "django": "api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)`"
     },
     {
-      "name": "task_report.manage",
+      "name": "task_report.view",
       "area": "task_report",
-      "label": "Manage task reports",
+      "label": "See task reports",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"
+    },
+    {
+      "name": "task_report.edit",
+      "area": "task_report",
+      "label": "Set task report statuses",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -900,6 +1009,20 @@
       ]
     },
     {
+      "name": "organisation.manage",
+      "label": "Organisation admin",
+      "actions": [
+        "organisation.view",
+        "organisation.create",
+        "organisation.edit",
+        "organisation.delete",
+        "organisation.import",
+        "organisation.export",
+        "organisation.verify",
+        "organisation.merge"
+      ]
+    },
+    {
       "name": "catalog.manage",
       "label": "Catalog admin",
       "actions": [
@@ -918,6 +1041,14 @@
         "career_lab.delete",
         "career_lab.import",
         "career_lab.export"
+      ]
+    },
+    {
+      "name": "task_report.manage",
+      "label": "Task report admin",
+      "actions": [
+        "task_report.view",
+        "task_report.edit"
       ]
     },
     {

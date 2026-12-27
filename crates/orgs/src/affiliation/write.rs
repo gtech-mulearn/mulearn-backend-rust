@@ -92,7 +92,7 @@ pub async fn create(
     headers: &HeaderMap,
     bytes: &[u8],
 ) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::OrgManage).await?;
+    st.core.permissions.require(user, Permission::OrgCreate).await?;
     let body = Body::parse(headers, bytes)?;
     let mut tx = st.core.pool.begin().await?;
     lock_all(&mut tx).await?;
@@ -124,7 +124,7 @@ pub async fn edit(
     headers: &HeaderMap,
     bytes: &[u8],
 ) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::OrgManage).await?;
+    st.core.permissions.require(user, Permission::OrgEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     lock_all(&mut tx).await?;
     let row: Option<(String, String)> = sqlx::query_as("SELECT id, title FROM org_affiliation WHERE id = ?")
@@ -151,7 +151,7 @@ pub async fn edit(
 
 /// A delete, the same on both route sets.
 pub async fn remove(st: &OrgsState, user: &AuthUser, affiliation_id: &str) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::OrgManage).await?;
+    st.core.permissions.require(user, Permission::OrgDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     // The row lock makes a new organisation of this affiliation wait for the delete.
     let row: Option<(String, String)> = sqlx::query_as("SELECT id, title FROM org_affiliation WHERE id = ? FOR UPDATE")

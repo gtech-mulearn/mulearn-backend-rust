@@ -149,7 +149,7 @@ pub async fn show(
     Path(id): Path<String>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgMerge).await?;
     let mut conn = st.core.pool.acquire().await?;
     let dest = run::by_id(&mut conn, &id).await?.ok_or_else(|| ApiError::bad(NO_DEST))?;
     let sent = query_last(raw.as_deref(), "source_org").map(Value::String);
@@ -167,7 +167,7 @@ pub async fn apply(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgMerge).await?;
     let mut tx = st.core.pool.begin().await?;
     let dest = run::by_id(&mut tx, &id).await?.ok_or_else(|| ApiError::bad(NO_DEST))?;
     let body = Body::parse_object(&headers, &bytes)?;

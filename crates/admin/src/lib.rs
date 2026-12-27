@@ -13,8 +13,8 @@
 //! | `error-log/patch/{error_id}/` (also without the slash) | PATCH | `error_log.manage` | [`error_log`] |
 //! | `error-log/{log_name}/`, `view/{log_name}/` | GET | `error_log.manage` | [`error_log::files`] |
 //! | `error-log/clear/{log_name}/` | POST | `error_log.clear` | [`error_log::files`] |
-//! | `task-report/` | GET | `task_report.manage` | [`task_report`] (`TaskReportInfoView`) |
-//! | `task-report/{report_id}/` | PUT | `task_report.manage` | [`task_report`] |
+//! | `task-report/` | GET | `task_report.view` | [`task_report`] (`TaskReportInfoView`) |
+//! | `task-report/{report_id}/` | PUT | `task_report.edit` | [`task_report`] |
 //! | `discord-moderator/tasklist/`, `pendingcounts/`, `leaderboard/` | GET | `discord.moderate` | [`discord`] |
 //!
 //! Method and path pairs Django always answered 500 on (a handler called

@@ -126,6 +126,9 @@ const PARTNERS: Grant = Grant::to(
     "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032",
 )
 .and_ig_leads();
+/// Every `organisation.*` action but the transfer.
+const ORGANISATIONS: Grant =
+    Grant::to(ADMINS, "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`");
 /// Every `catalog.*` action.
 const CATALOG: Grant = Grant::to(ADMINS, "api/dashboard/skill, category and channels `@role_required([ADMIN])`");
 const STAFF_TASKS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
@@ -312,11 +315,24 @@ const PART_1: &[Rule] = &[
         Grant::to(ADMINS, "api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])`"),
     )
     .sensitive(),
+    Rule::new(P::OrgView, "organisation.view", "See organisations, affiliations and departments", ORGANISATIONS),
+    Rule::new(P::OrgCreate, "organisation.create", "Create organisations, affiliations and departments", ORGANISATIONS),
+    Rule::new(P::OrgEdit, "organisation.edit", "Edit organisations, affiliations and departments", ORGANISATIONS),
+    Rule::new(P::OrgDelete, "organisation.delete", "Delete organisations, affiliations and departments", ORGANISATIONS),
+    Rule::new(P::OrgImport, "organisation.import", "Import organisations", ORGANISATIONS),
+    Rule::new(P::OrgExport, "organisation.export", "Export organisations", ORGANISATIONS),
+    Rule::new(P::OrgVerify, "organisation.verify", "Review organisation requests", ORGANISATIONS),
+    Rule::new(P::OrgMerge, "organisation.merge", "Merge organisations", ORGANISATIONS),
     Rule::new(
-        P::OrgManage,
-        "organisation.manage",
-        "Manage organisations",
-        Grant::to(ADMINS, "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"),
+        P::OrgTransfer,
+        "organisation.transfer",
+        "Transfer one organisation into another",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/organisation/organisation_views.py `TransferAPI` \
+            `@capability_required(MANAGE_ORGANIZATION)`",
+        )
+        .or_capability(capability::kind::MANAGE_ORGANIZATION),
     ),
     Rule::new(
         P::EventCreate,

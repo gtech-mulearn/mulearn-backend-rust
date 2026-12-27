@@ -28,17 +28,18 @@ pub struct ResourceRule {
     pub code: &'static str,
 }
 
-/// A preset in the editor: every action of one area that was split from a
-/// single permission. A bundle keeps the old permission's name, so people who
-/// knew `voucher.manage` find it, but code never checks a bundle: handlers
-/// ask for one action each.
+/// A preset in the editor: the actions of one area that share a default
+/// grant, as split from one permission (`organisation.transfer`, granted
+/// more widely, stays out of `organisation.manage`). A bundle keeps the old
+/// permission's name, so people who knew `voucher.manage` find it, but code
+/// never checks a bundle: handlers ask for one action each.
 #[derive(Debug, Clone, Copy)]
 pub struct Bundle {
     /// The old permission's name: `area.manage`.
     pub name: &'static str,
     /// What the editor shows.
     pub label: &'static str,
-    /// Every action of the area, in table order.
+    /// The area's actions that share one grant, in table order.
     pub actions: &'static [Permission],
 }
 
@@ -64,6 +65,20 @@ pub const BUNDLES: &[Bundle] = &[
         ],
     },
     Bundle {
+        name: "organisation.manage",
+        label: "Organisation admin",
+        actions: &[
+            Permission::OrgView,
+            Permission::OrgCreate,
+            Permission::OrgEdit,
+            Permission::OrgDelete,
+            Permission::OrgImport,
+            Permission::OrgExport,
+            Permission::OrgVerify,
+            Permission::OrgMerge,
+        ],
+    },
+    Bundle {
         name: "catalog.manage",
         label: "Catalog admin",
         actions: &[Permission::CatalogCreate, Permission::CatalogEdit, Permission::CatalogDelete],
@@ -79,6 +94,11 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::CareerLabImport,
             Permission::CareerLabExport,
         ],
+    },
+    Bundle {
+        name: "task_report.manage",
+        label: "Task report admin",
+        actions: &[Permission::TaskReportView, Permission::TaskReportEdit],
     },
     Bundle {
         name: "voucher.manage",

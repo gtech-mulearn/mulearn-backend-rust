@@ -13,10 +13,9 @@ use axum::response::Response;
 use bytes::Bytes;
 use platform::audit::Action;
 use platform::auth::AuthUser;
-use platform::capability::kind;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::Body;
-use platform::permission::{Access, PERMISSION_REQUIRED_MESSAGE, Permission};
+use platform::permission::Permission;
 use platform::py::to_str;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -73,20 +72,6 @@ fn locked(pair: (Option<Stored>, Option<Stored>)) -> ApiResult<(Stored, Stored)>
     }
 }
 
-/// Django's `capability_required("Manage Organization")`: verified Admins,
-/// and the capability's holders (by role or by user).
-async fn allowed(st: &OrgsState, user: &AuthUser) -> ApiResult<()> {
-    let permissions = &st.core.permissions;
-    if matches!(permissions.access(user, Permission::OrgManage).await?, Access::Everywhere) {
-        return Ok(());
-    }
-    let roles = permissions.roles(user.id()).await?;
-    if permissions.capabilities().grants(kind::MANAGE_ORGANIZATION).await?.holds(user.id(), &roles) {
-        return Ok(());
-    }
-    Err(ApiError::Forbidden(PERMISSION_REQUIRED_MESSAGE.to_owned()))
-}
-
 /// `POST transfer/` with `from_id` and `to_id`.
 pub async fn transfer(
     State(st): State<OrgsState>,
@@ -94,7 +79,9 @@ pub async fn transfer(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    allowed(&st, &user).await?;
+    // Django's `capability_required("Manage Organization")`: verified Admins,
+    // and the capability's holders (by role or by user).
+    st.core.permissions.require(&user, Permission::OrgTransfer).await?;
     let body = Body::parse_object(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let source = named(&mut tx, body.get("from_id"), NO_FROM).await?;

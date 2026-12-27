@@ -223,7 +223,7 @@ pub fn file_name(kind: OrgType) -> String {
 
 /// `GET institutes/{org_type}/csv/`.
 pub async fn csv(State(st): State<OrgsState>, user: AuthUser, Path(org_type): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgExport).await?;
     let kind = OrgType::parse(&org_type).ok_or_else(|| ApiError::bad(BAD_TYPE))?;
     let mut w = Where::default();
     w.and("o.org_type = ?", [Arg::Str(kind.as_str().to_owned())]);

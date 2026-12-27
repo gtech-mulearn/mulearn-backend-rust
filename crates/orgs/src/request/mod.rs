@@ -100,7 +100,7 @@ pub fn filter(raw: Option<&str>) -> Where {
 
 /// `GET verify/list/`.
 pub async fn list(State(st): State<OrgsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgVerify).await?;
     let raw = raw.as_deref();
     let w = filter(raw);
     let page = PENDING.fetch::<Pending>(&st.core.pool, raw, &w.sql(), w.args()).await?;

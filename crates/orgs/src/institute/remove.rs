@@ -68,7 +68,7 @@ pub const OWN: [(&str, &str); 1] = [("college", "org_id")];
 
 /// `DELETE institutes/delete/{org_code}/`.
 pub async fn delete(State(st): State<OrgsState>, user: AuthUser, Path(code): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     let org = write::lock(&mut tx, &code).await?.ok_or_else(|| ApiError::bad(unknown(&code)))?;
     let counts = in_use::count(&mut tx, &USES, &org.id).await?;

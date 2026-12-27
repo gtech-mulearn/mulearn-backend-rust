@@ -109,7 +109,7 @@ pub async fn import(
     user: AuthUser,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgImport).await?;
     let file = upload(form).await?;
     let read = tokio::task::spawn_blocking(move || sheet::rows(&file)).await.map_err(ApiError::internal)?;
     let rows = read.map_err(|e| ApiError::bad(e.message()))?;

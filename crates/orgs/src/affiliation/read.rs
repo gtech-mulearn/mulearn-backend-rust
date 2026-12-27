@@ -61,7 +61,7 @@ pub const OPTIONS: List = List {
 
 /// `GET dashboard/affiliation/`.
 pub async fn list(State(st): State<OrgsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgView).await?;
     let raw = raw.as_deref();
     let mut w = Where::default();
     w.search(&["a.title"], PageQuery::parse(raw).search.as_deref());
@@ -91,7 +91,7 @@ pub async fn list(State(st): State<OrgsState>, user: AuthUser, RawQuery(raw): Ra
 
 /// `GET .../institutes/org/affiliation/show/` and `create/`.
 pub async fn options(State(st): State<OrgsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgView).await?;
     let raw = raw.as_deref();
     let mut w = Where::default();
     w.search(&["a.id", "a.title"], PageQuery::parse(raw).search.as_deref());
@@ -102,7 +102,7 @@ pub async fn options(State(st): State<OrgsState>, user: AuthUser, RawQuery(raw):
 
 /// `GET dashboard/organisation/affiliation/list/`.
 pub async fn names(State(st): State<OrgsState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgView).await?;
     let rows: Vec<(String, String)> =
         sqlx::query_as("SELECT id, title FROM org_affiliation ORDER BY title, id").fetch_all(&st.core.pool).await?;
     let data: Vec<Value> = rows.into_iter().map(|(id, title)| json!({"id": id, "title": title})).collect();

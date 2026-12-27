@@ -195,7 +195,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let input = input::read(&mut tx, &body, "").await?.map_err(Errors::into_general_error)?;
@@ -255,7 +255,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     let old = lock(&mut tx, &code).await?.ok_or_else(|| ApiError::bad(UNKNOWN_CODE))?;
     // Django found the row before it read the body.

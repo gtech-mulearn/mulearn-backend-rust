@@ -5,26 +5,26 @@ The organisations module owns organisations (colleges, companies, communities an
 | Part | Routes (under `dashboard/organisation/` unless named) | Access | Status |
 |---|---|---|---|
 | Public lists | `institutes/{org_type}/`, `institutes/{org_type}/{district_id}/` (GET) | anyone, 600 a minute per client | served |
-| CSV | `institutes/{org_type}/csv/` (GET) | Admins (`organisation.manage`) | served |
-| One organisation | `institutes/info/{org_code}/`, `institutes/prefill/{org_code}/` (GET) | Admins (`organisation.manage`) | served |
-| Create, edit | `institutes/create/` (POST), `institutes/edit/{org_code}/` (PUT) | Admins (`organisation.manage`) | served |
-| Delete | `institutes/delete/{org_code}/` (DELETE) | Admins (`organisation.manage`) | served |
-| Edit and delete aliases | `institutes/edit/{org_code}/` (DELETE), `institutes/delete/{org_code}/` (PUT) | Admins (`organisation.manage`) | served, as their twins |
-| Departments | `departments/` (GET), `departments/create/` (POST), `departments/edit/{department_id}/` (PUT), `departments/delete/{department_id}/` (DELETE) | Admins (`organisation.manage`) | served |
-| Department aliases | `departments/` (POST), `departments/create/` (GET), `departments/edit/{id}/` (DELETE), `departments/delete/{id}/` (PUT) | Admins (`organisation.manage`) | served, as their twins |
-| Merge | `merge_organizations/{organisation_id}/` (GET preview, PATCH) | Admins (`organisation.manage`) | served |
-| Transfer | `transfer/` (POST) | Admins, holders of the Manage Organization capability | served |
-| Import | `import/` (POST, multipart `organisation_list`) | Admins (`organisation.manage`) | served |
-| Import template | `base-template/` (GET) | Admins (`organisation.manage`) | served |
+| CSV | `institutes/{org_type}/csv/` (GET) | Admins (`organisation.export`) | served |
+| One organisation | `institutes/info/{org_code}/`, `institutes/prefill/{org_code}/` (GET) | Admins (`organisation.view`) | served |
+| Create, edit | `institutes/create/` (POST), `institutes/edit/{org_code}/` (PUT) | Admins (`organisation.create`, `organisation.edit`) | served |
+| Delete | `institutes/delete/{org_code}/` (DELETE) | Admins (`organisation.delete`) | served |
+| Edit and delete aliases | `institutes/edit/{org_code}/` (DELETE), `institutes/delete/{org_code}/` (PUT) | Admins (`organisation.delete`, `organisation.edit`) | served, as their twins |
+| Departments | `departments/` (GET), `departments/create/` (POST), `departments/edit/{department_id}/` (PUT), `departments/delete/{department_id}/` (DELETE) | Admins (`organisation.view`, `.create`, `.edit`, `.delete`) | served |
+| Department aliases | `departments/` (POST), `departments/create/` (GET), `departments/edit/{id}/` (DELETE), `departments/delete/{id}/` (PUT) | Admins (`organisation.create`, `.view`, `.delete`, `.edit`) | served, as their twins |
+| Merge | `merge_organizations/{organisation_id}/` (GET preview, PATCH) | Admins (`organisation.merge`) | served |
+| Transfer | `transfer/` (POST) | Admins, holders of the Manage Organization capability (`organisation.transfer`) | served |
+| Import | `import/` (POST, multipart `organisation_list`) | Admins (`organisation.import`) | served |
+| Import template | `base-template/` (GET) | Admins (`organisation.import`) | served |
 | Partner list | `protected/organisation/institutes/{organisation_type}/{district_name}/` (GET) | the `protectionKey` header, `ORG_PARTNER_API_KEY` | served |
 | Public district list | `protected/organisation/get-institutes/{district_name}/` (GET) | anyone, 600 a minute per client | served |
 | Karma | `karma-type/create/`, `karma-log/create/` | | 405: Django always failed on them (W3-ORG-2) |
-| Requests | `verify/list/` (GET), `verify/{uorg_id}/` (POST) | Admins (`organisation.manage`) | served |
-| Affiliation admin list, create | `dashboard/affiliation/` (GET, POST) | Admins (`organisation.manage`) | served |
-| Affiliation edit, delete | `dashboard/affiliation/{affiliation_id}/` (PUT, DELETE) | Admins (`organisation.manage`) | served |
-| Affiliation options, create | `institutes/org/affiliation/show/`, `create/` (GET, POST) | Admins (`organisation.manage`) | served |
-| Affiliation edit, delete | `institutes/org/affiliation/edit/{id}/`, `delete/{id}/` (PUT, DELETE) | Admins (`organisation.manage`) | served |
-| Affiliation names | `affiliation/list/` (GET) | Admins (`organisation.manage`) | served |
+| Requests | `verify/list/` (GET), `verify/{uorg_id}/` (POST) | Admins (`organisation.verify`) | served |
+| Affiliation admin list, create | `dashboard/affiliation/` (GET, POST) | Admins (`organisation.view`, `organisation.create`) | served |
+| Affiliation edit, delete | `dashboard/affiliation/{affiliation_id}/` (PUT, DELETE) | Admins (`organisation.edit`, `organisation.delete`) | served |
+| Affiliation options, create | `institutes/org/affiliation/show/`, `create/` (GET, POST) | Admins (`organisation.view`, `organisation.create`) | served |
+| Affiliation edit, delete | `institutes/org/affiliation/edit/{id}/`, `delete/{id}/` (PUT, DELETE) | Admins (`organisation.edit`, `organisation.delete`) | served |
+| Affiliation names | `affiliation/list/` (GET) | Admins (`organisation.view`) | served |
 
 ## Not served
 

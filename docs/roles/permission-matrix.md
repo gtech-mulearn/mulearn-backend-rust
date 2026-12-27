@@ -294,28 +294,28 @@ The other `register/` routes (signup, its lists and the onboarding steps, wave 2
 | POST, DELETE | `dashboard/roles/user-role/` | `role.manage` | No; never the caller's own roles; Intern, Intern Lead, Mentor and Company go through their modules (wave 4) |
 | POST | `dashboard/roles/bulk-assign-excel/` | `role.manage` | No; `Admins` and Company rows are refused (wave 4) |
 | GET | `dashboard/roles/base-template/` | `role.manage` | No (wave 4) |
-| GET, POST | `dashboard/affiliation/` | `organisation.manage` | No |
-| PUT, DELETE | `dashboard/affiliation/{affiliation_id}/` | `organisation.manage` | No |
-| GET, POST | `dashboard/organisation/institutes/org/affiliation/show/`, `create/` | `organisation.manage` | No |
-| PUT, DELETE | `dashboard/organisation/institutes/org/affiliation/edit/{id}/`, `delete/{id}/` | `organisation.manage` | No |
-| GET | `dashboard/organisation/affiliation/list/` | `organisation.manage` | No |
+| GET, POST | `dashboard/affiliation/` | `organisation.view`, `organisation.create` | No |
+| PUT, DELETE | `dashboard/affiliation/{affiliation_id}/` | `organisation.edit`, `organisation.delete` | No |
+| GET, POST | `dashboard/organisation/institutes/org/affiliation/show/`, `create/` | `organisation.view`, `organisation.create` | No |
+| PUT, DELETE | `dashboard/organisation/institutes/org/affiliation/edit/{id}/`, `delete/{id}/` | `organisation.edit`, `organisation.delete` | No |
+| GET | `dashboard/organisation/affiliation/list/` | `organisation.view` | No |
 | GET | `dashboard/organisation/institutes/{org_type}/`, `{org_type}/{district_id}/` | public, 600 a minute per client | No |
-| GET | `dashboard/organisation/institutes/{org_type}/csv/`, `info/{org_code}/`, `prefill/{org_code}/` | `organisation.manage` | No |
-| POST | `dashboard/organisation/institutes/create/` | `organisation.manage` | No |
-| PUT | `dashboard/organisation/institutes/edit/{org_code}/` | `organisation.manage` | No |
-| DELETE | `dashboard/organisation/institutes/delete/{org_code}/` | `organisation.manage` | No; refused while anything uses the organisation |
-| GET | `dashboard/organisation/departments/` | `organisation.manage` | No |
-| POST | `dashboard/organisation/departments/create/` | `organisation.manage` | No |
-| PUT | `dashboard/organisation/departments/edit/{department_id}/` | `organisation.manage` | No |
-| DELETE | `dashboard/organisation/departments/delete/{department_id}/` | `organisation.manage` | No; refused while anything names the department |
-| GET | `dashboard/organisation/verify/list/` | `organisation.manage` | No |
-| POST | `dashboard/organisation/verify/{uorg_id}/` | `organisation.manage` | No; a College approval grants the requester the Student role |
-| DELETE, PUT | `dashboard/organisation/institutes/edit/{org_code}/`, `delete/{org_code}/` (the second path of each) | `organisation.manage` | No; as their twins |
-| POST, GET, DELETE, PUT | `dashboard/organisation/departments/`, `create/`, `edit/{id}/`, `delete/{id}/` (the second path of each) | `organisation.manage` | No; as their twins |
-| GET, PATCH | `dashboard/organisation/merge_organizations/{organisation_id}/` | `organisation.manage` | No |
-| POST | `dashboard/organisation/transfer/` | `organisation.manage`, or the Manage Organization capability (checked in the handler) | No |
-| POST | `dashboard/organisation/import/` | `organisation.manage` | No |
-| GET | `dashboard/organisation/base-template/` | `organisation.manage` | No |
+| GET | `dashboard/organisation/institutes/{org_type}/csv/`, `info/{org_code}/`, `prefill/{org_code}/` | `organisation.export` (`csv/`), `organisation.view` | No |
+| POST | `dashboard/organisation/institutes/create/` | `organisation.create` | No |
+| PUT | `dashboard/organisation/institutes/edit/{org_code}/` | `organisation.edit` | No |
+| DELETE | `dashboard/organisation/institutes/delete/{org_code}/` | `organisation.delete` | No; refused while anything uses the organisation |
+| GET | `dashboard/organisation/departments/` | `organisation.view` | No |
+| POST | `dashboard/organisation/departments/create/` | `organisation.create` | No |
+| PUT | `dashboard/organisation/departments/edit/{department_id}/` | `organisation.edit` | No |
+| DELETE | `dashboard/organisation/departments/delete/{department_id}/` | `organisation.delete` | No; refused while anything names the department |
+| GET | `dashboard/organisation/verify/list/` | `organisation.verify` | No |
+| POST | `dashboard/organisation/verify/{uorg_id}/` | `organisation.verify` | No; a College approval grants the requester the Student role |
+| DELETE, PUT | `dashboard/organisation/institutes/edit/{org_code}/`, `delete/{org_code}/` (the second path of each) | `organisation.delete`, `organisation.edit` | No; as their twins |
+| POST, GET, DELETE, PUT | `dashboard/organisation/departments/`, `create/`, `edit/{id}/`, `delete/{id}/` (the second path of each) | `organisation.create`, `organisation.view`, `organisation.delete`, `organisation.edit` | No; as their twins |
+| GET, PATCH | `dashboard/organisation/merge_organizations/{organisation_id}/` | `organisation.merge` | No |
+| POST | `dashboard/organisation/transfer/` | `organisation.transfer`: Admins, or the Manage Organization capability | No |
+| POST | `dashboard/organisation/import/` | `organisation.import` | No |
+| GET | `dashboard/organisation/base-template/` | `organisation.import` | No |
 | GET | `protected/organisation/institutes/{organisation_type}/{district_name}/` | the `ORG_PARTNER_API_KEY` header key | No |
 | GET | `protected/organisation/get-institutes/{district_name}/` | public, 600 a minute per client | No |
 
@@ -367,8 +367,8 @@ A refusal for a missing role is 403 with Django's text (owner default B-Q9; Djan
 | GET | `dashboard/error-log/`, `tab/`, `graph/`, `{log_name}/`, `view/{log_name}/` | `error_log.manage` | No |
 | PATCH | `dashboard/error-log/patch/{error_id}/` (also without the slash) | `error_log.manage` | No |
 | POST | `dashboard/error-log/clear/{log_name}/` | `error_log.clear` (Django: Admins, Fellow or Tech Team, owner default A-Q2) | No |
-| GET | `dashboard/task-report/` | `task_report.manage` | No |
-| PUT | `dashboard/task-report/{report_id}/` | `task_report.manage` | No |
+| GET | `dashboard/task-report/` | `task_report.view` | No |
+| PUT | `dashboard/task-report/{report_id}/` | `task_report.edit` | No |
 | GET | `dashboard/discord-moderator/tasklist/`, `pendingcounts/`, `leaderboard/` | `discord.moderate` | No |
 
 Rows naming two paths or two methods are two operations each. The method and path pairs Django routed that always failed answer 405 (W5-DYN-3, W5-ERR-5, W5-TRP-1, W5-TRP-3).
@@ -430,7 +430,15 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `campus.manage` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/campus `@role_required([CAMPUS_LEAD, LEAD_ENABLER])`; own verified college; the lead transfers are the Campus Lead's |
 | `enabler.workspace` | Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])` |
 | `role.manage` | Admins (everywhere) | api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])` |
-| `organisation.manage` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.view` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.create` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.edit` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.delete` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.import` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.export` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.verify` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.merge` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
+| `organisation.transfer` | Admins (everywhere), holders of the `Manage Organization` capability (everywhere) | api/dashboard/organisation/organisation_views.py `TransferAPI` `@capability_required(MANAGE_ORGANIZATION)` |
 | `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler |
 | `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
 | `catalog.create` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
@@ -462,7 +470,8 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `error_log.manage` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
 | `error_log.clear` | Admins (everywhere) | api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only) |
 | `discord.moderate` | Admins (everywhere), holders of the `Discord Moderation` capability (everywhere) | api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)` |
-| `task_report.manage` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
+| `task_report.view` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
+| `task_report.edit` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
 | `voucher.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
 | `voucher.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
 | `voucher.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |

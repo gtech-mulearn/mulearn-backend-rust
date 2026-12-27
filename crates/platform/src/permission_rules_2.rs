@@ -9,6 +9,9 @@ use crate::permission::{Permission as P, role};
 const ADMINS: &[&str] = &[role::ADMINS];
 const STAFF_TOOLS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 
+/// Every `task_report.*` action.
+const TASK_REPORTS: Grant =
+    Grant::to(&[role::ADMINS, role::FELLOW], "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`");
 /// Every `career_lab.*` action.
 const CAREER_LAB: Grant = Grant::to(
     &[role::ADMINS, role::ASSOCIATE],
@@ -213,12 +216,8 @@ pub(super) const PART_2: &[Rule] = &[
         )
         .or_capability(capability::kind::DISCORD_MODERATION),
     ),
-    Rule::new(
-        P::TaskReportManage,
-        "task_report.manage",
-        "Manage task reports",
-        Grant::to(&[role::ADMINS, role::FELLOW], "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"),
-    ),
+    Rule::new(P::TaskReportView, "task_report.view", "See task reports", TASK_REPORTS),
+    Rule::new(P::TaskReportEdit, "task_report.edit", "Set task report statuses", TASK_REPORTS),
     Rule::new(P::VoucherView, "voucher.view", "See karma vouchers", VOUCHERS),
     Rule::new(P::VoucherCreate, "voucher.create", "Create karma vouchers", VOUCHERS),
     Rule::new(P::VoucherEdit, "voucher.edit", "Edit karma vouchers", VOUCHERS),

@@ -63,8 +63,25 @@ pub enum Permission {
     EnablerWorkspace,
     /// Role administration: role CRUD, the role list and export, users per role, bulk removal.
     RoleManage,
-    /// Organisation administration: organisations, affiliations, departments, organisation requests.
-    OrgManage,
+    /// See organisation details, affiliations and departments.
+    OrgView,
+    /// Create an organisation, affiliation or department.
+    OrgCreate,
+    /// Edit an organisation, affiliation or department.
+    OrgEdit,
+    /// Delete an organisation, affiliation or department.
+    OrgDelete,
+    /// Import organisations from a spreadsheet, and download its template.
+    OrgImport,
+    /// Export organisations of a type as CSV.
+    OrgExport,
+    /// List and decide the organisation requests.
+    OrgVerify,
+    /// Preview and run a merge of one organisation into another.
+    OrgMerge,
+    /// `transfer/`: merge one organisation into another, also for holders of
+    /// the Manage Organization capability.
+    OrgTransfer,
     /// Create events and manage one's own (with the event's owners and co-owners); approved mentors and `CampusIGLead` titles are added by the handler.
     EventCreate,
     /// The admin tier of the event review queue, and featuring events.
@@ -134,8 +151,10 @@ pub enum Permission {
     /// The Discord moderation pages: the karma task list, pending counts and
     /// the approvers' leaderboard.
     DiscordModerate,
-    /// Task reports: list them and set a report's status.
-    TaskReportManage,
+    /// See the task reports.
+    TaskReportView,
+    /// Set a task report's status.
+    TaskReportEdit,
     /// See the karma vouchers.
     VoucherView,
     /// Create a karma voucher.
@@ -186,7 +205,15 @@ impl Permission {
         Self::CampusManage,
         Self::EnablerWorkspace,
         Self::RoleManage,
-        Self::OrgManage,
+        Self::OrgView,
+        Self::OrgCreate,
+        Self::OrgEdit,
+        Self::OrgDelete,
+        Self::OrgImport,
+        Self::OrgExport,
+        Self::OrgVerify,
+        Self::OrgMerge,
+        Self::OrgTransfer,
         Self::EventCreate,
         Self::EventReview,
         Self::CatalogCreate,
@@ -218,7 +245,8 @@ impl Permission {
         Self::ErrorLogManage,
         Self::ErrorLogClear,
         Self::DiscordModerate,
-        Self::TaskReportManage,
+        Self::TaskReportView,
+        Self::TaskReportEdit,
         Self::VoucherView,
         Self::VoucherCreate,
         Self::VoucherEdit,

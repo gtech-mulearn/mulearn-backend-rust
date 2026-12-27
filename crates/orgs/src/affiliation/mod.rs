@@ -3,7 +3,7 @@
 //! organisation module's affiliation routes
 //! (`AffiliationGetPostUpdateDeleteAPI`, `AffiliationListAPI`). One
 //! implementation serves both route sets; [`Set`] holds what they answer
-//! differently. Every route needs `organisation.manage` (Admins).
+//! differently. Every route needs its `organisation.*` action (Admins).
 //!
 //! - A title is trimmed and 1 to 75 characters. A title another affiliation
 //!   holds, compared folded, is refused with [`TAKEN`] (W3-ROL-17: the

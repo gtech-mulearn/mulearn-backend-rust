@@ -193,7 +193,7 @@ pub async fn decide(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgVerify).await?;
     let member: Option<String> = sqlx::query_scalar("SELECT created_by FROM unverified_organization WHERE id = ?")
         .bind(&uorg_id)
         .fetch_optional(&st.core.pool)

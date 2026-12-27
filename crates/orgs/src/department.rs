@@ -105,7 +105,7 @@ pub fn router() -> Router<OrgsState> {
 
 /// `GET departments/`.
 pub async fn list(State(st): State<OrgsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgView).await?;
     let raw = raw.as_deref();
     let mut w = Where::default();
     w.search(&["d.title"], PageQuery::parse(raw).search.as_deref());
@@ -156,7 +156,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgCreate).await?;
     let title = title(&Body::parse(&headers, &bytes)?)?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = now_micros();
@@ -186,7 +186,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     let (id, old) = lock(&mut tx, &department_id).await?;
     // Django found the row before it read the body.
@@ -212,7 +212,7 @@ pub async fn remove(
     user: AuthUser,
     Path(department_id): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     // The row lock makes a new membership naming it wait for the delete.
     let (id, title) = lock(&mut tx, &department_id).await?;

@@ -55,7 +55,7 @@ pub fn sheets<'a>(affiliations: &[String], districts: &[String]) -> [Sheet<'a>; 
 
 /// `GET base-template/`.
 pub async fn base_template(State(st): State<OrgsState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::OrgManage).await?;
+    st.core.permissions.require(&user, Permission::OrgImport).await?;
     let mut conn = st.core.pool.acquire().await?;
     let affiliations: Vec<(String,)> =
         sqlx::query_as("SELECT title FROM org_affiliation ORDER BY id").fetch_all(&mut *conn).await?;
