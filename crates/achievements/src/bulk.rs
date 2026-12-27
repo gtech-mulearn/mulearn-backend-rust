@@ -204,7 +204,7 @@ pub async fn bulk_issue(
     user: AuthUser,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementIssue).await?;
     let Some(file) = uploaded_file(form, "excel_file").await else {
         return Err(ApiError::bad("No file uploaded"));
     };
@@ -303,7 +303,7 @@ pub async fn bulk_issue(
 
 /// `GET achievement/bulk-issue/template/`.
 pub async fn template(State(st): State<AchievementsState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementIssue).await?;
     Ok((
         [
             (header::CONTENT_TYPE, XLSX),

@@ -5,19 +5,19 @@ The achievements module owns the achievement catalog, the rules that make a lear
 | Part | Routes (`dashboard/achievement/…`) | Access | Status |
 |---|---|---|---|
 | Catalog | `list/` (GET) | login | served |
-| Catalog writes | `create/` (POST), `update/{id}/` (PUT), `delete/{id}/` (DELETE) | `achievement.manage` | served |
+| Catalog writes | `create/` (POST), `update/{id}/` (PUT), `delete/{id}/` (DELETE) | `achievement.create`, `.edit`, `.delete` | served |
 | Standing | `eligible/`, `progress/` (GET) | login | served |
 | Claim | `claim/{id}/` (POST) | login | served |
-| Simulate, debug | `simulate/{muid}/`, `debug/{muid}/{id}/` (GET) | `achievement.manage` | served |
-| Rules | `rules/` (GET), `rules/create/` (POST), `rules/{id}/` (GET, PATCH), `rules/{id}/activate/`, `deactivate/` (POST) | `achievement.manage` | served |
-| Issuing by hand | `manual-issue/`, `revoke/` (POST) | `achievement.manage` | served |
-| Logs | `audit/{muid}/`, `issued-log/` (GET) | `achievement.manage` | served |
-| Bulk issue | `bulk-issue/` (POST), `bulk-issue/template/` (GET) | `achievement.manage` | served |
+| Simulate, debug | `simulate/{muid}/`, `debug/{muid}/{id}/` (GET) | `achievement.view` | served |
+| Rules | `rules/` (GET), `rules/create/` (POST), `rules/{id}/` (GET, PATCH), `rules/{id}/activate/`, `deactivate/` (POST) | `achievement.view` (GET), `.create`, `.edit` | served |
+| Issuing by hand | `manual-issue/`, `revoke/` (POST) | `achievement.issue`, `achievement.revoke` | served |
+| Logs | `audit/{muid}/`, `issued-log/` (GET) | `achievement.view` | served |
+| Bulk issue | `bulk-issue/` (POST), `bulk-issue/template/` (GET) | `achievement.issue` | served |
 | Public list | `list/user/{muid}/` (GET) | anyone | served |
 | Credential link | `issue-vc/` (POST) | login: the holder | served |
 | Bulk claim | `bulk-claim/` (POST) | the backend key (`Api-Key`) | served (wave 4d, `bulk_claim.rs`) |
 
-`achievement.manage` is verified Admins and holders of the "Achievement Management" capability (a `dynamic_user` row, or a verified role with a `dynamic_role` row), as Django's `capability_required(ACHIEVEMENT_MANAGEMENT)`.
+Every `achievement.*` action (`view`, `create`, `edit`, `delete`, `issue`, `revoke`; the editor's `achievement.manage` bundle) is verified Admins and holders of the "Achievement Management" capability (a `dynamic_user` row, or a verified role with a `dynamic_role` row), as Django's `capability_required(ACHIEVEMENT_MANAGEMENT)`.
 
 ## Behaviour
 
@@ -28,7 +28,7 @@ The achievements module owns the achievement catalog, the rules that make a lear
 - **Manual issue** issues a plain achievement (source `admin_manual`) and grants one with a VC, so its holder claims it (Q10). **Revoke** takes the holding, marking any grant revoked, or else a pending grant. Neither acts on the caller's own achievements (403, Q13). Both lock the target user's row.
 - **Bulk issue** reads the first sheet of an `.xlsx` (`muid` and `achievement_id` headers in row 1, rows with both cells set), at most 2000 rows. The sheet is read one cell at a time, at most 200,000 cells, so the work a file makes stays bounded. Each row is issued or granted as manual issue does, and reported in Django's per-row shape (`{row, muid, reason}`). The users and achievements are read in set queries, the named users are locked in id order before they are read, and the holdings, audit rows and grants are written in a few multi-row statements, whatever the number of rows. The file is one transaction. The template is openpyxl's two-header workbook.
 - **Catalog writes** take JSON, form or multipart bodies. Name 75, description 300, type 36, template 100 and icon 100 characters; `tags` is a list (a form sends it as JSON text); `has_vc` reads text as Django did. An icon is a PNG, JPEG, GIF or WebP file under 5 MB (stored as `achievements/icons/{id}.png` once every field passed), or an `http(s)` link; update keeps the icon when none is sent. Update refuses keys outside the editable fields ("Unknown field."), accepts and ignores `is_active` (Q12), and reports a taken name as DRF did. A delete is refused while anyone holds the achievement; its rules, grants and audit rows go with it.
-- **`list/?user_id=`** marks the achievements a user holds when the caller may see them: their own, anyone's for `achievement.manage`, and otherwise only an active public profile's, as the public list shows them. Other users read as unknown ones (nothing marked).
+- **`list/?user_id=`** marks the achievements a user holds when the caller may see them: their own, anyone's for `achievement.view` holders, and otherwise only an active public profile's, as the public list shows them. Other users read as unknown ones (nothing marked).
 - **The public list** answers a private, suspended or unknown μID alike ("An unexpected error occurred.", as Django answered an unknown one), and leaves out `user_id`. A `vc_url` shows only when it is a link from the credential issuer.
 - **`bulk-claim/`** needs the `Api-Key` header to equal `BACKEND_API_KEY` (compared in constant time; no key configured refuses every call). A refused call is DRF's: 401 "Authentication credentials were not provided." with `WWW-Authenticate: Bearer realm="api"` without a login, 403 "You do not have permission to perform this action." with one. `date_from` and `date_to` (JSON or form) default to yesterday (UTC) and are read as Python's `datetime.fromisoformat` ("Invalid date format. Use ISO format (YYYY-MM-DD).", "Invalid date range: date_from cannot be after date_to."). It queues Django's Celery `mu_celery.achievement_tasks.bulk_check_and_issue_achievements(date_from_str, date_to_str, performed_by_id=None)` and answers "Bulk sync job scheduled successfully."; a queue that cannot take it answers "An unexpected error occurred.". A body that is neither JSON nor a URL-encoded form, multipart included, answers 415 with DRF's text (`Unsupported media type "multipart/form-data" in request.`, W2-IGA-71).
 - **`issue-vc/`** records the holder's credential link once, under the holder's row lock. The link must be `https://` on the host of `QSEVERSE_BASE_URL` and at most 100 characters; with no issuer configured, no link is accepted.
@@ -58,7 +58,7 @@ The achievements module owns the achievement catalog, the rules that make a lear
 | W2-IGA-48 | A private profile's achievements read as an unknown user's; `user_id` is gone (Q14). |
 | W2-IGA-65 | Bulk issue reads the sheet one cell at a time and refuses one of more than 200,000 cells ("A file may hold at most 200000 cells"). |
 | W2-IGA-66 | Bulk issue locks the named users in id order and writes its rows in multi-row statements. |
-| W2-IGA-67 | `list/?user_id=` marks another user's holdings only for `achievement.manage` or on an active public profile. Django marked anyone's. |
+| W2-IGA-67 | `list/?user_id=` marks another user's holdings only for `achievement.view` or on an active public profile. Django marked anyone's. |
 | W2-IGA-68 | `issue-vc/` locks the holder's row first (ADR 0017); a suspended holder gets "User not found". |
 | W2-IGA-69 | `bulk-claim/` queues each bound's date part. Django queued the text as sent, so a bound with a time passed the check and then failed in the job, which reads plain dates. |
 | W2-IGA-71 | `bulk-claim/` reads JSON and URL-encoded forms only; any other body type, multipart included, answers 415 with DRF's "Unsupported media type" text. Django read multipart too, and answered "An unexpected error occurred." to other types. No caller sends either: the scheduler service sends its jobs' payloads as JSON, and the dashboard only names the path. |

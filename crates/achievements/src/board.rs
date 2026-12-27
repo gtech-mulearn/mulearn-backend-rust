@@ -125,7 +125,7 @@ pub async fn simulate(
     user: AuthUser,
     Path(muid): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let target = user_of(&mut *st.core.pool.acquire().await?, &muid).await?;
     listed(&st, &target, false).await
 }
@@ -137,7 +137,7 @@ pub async fn debug(
     user: AuthUser,
     Path((muid, achievement)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let mut conn = st.core.pool.acquire().await?;
     let target = user_of(&mut conn, &muid).await?;
     let Some(rule) = rule_of(&mut conn, &achievement).await? else {

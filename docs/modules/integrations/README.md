@@ -16,9 +16,9 @@ Every path is under `/api/v1/integrations/`. 11 operations. Every other method o
 | GET | `kkem/users/{muid}/` | the partner key | `KKEMIndividualKarmaAPI` | one item of the list |
 | GET | `kkem/hackathon-stats/` | the partner key | `HackathonStatsAPI` | Django's static three rows |
 | POST | `qseverse/issue-vc/` | login | `IssueVerifiableCredentialView` | QSeverse's answer as it is |
-| GET | `qseverse/connected-users/` | `achievement.manage` | `GetAllConnectedUsersView` | QSeverse's list as it is |
+| GET | `qseverse/connected-users/` | `achievement.view` | `GetAllConnectedUsersView` | QSeverse's list as it is |
 | GET | `qseverse/connected-users/search` (no slash) | login, own μID only | `GetConnectedUserView` | `{dids}` |
-| GET | `qseverse/qs-credentials/` | `achievement.manage` | `GetQSCredentialsView` | QSeverse's templates, kept 5 minutes |
+| GET | `qseverse/qs-credentials/` | `achievement.view` | `GetQSCredentialsView` | QSeverse's templates, kept 5 minutes |
 
 Not served (405): every method on `kkem/authorization/{token}/` and PATCH on `kkem/authorization/` (W5-KKM-8, W5-KKM-9).
 
@@ -46,7 +46,7 @@ The confirm route, PATCH `authorization/{token}/`, always fails on Django (W5-KK
 
 ## Roles
 
-- `achievement.manage` (Admins and the Achievement Management capability) for `connected-users/` and `qs-credentials/`; anyone else gets 403. See [the permission matrix](../../roles/permission-matrix.md).
+- `achievement.view` (Admins and the Achievement Management capability) for `connected-users/` and `qs-credentials/`; anyone else gets 403. See [the permission matrix](../../roles/permission-matrix.md).
 - The partner reads take KKEM's key, not a user token.
 
 ## Data
@@ -83,9 +83,9 @@ The confirm route, PATCH `authorization/{token}/`, always fails on Django (W5-KK
 | W5-KKM-21 | Mail is queued (`platform::celery`), never sent inside the request |
 | W5-KKM-22 | The list is ordered by user id and streamed in pages |
 | W5-QSV-1 | `issue-vc/` needs a login; the credential is built on the server |
-| W5-QSV-2 | `connected-users/` needs `achievement.manage` (Q6) |
+| W5-QSV-2 | `connected-users/` needs `achievement.view` (Q6) |
 | W5-QSV-3 | `connected-users/search` needs a login and the caller's own μID (Q6) |
-| W5-QSV-4 | `qs-credentials/` needs `achievement.manage` (Q6) |
+| W5-QSV-4 | `qs-credentials/` needs `achievement.view` (Q6) |
 | W5-QSV-5 | An achievement without a description issues with `""` |
 | W5-QSV-6 | The base URL is joined with exactly one `/` |
 
@@ -94,4 +94,4 @@ Also: a missing or doubled DWMS row is a 500 (logged), never a guess.
 ## Tests
 
 - `crates/integrations` unit tests, proptests and doctests: the link format against a vector built with pycryptodome (see `kkem/link_tests.rs`), refused links, KKEM's answer shapes, the mail payloads and tokens, the datetime filter, the list item, URL joining, the `issue-vc/` body checks and the DID list.
-- `crates/server/tests/api/integrations/`, against a fake KKEM and a fake QSeverse on 127.0.0.1, with test values in the DWMS row: login with and without `param` (KKEM's exact body, rollback on KKEM's refusal, taken jsids, re-links), `authorization/` (own account, unknown fields, form bodies, the token, the per-user limit), the 405 pairs, the link reads and the shared limits, the partner key, both partner reads (approved karma, order, non-numeric jsids, `from_datetime`), `issue-vc/` (the payload sent, every refusal, a partner fault), the search, the two `achievement.manage` reads and the cache, and the Wadhwani 404.
+- `crates/server/tests/api/integrations/`, against a fake KKEM and a fake QSeverse on 127.0.0.1, with test values in the DWMS row: login with and without `param` (KKEM's exact body, rollback on KKEM's refusal, taken jsids, re-links), `authorization/` (own account, unknown fields, form bodies, the token, the per-user limit), the 405 pairs, the link reads and the shared limits, the partner key, both partner reads (approved karma, order, non-numeric jsids, `from_datetime`), `issue-vc/` (the payload sent, every refusal, a partner fault), the search, the two `achievement.view` reads and the cache, and the Wadhwani 404.

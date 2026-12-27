@@ -192,9 +192,69 @@
       "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only)"
     },
     {
-      "name": "achievement.manage",
+      "name": "achievement.view",
       "area": "achievement",
-      "label": "Manage achievements",
+      "label": "See achievement rules, logs and simulations",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Achievement Management",
+      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+    },
+    {
+      "name": "achievement.create",
+      "area": "achievement",
+      "label": "Create achievements and rules",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Achievement Management",
+      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+    },
+    {
+      "name": "achievement.edit",
+      "area": "achievement",
+      "label": "Edit achievements and rules",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Achievement Management",
+      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+    },
+    {
+      "name": "achievement.delete",
+      "area": "achievement",
+      "label": "Delete achievements",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Achievement Management",
+      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+    },
+    {
+      "name": "achievement.issue",
+      "area": "achievement",
+      "label": "Issue achievements by hand",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Achievement Management",
+      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+    },
+    {
+      "name": "achievement.revoke",
+      "area": "achievement",
+      "label": "Revoke achievements",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -1006,6 +1066,18 @@
         "community_partner.create",
         "community_partner.edit",
         "community_partner.delete"
+      ]
+    },
+    {
+      "name": "achievement.manage",
+      "label": "Achievement admin",
+      "actions": [
+        "achievement.view",
+        "achievement.create",
+        "achievement.edit",
+        "achievement.delete",
+        "achievement.issue",
+        "achievement.revoke"
       ]
     },
     {

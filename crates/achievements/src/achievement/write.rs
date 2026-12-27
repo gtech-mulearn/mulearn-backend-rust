@@ -115,7 +115,7 @@ fn on_name(e: sqlx::Error, taken: impl FnOnce() -> ApiError) -> ApiError {
 
 /// `POST achievement/create/`.
 pub async fn create(State(st): State<AchievementsState>, user: AuthUser, req: Request) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementCreate).await?;
     let (body, file) = multipart::read(req, "icon").await?;
     let missing = form::missing(&body);
     if !missing.is_empty() {
@@ -171,7 +171,7 @@ pub async fn update(
     Path(id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementEdit).await?;
     let (body, file) = multipart::read(req, "icon").await?;
     let mut tx = st.core.pool.begin().await?;
     let row = locked(&mut tx, &id).await?;

@@ -5,7 +5,7 @@
   not give (`subject_info.did`) and a type outside Badge, Certificate and Recognition; `credential_info` may be left
   out. Every payload Rust sends is the one `expected` reads from the copy (the account's name and email, the
   achievement's name and description), after one search of the caller's own μID.
-- `W5-QSV-2`, `W5-QSV-4` `connected-users/` and `qs-credentials/` need `achievement.manage`: Rust's login refusal or
+- `W5-QSV-2`, `W5-QSV-4` `connected-users/` and `qs-credentials/` need `achievement.view`: Rust's login refusal or
   403 (the caller holds no role but Student or Mulearner and no capability).
   Rust keeps `qs-credentials/` five minutes (`CREDENTIALS_TTL`, the README's endpoint table): the same answer
   without a call, when Rust's last call for it was under five minutes before.
@@ -168,7 +168,7 @@ def manage_rule(route: str):
             return None
         rust = refused_login(rs) if uid is None else (rs["status"] == 403 and learner_only(ctx["args"].dj_db, uid))
         fine = rust and quiet(r_calls) and django
-        return f"{route}/ needs achievement.manage" if fine else None
+        return f"{route}/ needs achievement.view" if fine else None
     return rule
 
 

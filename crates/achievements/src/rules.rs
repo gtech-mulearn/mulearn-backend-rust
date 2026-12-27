@@ -96,7 +96,7 @@ async fn others_off(conn: &mut MySqlConnection, achievement: &str, keep: &str) -
 
 /// `GET achievement/rules/`.
 pub async fn list(State(st): State<AchievementsState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let sql = format!("{SELECT} ORDER BY r.created_at, r.id");
     let rows: Vec<RuleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(&st.core.pool).await?;
     Ok(envelope::ok(&rows.iter().map(|r| r.shown(true)).collect::<Vec<_>>()))
@@ -104,7 +104,7 @@ pub async fn list(State(st): State<AchievementsState>, user: AuthUser) -> ApiRes
 
 /// `GET achievement/rules/{rule_id}/`.
 pub async fn one(State(st): State<AchievementsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     Ok(envelope::ok(&rule(&mut *st.core.pool.acquire().await?, &id).await?.shown(true)))
 }
 
@@ -116,7 +116,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let missing: Vec<&str> =
         ["achievement_id", "rule_type", "conditions"].into_iter().filter(|k| body.get(k).is_none()).collect();
@@ -173,7 +173,7 @@ pub async fn patch(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementEdit).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut conn = st.core.pool.acquire().await?;
     let mut row = rule(&mut conn, &id).await?;
@@ -212,7 +212,7 @@ pub async fn deactivate(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementEdit).await?;
     let mut conn = st.core.pool.acquire().await?;
     let row = rule(&mut conn, &id).await?;
     sqlx::query("UPDATE achievement_rule SET is_active = 0, updated_at = ? WHERE id = ?")
@@ -230,7 +230,7 @@ pub async fn activate(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     let row = rule(&mut tx, &id).await?;
     lock_achievement(&mut tx, &row.achievement_id).await?;

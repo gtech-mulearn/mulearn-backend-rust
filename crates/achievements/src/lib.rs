@@ -5,18 +5,18 @@
 //! | Route (`dashboard/achievement/…`) | Methods | Access | Module |
 //! |---|---|---|---|
 //! | `list/` | GET | login | [`achievement`] |
-//! | `create/`, `update/{id}/`, `delete/{id}/` | POST, PUT, DELETE | `achievement.manage` | [`achievement`] |
+//! | `create/`, `update/{id}/`, `delete/{id}/` | POST, PUT, DELETE | `achievement.create`, `.edit`, `.delete` | [`achievement`] |
 //! | `eligible/`, `progress/` | GET | login | [`board`] |
-//! | `simulate/{muid}/`, `debug/{muid}/{id}/` | GET | `achievement.manage` | [`board`] |
+//! | `simulate/{muid}/`, `debug/{muid}/{id}/` | GET | `achievement.view` | [`board`] |
 //! | `claim/{id}/` | POST | login | [`claim`] |
 //! | `list/user/{muid}/` | GET | anyone; private profiles are unknown | [`holders`] |
 //! | `issue-vc/` | POST | login (the holder) | [`holders`] |
-//! | `rules/`, `rules/create/`, `rules/{id}/`, `rules/{id}/activate/`, `deactivate/` | GET, POST, PATCH | `achievement.manage` | [`rules`] |
-//! | `manual-issue/`, `revoke/`, `audit/{muid}/`, `issued-log/` | POST, GET | `achievement.manage` | [`admin`] |
-//! | `bulk-issue/`, `bulk-issue/template/` | POST, GET | `achievement.manage` | [`bulk`] |
+//! | `rules/`, `rules/create/`, `rules/{id}/`, `rules/{id}/activate/`, `deactivate/` | GET, POST, PATCH | `achievement.view`, `.create`, `.edit` | [`rules`] |
+//! | `manual-issue/`, `revoke/`, `audit/{muid}/`, `issued-log/` | POST, GET | `achievement.issue`, `.revoke`, `.view` | [`admin`] |
+//! | `bulk-issue/`, `bulk-issue/template/` | POST, GET | `achievement.issue` | [`bulk`] |
 //! | `bulk-claim/` | POST | the backend key (`Api-Key`) | [`bulk_claim`] |
 //!
-//! `achievement.manage` is verified Admins and holders of the
+//! Every `achievement.*` action is verified Admins and holders of the
 //! "Achievement Management" capability, as Django's
 //! `capability_required(ACHIEVEMENT_MANAGEMENT)`.
 #![forbid(unsafe_code)]

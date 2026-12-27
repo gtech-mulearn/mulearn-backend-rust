@@ -4,7 +4,7 @@
 //!   as on Django): login, and only `key=muid` with the caller's own μID;
 //!   anything else is 403 [`NOT_YOURS`] (W5-QSV-3).
 //! - `connected-users/` (`GetAllConnectedUsersView`) and `qs-credentials/`
-//!   (`GetQSCredentialsView`): `achievement.manage` (W5-QSV-2, -4); the
+//!   (`GetQSCredentialsView`): `achievement.view` (W5-QSV-2, -4); the
 //!   templates are kept [`crate::CREDENTIALS_TTL`].
 
 use axum::extract::{RawQuery, State};
@@ -108,7 +108,7 @@ pub async fn search(
 
 /// `GET connected-users/`: QSeverse's list as it is.
 pub async fn connected(State(st): State<IntegrationsState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let answer = Qseverse::of(&st.core)?.get("api/app/connected-users", &[]).await?;
     Ok(envelope::ok(&as_response(answer)))
 }
@@ -116,7 +116,7 @@ pub async fn connected(State(st): State<IntegrationsState>, user: AuthUser) -> A
 /// `GET qs-credentials/`: QSeverse's templates as they are, kept
 /// [`crate::CREDENTIALS_TTL`]; a failure is not kept.
 pub async fn credentials(State(st): State<IntegrationsState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let core = &st.core;
     let answer = st
         .credentials

@@ -13,9 +13,9 @@
 //! | `kkem/users/{muid}/` | GET | `KKEMIndividualKarmaAPI` | partner key |
 //! | `kkem/hackathon-stats/` | GET | `HackathonStatsAPI` | partner key |
 //! | `qseverse/issue-vc/` | POST | `IssueVerifiableCredentialView` | logged in |
-//! | `qseverse/connected-users/` | GET | `GetAllConnectedUsersView` | `achievement.manage` |
+//! | `qseverse/connected-users/` | GET | `GetAllConnectedUsersView` | `achievement.view` |
 //! | `qseverse/connected-users/search` | GET | `GetConnectedUserView` | logged in, own μID only |
-//! | `qseverse/qs-credentials/` | GET | `GetQSCredentialsView` | `achievement.manage`, cached 5 min |
+//! | `qseverse/qs-credentials/` | GET | `GetQSCredentialsView` | `achievement.view`, cached 5 min |
 //!
 //! Every partner call goes through `core.http` (5 s to connect, 30 s in
 //! all). Wadhwani is retired (ADR 0020): its paths answer the JSON 404.

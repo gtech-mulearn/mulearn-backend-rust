@@ -38,9 +38,18 @@ pub enum Permission {
     IgManage,
     /// Delete an interest group no one uses.
     IgDelete,
-    /// Achievement administration: the catalog, rules, issuing, revoking
-    /// and the logs.
-    AchievementManage,
+    /// See achievement rules, simulations, audits, the issued log, private holdings and the QSeverse admin lists.
+    AchievementView,
+    /// Create an achievement or an award rule.
+    AchievementCreate,
+    /// Edit an achievement or an award rule, and switch a rule on or off.
+    AchievementEdit,
+    /// Delete an achievement nobody holds.
+    AchievementDelete,
+    /// Issue achievements by hand, one at a time or from a spreadsheet, and download its template.
+    AchievementIssue,
+    /// Revoke an issued achievement.
+    AchievementRevoke,
     /// Admin user management: the user list, its export, and reading,
     /// editing and deleting any user.
     UserManage,
@@ -195,7 +204,12 @@ impl Permission {
         Self::IgReview,
         Self::IgManage,
         Self::IgDelete,
-        Self::AchievementManage,
+        Self::AchievementView,
+        Self::AchievementCreate,
+        Self::AchievementEdit,
+        Self::AchievementDelete,
+        Self::AchievementIssue,
+        Self::AchievementRevoke,
         Self::UserManage,
         Self::RoleVerify,
         Self::OrgLinkVerify,

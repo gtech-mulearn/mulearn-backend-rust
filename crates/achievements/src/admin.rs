@@ -1,7 +1,7 @@
 //! Achievement administration on one user: `manual-issue/`, `revoke/`,
 //! `audit/{muid}/`, and the paged `issued-log/` of every holding.
 //!
-//! Every route needs `achievement.manage`. An admin never issues or revokes
+//! Every route needs its `achievement.*` action (issue, revoke or view). An admin never issues or revokes
 //! for themselves (owner ruling Q13, W2-IGA-47), and an achievement with a
 //! VC is granted, not issued, so the user claims it as bulk-issue does
 //! (Q10, W2-IGA-35).
@@ -60,7 +60,7 @@ pub async fn manual_issue(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementIssue).await?;
     let (muid, achievement) = target(&Body::parse(&headers, &bytes)?)?;
     let mut tx = st.core.pool.begin().await?;
     let receiver = user_of(&mut tx, &muid).await?;
@@ -100,7 +100,7 @@ pub async fn revoke(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementRevoke).await?;
     let body = Body::parse(&headers, &bytes)?;
     let (muid, achievement) = target(&body)?;
     let reason = body.get("reason").cloned().unwrap_or(Value::Null);
@@ -137,7 +137,7 @@ pub async fn audit(
     user: AuthUser,
     Path(muid): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let mut conn = st.core.pool.acquire().await?;
     let subject = user_of(&mut conn, &muid).await?;
     let rows: Vec<AuditRow> = sqlx::query_as(
@@ -190,7 +190,7 @@ pub async fn issued_log(
     user: AuthUser,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementView).await?;
     let q = PageQuery::parse(raw.as_deref());
     let mut w = Where::default();
     w.search(ISSUED_SEARCH, q.search.as_deref());

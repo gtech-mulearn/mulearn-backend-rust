@@ -4,7 +4,7 @@
 Users: `h` holds the setup's achievements (fixed ids, names `W5I<seed> …`, template ids `w5i<seed>-…`): a `has_vc`
 badge, a `has_vc` badge with an empty description (W5-QSV-5), one without `has_vc`, and two whose template ids make
 the fake fail (`-down`, a 500; `-html`, a page that is not JSON); `n` holds none; the seed's Admin has
-`achievement.manage`. Rust's QSeverse views need a login, the caller's own μID or `achievement.manage` (W5-QSV-1
+`achievement.view`. Rust's QSeverse views need a login, the caller's own μID or `achievement.view` (W5-QSV-1
 to -4), so most refusals are Rust's alone.
 
 Rows (`qs`): the calls each server made to the QSeverse fake (paths with their queries, the key, the JSON

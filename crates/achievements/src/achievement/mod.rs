@@ -143,7 +143,7 @@ pub async fn sees_holdings(
     target: &str,
 ) -> ApiResult<bool> {
     if target == user.id()
-        || matches!(st.core.permissions.access(user, Permission::AchievementManage).await?, Access::Everywhere)
+        || matches!(st.core.permissions.access(user, Permission::AchievementView).await?, Access::Everywhere)
     {
         return Ok(true);
     }
@@ -172,7 +172,7 @@ pub async fn delete(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::AchievementManage).await?;
+    st.core.permissions.require(&user, Permission::AchievementDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     locked(&mut tx, &id).await?;
     if let Some(text) = refusal("achievement", &count(&mut tx, &USES, &id).await?) {

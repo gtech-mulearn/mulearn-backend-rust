@@ -65,6 +65,18 @@ pub const BUNDLES: &[Bundle] = &[
         ],
     },
     Bundle {
+        name: "achievement.manage",
+        label: "Achievement admin",
+        actions: &[
+            Permission::AchievementView,
+            Permission::AchievementCreate,
+            Permission::AchievementEdit,
+            Permission::AchievementDelete,
+            Permission::AchievementIssue,
+            Permission::AchievementRevoke,
+        ],
+    },
+    Bundle {
         name: "organisation.manage",
         label: "Organisation admin",
         actions: &[

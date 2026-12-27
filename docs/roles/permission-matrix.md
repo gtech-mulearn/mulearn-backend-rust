@@ -231,21 +231,21 @@ The activate row is two operations, the edit row two (PUT on one path, PATCH on 
 | POST | `dashboard/achievement/claim/{id}/` | login | No; the caller's own claim |
 | POST | `dashboard/achievement/issue-vc/` | login | No; the caller's own holding |
 | GET | `dashboard/achievement/list/user/{muid}/` | public | No; a private profile reads as unknown (Q14) |
-| POST | `dashboard/achievement/create/` | `achievement.manage` | No |
-| PUT | `dashboard/achievement/update/{id}/` | `achievement.manage` | No |
-| DELETE | `dashboard/achievement/delete/{id}/` | `achievement.manage` | No; refused while anyone holds it (Q9) |
-| GET | `dashboard/achievement/simulate/{muid}/`, `debug/{muid}/{id}/` | `achievement.manage` | No |
-| GET | `dashboard/achievement/rules/`, `rules/{id}/` | `achievement.manage` | No |
-| POST | `dashboard/achievement/rules/create/` | `achievement.manage` | No |
-| PATCH | `dashboard/achievement/rules/{id}/` | `achievement.manage` | No |
-| POST | `dashboard/achievement/rules/{id}/activate/`, `deactivate/` | `achievement.manage` | No |
-| POST | `dashboard/achievement/manual-issue/`, `revoke/` | `achievement.manage` | No; never on the caller's own achievements (Q13) |
-| GET | `dashboard/achievement/audit/{muid}/`, `issued-log/` | `achievement.manage` | No |
-| POST | `dashboard/achievement/bulk-issue/` | `achievement.manage` | No; rows naming the caller are refused (Q13) |
-| GET | `dashboard/achievement/bulk-issue/template/` | `achievement.manage` | No |
+| POST | `dashboard/achievement/create/` | `achievement.create` | No |
+| PUT | `dashboard/achievement/update/{id}/` | `achievement.edit` | No |
+| DELETE | `dashboard/achievement/delete/{id}/` | `achievement.delete` | No; refused while anyone holds it (Q9) |
+| GET | `dashboard/achievement/simulate/{muid}/`, `debug/{muid}/{id}/` | `achievement.view` | No |
+| GET | `dashboard/achievement/rules/`, `rules/{id}/` | `achievement.view` | No |
+| POST | `dashboard/achievement/rules/create/` | `achievement.create` | No |
+| PATCH | `dashboard/achievement/rules/{id}/` | `achievement.edit` | No |
+| POST | `dashboard/achievement/rules/{id}/activate/`, `deactivate/` | `achievement.edit` | No |
+| POST | `dashboard/achievement/manual-issue/`, `revoke/` | `achievement.issue`, `achievement.revoke` | No; never on the caller's own achievements (Q13) |
+| GET | `dashboard/achievement/audit/{muid}/`, `issued-log/` | `achievement.view` | No |
+| POST | `dashboard/achievement/bulk-issue/` | `achievement.issue` | No; rows naming the caller are refused (Q13) |
+| GET | `dashboard/achievement/bulk-issue/template/` | `achievement.issue` | No |
 | POST | `dashboard/achievement/bulk-claim/` | the backend key (`Api-Key` equal to `BACKEND_API_KEY`), not a role | No (wave 4d) |
 
-`achievement.manage` is verified Admins and holders of the `Achievement Management` capability. Rows naming two paths or two methods are two operations each.
+Every `achievement.*` action is verified Admins and holders of the `Achievement Management` capability. Rows naming two paths or two methods are two operations each.
 
 ### Users (wave 2, 24)
 
@@ -395,7 +395,7 @@ Rows naming two paths or two methods are two operations each. The method and pat
 | GET | `integrations/kkem/users/`, `users/{muid}/`, `hackathon-stats/` | the KKEM partner key | No |
 | POST | `integrations/qseverse/issue-vc/` | login; built from an achievement the caller holds | No |
 | GET | `integrations/qseverse/connected-users/search` | login, the caller's own μID only | No |
-| GET | `integrations/qseverse/connected-users/`, `qs-credentials/` | `achievement.manage` | No |
+| GET | `integrations/qseverse/connected-users/`, `qs-credentials/` | `achievement.view` | No |
 
 Rows naming two or three paths are that many operations. `kkem/authorization/{token}/` and the other method on `kkem/authorization/` answer 405 (W5-KKM-8, -9); the Wadhwani routes answer the JSON 404 ([ADR 0020](../adr/0020-wadhwani-is-retired.md)).
 
@@ -420,7 +420,12 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `ig.review` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch` |
 | `ig.manage` | Admins (everywhere), IG Lead (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate |
 | `ig.delete` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only) |
-| `achievement.manage` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `achievement.view` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `achievement.create` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `achievement.edit` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `achievement.delete` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `achievement.issue` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
+| `achievement.revoke` | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) | api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)` |
 | `user.manage` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/` |
 | `role.verify` | Admins (everywhere) | api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/` |
 | `org_link.verify` | Admins (everywhere), Campus Lead (everywhere) | api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college |

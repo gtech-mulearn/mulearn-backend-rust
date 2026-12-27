@@ -129,6 +129,10 @@ const PARTNERS: Grant = Grant::to(
 /// Every `organisation.*` action but the transfer.
 const ORGANISATIONS: Grant =
     Grant::to(ADMINS, "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`");
+/// Every `achievement.*` action.
+const ACHIEVEMENTS: Grant =
+    Grant::to(ADMINS, "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`")
+        .or_capability(capability::kind::ACHIEVEMENT_MANAGEMENT);
 /// Every `catalog.*` action.
 const CATALOG: Grant = Grant::to(ADMINS, "api/dashboard/skill, category and channels `@role_required([ADMIN])`");
 const STAFF_TASKS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
@@ -215,17 +219,12 @@ const PART_1: &[Rule] = &[
                 only)",
         ),
     ),
-    Rule::new(
-        P::AchievementManage,
-        "achievement.manage",
-        "Manage achievements",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/achievement/achievement_views.py \
-            `@capability_required(ACHIEVEMENT_MANAGEMENT)`",
-        )
-        .or_capability(capability::kind::ACHIEVEMENT_MANAGEMENT),
-    ),
+    Rule::new(P::AchievementView, "achievement.view", "See achievement rules, logs and simulations", ACHIEVEMENTS),
+    Rule::new(P::AchievementCreate, "achievement.create", "Create achievements and rules", ACHIEVEMENTS),
+    Rule::new(P::AchievementEdit, "achievement.edit", "Edit achievements and rules", ACHIEVEMENTS),
+    Rule::new(P::AchievementDelete, "achievement.delete", "Delete achievements", ACHIEVEMENTS),
+    Rule::new(P::AchievementIssue, "achievement.issue", "Issue achievements by hand", ACHIEVEMENTS),
+    Rule::new(P::AchievementRevoke, "achievement.revoke", "Revoke achievements", ACHIEVEMENTS),
     Rule::new(
         P::UserManage,
         "user.manage",
