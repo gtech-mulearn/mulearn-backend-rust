@@ -10,6 +10,13 @@
 #
 #   scripts/parity_run.sh [release|dist|pgo] [parity.py args...]
 #
+# Two Rust builds instead of Django and Rust: PARITY_BASELINE_BIN=<an older mulearn-api> serves the
+# Django side (8101, mu_parity_dj) with that binary, so a refactor that must change no answer (the
+# roles-as-data plan's step 2) is checked build against build. The baseline gets its own Redis cache and
+# broker dbs (11 and 12, emptied first): two Rust servers on one db would share throttle counters, role
+# cache versions and one-time tokens. Any verdict but MATCH then needs a look: an INTENDED rule explains a
+# difference from Django, not a change between two Rust builds.
+#
 # Self-tests of the harness itself:
 #   scripts/parity_run.sh release --seeds 1 --reads-only --rust http://127.0.0.1:8101 --rs-db mu_parity_dj
 #       Django against itself: must be all MATCH (normalisation adds no noise).
@@ -95,8 +102,17 @@ if (( wave5 )); then
         MEDIA_PUBLIC_BASE_URL=https://media.parity.example MEDIA_WORKER_URL=http://127.0.0.1:8199/media-worker \
         PARITY_MEDIA_PUBLIC_KEY="$logs/media/grant-pub.pem"
 fi
-env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj "${qs_django[@]}" \
-    "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
+if [[ -n "${PARITY_BASELINE_BIN:-}" ]]; then
+    [[ -x "$PARITY_BASELINE_BIN" ]] || { echo "PARITY_BASELINE_BIN is not an executable: $PARITY_BASELINE_BIN" >&2; exit 2; }
+    for db in 11 12; do podman exec mulearn-bench-redis redis-cli -n "$db" FLUSHDB >/dev/null; done
+    redis="redis://127.0.0.1:${BENCH_REDIS_PORT:-6390}"
+    env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj "${qs_rust[@]}" \
+        MULEARN_RS_DJANGO_CACHE_REDIS="$redis/11" MULEARN_RS_CELERY_BROKER="$redis/12" \
+        MULEARN_RS_BIN="$PARITY_BASELINE_BIN" "$here/serve_rust.sh" pgo 8101 >"$logs/baseline.log" 2>&1 &
+else
+    env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/dj BENCH_DB=mu_parity_dj "${qs_django[@]}" \
+        "$ws/tools/run_django.sh" gunicorn 8101 4 >"$logs/django.log" 2>&1 &
+fi
 pids+=($!)
 env DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_rs "${qs_rust[@]}" \
     "$here/serve_rust.sh" "$profile" 8201 >"$logs/rust.log" 2>&1 &

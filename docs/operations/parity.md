@@ -83,3 +83,27 @@ PARITY_MUTATE_SQL="UPDATE wallet SET karma = karma + 1" scripts/parity_run.sh re
 ```
 
 Wave 1 passed both checks on 2026-12-19. Django against itself: 217 of 217 reads MATCH. A Rust copy with seven corruptions gave 64 REGRESSIONs, with every corrupted area flagged. The corruptions were: an IG renamed, 40 scheduled sessions turned into requests, campus social link dates moved, 3 jobs expired, 10 campus events made global, hiring dates moved and a state renamed.
+
+## Two Rust builds against each other
+
+<a id="build-against-build"></a>
+
+A change that must alter no answer, such as the roles-as-data plan's step 2 (permissions split by action, with the same holders), is checked build against build. `PARITY_BASELINE_BIN` names an older `mulearn-api`, which then serves the Django side (8101, `mu_parity_dj`) in place of Django:
+
+```sh
+# the baseline, built from an export of the old commit (not a worktree), in its own target directory
+git archive 95a0edb | tar -x -C /mnt/storage/mulearn-rs/baseline-95a0edb
+(cd /mnt/storage/mulearn-rs/baseline-95a0edb && CARGO_TARGET_DIR=/mnt/storage/mulearn-rs/target-baseline cargo build --release -p server --bin mulearn-api)
+PARITY_BASELINE_BIN=/mnt/storage/mulearn-rs/target-baseline/release/mulearn-api \
+    scripts/parity_run.sh release --seeds 1 2 --waves 0 1 2 3 4 5
+```
+
+The baseline gets its own Redis cache and broker dbs (11 and 12 of the bench Redis, emptied first): two Rust servers on one db would share throttle counters, role cache versions and one-time tokens. Every verdict but MATCH needs a look, because an INTENDED rule explains a difference from Django, not a change between two Rust builds. When a difference shows, running the new binary on both sides (`PARITY_BASELINE_BIN` set to it) tells harness noise from a real change.
+
+The harness was built for Django against Rust, so a build-against-build run shows differences that are not changes. Read these as noise:
+- **Ids of rows the run makes.** Both builds give new rows random UUIDs, so ids differ, and so does every list sorted by id (the roles list, the organisation verify list) once the run has added rows to it.
+- **Calls to the fakes.** The fakes tell the sides apart by the caller, and both callers are now `mulearn-api`, so every call either build makes is filed under the Rust side. Such a request shows each call twice on the Rust side and none on the other (KKEM, QSeverse, the media store). The media store then refuses the second upload of the same key with 409, and the baseline answers 500.
+- **Queued jobs.** The baseline queues on broker db 12, which the harness does not read, so rows of queued jobs and counts read from the queue show on one side only.
+- **Ties and write times**: microseconds of `updated_at`, and the order of equal sort keys.
+
+What would show a real change is a different status or refusal, or a difference in a list the run did not write to. The step 2 run (2026-12-27, 95a0edb against the new build, seeds 1 and 2, every wave) had 9996 MATCH, 77 INTENDED and 121 differences. Each difference was one of the kinds above, and no route changed its status or its refusal.
