@@ -151,4 +151,4 @@ The script:
 | Soak | The mix at 64 connections, in ten 30 s windows | RSS and MySQL `Threads_connected` sampled every 5 s, to show a leak or a growing pool |
 | Spike | 10 s at 8 connections, 10 s at 1,024, 10 s at 8 | Errors, and how fast p99 recovers |
 
-Results go to `bench/results/load.json`, with the machine's CPU, memory, kernel, MySQL version and the database pool size.
+Results go to `bench/results/load.json`, with the machine's CPU, memory, kernel, MySQL version and the database pool size. The file is not committed (`.gitignore`): run on a copy of real data, its request paths name real accounts. Keep it outside the repository once the run is reported.
