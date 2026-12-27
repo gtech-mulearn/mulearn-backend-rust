@@ -5,8 +5,9 @@
 A persona is a role the dashboard treats differently (docs/roles/README.md). For each, the account chosen holds a
 verified link to that role, is not suspended, holds no Admins role and as few other roles as possible, so the run
 sees what that role sees and not a mix; a seeded account (an example.test address) is preferred over a dev clone's
-account, so no real person's account is named in the report. A role nobody holds cleanly (GRANTED) is given, on
-the copy, to a seeded student of a college with a district (the zonal and district scopes come from it).
+account, so no real person's account is named in the report. A role nobody holds cleanly (GRANTED), or a campus role nobody
+holds with a verified college, is given, on the copy, to a seeded student who is a verified member of a college
+with a district (the campus, zonal and district scopes come from it).
 The admin persona is the dev clone's own admin, `admin@mulearn`, whose password comes from E2E_ADMIN_PASSWORD at
 run time and is never written here or changed.
 
@@ -95,7 +96,8 @@ def candidates_query(condition: str, campus: bool = False) -> str:
 
 
 def student_query(used: set[str]) -> str:
-    """Seeded students with Student as their only verified role and a college in a district, not already used.
+    """Seeded students with Student as their only verified role and a verified membership of a college in a
+    district, not already used.
 
     >>> "NOT IN ('a')" in student_query({"a"})
     True
@@ -105,7 +107,7 @@ def student_query(used: set[str]) -> str:
         SELECT u.id, u.muid, u.full_name
         FROM `user` u JOIN user_organization_link uol ON uol.user_id = u.id
         JOIN organization o ON o.id = uol.org_id AND o.org_type = 'College' AND o.district_id IS NOT NULL
-        WHERE u.email LIKE '%@example.test' AND u.suspended_at IS NULL AND u.id NOT IN ({taken})
+        WHERE uol.verified = 1 AND u.email LIKE '%@example.test' AND u.suspended_at IS NULL AND u.id NOT IN ({taken})
           AND (SELECT GROUP_CONCAT(r.title) FROM user_role_link l JOIN role r ON r.id = l.role_id
                WHERE l.user_id = u.id AND l.verified = 1) = 'Student'
         ORDER BY u.muid LIMIT 1"""
@@ -125,6 +127,22 @@ def grant(db: str, user_id: str, condition: str) -> str | None:
     return title
 
 
+def granted(db: str, persona: tuple, used: set[str]) -> dict:
+    """The persona given, on the copy, to an unused seeded student (`student_query`); marked missing when there is
+    no such student or no such role. Adds the student to `used`."""
+    key, label, condition, does = persona
+    student = run_sql(db, student_query(used))
+    if not student:
+        return {"key": key, "label": label, "does": does, "missing": True}
+    uid, muid, name = student[0]
+    title = grant(db, uid, condition)
+    if title is None:
+        return {"key": key, "label": label, "does": does, "missing": True, "reason": "no such role"}
+    used.add(uid)
+    return {"key": key, "label": label, "does": does, "user_id": uid, "muid": muid, "name": name,
+            "role": title, "verified_roles": 2, "seeded": True, "granted": True}
+
+
 def pick(db: str) -> list[dict]:
     """One account per persona (personas with no holder in the database are reported as missing)."""
     chosen, used = [], set()
@@ -139,22 +157,13 @@ def pick(db: str) -> list[dict]:
                 chosen.append({"key": key, "label": label, "does": does, "user_id": uid, "muid": muid, "name": name,
                                "role": title, "verified_roles": int(earlier[0][4]), "seeded": True, "granted": True})
                 continue
-            student = run_sql(db, student_query(used))
-            if not student:
-                chosen.append({"key": key, "label": label, "does": does, "missing": True})
-                continue
-            uid, muid, name = student[0]
-            title = grant(db, uid, condition)
-            if title is None:
-                chosen.append({"key": key, "label": label, "does": does, "missing": True, "reason": "no such role"})
-                continue
-            used.add(uid)
-            chosen.append({"key": key, "label": label, "does": does, "user_id": uid, "muid": muid, "name": name,
-                           "role": title, "verified_roles": 2, "seeded": True, "granted": True})
+            chosen.append(granted(db, (key, label, condition, does), used))
             continue
         rows = [r for r in run_sql(db, candidates_query(condition, key in CAMPUS)) if r[0] not in used]
         if not rows:
-            chosen.append({"key": key, "label": label, "does": does, "missing": True})
+            # A campus role nobody holds with a verified college is granted like the roles above.
+            chosen.append(granted(db, (key, label, condition, does), used) if key in CAMPUS
+                          else {"key": key, "label": label, "does": does, "missing": True})
             continue
         uid, muid, name, title, roles, seeded = rows[0]
         used.add(uid)

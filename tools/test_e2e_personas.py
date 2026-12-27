@@ -97,6 +97,22 @@ class Pick(unittest.TestCase):
         self.assertIn("'u9'", inserts[0])
         self.assertIn("r.title = 'Tech Team'", inserts[0])
 
+    def test_a_campus_role_nobody_holds_with_a_college_is_granted_to_a_verified_student(self):
+        e2e_personas.PERSONAS = [("lead_enabler", "Lead Enabler", "r.title = 'Lead Enabler'", "x"),
+                                 ("intern", "Intern", "r.title = 'Intern'", "x")]
+        db = FakeDb([("SELECT r.title FROM role r WHERE r.title = 'Lead Enabler'", [["Lead Enabler"]]),
+                     ("SELECT r.title FROM role r WHERE r.title = 'Intern'", [["Intern"]]),
+                     ("u.id NOT IN", [["u3", "s@mulearn", "S"]])])
+        with mock.patch.object(e2e_personas, "run_sql", db):
+            got = {p["key"]: p for p in e2e_personas.pick("mu_test_x")}
+        self.assertEqual((got["lead_enabler"]["user_id"], got["lead_enabler"]["granted"]), ("u3", True))
+        self.assertTrue(got["intern"]["missing"] and "reason" not in got["intern"])  # not a campus role: no grant
+        students = [q for q in db.queries if "u.id NOT IN" in q]
+        self.assertTrue(students and all("uol.verified = 1" in q for q in students))
+        inserts = [q for q in db.queries if q.lstrip().startswith("INSERT INTO user_role_link")]
+        self.assertEqual(len(inserts), 1)
+        self.assertIn("r.title = 'Lead Enabler'", inserts[0])
+
     def test_a_dev_account_with_many_roles_does_not_count_as_granted(self):
         db = FakeDb([("r.title = 'Fellow'", [holder("u7", "d@mulearn", "Fellow", 5, False)]),
                      ("SELECT r.title FROM role r WHERE r.title = 'Fellow'", [["Fellow"]]),
