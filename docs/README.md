@@ -10,7 +10,7 @@ Coding agents start with [AGENTS.md](../AGENTS.md) at the repository root (Claud
 
 | Folder | What it holds |
 |---|---|
-| [architecture/](architecture/) | How the service fits next to Django: the request path, the wire contract every route keeps, configuration; the draft plan for editable roles ([roles-as-data-plan.md](architecture/roles-as-data-plan.md)). |
+| [architecture/](architecture/) | How the service fits next to Django: the request path, the wire contract every route keeps, configuration; the decided plan for editable roles ([roles-as-data-plan.md](architecture/roles-as-data-plan.md)). |
 | [engineering/](engineering/README.md) | How code is written here: code standards, architectural patterns, testing, the definition of done, documentation rules. |
 | [adr/](adr/) | Architecture decision records: one file per decision, with its context and consequences. Includes the product owner's decisions. |
 | [modules/](modules/) | One folder per crate. Each page explains a service: its routes, rules, roles, data, differences from Django and tests. |

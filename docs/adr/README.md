@@ -24,7 +24,7 @@ Each record states one decision: the situation that forced it, what was decided,
 | [0018](0018-request-id-on-every-request.md) | Every request carries a request id, end to end | Accepted (owner, 2026-12-17) |
 | [0019](0019-cors-and-security-headers-as-django.md) | Answer CORS and send the security headers exactly as Django does | Accepted |
 | [0020](0020-wadhwani-is-retired.md) | The Wadhwani programme is retired: its routes are not ported | Accepted (owner, 2026-12-17) |
-| [0021](0021-permissions-named-in-code-roles-as-data-later.md) | Check named permissions, not role titles; make roles and permissions editable after the migration | Interim rule accepted; editable roles deferred (owner, 2026-12-17) |
+| [0021](0021-permissions-named-in-code-roles-as-data-later.md) | Check named permissions, not role titles; make roles and permissions editable after the migration | Interim rule accepted; editable roles accepted with the plan's decisions (owner, 2026-12-27) |
 | [0022](0022-public-learning-circle-routes-retired.md) | The public learning-circle routes are retired: they are not ported | Accepted (owner, 2026-12-17) |
 | [0023](0023-location-delete-refused-while-in-use.md) | A location cannot be deleted while anything uses it | Accepted (owner, 2026-12-17) |
 | [0024](0024-day-and-month-boundaries-in-ist.md) | Days and months that users see follow Indian time (wave 1) | Superseded by 0026 (owner corrected to UTC, 2026-12-17) |

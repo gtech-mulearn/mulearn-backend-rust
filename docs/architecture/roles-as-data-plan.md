@@ -1,8 +1,8 @@
 # Roles and permissions as data: the plan
 
-- Status: draft for the owner's review, 2026-12-26. Nothing here is built.
+- Status: **decided**, 2026-12-27. The owner accepted every recommendation in [section 10](#10-decisions) and is replacing Django with Rust: the plan assumes Rust is the only backend, so it no longer waits for a cutover. Building starts with step 1 of [section 8](#8-getting-there).
 - Binds: [ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md) (its "later" constraints), and the owner's rulings on role verification of 2026-12-06 (Track 2: per-action grants).
-- Readers: the owner, who decides the open questions in [section 10](#10-decisions-for-the-owner); then whoever builds it.
+- Readers: whoever builds it, and the owner, who decided [section 10](#10-decisions).
 
 ## 1. What the owner asked for
 
@@ -17,20 +17,20 @@ When it is done:
 
 ## 2. Where we start
 
-**Django** decides access in four ways (ADR 0021 counts them):
+**Django**, which Rust replaces, decided access in four ways (ADR 0021 counts them). The Rust port keeps the same decisions:
 - **Role titles in decorators:** 304 uses of `role_required` with 24 fixed titles, and 54 more checks in view bodies.
 - **Capabilities:** 42 uses of `capability_required`, on 5 of the 18 management types. A capability is granted to a role (`dynamic_role`) or a person (`dynamic_user`).
 - **Scope inside titles:** `"<ig> IGLead"`, `"<ig> CampusIGLead"`, `"<ig> CampusIGCoLead"`.
 - **Scope from data:** a campus lead's own college, and a zonal or district lead's location.
 
 **The Rust port** already applies ADR 0021's interim rule everywhere:
-- **Permissions:** handlers ask for one of 49 named permissions (`platform::permission::Permission`), never a role title. There are 178 `require` calls, 4 `require_somewhere` and 3 `access`.
+- **Permissions:** handlers ask for one of 49 named permissions (`platform::permission::Permission`), never a role title. There are 179 `require` calls and 4 `require_somewhere` (count of 2026-12-27).
 - **One table** (`RULES`) says what grants each permission today:
   - role titles;
   - 3 per-IG-lead rules;
   - 4 rules that also accept a capability: achievements, Discord moderation, and push twice.
 - **Grants** come from verified, active, unrevoked role links in the database. They are cached for 60 s per user, under a version key in Redis shared with Django.
-- **Scope narrowing** in 27 files: they still read the role set directly (34 call sites) to narrow by campus, event tier, team or company, or to read a data role.
+- **Scope narrowing** in 28 files: they still read the role set directly (35 call sites) to narrow by campus, event tier, team or company, or to read a data role.
 - **Data roles:** `Student` and the interest group member labels never grant a permission.
 
 **The schema** (MySQL, as on dev):
@@ -45,19 +45,21 @@ When it is done:
 **The clients:**
 - **Dashboard:** decides route access from the role titles in user info (`src/lib/auth/route-access.ts`, 40 files). Its menus accept a capability or a role. It already has the `dynamic-type` and `manage-roles` pages.
 - **App:** chooses workspaces from roles too.
-- **Token:** the roles claim is never trusted by the backend and is not used for access.
+- **Token:** the authserver puts role titles in a claim (3 files). The backend never trusts it and it decides no access.
+- **Discord bot (aaronchettan):** reads `role` and `user_role_link` directly in 22 files (ranks, suspensions, role queries, webhooks). A renamed or retired title must be changed there too.
+- **App:** reads roles in 39 files.
 
 ## 3. Rules this design must keep
 
 From ADR 0021:
 1. **The permission catalogue stays in code.** Each permission is enforced by code. Admins choose from the catalogue and cannot invent a permission.
-2. **Grants are data.** Extend `dynamic_role` and `dynamic_user`; do not build a parallel system.
+2. **Grants are data, in one system.** *Amended 2026-12-27:* with Rust the only backend, two new tables replace `dynamic_role` and `dynamic_user` instead of stretching them ([4.3](#43-grants-two-tables)). Their rows are migrated and the old tables dropped, so there is never a second system in use.
 3. **No escalation.** An editor grants only what they hold, at most as widely as they hold it. Managing roles is a permission of its own. System roles cannot be deleted or emptied. The last holder of role management cannot remove it from themselves.
 4. **Everything is audited:** who, when, and the grant before and after, visible in the dashboard.
 5. **No scope inside titles.** `"<ig> IGLead"` becomes a role plus a scope on the link.
 6. **Roles have a stable key.** A rename changes neither access nor boards.
 7. **Decisions are cached per user** and invalidated on change.
-8. **The switch is proven before it happens:** first data generated from the code table, then a parity run. The switch itself is a data change plus one function.
+8. **The switch is proven before it happens:** first data generated from the code table, then shadow mode, which decides every check both ways in production. Each code step is proven by a parity run of the previous Rust build against the new one. The switch itself is a setting plus one function.
 9. **Schema changes** go to db-scripts, branch `rust-migration`, as numbered alters.
 
 From the owner's role-verification rulings (2026-12-06, Track 2):
@@ -99,19 +101,23 @@ The coarse names live on as **bundles**: presets in the editor ("Voucher admin" 
 
 The title becomes a display name that can be edited. Code, boards and ranks use the key.
 
-### 4.3 Grants: `dynamic_role` and `dynamic_user`, extended
+### 4.3 Grants: two tables
 
-| Table | Today | After |
-|---|---|---|
-| `dynamic_role` | `type` = management type, `role` | `type` = a catalogue permission name; adds `scope_rule` |
-| `dynamic_user` | `type`, `user_id` | the same, plus `scope_rule`, `scope_id`, `expires_at` and `reason` (a direct grant says why and may expire) |
+Django's `dynamic_role` (management type → role) and `dynamic_user` (management type → user) hold 18 coarse types and no scope. With Rust the only backend they are replaced, not stretched (D12):
+
+| Table | Columns |
+|---|---|
+| `role_grant` | `id`, `role_id`, `permission` (a catalogue name), `scope_rule`, `created_by`, `created_at` |
+| `user_grant` | `id`, `user_id`, `permission`, `scope_rule`, `scope_id`, `reason` (required), `expires_at` (optional), `created_by`, `created_at` |
+
+Step 3 migrates every `dynamic_role` and `dynamic_user` row into them, each management type as its area's legacy actions (D9). The old tables are dropped a release after the switch.
 
 `scope_rule` is one of:
 - `everywhere`;
 - `assigned`: the scope stored on the user's role link;
 - `own_campus`, `own_zone`, `own_district`, `own_company`: derived from the holder's own verified organisation link and its location, as Django does for campus, zonal, district and company leads today.
 
-The 18 management types become the catalogue entries they stand for. For example, `Karma Voucher` becomes the six `voucher.*` actions. The 13 types no check reads today each need a decision ([10](#10-decisions-for-the-owner), D9).
+The 18 management types become the catalogue entries they stand for. For example, `Karma Voucher` becomes the six `voucher.*` actions. The 13 types no check reads today follow D9.
 
 ### 4.4 Scope
 
@@ -149,7 +155,7 @@ They stay as **resource rules** in their module, listed in the catalogue so the 
 effective(user) = every grant of every role the user holds through a verified, active, unrevoked and unexpired link, resolved to concrete scopes, plus the user's unexpired direct grants. A grant to a `label` role is refused at write time.
 
 Caching:
-- **Per user:** the effective set for 60 s, under today's per-user version key. A change to someone's links bumps their version, as now.
+- **Per user:** the effective set for 60 s, under today's per-user version key in Redis. A change to someone's links bumps their version, as now. Nothing outside Rust reads that key any more, so its format is free to change.
 - **Grant table:** cached process-wide under a global grants version. Editing a role bumps it once instead of bumping every holder.
 - **Cost:** one query per user per minute plus one per grant change. Today it is one query per user per minute.
 
@@ -174,9 +180,9 @@ Caching:
   - the caller's permission names with their scopes;
   - the resource rules that apply (mentor, intern, company);
   - the grants version.
-- **Dashboard:** its route map and menus check permission names instead of role titles. One release keeps both: `user-info` still returns roles and capabilities until the dashboard and the app have moved.
+- **Dashboard:** its route map and menus check permission names instead of role titles. They must move before editing goes live (step 9), or holders of a new role would see no menus. One release keeps both: `user-info` still returns roles and capabilities until the dashboard and the app have moved; the app's minimum-version prompt then retires old app builds.
 - **App:** chooses workspaces from the same answer. Users hold several roles at once, so each workspace is decided on its own.
-- **Bot and authserver:** unchanged. The token's roles claim stays for display only.
+- **Bot and authserver:** unchanged until step 10. The token's roles claim stays for display only.
 
 ## 7. The editor (dashboard)
 
@@ -194,20 +200,22 @@ Caching:
 
 ## 8. Getting there
 
-Each step ships on its own and is verified like a migration sub-wave: tests for every function, hand mutants, parity on database copies, and its own commit.
+Each step ships on its own and is verified like a migration sub-wave: tests for every function, hand mutants, the gate, and its own commit. Code steps are proven by a parity run of the previous Rust build against the new one, on copies of the data.
 
 | Step | What | Done when |
 |---|---|---|
-| R0 | **Preconditions:** every role-checked route served by Rust; the role-verification Track 1 rules and their prerequisites in place; a census of role links (assigned but never verified, per role). | The census is reviewed by the owner. |
-| R1 | **Catalogue split** in code: per-action permissions, bundles, `sensitive`, scope kinds and the resource rules listed. Default grants equal today's. No schema change. | Parity: 0 differences on every wave's areas. |
-| R2 | **Schema** (db-scripts alters): role columns, link scope columns, `dynamic_*` columns, `access_audit`. Seed generated from the code table by a `mulearn-api roles seed` command. Title-scoped roles converted to role + scope, with the titles kept. | Seeded data is equal to the code table, by a test that reads both. |
-| R3 | **Shadow mode:** every check decides both ways; differences counted per area (metric and log) and answered from the code table. A parity harness walks every permission × role × scope fixture. | Zero differences for 7 days. |
-| R4 | **Switch** per area: `MULEARN_RS_GRANTS_FROM_DB=area,…`. The code table stays as the fallback for one release, then goes. | Every area on, a release later. |
-| R5 | **Editor**, read-only first, then editing for Admins only; the audit log and undo. | The owner's walk-through. |
-| R6 | **Clients** move to `/me/access`. | The dashboard and the app read no role titles. |
-| R7 | **Retire title-encoded roles** once nothing reads them; boards and ranks read keys. | No `"<ig> IGLead"` reader left. |
+| 1 | **Census:** role links per role (verified, unverified, revoked, title-scoped), and every reader of role titles in the bot, the app and the authserver. Read-only, on a copy of the data. | The census is in `docs/roles/` and reviewed. |
+| 2 | **Catalogue split** in code: per-action permissions for the admin areas (D2), bundles, `sensitive`, scope kinds, and the resource rules listed. Default grants equal today's. No schema change. | Parity of the previous build against the new one: 0 differences on every wave. |
+| 3 | **Schema** (db-scripts alters, branch `rust-migration`): role `key`, `kind`, `scope_kind`, `is_locked`; link scope columns, `expires_at`, `assigned_by`; `role_grant`, `user_grant`, `access_audit`. A `mulearn-api roles seed` command fills the grants from the code table and migrates `dynamic_role` and `dynamic_user`; title-scoped roles become role plus scope, keeping their titles. Needs the role-verification Track 1 rules in place first. | A test reads both and finds the seeded grants equal to the code table. |
+| 4 | **`GET /api/v1/me/access`** ([6](#6-clients)). | API tests for every persona of the e2e test. |
+| 5 | **Shadow mode** in production: every check decides from the code table and from the database, logs and counts any difference per area, and answers from the code table. | Zero differences for 7 days. |
+| 6 | **Switch** per area: `MULEARN_RS_GRANTS_FROM_DB=area,…`. The code table stays as the fallback for one release, then goes; `dynamic_role` and `dynamic_user` are dropped. | Every area on, a release later. |
+| 7 | **Clients** move to `/me/access`: the dashboard's route map and menus, then the app's workspaces. | The dashboard and the app read no role titles. |
+| 8 | **Editor, read-only:** roles, holders, "what can this person do", the audit log. | The owner's walk-through. |
+| 9 | **Editor, editing** for Admins (D3): roles, grants, assignments, impact preview, audit, undo, the no-escalation checks with property tests, and the break-glass command. | The owner's walk-through; the property tests pass. |
+| 10 | **Retire title-encoded roles** once nothing reads them: the bot, the app and the authserver read keys and scopes; boards and ranks read keys. | No `"<ig> IGLead"` reader left. |
 
-R1 to R4 change no behaviour. R5 is the first step a user sees.
+Steps 1 to 7 change nothing a user sees. Steps 8 and 9 are what users get.
 
 ## 9. Risks and what answers them
 
@@ -221,23 +229,24 @@ R1 to R4 change no behaviour. R5 is the first step a user sees.
 | Stale decisions after an edit | The grants version is bumped in the same transaction; at most one 60 s cache window, as today |
 | Load | One query per user per minute, as today; the grant table is in memory |
 
-## 10. Decisions for the owner
+## 10. Decisions
 
-Each has a recommendation.
+The owner accepted every recommendation on 2026-12-27.
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 |---|---|---|
-| D1 | Start only after Django serves no role-checked route? | Yes. Two deciders during the build would double R3. |
-| D2 | Per-action grants for every area, or for admin areas only? | Admin areas only; workspaces stay one permission each. |
+| D1 | Start only after Django serves no role-checked route? | Moot: the owner is replacing Django with Rust (2026-12-27); the plan assumes Rust is the only decider, so building starts now. |
+| D2 | Per-action grants for every area, or for admin areas only? | Admin areas only; workspaces (mentor, enabler, intern) stay one permission each. |
 | D3 | Who edits roles at launch? | Admins only; delegation per area later. |
-| D4 | Does granting a sensitive permission need a second Admin? | No: audit, an alert to the Admins, and undo, as the owner ruled against four-eyes approval for nominations. |
+| D4 | Does granting a sensitive permission need a second Admin? | No: audit, an alert to the Admins, and undo, as the owner ruled for nominations. |
 | D5 | May Admins create new scoped roles (a "Zonal Events Lead")? | Yes, with the scope kinds of 4.4 only. |
 | D6 | Keep per-person direct grants? | Yes, with a required reason and an optional expiry. |
 | D7 | Expiry on role links (intern tenures, event teams)? | Yes, optional. |
 | D8 | Execom titles (`is_execom_role`): labels or access? | Labels; they grant nothing today. |
-| D9 | The 13 management types no check reads (Campus, Hackathon, User Management, Task Management, Interest Group, College Levels, Karma Voucher, Error Log, Dynamic Type, Manage Roles, Manage Locations, Channels, Url Shortener): map each to its area's actions, or drop it? | Map the 9 whose area exists to their actions (legacy set only); drop Hackathon (retired, ADR 0035); keep the meta ones (Dynamic Type, Manage Roles, User Management) Admin-only. |
-| D10 | Do campus, zonal and district scopes stay derived from the holder's own college, or become explicit on the link? | Derived, as today; explicit links only for new roles that ask for them. |
+| D9 | The 13 management types no check reads (Campus, Hackathon, User Management, Task Management, Interest Group, College Levels, Karma Voucher, Error Log, Dynamic Type, Manage Roles, Manage Locations, Channels, Url Shortener). | Map the 9 whose area exists to their actions (legacy set only); drop Hackathon (retired, ADR 0035); keep the meta ones (Dynamic Type, Manage Roles, User Management) Admin-only. |
+| D10 | Campus, zonal and district scopes: derived from the holder's own college, or explicit on the link? | Derived, as today; explicit links only for new roles that ask for them. |
 | D11 | Discord role sync from these roles? | Out of scope for this plan. |
+| D12 | Extend `dynamic_role` and `dynamic_user`, or new grant tables? | New tables `role_grant` and `user_grant`; the old rows are migrated and the old tables dropped after the switch. |
 
 ## 11. What does not change
 

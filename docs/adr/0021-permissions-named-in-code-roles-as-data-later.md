@@ -1,6 +1,6 @@
 # 0021. Check named permissions, not role titles; make roles and permissions editable after the migration
 
-- Status: the interim rule is Accepted and applies from wave 1. The editable-roles system is Proposed and deferred until every module is migrated (owner, 2026-12-17); its draft plan is [roles-as-data-plan.md](../architecture/roles-as-data-plan.md) (2026-12-26).
+- Status: the interim rule is Accepted and applies from wave 1. The editable-roles system is Accepted (owner, 2026-12-27): every module is migrated, Rust replaces Django, and the owner accepted the decisions of [roles-as-data-plan.md](../architecture/roles-as-data-plan.md).
 - Date: 2026-12-17
 - Deciders: product owner, migration lead
 
@@ -46,13 +46,13 @@ This changes no behaviour. It decides only where the rule is written.
 These constraints bind the future design. They are not the design itself, which needs its own review:
 
 - **The permission catalogue stays in code.** Each permission is enforced by code, so admins choose from the catalogue and cannot invent one. The database holds grants: role → permission, with a scope kind.
-- **Extend `dynamic_role` / `dynamic_user`, do not build a parallel system.** The management types become catalogue entries (13 of the 18 are checked nowhere today and need an owner decision each), and the dashboard's existing pages grow into the editor.
+- **Extend `dynamic_role` / `dynamic_user`, do not build a parallel system.** The management types become catalogue entries (13 of the 18 are checked nowhere today and need an owner decision each), and the dashboard's existing pages grow into the editor. *Amended 2026-12-27:* with Rust the only backend, new tables `role_grant` and `user_grant` replace the two; their rows are migrated and the old tables dropped after the switch, so there is still one system (plan decision D12).
 - **No escalation.** An editor can grant only permissions they hold themselves. Managing roles is a permission of its own. System roles (Admins, and the data roles above) cannot be deleted or emptied. The last holder of role management cannot remove it from themselves.
 - **Every change is audited:** who, when, and the grant before and after, visible in the dashboard.
 - **Scoped roles stop being encoded in titles.** `"<ig> IGLead"` becomes a role plus a scope on the user's role link.
 - **Roles are referenced by a stable key, not their title**, so a rename changes no access and no board.
 - **Decisions are cached per user and invalidated on change.** Django already caches verified roles for 60 s with a per-user version.
-- **The switch-over is proven before it happens.** The first data is generated from the code table. A parity run compares the old and new decision for every route, role and scope, and the switch is a data change plus one function, not a handler rewrite.
+- **The switch-over is proven before it happens.** The first data is generated from the code table. A parity run compares the old and new decision for every route, role and scope, and the switch is a data change plus one function, not a handler rewrite. *Amended 2026-12-27:* with Rust the only backend, the comparison is Rust against Rust: the previous build against the new one for code steps, and shadow mode (code table against database grants) before the switch.
 - **Schema changes go to db-scripts**, branch `rust-migration` (from `main`), as numbered alter scripts.
 
 ## Consequences
