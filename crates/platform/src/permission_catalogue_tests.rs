@@ -1,11 +1,11 @@
 //! Unit tests for [`super`]: the committed copy, labels, the sensitive
-//! permissions and the resource rules.
+//! permissions, bundles and the resource rules.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use super::*;
-use crate::permission::role;
+use crate::permission::{Rule, role};
 
 /// The meta areas of the plan's rule 15: each can make someone an Admin.
 const META_AREAS: &[&str] = &["role", "capability", "user"];
@@ -75,4 +75,38 @@ fn resource_rules_name_permissions_and_point_at_code() {
         catalogue["resource_rules"][3]["narrows"],
         serde_json::json!(["intern.self", "intern.minutes_read", "intern.manage"])
     );
+}
+
+/// The rules of `area`, in table order.
+fn area_rules(area: &str) -> Vec<&'static Rule> {
+    RULES.iter().filter(|r| r.area() == area).collect()
+}
+
+#[test]
+fn a_bundle_is_a_whole_split_area_sharing_one_grant() {
+    let mut names = BTreeSet::new();
+    for bundle in BUNDLES {
+        assert!(names.insert(bundle.name), "duplicate bundle {}", bundle.name);
+        let (area, rest) = bundle.name.split_once('.').unwrap();
+        assert_eq!(rest, "manage", "{}: a bundle is named area.manage", bundle.name);
+        assert!(RULES.iter().all(|r| r.name != bundle.name), "{} is also a permission", bundle.name);
+        let actions: Vec<&str> = bundle.actions.iter().map(|p| p.name()).collect();
+        let whole: Vec<&str> = area_rules(area).iter().map(|r| r.name).collect();
+        assert_eq!(actions, whole, "{}: a bundle holds every action of its area, in order", bundle.name);
+        let grant = bundle.actions[0].rule().grant;
+        assert!(bundle.actions.iter().all(|p| p.rule().grant == grant), "{}: one grant per bundle", bundle.name);
+        assert!(!bundle.label.trim().is_empty(), "{} has no label", bundle.name);
+    }
+}
+
+#[test]
+fn every_area_split_from_one_grant_has_a_bundle() {
+    let areas: BTreeSet<&str> = RULES.iter().map(Rule::area).collect();
+    for area in areas {
+        let rules = area_rules(area);
+        let one_grant = rules.iter().all(|r| r.grant == rules[0].grant);
+        let bundled = BUNDLES.iter().any(|b| b.name == format!("{area}.manage"));
+        assert_eq!(rules.len() > 1 && one_grant, bundled, "{area}: a bundle exactly when its actions share one grant");
+    }
+    assert_eq!(json()["bundles"][1]["label"], "Voucher admin");
 }

@@ -89,7 +89,7 @@ async fn answer(st: &VouchersState, id: &str, text: &str) -> ApiResult<Response>
 /// `POST create/`: "Voucher created successfully" with the voucher.
 ///
 /// # Errors
-/// 403 without `voucher.manage`; 400 with the field errors.
+/// 403 without `voucher.create`; 400 with the field errors.
 #[utoipa::path(
     post,
     path = "/create/",
@@ -114,7 +114,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let checked = form::create(&body).map_err(Errors::into_message_error)?;
     let mut conn = st.core.pool.acquire().await?;
@@ -175,7 +175,7 @@ struct Change {
 /// `PATCH update/{id}/`: "Voucher updated successfully" with the voucher.
 ///
 /// # Errors
-/// 403 without `voucher.manage`; 400 "Voucher Not available" for a missing
+/// 403 without `voucher.edit`; 400 "Voucher Not available" for a missing
 /// or claimed voucher, else the field errors.
 #[utoipa::path(
     patch,
@@ -203,7 +203,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherEdit).await?;
     let mut conn = st.core.pool.acquire().await?;
     unclaimed(&mut conn, &id, false).await?;
     let body = Body::parse(&headers, &bytes)?;
@@ -286,7 +286,7 @@ async fn update(
 /// `DELETE delete/{id}/`: "Voucher successfully deleted".
 ///
 /// # Errors
-/// 403 without `voucher.manage`; 400 "Invalid Voucher" or "Cannot delete a
+/// 403 without `voucher.delete`; 400 "Invalid Voucher" or "Cannot delete a
 /// voucher that has already been claimed.".
 #[utoipa::path(
     delete,
@@ -306,7 +306,7 @@ async fn update(
     )
 )]
 pub async fn remove(State(st): State<VouchersState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherDelete).await?;
     let mut conn = st.core.pool.acquire().await?;
     let mut tx = conn.begin().await?;
     // Locked on the primary key: a claim the bot records waits for the delete.

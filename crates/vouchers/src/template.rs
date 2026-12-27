@@ -2,7 +2,7 @@
 //!
 //! "Sheet1" holds the seven import headers; "Data Definitions" lists the
 //! hashtags, months and weeks a row may name, from row 2. W5-KV-3:
-//! `voucher.manage` only, live tasks only, sorted by hashtag. W5-KV-6:
+//! `voucher.import` only, live tasks only, sorted by hashtag. W5-KV-6:
 //! "Sheet1" is the first and active sheet, the one the import reads.
 
 use axum::extract::State;
@@ -47,7 +47,7 @@ pub fn sheets(hashtags: &[String]) -> Vec<Sheet<'static>> {
 /// `GET base-template/`: the workbook.
 ///
 /// # Errors
-/// 403 without `voucher.manage`.
+/// 403 without `voucher.import`.
 #[utoipa::path(
     get,
     path = "/base-template/",
@@ -67,7 +67,7 @@ pub fn sheets(hashtags: &[String]) -> Vec<Sheet<'static>> {
     )
 )]
 pub async fn download(State(st): State<VouchersState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherImport).await?;
     let hashtags: Vec<String> =
         sqlx::query_scalar("SELECT hashtag FROM task_list WHERE is_deleted = 0 ORDER BY hashtag, id")
             .fetch_all(&st.core.pool)

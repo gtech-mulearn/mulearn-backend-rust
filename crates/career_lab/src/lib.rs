@@ -5,11 +5,11 @@
 //!
 //! | Path (under `/api/v1/dashboard/career-lab/`) | Methods | Access | Module |
 //! |---|---|---|---|
-//! | `hiring/` | GET, POST | `career_lab.manage` | [`admin`] (`HiringAPI`) |
-//! | `hiring/csv/` | GET, POST | `career_lab.manage` | [`admin::export`], [`import`] (`HiringCSVAPI`) |
-//! | `hiring/{hiring_id}/` | GET, PUT, DELETE | `career_lab.manage` | [`admin`] (`HiringDetailAPI`) |
+//! | `hiring/` | GET, POST | `career_lab.view`, `career_lab.create` | [`admin`] (`HiringAPI`) |
+//! | `hiring/csv/` | GET, POST | `career_lab.export`, `career_lab.import` | [`admin::export`], [`import`] (`HiringCSVAPI`) |
+//! | `hiring/{hiring_id}/` | GET, PUT, DELETE | `career_lab.view`, `career_lab.edit`, `career_lab.delete` | [`admin`] (`HiringDetailAPI`) |
 //!
-//! `career_lab.manage` is Django's `@role_required([ADMIN, ASSOCIATE])`.
+//! Every `career_lab.*` action is Django's `@role_required([ADMIN, ASSOCIATE])`.
 //! Django writes no audit rows here, and neither does this crate.
 #![forbid(unsafe_code)]
 

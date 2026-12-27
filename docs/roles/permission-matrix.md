@@ -377,9 +377,11 @@ Rows naming two paths or two methods are two operations each. The method and pat
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
-| GET, POST | `url-shortener/list/`, `create/` | `short_link.manage` | No |
-| PUT, DELETE | `url-shortener/edit/{url_id}/`, `delete/{url_id}/` | `short_link.manage` | No |
-| GET | `url-shortener/get-analytics/{url_id}/` | `short_link.manage` | No |
+| GET | `url-shortener/list/`, `create/` | `short_link.view` | No |
+| POST | `url-shortener/list/`, `create/` | `short_link.create` | No |
+| PUT | `url-shortener/edit/{url_id}/`, `delete/{url_id}/` | `short_link.edit` | No |
+| DELETE | `url-shortener/edit/{url_id}/`, `delete/{url_id}/` | `short_link.delete` | No |
+| GET | `url-shortener/get-analytics/{url_id}/` | `short_link.view` | No |
 
 Rows naming two paths or two methods are two operations each. The method and path pairs Django routed that always failed answer 405 (W5-URL-3).
 
@@ -444,14 +446,27 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `intern.minutes_read` | Intern (everywhere), Intern Lead (everywhere), Admins (everywhere) | api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4) |
 | `intern.manage` | Admins (everywhere), Intern Lead (everywhere) | api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`) |
 | `intern.admin` | Admins (everywhere) | api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches |
-| `career_lab.manage` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `career_lab.view` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `career_lab.create` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `career_lab.edit` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `career_lab.delete` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `career_lab.import` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
+| `career_lab.export` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
 | `capability.manage` | Admins (everywhere) | api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5) |
 | `error_log.manage` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
 | `error_log.clear` | Admins (everywhere) | api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only) |
 | `discord.moderate` | Admins (everywhere), holders of the `Discord Moderation` capability (everywhere) | api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)` |
 | `task_report.manage` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |
-| `voucher.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
-| `short_link.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `voucher.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `voucher.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `voucher.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `voucher.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `voucher.import` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `voucher.export` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5) |
+| `short_link.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `short_link.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `short_link.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `short_link.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 

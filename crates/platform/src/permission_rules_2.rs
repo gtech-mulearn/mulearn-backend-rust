@@ -9,6 +9,21 @@ use crate::permission::{Permission as P, role};
 const ADMINS: &[&str] = &[role::ADMINS];
 const STAFF_TOOLS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 
+/// Every `career_lab.*` action.
+const CAREER_LAB: Grant = Grant::to(
+    &[role::ADMINS, role::ASSOCIATE],
+    "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`",
+);
+/// Every `voucher.*` action.
+const VOUCHERS: Grant = Grant::to(
+    STAFF_TOOLS,
+    "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; \
+     `base-template/` too (owner default B-Q5)",
+);
+/// Every `short_link.*` action.
+const SHORT_LINKS: Grant =
+    Grant::to(STAFF_TOOLS, "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`");
+
 /// The rules after `problem_statement.admin`.
 pub(super) const PART_2: &[Rule] = &[
     Rule::new(
@@ -151,15 +166,12 @@ pub(super) const PART_2: &[Rule] = &[
             `RoleType.ADMIN` branches",
         ),
     ),
-    Rule::new(
-        P::CareerLabManage,
-        "career_lab.manage",
-        "Manage career lab posts",
-        Grant::to(
-            &[role::ADMINS, role::ASSOCIATE],
-            "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`",
-        ),
-    ),
+    Rule::new(P::CareerLabView, "career_lab.view", "See hiring posts", CAREER_LAB),
+    Rule::new(P::CareerLabCreate, "career_lab.create", "Create hiring posts", CAREER_LAB),
+    Rule::new(P::CareerLabEdit, "career_lab.edit", "Edit hiring posts", CAREER_LAB),
+    Rule::new(P::CareerLabDelete, "career_lab.delete", "Delete hiring posts", CAREER_LAB),
+    Rule::new(P::CareerLabImport, "career_lab.import", "Import hiring posts", CAREER_LAB),
+    Rule::new(P::CareerLabExport, "career_lab.export", "Export hiring posts", CAREER_LAB),
     Rule::new(
         P::CapabilityManage,
         "capability.manage",
@@ -207,20 +219,14 @@ pub(super) const PART_2: &[Rule] = &[
         "Manage task reports",
         Grant::to(&[role::ADMINS, role::FELLOW], "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"),
     ),
-    Rule::new(
-        P::VoucherManage,
-        "voucher.manage",
-        "Manage karma vouchers",
-        Grant::to(
-            STAFF_TOOLS,
-            "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; \
-             `base-template/` too (owner default B-Q5)",
-        ),
-    ),
-    Rule::new(
-        P::ShortLinkManage,
-        "short_link.manage",
-        "Manage short links",
-        Grant::to(STAFF_TOOLS, "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"),
-    ),
+    Rule::new(P::VoucherView, "voucher.view", "See karma vouchers", VOUCHERS),
+    Rule::new(P::VoucherCreate, "voucher.create", "Create karma vouchers", VOUCHERS),
+    Rule::new(P::VoucherEdit, "voucher.edit", "Edit karma vouchers", VOUCHERS),
+    Rule::new(P::VoucherDelete, "voucher.delete", "Delete karma vouchers", VOUCHERS),
+    Rule::new(P::VoucherImport, "voucher.import", "Import karma vouchers", VOUCHERS),
+    Rule::new(P::VoucherExport, "voucher.export", "Export karma vouchers", VOUCHERS),
+    Rule::new(P::ShortLinkView, "short_link.view", "See short links and their analytics", SHORT_LINKS),
+    Rule::new(P::ShortLinkCreate, "short_link.create", "Create short links", SHORT_LINKS),
+    Rule::new(P::ShortLinkEdit, "short_link.edit", "Edit short links", SHORT_LINKS),
+    Rule::new(P::ShortLinkDelete, "short_link.delete", "Delete short links", SHORT_LINKS),
 ];

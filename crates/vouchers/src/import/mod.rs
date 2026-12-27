@@ -127,7 +127,7 @@ async fn known(conn: &mut MySqlConnection, rows: &[Row]) -> sqlx::Result<Known> 
 /// `POST import/`: `{Success, Failed}`.
 ///
 /// # Errors
-/// 403 without `voucher.manage`; 400 for no file, a file too big, not a
+/// 403 without `voucher.import`; 400 for no file, a file too big, not a
 /// workbook, empty, without a header or with too many rows.
 #[utoipa::path(
     post,
@@ -152,7 +152,7 @@ pub async fn import(
     user: AuthUser,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherImport).await?;
     let file = upload(form).await?;
     let rows = tokio::task::spawn_blocking(move || sheet_rows::rows(&file, &SPEC))
         .await

@@ -10,13 +10,13 @@ Every path is under `/api/v1/dashboard/career-lab/`. 7 operations. Every other m
 
 | Method | Path | Access | Django view | Answer |
 |---|---|---|---|---|
-| GET | `hiring/` | `career_lab.manage` | `HiringAPI.get` | `{data, pagination}` |
-| POST | `hiring/` | `career_lab.manage` | `HiringAPI.post` | the post |
-| GET | `hiring/{hiring_id}/` | `career_lab.manage` | `HiringDetailAPI.get` | the post |
-| PUT | `hiring/{hiring_id}/` | `career_lab.manage` | `HiringDetailAPI.put` | the post |
-| DELETE | `hiring/{hiring_id}/` | `career_lab.manage` | `HiringDetailAPI.delete` | message |
-| GET | `hiring/csv/` | `career_lab.manage` | `HiringCSVAPI.get` | a gzipped CSV file |
-| POST | `hiring/csv/` | `career_lab.manage` | `HiringCSVAPI.post` | `{created, errors}` |
+| GET | `hiring/` | `career_lab.view` | `HiringAPI.get` | `{data, pagination}` |
+| POST | `hiring/` | `career_lab.create` | `HiringAPI.post` | the post |
+| GET | `hiring/{hiring_id}/` | `career_lab.view` | `HiringDetailAPI.get` | the post |
+| PUT | `hiring/{hiring_id}/` | `career_lab.edit` | `HiringDetailAPI.put` | the post |
+| DELETE | `hiring/{hiring_id}/` | `career_lab.delete` | `HiringDetailAPI.delete` | message |
+| GET | `hiring/csv/` | `career_lab.export` | `HiringCSVAPI.get` | a gzipped CSV file |
+| POST | `hiring/csv/` | `career_lab.import` | `HiringCSVAPI.post` | `{created, errors}` |
 
 `hiring/csv/` is registered so it wins over `hiring/{hiring_id}/`.
 
@@ -32,7 +32,7 @@ Every path is under `/api/v1/dashboard/career-lab/`. 7 operations. Every other m
 
 ## Roles
 
-- `career_lab.manage` is Django's `@role_required([ADMIN, ASSOCIATE])`: the Admins and Associate roles, everywhere (see [the permission matrix](../../roles/permission-matrix.md)). Anyone else gets 403.
+- Every `career_lab.*` action (`view`, `create`, `edit`, `delete`, `import`, `export`; the editor's `career_lab.manage` bundle) is Django's `@role_required([ADMIN, ASSOCIATE])`: the Admins and Associate roles, everywhere (see [the permission matrix](../../roles/permission-matrix.md)). Anyone else gets 403.
 
 ## Data
 

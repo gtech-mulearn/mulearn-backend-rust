@@ -9,7 +9,7 @@
 //! | `export/` | GET | `ExportVoucherLogAPI` |
 //! | `base-template/` | GET | `VoucherBaseTemplateAPI` |
 //!
-//! Every route needs `voucher.manage` (Admins, Fellow, Associate). Django's
+//! Each route needs one `voucher.*` action (all Admins, Fellow, Associate). Django's
 //! eight pairs that always failed (PATCH and DELETE on `''` and `create/`,
 //! GET and POST on `update/{id}/` and `delete/{id}/`) are not routed: 405
 //! (W5-KV-16).

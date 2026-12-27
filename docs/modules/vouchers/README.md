@@ -4,17 +4,17 @@ A karma voucher is a claim ticket: staff issue it to a learner for a task, month
 
 ## Routes
 
-Every path is under `/api/v1/dashboard/karma-voucher/`. Every route needs `voucher.manage`.
+Every path is under `/api/v1/dashboard/karma-voucher/`. Each route needs one `voucher.*` action; the editor's `voucher.manage` bundle ticks them all.
 
-| Method | Path | Django view | Answer |
-|---|---|---|---|
-| GET | `''`, `create/` | `VoucherLogAPI.get` | `{data: [Voucher], pagination}` |
-| POST | `''`, `create/` | `VoucherLogAPI.post` | "Voucher created successfully" and the voucher |
-| PATCH | `update/{id}/`, `delete/{id}/` | `VoucherLogAPI.patch` | "Voucher updated successfully" and the voucher |
-| DELETE | `update/{id}/`, `delete/{id}/` | `VoucherLogAPI.delete` | "Voucher successfully deleted" |
-| POST | `import/` | `ImportVoucherLogAPI` | `{Success: [Voucher], Failed: [row]}` |
-| GET | `export/` | `ExportVoucherLogAPI` | `Voucher Log.csv`, gzip |
-| GET | `base-template/` | `VoucherBaseTemplateAPI` | `voucher_base_template.xlsx` |
+| Method | Path | Permission | Django view | Answer |
+|---|---|---|---|---|
+| GET | `''`, `create/` | `voucher.view` | `VoucherLogAPI.get` | `{data: [Voucher], pagination}` |
+| POST | `''`, `create/` | `voucher.create` | `VoucherLogAPI.post` | "Voucher created successfully" and the voucher |
+| PATCH | `update/{id}/`, `delete/{id}/` | `voucher.edit` | `VoucherLogAPI.patch` | "Voucher updated successfully" and the voucher |
+| DELETE | `update/{id}/`, `delete/{id}/` | `voucher.delete` | `VoucherLogAPI.delete` | "Voucher successfully deleted" |
+| POST | `import/` | `voucher.import` | `ImportVoucherLogAPI` | `{Success: [Voucher], Failed: [row]}` |
+| GET | `export/` | `voucher.export` | `ExportVoucherLogAPI` | `Voucher Log.csv`, gzip |
+| GET | `base-template/` | `voucher.import` | `VoucherBaseTemplateAPI` | `voucher_base_template.xlsx` |
 
 Django's eight pairs that always answered 500 (PATCH and DELETE on `''` and `create/`, GET and POST on `update/{id}/` and `delete/{id}/`) answer 405, as does every other method (W5-KV-16).
 
@@ -51,7 +51,7 @@ Every route is in the OpenAPI description ([docs/api/](../../api/README.md)): `#
 
 ## Roles
 
-`voucher.manage` is Admins, Fellow and Associate, everywhere; it also guards `base-template/` (W5-KV-3). The check order is token (403 with `statusCode: 1000`), role (403), then the body.
+Every `voucher.*` action is Admins, Fellow and Associate, everywhere; `voucher.import` also guards `base-template/` (W5-KV-3). The check order is token (403 with `statusCode: 1000`), role (403), then the body.
 
 ## Data
 
@@ -63,7 +63,7 @@ Reads and writes `voucher_log` and `system_action_log`; reads `user`, `task_list
 |---|---|
 | W5-KV-1 | Karma 1 to 2,147,483,647 on every path, no self-issue, an audit row per write |
 | W5-KV-2 | Codes allocated under a lock from the day's highest code, never reused; `UNIQUE(code)` |
-| W5-KV-3 | `voucher.manage` only; live tasks only |
+| W5-KV-3 | `voucher.import` only; live tasks only |
 | W5-KV-4 | Import capped, written in batches, mails queued after the commit |
 | W5-KV-5 | Per-row outcome; in-file duplicates refused ("Duplicate row in the file.") |
 | W5-KV-6 | The template opens on Sheet1, and the import reads the first sheet |

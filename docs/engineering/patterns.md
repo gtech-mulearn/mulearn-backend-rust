@@ -34,7 +34,7 @@ Each domain is one crate. New code takes this shape; older crates vary (circles,
 ```rust
 pub async fn create(State(st): State<VouchersState>, user: AuthUser, headers: HeaderMap, bytes: Bytes)
     -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;   // 1-2: who, and may they
+    st.core.permissions.require(&user, Permission::VoucherCreate).await?;   // 1-2: who, and may they
     let body = Body::parse(&headers, &bytes)?;                               // 4: JSON or form body
     let checked = form::create(&body).map_err(Errors::into_message_error)?;  // 5: DRF rules, pure
     /* … */

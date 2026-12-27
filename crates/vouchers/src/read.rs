@@ -69,7 +69,7 @@ pub fn filter(raw: Option<&str>) -> Where {
 /// `GET ''`: a page of vouchers.
 ///
 /// # Errors
-/// 403 without `voucher.manage`.
+/// 403 without `voucher.view`.
 #[utoipa::path(
     get,
     path = "/",
@@ -89,7 +89,7 @@ pub fn filter(raw: Option<&str>) -> Where {
     )
 )]
 pub async fn list(State(st): State<VouchersState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherView).await?;
     let w = filter(raw.as_deref());
     let page = LIST.fetch::<Row>(&st.core.pool, raw.as_deref(), &w.sql(), w.args()).await?;
     let data: Vec<Voucher> = page.rows.into_iter().map(Voucher::from).collect();

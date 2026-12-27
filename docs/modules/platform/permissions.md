@@ -11,6 +11,8 @@ Each `Rule` is one entry of the catalogue (roles-as-data plan, 4.1):
 | `grant` | Who holds it today, a `Grant`: the titles that grant it everywhere, whether `"{code} IGLead"` grants it in that group, a capability type, and the Django check it copies. The actions split from one area share one `Grant` value, so their default holders cannot drift apart |
 | `sensitive` | Whether holding it lets someone give access: the meta areas of the plan's rule 15 (role, capability and user management, role verification). A test keeps those areas Admin-only and the only sensitive ones |
 
+Admin areas are split by action (plan, D2): `voucher.view`, `.create`, `.edit`, `.delete`, `.import`, `.export`, each handler asking for its own. `catalogue::BUNDLES` keeps each old coarse name (`voucher.manage`) as an editor preset that ticks every action of the area; code never checks a bundle. A test keeps a bundle exactly where an area has more than one action sharing one `Grant`, and each bundle holding the whole area in table order. Split so far: `career_lab`, `voucher`, `short_link`.
+
 `catalogue::RESOURCE_RULES` lists the rules that stay in code and narrow a permission to related records (an event's managers, a mentor's scopes, a company's staff, an intern's team). `catalogue::json()` renders the whole catalogue; [docs/roles/catalogue.json](../../roles/catalogue.json) keeps a copy that a test checks (regenerate with `MULEARN_RS_BLESS_CATALOGUE=1 cargo test -p platform --lib catalogue`). Tools read the copy, not the Rust source.
 
 ## Asking for a permission
@@ -79,14 +81,14 @@ Neither table has a unique key on the type and the role or user, so each write l
 
 ## Adding a permission
 
-1. Add a variant to `Permission`, append it to `Permission::ALL` and its `Rule` to `RULES` at the same position, with a label and its `Grant` (the Django check it copies). An action of an existing area reuses the area's `Grant` constant.
+1. Add a variant to `Permission`, append it to `Permission::ALL` and its `Rule` to `RULES` at the same position, with a label and its `Grant` (the Django check it copies). An action of an existing area reuses the area's `Grant` constant and joins its bundle in `catalogue::BUNDLES`.
 2. Add the row to the `Permissions` table in `docs/roles/permission-matrix.md` (the unit test prints the expected row), and regenerate `docs/roles/catalogue.json`.
 3. Add the routes to part 1 of the matrix.
 
 ## Tests
 
 - `permission_tests.rs`: table order and names, data roles, exact matching, Django's cache keys, the documented table.
-- `permission_catalogue_tests.rs`: the committed `catalogue.json`, labels, the sensitive meta areas, resource rules that point at real code.
+- `permission_catalogue_tests.rs`: the committed `catalogue.json`, labels, the sensitive meta areas, bundles (whole areas, one grant each, present exactly where an area shares one grant), resource rules that point at real code.
 - `crates/server/tests/api/permissions.rs`: verified and active links only, scoped IG access with exact codes, the cross-system version bump, a `discord.moderate` capability that counts as soon as its grant commits, all on probe routes against `mu_test` and Redis.
 - `capability_tests.rs`: the 18 types, the refusal texts, which roles are learner roles, the audit data.
 - `crates/server/tests/api/capabilities/`: grant, re-point and revoke rows and audit rows, every refusal in Django's order, the version bump after a commit only, and two writers of the same grant queueing (the second refused).

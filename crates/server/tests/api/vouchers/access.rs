@@ -1,4 +1,4 @@
-//! Who may call: `voucher.manage` (Admins, Fellow, Associate) on every
+//! Who may call: the `voucher.*` actions (Admins, Fellow, Associate) on every
 //! route; the pairs Django always failed are 405 (W5-KV-16).
 
 use axum::http::StatusCode;

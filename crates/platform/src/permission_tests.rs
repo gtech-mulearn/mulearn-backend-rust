@@ -60,8 +60,8 @@ fn wave_5a_rules_follow_django() {
         (ErrorLogClear, &["Admins"], &["Fellow", "Tech Team"]),
         (DiscordModerate, &["Admins"], &["Discord Moderator", "Fellow", "Tech Team"]),
         (TaskReportManage, &["Admins", "Fellow"], &["Associate", "Tech Team"]),
-        (VoucherManage, &["Admins", "Fellow", "Associate"], &["Tech Team", "IG Lead", "Company"]),
-        (ShortLinkManage, &["Admins", "Fellow", "Associate"], &["Tech Team", "IG Lead", "Company"]),
+        (VoucherView, &["Admins", "Fellow", "Associate"], &["Tech Team", "IG Lead", "Company"]),
+        (ShortLinkView, &["Admins", "Fellow", "Associate"], &["Tech Team", "IG Lead", "Company"]),
     ] {
         let rule = permission.rule();
         for title in granted {
@@ -76,7 +76,7 @@ fn wave_5a_rules_follow_django() {
     let discord = DiscordModerate.rule();
     assert_eq!(discord.grant.capability, Some(crate::capability::kind::DISCORD_MODERATION));
     assert_eq!(discord.refusal(), PERMISSION_REQUIRED_MESSAGE);
-    for p in [CapabilityManage, ErrorLogManage, ErrorLogClear, TaskReportManage, VoucherManage, ShortLinkManage] {
+    for p in [CapabilityManage, ErrorLogManage, ErrorLogClear, TaskReportManage, VoucherView, ShortLinkView] {
         assert_eq!((p.rule().grant.capability, p.rule().refusal()), (None, ROLE_REQUIRED_MESSAGE), "{}", p.name());
     }
 }

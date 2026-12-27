@@ -88,7 +88,7 @@ impl Rule {
     ///
     /// ```
     /// use platform::permission::Permission;
-    /// assert_eq!(Permission::VoucherManage.rule().area(), "voucher");
+    /// assert_eq!(Permission::VoucherView.rule().area(), "voucher");
     /// ```
     pub fn area(&self) -> &'static str {
         self.name.split_once('.').map_or(self.name, |(area, _)| area)

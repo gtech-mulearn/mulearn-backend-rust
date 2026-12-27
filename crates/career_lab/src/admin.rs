@@ -80,7 +80,7 @@ async fn one(conn: &mut MySqlConnection, id: &str) -> ApiResult<Value> {
 
 /// `GET hiring/`.
 pub async fn list(State(st): State<CareerLabState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabView).await?;
     let raw = raw.as_deref();
     let w = careers::conditions(Period::All, raw, Utc::now().date_naive());
     let page = careers::LIST.fetch::<HiringRow>(&st.core.pool, raw, &w.sql(), w.args()).await?;
@@ -118,7 +118,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabCreate).await?;
     let body = Body::parse_object(&headers, &bytes)?;
     let cells = form::check(&body, true).map_err(Errors::into_message_error)?;
     let id = uuid::Uuid::new_v4().to_string();
@@ -130,7 +130,7 @@ pub async fn create(
 
 /// `GET hiring/{id}/`.
 pub async fn detail(State(st): State<CareerLabState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabView).await?;
     let mut conn = st.core.pool.acquire().await?;
     Ok(ok(&one(&mut conn, &id).await?))
 }
@@ -143,7 +143,7 @@ pub async fn update(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabEdit).await?;
     let body = Body::parse_object(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let found: Option<String> =
@@ -171,7 +171,7 @@ pub async fn update(
 
 /// `DELETE hiring/{id}/`.
 pub async fn remove(State(st): State<CareerLabState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabDelete).await?;
     let gone = sqlx::query("DELETE FROM hiring WHERE id = ?").bind(&id).execute(&st.core.pool).await?;
     if gone.rows_affected() == 0 {
         return Err(ApiError::coded(404, NOT_FOUND));
@@ -206,7 +206,7 @@ impl Pages for Export {
 
 /// `GET hiring/csv/`.
 pub async fn export(State(st): State<CareerLabState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabExport).await?;
     let w = careers::filters(Period::All, raw.as_deref(), Utc::now().date_naive());
     let pages = Export { pool: st.core.pool.clone(), keys: Keyset::new(w, "h.id") };
     Ok(csv_export::download("Hiring", &HEADER, pages))

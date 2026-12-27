@@ -2,7 +2,7 @@
 `docs/modules/vouchers/README.md` (W5-KV-*), sensitive ones named by number and the rule Rust enforces.
 
 - W5-KV-16 `not_allowed`: one of Django's eight method and path pairs: its 500, Rust's 405.
-- W5-KV-3 `template_role`: the template for a learner, under `voucher.manage` only: Rust's 403; no row changed.
+- W5-KV-3 `template_role`: the template for a learner, under `voucher.import` only: Rust's 403; no row changed.
 - W5-KV-3 `template_tasks`: the template for an Admin, under live tasks only: the same Sheet1, months and weeks;
   Rust's hashtags are the copy's tasks not deleted, sorted; Django's the same plus the deleted ones.
 - W5-KV-12 `export`: the same header and rows (as multisets), Rust's in `created_at, id` order; with no voucher,
@@ -94,7 +94,7 @@ def not_allowed(req, dj, rs, diffs, ctx):
 def template_role(req, dj, rs, diffs, ctx):
     if req["name"] != "kv:r template learner" or dj["status"] != 200 or "Data Definitions" not in sheets(dj):
         return None
-    return "voucher.manage only: Rust's 403" if rs["status"] == 403 and body_only(diffs, ".") else None
+    return "voucher.import only: Rust's 403" if rs["status"] == 403 and body_only(diffs, ".") else None
 
 
 def template_tasks(req, dj, rs, diffs, ctx):

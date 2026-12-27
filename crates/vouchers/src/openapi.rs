@@ -160,6 +160,6 @@ pub struct ImportResult {
     ),
     components(schemas(Voucher, Month, Week, CreateVoucher, EditVoucher, ImportForm, Issued, FailedRow, ImportResult)),
     tags((name = "vouchers", description = "Karma vouchers: claim tickets staff issue for karma the Discord bot pays \
-        when the holder posts the code. Every operation needs the `voucher.manage` permission."))
+        when the holder posts the code. Every operation needs one `voucher.*` permission."))
 )]
 pub struct ApiDoc;

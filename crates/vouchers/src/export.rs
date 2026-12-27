@@ -88,7 +88,7 @@ impl Pages for Export {
 /// `GET export/`: "Voucher Log.csv".
 ///
 /// # Errors
-/// 403 without `voucher.manage`.
+/// 403 without `voucher.export`.
 #[utoipa::path(
     get,
     path = "/export/",
@@ -109,7 +109,7 @@ impl Pages for Export {
     )
 )]
 pub async fn export(State(st): State<VouchersState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::VoucherManage).await?;
+    st.core.permissions.require(&user, Permission::VoucherExport).await?;
     let pages = Export { pool: st.core.pool.clone(), after: None, done: false };
     Ok(csv_export::download(NAME, &COLUMNS, pages))
 }

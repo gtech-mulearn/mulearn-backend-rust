@@ -128,7 +128,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ShortLinkManage).await?;
+    st.core.permissions.require(&user, Permission::ShortLinkCreate).await?;
     let mut tx = st.core.pool.begin().await?;
     let f = checked(&mut tx, &headers, &bytes, None).await?;
     let link = Stored {
@@ -167,7 +167,7 @@ pub async fn update(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ShortLinkManage).await?;
+    st.core.permissions.require(&user, Permission::ShortLinkEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     let Some(old) = locked(&mut tx, &id).await? else { return Err(ApiError::bad("Invalid Url ID")) };
     let f = checked(&mut tx, &headers, &bytes, Some(&old)).await?;
@@ -196,7 +196,7 @@ pub async fn update(
 
 /// `DELETE delete/{url_id}/` and `edit/{url_id}/`.
 pub async fn delete(State(st): State<LinksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ShortLinkManage).await?;
+    st.core.permissions.require(&user, Permission::ShortLinkDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     let Some(old) = locked(&mut tx, &id).await? else { return Err(ApiError::bad("invalid URL id")) };
     sqlx::query("DELETE FROM url_shortener WHERE id = ?").bind(&old.id).execute(&mut *tx).await?;

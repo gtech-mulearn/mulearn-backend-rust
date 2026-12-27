@@ -1,7 +1,7 @@
 //! Wave 5 karma vouchers (`crates/vouchers`).
 //!
 //! Every test makes its own accounts ([`Crew`]): an Admin who issues, two
-//! holders and a staff account without `voucher.manage`, plus its own tasks
+//! holders and a staff account without the `voucher.*` actions, plus its own tasks
 //! marked with a fresh [`mark`]. Removing the accounts removes their tasks
 //! and vouchers (foreign keys) and the audit rows they wrote.
 
@@ -41,7 +41,7 @@ pub const ADMIN: usize = 0;
 pub const HOLDER: usize = 1;
 /// The second holder.
 pub const OTHER: usize = 2;
-/// Staff without `voucher.manage`.
+/// Staff without the `voucher.*` actions.
 pub const PLAIN: usize = 3;
 
 /// A test's app, accounts and mark.

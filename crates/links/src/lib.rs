@@ -4,11 +4,11 @@
 //!
 //! | Path (under `/api/v1/url-shortener/`) | Methods | Access | Module |
 //! |---|---|---|---|
-//! | `list/`, `create/` | GET | `short_link.manage` | [`list`] (`UrlShortenerAPI.get`) |
-//! | `create/`, `list/` | POST | `short_link.manage` | [`write`] (`UrlShortenerAPI.post`) |
-//! | `edit/{url_id}/`, `delete/{url_id}/` | PUT | `short_link.manage` | [`write`] (`UrlShortenerAPI.put`) |
-//! | `delete/{url_id}/`, `edit/{url_id}/` | DELETE | `short_link.manage` | [`write`] (`UrlShortenerAPI.delete`) |
-//! | `get-analytics/{url_id}/` | GET | `short_link.manage` | [`analytics`] (`UrlAnalyticsAPI`) |
+//! | `list/`, `create/` | GET | `short_link.view` | [`list`] (`UrlShortenerAPI.get`) |
+//! | `create/`, `list/` | POST | `short_link.create` | [`write`] (`UrlShortenerAPI.post`) |
+//! | `edit/{url_id}/`, `delete/{url_id}/` | PUT | `short_link.edit` | [`write`] (`UrlShortenerAPI.put`) |
+//! | `delete/{url_id}/`, `edit/{url_id}/` | DELETE | `short_link.delete` | [`write`] (`UrlShortenerAPI.delete`) |
+//! | `get-analytics/{url_id}/` | GET | `short_link.view` | [`analytics`] (`UrlAnalyticsAPI`) |
 //!
 //! Django mounts one view on four paths; the method and path pairs it
 //! always answered 500 on (PUT and DELETE on `create/` and `list/`, GET and

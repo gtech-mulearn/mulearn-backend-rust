@@ -1,7 +1,8 @@
 //! The catalogue as the role editor and the tools read it: every permission of
-//! [`RULES`] with its area, label, default grant and `sensitive` flag, and the
+//! [`RULES`] with its area, label, default grant and `sensitive` flag; the
+//! bundles that tick every action of a split area (plan, 4.1); and the
 //! resource rules that narrow a permission to records its holder is related to
-//! (roles-as-data plan, 4.5).
+//! (plan, 4.5).
 //!
 //! `docs/roles/catalogue.json` keeps a copy. A test fails when the copy is
 //! stale, so every change to the table shows in review, and the census tool
@@ -26,6 +27,58 @@ pub struct ResourceRule {
     /// Where the code is, from the workspace root.
     pub code: &'static str,
 }
+
+/// A preset in the editor: every action of one area that was split from a
+/// single permission. A bundle keeps the old permission's name, so people who
+/// knew `voucher.manage` find it, but code never checks a bundle: handlers
+/// ask for one action each.
+#[derive(Debug, Clone, Copy)]
+pub struct Bundle {
+    /// The old permission's name: `area.manage`.
+    pub name: &'static str,
+    /// What the editor shows.
+    pub label: &'static str,
+    /// Every action of the area, in table order.
+    pub actions: &'static [Permission],
+}
+
+/// Every bundle.
+pub const BUNDLES: &[Bundle] = &[
+    Bundle {
+        name: "career_lab.manage",
+        label: "Career lab admin",
+        actions: &[
+            Permission::CareerLabView,
+            Permission::CareerLabCreate,
+            Permission::CareerLabEdit,
+            Permission::CareerLabDelete,
+            Permission::CareerLabImport,
+            Permission::CareerLabExport,
+        ],
+    },
+    Bundle {
+        name: "voucher.manage",
+        label: "Voucher admin",
+        actions: &[
+            Permission::VoucherView,
+            Permission::VoucherCreate,
+            Permission::VoucherEdit,
+            Permission::VoucherDelete,
+            Permission::VoucherImport,
+            Permission::VoucherExport,
+        ],
+    },
+    Bundle {
+        name: "short_link.manage",
+        label: "Short link admin",
+        actions: &[
+            Permission::ShortLinkView,
+            Permission::ShortLinkCreate,
+            Permission::ShortLinkEdit,
+            Permission::ShortLinkDelete,
+        ],
+    },
+];
 
 /// Every resource rule.
 pub const RESOURCE_RULES: &[ResourceRule] = &[
@@ -62,8 +115,10 @@ pub const RESOURCE_RULES: &[ResourceRule] = &[
 ///
 /// ```
 /// let catalogue = platform::permission::catalogue::json();
-/// let voucher = catalogue["permissions"].as_array().unwrap().iter().find(|p| p["name"] == "voucher.manage").unwrap();
+/// let voucher = catalogue["permissions"].as_array().unwrap().iter().find(|p| p["name"] == "voucher.view").unwrap();
 /// assert_eq!((voucher["area"].as_str(), voucher["sensitive"].as_bool()), (Some("voucher"), Some(false)));
+/// let bundle = catalogue["bundles"].as_array().unwrap().iter().find(|b| b["name"] == "voucher.manage").unwrap();
+/// assert_eq!(bundle["actions"][0], "voucher.view");
 /// ```
 pub fn json() -> Value {
     let permissions: Vec<Value> = RULES
@@ -81,6 +136,13 @@ pub fn json() -> Value {
             })
         })
         .collect();
+    let bundles: Vec<Value> = BUNDLES
+        .iter()
+        .map(|b| {
+            let actions: Vec<&str> = b.actions.iter().map(|p| p.name()).collect();
+            json!({ "name": b.name, "label": b.label, "actions": actions })
+        })
+        .collect();
     let resource_rules: Vec<Value> = RESOURCE_RULES
         .iter()
         .map(|r| {
@@ -92,6 +154,7 @@ pub fn json() -> Value {
         "generated": "from crates/platform/src/permission_rules*.rs and permission_catalogue.rs; \
                       regenerate with MULEARN_RS_BLESS_CATALOGUE=1 cargo test -p platform --lib catalogue",
         "permissions": permissions,
+        "bundles": bundles,
         "resource_rules": resource_rules,
     })
 }

@@ -117,7 +117,7 @@ pub fn click_time(at: NaiveDateTime) -> String {
 
 /// `GET get-analytics/{url_id}/`.
 pub async fn analytics(State(st): State<LinksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ShortLinkManage).await?;
+    st.core.permissions.require(&user, Permission::ShortLinkView).await?;
     let link: Option<Link> = sqlx::query_as(
         "SELECT s.id, s.title, s.short_url, s.long_url, cu.full_name AS created_by, uu.full_name AS updated_by, \
          s.created_at, s.updated_at FROM url_shortener s \

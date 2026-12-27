@@ -8,11 +8,11 @@ Every path is under `/api/v1/url-shortener/`. 9 operations. Every other method o
 
 | Method | Path | Access | Django view | Answer |
 |---|---|---|---|---|
-| GET | `list/`, `create/` | `short_link.manage` | `UrlShortenerAPI.get` | `{data: [{id, title, long_url, short_url, created_by, updated_by, created_at, updated_at}], pagination}` |
-| POST | `create/`, `list/` | `short_link.manage` | `UrlShortenerAPI.post` | "Url created successfully." |
-| PUT | `edit/{url_id}/`, `delete/{url_id}/` | `short_link.manage` | `UrlShortenerAPI.put` | "Url Edited Successfully" |
-| DELETE | `delete/{url_id}/`, `edit/{url_id}/` | `short_link.manage` | `UrlShortenerAPI.delete` | "Url deleted successfully.." |
-| GET | `get-analytics/{url_id}/` | `short_link.manage` | `UrlAnalyticsAPI.get` | `{total_clicks, created_on, browsers, platforms, devices, sources, ip_address, city, region, countries, time_based_data: {all_time: [[time, 1]]}, long_url, short_url, title, created_by, updated_by, updated_at}` |
+| GET | `list/`, `create/` | `short_link.view` | `UrlShortenerAPI.get` | `{data: [{id, title, long_url, short_url, created_by, updated_by, created_at, updated_at}], pagination}` |
+| POST | `create/`, `list/` | `short_link.create` | `UrlShortenerAPI.post` | "Url created successfully." |
+| PUT | `edit/{url_id}/`, `delete/{url_id}/` | `short_link.edit` | `UrlShortenerAPI.put` | "Url Edited Successfully" |
+| DELETE | `delete/{url_id}/`, `edit/{url_id}/` | `short_link.delete` | `UrlShortenerAPI.delete` | "Url deleted successfully.." |
+| GET | `get-analytics/{url_id}/` | `short_link.view` | `UrlAnalyticsAPI.get` | `{total_clicks, created_on, browsers, platforms, devices, sources, ip_address, city, region, countries, time_based_data: {all_time: [[time, 1]]}, long_url, short_url, title, created_by, updated_by, updated_at}` |
 
 Not served (405), because Django always failed on them: PUT and DELETE on `create/` and `list/`, GET and POST on `edit/{url_id}/` and `delete/{url_id}/`.
 
@@ -28,7 +28,7 @@ Not served (405), because Django always failed on them: PUT and DELETE on `creat
 
 ## Roles
 
-- `short_link.manage`: Admins, Fellow and Associate. Anyone else gets 403.
+- Every `short_link.*` action (`view`, `create`, `edit`, `delete`; the editor's `short_link.manage` bundle): Admins, Fellow and Associate. Anyone else gets 403.
 - See [the permission matrix](../../roles/permission-matrix.md).
 
 ## Data

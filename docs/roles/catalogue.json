@@ -522,9 +522,74 @@
       "django": "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches"
     },
     {
-      "name": "career_lab.manage",
+      "name": "career_lab.view",
       "area": "career_lab",
-      "label": "Manage career lab posts",
+      "label": "See hiring posts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+    },
+    {
+      "name": "career_lab.create",
+      "area": "career_lab",
+      "label": "Create hiring posts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+    },
+    {
+      "name": "career_lab.edit",
+      "area": "career_lab",
+      "label": "Edit hiring posts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+    },
+    {
+      "name": "career_lab.delete",
+      "area": "career_lab",
+      "label": "Delete hiring posts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+    },
+    {
+      "name": "career_lab.import",
+      "area": "career_lab",
+      "label": "Import hiring posts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+    },
+    {
+      "name": "career_lab.export",
+      "area": "career_lab",
+      "label": "Export hiring posts",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -598,9 +663,9 @@
       "django": "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"
     },
     {
-      "name": "voucher.manage",
+      "name": "voucher.view",
       "area": "voucher",
-      "label": "Manage karma vouchers",
+      "label": "See karma vouchers",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -612,9 +677,79 @@
       "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
     },
     {
-      "name": "short_link.manage",
+      "name": "voucher.create",
+      "area": "voucher",
+      "label": "Create karma vouchers",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+    },
+    {
+      "name": "voucher.edit",
+      "area": "voucher",
+      "label": "Edit karma vouchers",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+    },
+    {
+      "name": "voucher.delete",
+      "area": "voucher",
+      "label": "Delete karma vouchers",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+    },
+    {
+      "name": "voucher.import",
+      "area": "voucher",
+      "label": "Import karma vouchers",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+    },
+    {
+      "name": "voucher.export",
+      "area": "voucher",
+      "label": "Export karma vouchers",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+    },
+    {
+      "name": "short_link.view",
       "area": "short_link",
-      "label": "Manage short links",
+      "label": "See short links and their analytics",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -624,6 +759,84 @@
       "per_ig_lead": false,
       "capability": null,
       "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "short_link.create",
+      "area": "short_link",
+      "label": "Create short links",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "short_link.edit",
+      "area": "short_link",
+      "label": "Edit short links",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "short_link.delete",
+      "area": "short_link",
+      "label": "Delete short links",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    }
+  ],
+  "bundles": [
+    {
+      "name": "career_lab.manage",
+      "label": "Career lab admin",
+      "actions": [
+        "career_lab.view",
+        "career_lab.create",
+        "career_lab.edit",
+        "career_lab.delete",
+        "career_lab.import",
+        "career_lab.export"
+      ]
+    },
+    {
+      "name": "voucher.manage",
+      "label": "Voucher admin",
+      "actions": [
+        "voucher.view",
+        "voucher.create",
+        "voucher.edit",
+        "voucher.delete",
+        "voucher.import",
+        "voucher.export"
+      ]
+    },
+    {
+      "name": "short_link.manage",
+      "label": "Short link admin",
+      "actions": [
+        "short_link.view",
+        "short_link.create",
+        "short_link.edit",
+        "short_link.delete"
+      ]
     }
   ],
   "resource_rules": [

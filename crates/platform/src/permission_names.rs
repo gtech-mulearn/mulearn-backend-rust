@@ -99,9 +99,18 @@ pub enum Permission {
     InternManage,
     /// Intern administration: every team, and the Admin-only steps.
     InternAdmin,
-    /// The career lab's hiring posts: list, create, edit, delete, export and
-    /// import.
-    CareerLabManage,
+    /// See the career lab's hiring posts: the list and one post.
+    CareerLabView,
+    /// Create a hiring post.
+    CareerLabCreate,
+    /// Edit a hiring post.
+    CareerLabEdit,
+    /// Delete a hiring post.
+    CareerLabDelete,
+    /// Import hiring posts from a spreadsheet.
+    CareerLabImport,
+    /// Export the hiring posts as CSV.
+    CareerLabExport,
     /// Dynamic management: list, grant, re-point and revoke capabilities, and
     /// the type and role dropdowns.
     CapabilityManage,
@@ -115,11 +124,26 @@ pub enum Permission {
     DiscordModerate,
     /// Task reports: list them and set a report's status.
     TaskReportManage,
-    /// Karma vouchers: list, create, edit, delete, import, export and the
-    /// import template.
-    VoucherManage,
-    /// Short links: list, create, edit, delete and their analytics.
-    ShortLinkManage,
+    /// See the karma vouchers.
+    VoucherView,
+    /// Create a karma voucher.
+    VoucherCreate,
+    /// Edit an unclaimed karma voucher.
+    VoucherEdit,
+    /// Delete an unclaimed karma voucher.
+    VoucherDelete,
+    /// Import karma vouchers from a spreadsheet, and download its template.
+    VoucherImport,
+    /// Export the karma vouchers.
+    VoucherExport,
+    /// See the short links and their analytics.
+    ShortLinkView,
+    /// Create a short link.
+    ShortLinkCreate,
+    /// Edit a short link.
+    ShortLinkEdit,
+    /// Delete a short link.
+    ShortLinkDelete,
 }
 
 impl Permission {
@@ -166,14 +190,27 @@ impl Permission {
         Self::InternMinutesRead,
         Self::InternManage,
         Self::InternAdmin,
-        Self::CareerLabManage,
+        Self::CareerLabView,
+        Self::CareerLabCreate,
+        Self::CareerLabEdit,
+        Self::CareerLabDelete,
+        Self::CareerLabImport,
+        Self::CareerLabExport,
         Self::CapabilityManage,
         Self::ErrorLogManage,
         Self::ErrorLogClear,
         Self::DiscordModerate,
         Self::TaskReportManage,
-        Self::VoucherManage,
-        Self::ShortLinkManage,
+        Self::VoucherView,
+        Self::VoucherCreate,
+        Self::VoucherEdit,
+        Self::VoucherDelete,
+        Self::VoucherImport,
+        Self::VoucherExport,
+        Self::ShortLinkView,
+        Self::ShortLinkCreate,
+        Self::ShortLinkEdit,
+        Self::ShortLinkDelete,
     ];
 
     /// The rule that grants it.

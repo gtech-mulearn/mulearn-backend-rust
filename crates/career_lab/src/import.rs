@@ -169,7 +169,7 @@ pub async fn import(
     user: AuthUser,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CareerLabManage).await?;
+    st.core.permissions.require(&user, Permission::CareerLabImport).await?;
     let file = upload(form).await?;
     let text = decode(&file).ok_or_else(|| ApiError::bad(UNDECODABLE))?;
     let (_, rows) = dict_rows(text);

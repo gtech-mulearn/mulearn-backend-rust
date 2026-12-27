@@ -1354,7 +1354,7 @@
   "tags": [
     {
       "name": "vouchers",
-      "description": "Karma vouchers: claim tickets staff issue for karma the Discord bot pays when the holder posts the code. Every operation needs the `voucher.manage` permission."
+      "description": "Karma vouchers: claim tickets staff issue for karma the Discord bot pays when the holder posts the code. Every operation needs one `voucher.*` permission."
     }
   ]
 }

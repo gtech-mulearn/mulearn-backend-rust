@@ -76,7 +76,7 @@ impl Row {
 
 /// `GET list/` and `create/`.
 pub async fn list(State(st): State<LinksState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ShortLinkManage).await?;
+    st.core.permissions.require(&user, Permission::ShortLinkView).await?;
     let any: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM url_shortener)").fetch_one(&st.core.pool).await?;
     if !any {
         return Err(ApiError::bad("No URL related data available"));
