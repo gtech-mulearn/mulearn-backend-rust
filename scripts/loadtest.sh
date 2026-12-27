@@ -37,7 +37,9 @@ export MULEARN_RS_THROTTLE_FACTOR="${MULEARN_RS_THROTTLE_FACTOR:-100000}"
 export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
     http_proxy=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
 export LOGGER_DIR_PATH="$logs/app-logs" && mkdir -p "$LOGGER_DIR_PATH"
-ulimit -n 65536
+# The soft limit only: `ulimit -n` lowers the hard limit too, and then `podman exec` (devclone.sh sql, which
+# loadtest.py's fixtures use) cannot give the container its own limit (crun: setrlimit RLIMIT_NOFILE: EPERM).
+ulimit -Sn 65536
 DISCORD_WEBHOOK_LINK=http://127.0.0.1:8199/webhook/rs BENCH_DB=mu_parity_load MULEARN_RS_BIN="$bin" \
     QSEVERSE_BASE_URL=https://vc.parity.example "$here/serve_rust.sh" pgo 8202 >"$logs/rust.log" 2>&1 &
 pids+=($!)
