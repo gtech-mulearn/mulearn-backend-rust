@@ -39,7 +39,7 @@ Django's answers depend on a few Python rules, so they live in one place:
 | `py::truthy(v)` | `bool(value)`: `0`, `""`, `[]`, `{}`, `null` and `false` are false. |
 | `py::strip(s)`, `py::is_space(c)` | `str.strip()` and `str.isspace()`: Unicode white space plus `\x1c`–`\x1f`. Tokens and `CharField` use them. |
 | `py::type_name(v)` | the type name DRF puts in messages (`bool`, `float`, `list`, …). |
-| `py::to_str(v)`, `py::repr(v)` | `str()` and `repr()`: a string as itself, `True`/`False`/`None`, lists and dicts in `repr` form, for messages that quote a value. |
+| `py::to_str(v)`, `py::repr(v)`, `py::is_printable(c)` | `str()` and `repr()`: a string as itself, `True`/`False`/`None`, lists and dicts in `repr` form, for messages and CSV cells that quote a value. `repr` escapes what Python's `str.isprintable()` rejects (general categories Cc, Cf, Cs, Co, Cn, Zl, Zp and Zs but the space) as `\xNN`, `\uNNNN` or `\UNNNNNNNN`, as Python does: a URL ending in U+2060 is written `...\u2060'`. The category table is Unicode 16; a character assigned after the Unicode version of Django's Python is kept by Rust and escaped by Python. |
 
 ### Django's date parsers (`dateparse.rs`)
 

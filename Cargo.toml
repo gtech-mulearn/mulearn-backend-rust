@@ -119,6 +119,7 @@ tower = { version = "0.5.3", features = ["util", "timeout", "limit", "load-shed"
 tower-http = { version = "0.6", features = ["trace", "request-id", "propagate-header", "catch-panic", "timeout", "compression-gzip", "sensitive-headers", "normalize-path"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
+unicode-general-category = "1.1.0"
 unicode-normalization = "0.1.26"
 # OpenAPI 3.1 from the handlers and response types (docs/engineering/openapi.md); macros only.
 utoipa = { version = "6.0.0", default-features = false, features = ["macros", "preserve_order", "preserve_path_order"] }

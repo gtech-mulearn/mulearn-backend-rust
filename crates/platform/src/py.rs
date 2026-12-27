@@ -117,7 +117,14 @@ pub fn to_str(v: &Value) -> String {
 }
 
 /// Python's `repr()` of a parsed JSON value. Floats keep serde's spelling;
-/// strings escape their quote, backslashes and control characters.
+/// strings escape their quote, backslashes and every character Python does
+/// not print (see [`is_printable`]).
+///
+/// ```
+/// use platform::py::repr;
+/// use serde_json::json;
+/// assert_eq!(repr(&json!(["ai\u{2060}", "a\u{a0}b", "oké"])), r"['ai\u2060', 'a\xa0b', 'oké']");
+/// ```
 pub fn repr(v: &Value) -> String {
     match v {
         Value::Null => "None".into(),
@@ -131,6 +138,44 @@ pub fn repr(v: &Value) -> String {
             format!("{{{}}}", pairs.join(", "))
         }
     }
+}
+
+/// Python's `str.isprintable()` for one character: the space, and every
+/// character outside the general categories Cc, Cf, Cs, Co, Cn, Zl, Zp and
+/// Zs (Unicode 16, as the `unicode-general-category` table has it; a
+/// character assigned after the Unicode version of the Python running Django
+/// is printable here and escaped there).
+///
+/// ```
+/// use platform::py::is_printable;
+/// assert!(is_printable(' ') && is_printable('é') && is_printable('😀'));
+/// assert!(!is_printable('\u{a0}') && !is_printable('\u{2060}') && !is_printable('\u{e000}'));
+/// ```
+pub fn is_printable(c: char) -> bool {
+    use unicode_general_category::{GeneralCategory as G, get_general_category};
+    c == ' '
+        || !matches!(
+            get_general_category(c),
+            G::Control
+                | G::Format
+                | G::Surrogate
+                | G::PrivateUse
+                | G::Unassigned
+                | G::LineSeparator
+                | G::ParagraphSeparator
+                | G::SpaceSeparator
+        )
+}
+
+/// Python's escape of a character it does not print: `\xNN` below U+0100,
+/// `\uNNNN` below U+10000, else `\UNNNNNNNN`, in lower-case hex.
+fn escape(out: &mut String, c: char) {
+    let n = u32::from(c);
+    let _ = match n {
+        0..=0xff => write!(out, "\\x{n:02x}"),
+        0x100..=0xffff => write!(out, "\\u{n:04x}"),
+        _ => write!(out, "\\U{n:08x}"),
+    };
 }
 
 fn repr_str(s: &str) -> String {
@@ -147,10 +192,7 @@ fn repr_str(s: &str) -> String {
                 out.push('\\');
                 out.push(c);
             }
-            // `is_control` is Unicode's Cc: all below U+0100, as `\xNN`.
-            c if c.is_control() => {
-                let _ = write!(out, "\\x{:02x}", u32::from(c));
-            }
+            c if !is_printable(c) => escape(&mut out, c),
             c => out.push(c),
         }
     }
@@ -162,6 +204,46 @@ fn repr_str(s: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn repr_escapes_what_python_does_not_print() {
+        // Python 3.14 (Unicode 16): print(repr([...])) of the same values, one per non-printable category
+        // (Cf, Zs, Co, Cc, Cn, Zl, Zp, and a supplementary Cf and Co), with printable ones beside them.
+        let values = json!([
+            "ai\u{2060}",
+            "a\u{a0}b",
+            "x\u{200b}y",
+            "\u{feff}",
+            "ok\u{e9}",
+            "\u{1f600}",
+            "\u{e000}",
+            "\u{7}",
+            "\u{ad}",
+            "\u{f0000}",
+            "\u{2028}",
+            "\u{2029}",
+            "\u{3000}",
+            "\u{e0001}",
+            "\u{10ffff}",
+            "\u{378}",
+            "it's",
+            "\u{85}",
+            "\u{ffff}",
+            "\u{ff}"
+        ]);
+        let python = r#"['ai\u2060', 'a\xa0b', 'x\u200by', '\ufeff', 'oké', '😀', '\ue000', '\x07', '\xad', '\U000f0000', '\u2028', '\u2029', '\u3000', '\U000e0001', '\U0010ffff', '\u0378', "it's", '\x85', '\uffff', 'ÿ']"#;
+        assert_eq!(repr(&values), python);
+    }
+
+    #[test]
+    fn printable_is_the_space_and_the_visible_categories() {
+        for c in [' ', 'a', 'é', '中', '😀', '\u{300}', '_', '€'] {
+            assert!(is_printable(c), "{c:?}");
+        }
+        for c in ['\t', '\u{a0}', '\u{2000}', '\u{2028}', '\u{2029}', '\u{200e}', '\u{e000}', '\u{378}', '\u{85}'] {
+            assert!(!is_printable(c), "{c:?}");
+        }
+    }
 
     #[test]
     fn truthiness() {
