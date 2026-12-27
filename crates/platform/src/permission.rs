@@ -57,7 +57,7 @@ pub use names::Permission;
 
 #[path = "permission_rules.rs"]
 mod rules;
-pub use rules::{RULES, Rule};
+pub use rules::{Grant, RULES, Rule};
 
 /// Where a caller holds a permission.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +84,11 @@ impl Access {
 #[path = "permission_set.rs"]
 mod set;
 pub use set::RoleSet;
+
+/// The catalogue as the role editor and the tools read it: resource rules and
+/// the JSON copy in `docs/roles/catalogue.json`.
+#[path = "permission_catalogue.rs"]
+pub mod catalogue;
 
 /// Django's per-user cache key: the id without spaces, case or hyphens.
 fn user_key(user_id: &str) -> String {
@@ -165,12 +170,12 @@ impl Permissions {
         if roles.grants_everywhere(rule) {
             return Ok(Access::Everywhere);
         }
-        if let Some(kind) = rule.capability
+        if let Some(kind) = rule.grant.capability
             && self.capabilities.grants(kind).await?.holds(user.id(), &roles)
         {
             return Ok(Access::Everywhere);
         }
-        if !rule.per_ig_lead {
+        if !rule.grant.per_ig_lead {
             return Ok(Access::Nowhere);
         }
         let codes: BTreeSet<&str> = roles.per_ig_lead_codes().collect();

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests for tools/roles_census.py and roles_census_report.py: python3 -m unittest tools/test_roles_census.py
 
-The parsers read the real platform sources (so a change to the permission table that the census
-cannot read fails here), the scanners read temporary trees, and the report is rendered from a
+The census reads the real catalogue copy and role titles (so a change it cannot read fails here),
+the scanners read temporary trees, and the report is rendered from a
 hand-made census. One test runs the whole census on the local `mu_test` database, read only.
 """
 
@@ -20,44 +20,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roles_census as rc  # noqa: E402
 import roles_census_report as rr  # noqa: E402
 
-RULES_TEXT = '''
-pub struct Rule {
-    pub name: &'static str,
-    pub everywhere: &'static [&'static str],
-}
-const PART: &[Rule] = &[
-    Rule {
-        permission: Permission::A,
-        name: "a.read",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "x",
-    },
-    Rule {
-        permission: Permission::B,
-        name: "b.write",
-        everywhere: &[
-            role::ADMINS,
-            role::FELLOW,
-        ],
-        per_ig_lead: true,
-        capability: Some(capability::kind::PUSH),
-        django: "y",
-    },
-    Rule {
-        permission: Permission::C,
-        name: "c.staff",
-        everywhere: role::STAFF,
-        per_ig_lead: false,
-        capability: None,
-        django: "z",
-    },
-];
-'''
-ROLES = {"ADMINS": ["Admins"], "FELLOW": ["Fellow"], "STAFF": ["Campus Lead", "Enabler"]}
-
-
 def load_tests(loader, tests, ignore):
     tests.addTests(doctest.DocTestSuite(rc))
     tests.addTests(doctest.DocTestSuite(rr))
@@ -65,34 +27,25 @@ def load_tests(loader, tests, ignore):
 
 
 class Parsing(unittest.TestCase):
-    def test_rules_read_lists_slices_and_capabilities_and_skip_the_struct(self):
-        got = rc.rules([RULES_TEXT], ROLES, {"PUSH": ["Push Notifications"]})
-        self.assertEqual([r["name"] for r in got], ["a.read", "b.write", "c.staff"])
-        self.assertEqual(got[1]["everywhere"], ["Admins", "Fellow"])
-        self.assertEqual(got[2]["everywhere"], ["Campus Lead", "Enabler"])
-        self.assertEqual([r["per_ig_lead"] for r in got], [False, True, False])
-        self.assertEqual([r["capability"] for r in got], [None, "Push Notifications", None])
-
-    def test_a_slice_keeps_literals_and_unknown_names(self):
-        self.assertEqual(rc.consts('pub const S: &[&str] = &["Lit", NOPE];')["S"], ["Lit", "NOPE"])
-
-    def test_the_real_sources_parse_completely(self):
+    def test_the_catalogue_copy_and_role_titles_agree(self):
         role_rs = (rc.PLATFORM / "permission_role.rs").read_text()
         names, fixed = rc.consts(role_rs), rc.fixed_titles(role_rs)
-        kinds = rc.consts((rc.PLATFORM / "capability_kind.rs").read_text())
-        texts = [(rc.PLATFORM / f).read_text() for f in ("permission_rules.rs", "permission_rules_2.rs")]
-        table = rc.rules(texts, names, kinds)
-        self.assertEqual(len(table), sum(t.count("Rule {\n        permission:") for t in texts))
+        table = rc.load_catalogue(rc.CATALOGUE)
         self.assertGreaterEqual(len(table), 49)
         self.assertEqual(len(fixed), int(role_rs.split("pub const FIXED: [&str; ")[1].split("]")[0]))
         known = {t.casefold() for t in fixed}
         for rule in table:
             self.assertTrue(rule["everywhere"] or rule["capability"] or rule["per_ig_lead"], rule["name"])
             for title in rule["everywhere"]:
-                self.assertIn(title.casefold(), known, f"{rule['name']}: {title} is not a resolved fixed title")
-            if rule["capability"]:
-                self.assertIn(rule["capability"], {v[0] for v in kinds.values()})
+                self.assertIn(title.casefold(), known, f"{rule['name']}: {title} is not a fixed title")
         self.assertEqual(len([k for k in names if k.endswith("_SUFFIX")]), 5)
+        self.assertEqual(names["CLUSTER_LEAD_SUFFIX"], " clusteriglead")
+
+    def test_the_catalogue_is_read_from_its_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.json"
+            path.write_text('{"generated": "x", "permissions": [{"name": "a.b", "everywhere": ["Admins"]}]}')
+            self.assertEqual(rc.load_catalogue(path), [{"name": "a.b", "everywhere": ["Admins"]}])
 
 
 class Classify(unittest.TestCase):

@@ -2,192 +2,225 @@
 //! mentors, media content, muComics, interns, the career lab and the wave 5
 //! admin tools, in `Permission::ALL` order.
 
-use super::Rule;
+use super::{Grant, Rule};
 use crate::capability;
-use crate::permission::{Permission, role};
+use crate::permission::{Permission as P, role};
+
+const ADMINS: &[&str] = &[role::ADMINS];
+const STAFF_TOOLS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 
 /// The rules after `problem_statement.admin`.
 pub(super) const PART_2: &[Rule] = &[
-    Rule {
-        permission: Permission::CompanyWorkspace,
-        name: "company.workspace",
-        everywhere: &[role::COMPANY],
-        per_ig_lead: false,
-        capability: None,
-        django: "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler",
-    },
-    Rule {
-        permission: Permission::CompanyAdmin,
-        name: "company.admin",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/company/company_views.py `@role_required([ADMIN])`",
-    },
-    Rule {
-        permission: Permission::MentorWorkspace,
-        name: "mentor.workspace",
-        everywhere: &[role::MENTOR],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`)",
-    },
-    Rule {
-        permission: Permission::MentorActivity,
-        name: "mentor.activity",
-        everywhere: &[role::CAMPUS_LEAD, role::LEAD_ENABLER],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace`",
-    },
-    Rule {
-        permission: Permission::MentorAdmin,
-        name: "mentor.admin",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`",
-    },
-    Rule {
-        permission: Permission::MediaContentWrite,
-        name: "media_content.write",
-        everywhere: &[
-            role::ADMINS,
-            role::ASSOCIATE,
-            role::IG_LEAD,
-            role::ZONAL_CAMPUS_LEAD,
-            role::DISTRICT_CAMPUS_LEAD,
-        ],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`",
-    },
-    Rule {
-        permission: Permission::MediaContentAnnounce,
-        name: "media_content.announce",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: true,
-        capability: Some(capability::kind::PUSH_NOTIFICATIONS),
-        django: "api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3)",
-    },
-    Rule {
-        permission: Permission::ComicManage,
-        name: "comic.manage",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8)",
-    },
-    Rule {
-        permission: Permission::ComicModerate,
-        name: "comic.moderate",
-        everywhere: &[role::COMIC_ADMIN, role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/muComics/comment/admin_views.py `role_required([\"Comic Admin\"])`; Admins added (owner default H-Q4)",
-    },
-    Rule {
-        permission: Permission::InternSelf,
-        name: "intern.self",
-        everywhere: &[role::INTERN],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership",
-    },
-    Rule {
-        permission: Permission::InternBoard,
-        name: "intern.board",
-        everywhere: &[role::INTERN, role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])`",
-    },
-    Rule {
-        permission: Permission::InternMinutesRead,
-        name: "intern.minutes_read",
-        everywhere: &[role::INTERN, role::INTERN_LEAD, role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4)",
-    },
-    Rule {
-        permission: Permission::InternManage,
-        name: "intern.manage",
-        everywhere: &[role::ADMINS, role::INTERN_LEAD],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`)",
-    },
-    Rule {
-        permission: Permission::InternAdmin,
-        name: "intern.admin",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches",
-    },
-    Rule {
-        permission: Permission::CareerLabManage,
-        name: "career_lab.manage",
-        everywhere: &[role::ADMINS, role::ASSOCIATE],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`",
-    },
-    Rule {
-        permission: Permission::CapabilityManage,
-        name: "capability.manage",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5)",
-    },
-    Rule {
-        permission: Permission::ErrorLogManage,
-        name: "error_log.manage",
-        everywhere: &[role::ADMINS, role::FELLOW, role::TECH_TEAM],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`",
-    },
-    Rule {
-        permission: Permission::ErrorLogClear,
-        name: "error_log.clear",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only)",
-    },
-    Rule {
-        permission: Permission::DiscordModerate,
-        name: "discord.moderate",
-        everywhere: &[role::ADMINS],
-        per_ig_lead: false,
-        capability: Some(capability::kind::DISCORD_MODERATION),
-        django: "api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)`",
-    },
-    Rule {
-        permission: Permission::TaskReportManage,
-        name: "task_report.manage",
-        everywhere: &[role::ADMINS, role::FELLOW],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`",
-    },
-    Rule {
-        permission: Permission::VoucherManage,
-        name: "voucher.manage",
-        everywhere: &[role::ADMINS, role::FELLOW, role::ASSOCIATE],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)",
-    },
-    Rule {
-        permission: Permission::ShortLinkManage,
-        name: "short_link.manage",
-        everywhere: &[role::ADMINS, role::FELLOW, role::ASSOCIATE],
-        per_ig_lead: false,
-        capability: None,
-        django: "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`",
-    },
+    Rule::new(
+        P::CompanyWorkspace,
+        "company.workspace",
+        "The company workspace",
+        Grant::to(
+            &[role::COMPANY],
+            "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the \
+                handler",
+        ),
+    ),
+    Rule::new(
+        P::CompanyAdmin,
+        "company.admin",
+        "Manage every company",
+        Grant::to(ADMINS, "api/dashboard/company/company_views.py `@role_required([ADMIN])`"),
+    ),
+    Rule::new(
+        P::MentorWorkspace,
+        "mentor.workspace",
+        "The mentor workspace",
+        Grant::to(
+            &[role::MENTOR],
+            "api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler \
+                (`mentors::scopes`)",
+        ),
+    ),
+    Rule::new(
+        P::MentorActivity,
+        "mentor.activity",
+        "See the mentor activity feed",
+        Grant::to(
+            &[role::CAMPUS_LEAD, role::LEAD_ENABLER],
+            "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, \
+             LEAD_ENABLER])`; mentors through `mentor.workspace`",
+        ),
+    ),
+    Rule::new(
+        P::MentorAdmin,
+        "mentor.admin",
+        "Manage mentors",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and \
+             `RoleType.ADMIN in fetch_role`",
+        ),
+    ),
+    Rule::new(
+        P::MediaContentWrite,
+        "media_content.write",
+        "Manage media content",
+        Grant::to(
+            &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD],
+            "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, \
+             DISTRICT_CAMPUS_LEAD])`",
+        ),
+    ),
+    Rule::new(
+        P::MediaContentAnnounce,
+        "media_content.announce",
+        "Announce media content",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/media_content/views.py `_can_announce_globally` \
+                (`request_has_capability(PUSH_NOTIFICATIONS)`); \
+             Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3)",
+        )
+        .and_ig_leads()
+        .or_capability(capability::kind::PUSH_NOTIFICATIONS),
+    ),
+    Rule::new(
+        P::ComicManage,
+        "comic.manage",
+        "Manage muComics",
+        Grant::to(
+            ADMINS,
+            "api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also \
+             pass (owner defaults H-Q5, H-Q8)",
+        ),
+    ),
+    Rule::new(
+        P::ComicModerate,
+        "comic.moderate",
+        "Moderate muComics comments",
+        Grant::to(
+            &[role::COMIC_ADMIN, role::ADMINS],
+            "api/muComics/comment/admin_views.py `role_required([\"Comic Admin\"])`; Admins added (owner default \
+                H-Q4)",
+        ),
+    ),
+    Rule::new(
+        P::InternSelf,
+        "intern.self",
+        "Intern self-service",
+        Grant::to(
+            &[role::INTERN],
+            "api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, \
+                team \
+             members); the handler adds the working membership",
+        ),
+    ),
+    Rule::new(
+        P::InternBoard,
+        "intern.board",
+        "The intern leaderboard and team list",
+        Grant::to(
+            &[role::INTERN, role::ADMINS],
+            "api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` \
+             `@role_required([INTERN, ADMIN])`",
+        ),
+    ),
+    Rule::new(
+        P::InternMinutesRead,
+        "intern.minutes_read",
+        "Read guild minutes",
+        Grant::to(
+            &[role::INTERN, role::INTERN_LEAD, role::ADMINS],
+            "api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; \
+             members read their own team only (F-Q4)",
+        ),
+    ),
+    Rule::new(
+        P::InternManage,
+        "intern.manage",
+        "Manage interns",
+        Grant::to(
+            &[role::ADMINS, role::INTERN_LEAD],
+            "api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` \
+             `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`)",
+        ),
+    ),
+    Rule::new(
+        P::InternAdmin,
+        "intern.admin",
+        "Intern administration",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' \
+            `RoleType.ADMIN` branches",
+        ),
+    ),
+    Rule::new(
+        P::CareerLabManage,
+        "career_lab.manage",
+        "Manage career lab posts",
+        Grant::to(
+            &[role::ADMINS, role::ASSOCIATE],
+            "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`",
+        ),
+    ),
+    Rule::new(
+        P::CapabilityManage,
+        "capability.manage",
+        "Manage capabilities",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the \
+             `types/` and `roles/` dropdowns too (owner default A-Q5)",
+        ),
+    )
+    .sensitive(),
+    Rule::new(
+        P::ErrorLogManage,
+        "error_log.manage",
+        "See the error logs",
+        Grant::to(
+            &[role::ADMINS, role::FELLOW, role::TECH_TEAM],
+            "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`",
+        ),
+    ),
+    Rule::new(
+        P::ErrorLogClear,
+        "error_log.clear",
+        "Clear an error log",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` \
+             (owner default A-Q2: Admins only)",
+        ),
+    ),
+    Rule::new(
+        P::DiscordModerate,
+        "discord.moderate",
+        "The Discord moderation pages",
+        Grant::to(
+            ADMINS,
+            "api/dashboard/discord_moderator/discord_mod_views.py \
+            `@capability_required(DISCORD_MODERATION)`",
+        )
+        .or_capability(capability::kind::DISCORD_MODERATION),
+    ),
+    Rule::new(
+        P::TaskReportManage,
+        "task_report.manage",
+        "Manage task reports",
+        Grant::to(&[role::ADMINS, role::FELLOW], "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"),
+    ),
+    Rule::new(
+        P::VoucherManage,
+        "voucher.manage",
+        "Manage karma vouchers",
+        Grant::to(
+            STAFF_TOOLS,
+            "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; \
+             `base-template/` too (owner default B-Q5)",
+        ),
+    ),
+    Rule::new(
+        P::ShortLinkManage,
+        "short_link.manage",
+        "Manage short links",
+        Grant::to(STAFF_TOOLS, "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"),
+    ),
 ];

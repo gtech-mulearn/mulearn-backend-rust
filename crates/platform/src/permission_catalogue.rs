@@ -1,0 +1,101 @@
+//! The catalogue as the role editor and the tools read it: every permission of
+//! [`RULES`] with its area, label, default grant and `sensitive` flag, and the
+//! resource rules that narrow a permission to records its holder is related to
+//! (roles-as-data plan, 4.5).
+//!
+//! `docs/roles/catalogue.json` keeps a copy. A test fails when the copy is
+//! stale, so every change to the table shows in review, and the census tool
+//! (`tools/roles_census.py`) reads the copy instead of the Rust source.
+
+use serde_json::{Value, json};
+
+use super::{Permission, RULES};
+
+/// A rule that narrows a permission to records its holder is related to:
+/// holding the permission opens the pages, and this rule says which records
+/// they act on. Resource rules stay in code and are not editable; the editor
+/// only explains them.
+#[derive(Debug, Clone, Copy)]
+pub struct ResourceRule {
+    /// Stable name.
+    pub name: &'static str,
+    /// The permissions it narrows.
+    pub narrows: &'static [Permission],
+    /// What it decides, for the editor.
+    pub rule: &'static str,
+    /// Where the code is, from the workspace root.
+    pub code: &'static str,
+}
+
+/// Every resource rule.
+pub const RESOURCE_RULES: &[ResourceRule] = &[
+    ResourceRule {
+        name: "event.managers",
+        narrows: &[Permission::EventCreate],
+        rule: "An event is managed by whoever created it, its co-owners, and the owners, co-admins and mentors of \
+               its organising company.",
+        code: "crates/events/src/dash/access.rs",
+    },
+    ResourceRule {
+        name: "mentor.scopes",
+        narrows: &[Permission::MentorWorkspace],
+        rule: "A mentor acts on the interest groups, campuses and companies of the active grants of their approved \
+               applications, while their mentor profile is active.",
+        code: "crates/mentors/src/scopes.rs",
+    },
+    ResourceRule {
+        name: "company.actor",
+        narrows: &[Permission::CompanyWorkspace],
+        rule: "Company pages act for a verified company the caller owns, co-administers or mentors.",
+        code: "crates/companies/src/actor.rs",
+    },
+    ResourceRule {
+        name: "intern.team",
+        narrows: &[Permission::InternSelf, Permission::InternMinutesRead, Permission::InternManage],
+        rule: "An intern acts on their own working membership and reads their own team's minutes; an Intern Lead \
+               manages their own team only. Admins act on every team.",
+        code: "crates/interns/src/member.rs",
+    },
+];
+
+/// The catalogue as JSON: what `docs/roles/catalogue.json` holds.
+///
+/// ```
+/// let catalogue = platform::permission::catalogue::json();
+/// let voucher = catalogue["permissions"].as_array().unwrap().iter().find(|p| p["name"] == "voucher.manage").unwrap();
+/// assert_eq!((voucher["area"].as_str(), voucher["sensitive"].as_bool()), (Some("voucher"), Some(false)));
+/// ```
+pub fn json() -> Value {
+    let permissions: Vec<Value> = RULES
+        .iter()
+        .map(|r| {
+            json!({
+                "name": r.name,
+                "area": r.area(),
+                "label": r.label,
+                "sensitive": r.sensitive,
+                "everywhere": r.grant.everywhere,
+                "per_ig_lead": r.grant.per_ig_lead,
+                "capability": r.grant.capability,
+                "django": r.grant.django,
+            })
+        })
+        .collect();
+    let resource_rules: Vec<Value> = RESOURCE_RULES
+        .iter()
+        .map(|r| {
+            let narrows: Vec<&str> = r.narrows.iter().map(|p| p.name()).collect();
+            json!({ "name": r.name, "narrows": narrows, "rule": r.rule, "code": r.code })
+        })
+        .collect();
+    json!({
+        "generated": "from crates/platform/src/permission_rules*.rs and permission_catalogue.rs; \
+                      regenerate with MULEARN_RS_BLESS_CATALOGUE=1 cargo test -p platform --lib catalogue",
+        "permissions": permissions,
+        "resource_rules": resource_rules,
+    })
+}
+
+#[cfg(test)]
+#[path = "permission_catalogue_tests.rs"]
+mod tests;

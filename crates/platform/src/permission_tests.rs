@@ -15,14 +15,18 @@ fn rules_line_up_with_permissions() {
         let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
         assert!(ok(module) && ok(action), "{} is not module.action", p.name());
         assert!(names.insert(p.name()), "duplicate name {}", p.name());
-        assert!(!RULES[i].everywhere.is_empty() || RULES[i].per_ig_lead, "{} is granted to no one", p.name());
+        assert!(
+            !RULES[i].grant.everywhere.is_empty() || RULES[i].grant.per_ig_lead,
+            "{} is granted to no one",
+            p.name()
+        );
     }
 }
 
 #[test]
 fn data_roles_never_grant_access() {
     for rule in RULES {
-        for title in rule.everywhere {
+        for title in rule.grant.everywhere {
             assert!(!DATA_ROLES.contains(title), "{} is granted through data role {title}", rule.name);
         }
     }
@@ -66,14 +70,14 @@ fn wave_5a_rules_follow_django() {
         for title in refused {
             assert!(!RoleSet::from_titles([*title]).grants_everywhere(rule), "{title} must not grant {}", rule.name);
         }
-        assert!(!rule.per_ig_lead, "{} is not scoped to IGs", rule.name);
+        assert!(!rule.grant.per_ig_lead, "{} is not scoped to IGs", rule.name);
     }
     // Only the Discord pages take a capability, and so Django's other refusal text.
     let discord = DiscordModerate.rule();
-    assert_eq!(discord.capability, Some(crate::capability::kind::DISCORD_MODERATION));
+    assert_eq!(discord.grant.capability, Some(crate::capability::kind::DISCORD_MODERATION));
     assert_eq!(discord.refusal(), PERMISSION_REQUIRED_MESSAGE);
     for p in [CapabilityManage, ErrorLogManage, ErrorLogClear, TaskReportManage, VoucherManage, ShortLinkManage] {
-        assert_eq!((p.rule().capability, p.rule().refusal()), (None, ROLE_REQUIRED_MESSAGE), "{}", p.name());
+        assert_eq!((p.rule().grant.capability, p.rule().refusal()), (None, ROLE_REQUIRED_MESSAGE), "{}", p.name());
     }
 }
 
@@ -111,14 +115,14 @@ fn documented_rows() -> Vec<String> {
 }
 
 fn expected_row(rule: &Rule) -> String {
-    let mut granted: Vec<String> = rule.everywhere.iter().map(|t| format!("{t} (everywhere)")).collect();
-    if rule.per_ig_lead {
+    let mut granted: Vec<String> = rule.grant.everywhere.iter().map(|t| format!("{t} (everywhere)")).collect();
+    if rule.grant.per_ig_lead {
         granted.push("`{code} IGLead` (that IG only)".to_owned());
     }
-    if let Some(kind) = rule.capability {
+    if let Some(kind) = rule.grant.capability {
         granted.push(format!("holders of the `{kind}` capability (everywhere)"));
     }
-    format!("| `{}` | {} | {} |", rule.name, granted.join(", "), rule.django)
+    format!("| `{}` | {} | {} |", rule.name, granted.join(", "), rule.grant.django)
 }
 
 #[test]

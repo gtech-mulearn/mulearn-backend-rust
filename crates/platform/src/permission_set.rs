@@ -114,6 +114,6 @@ impl RoleSet {
 
     /// Whether one of the titles grants `rule` everywhere.
     pub fn grants_everywhere(&self, rule: &Rule) -> bool {
-        rule.everywhere.iter().any(|t| self.contains(t))
+        rule.grant.everywhere.iter().any(|t| self.contains(t))
     }
 }

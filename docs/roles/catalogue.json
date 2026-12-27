@@ -1,0 +1,665 @@
+{
+  "generated": "from crates/platform/src/permission_rules*.rs and permission_catalogue.rs; regenerate with MULEARN_RS_BLESS_CATALOGUE=1 cargo test -p platform --lib catalogue",
+  "permissions": [
+    {
+      "name": "location.read",
+      "area": "location",
+      "label": "See countries, states, zones and districts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get`"
+    },
+    {
+      "name": "location.write",
+      "area": "location",
+      "label": "Change countries, states, zones and districts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "community_partner.write",
+      "area": "community_partner",
+      "label": "Manage community partners",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead"
+      ],
+      "per_ig_lead": true,
+      "capability": null,
+      "django": "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032"
+    },
+    {
+      "name": "team_notify.manage",
+      "area": "team_notify",
+      "label": "Send team announcements and push campaigns",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Push Notifications",
+      "django": "api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)`"
+    },
+    {
+      "name": "push_config.write",
+      "area": "push_config",
+      "label": "Change the push settings",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/push/views.py `@verified_role_required([ADMINS])` on config `patch`"
+    },
+    {
+      "name": "task.manage",
+      "area": "task",
+      "label": "Manage tasks",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "task.admin",
+      "area": "task",
+      "label": "Task types, the legacy event list, and any task's review and history",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user`"
+    },
+    {
+      "name": "ig.request",
+      "area": "ig",
+      "label": "Ask for new interest groups",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Company"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete`"
+    },
+    {
+      "name": "ig.review",
+      "area": "ig",
+      "label": "Review interest group requests",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch`"
+    },
+    {
+      "name": "ig.manage",
+      "area": "ig",
+      "label": "Create, activate and deactivate interest groups",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "IG Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on create, activate and deactivate"
+    },
+    {
+      "name": "ig.delete",
+      "area": "ig",
+      "label": "Delete an interest group no one uses",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, IG_LEAD])` on delete (owner ruling Q4: Admins only)"
+    },
+    {
+      "name": "achievement.manage",
+      "area": "achievement",
+      "label": "Manage achievements",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Achievement Management",
+      "django": "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`"
+    },
+    {
+      "name": "user.manage",
+      "area": "user",
+      "label": "Manage users",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/user/dash_user_views.py `@role_required([ADMIN])` on the user list, `csv/` and `<user_id>/`"
+    },
+    {
+      "name": "role.verify",
+      "area": "role",
+      "label": "Verify role links",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/user/dash_user_views.py `@verified_role_required([ADMIN])` on `verification/`"
+    },
+    {
+      "name": "org_link.verify",
+      "area": "org_link",
+      "label": "Verify organisation links",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/user/dash_user_views.py `@role_required([ADMIN, CAMPUS_LEAD])` on `unverified-org-links/`; a Campus Lead acts on their own college"
+    },
+    {
+      "name": "zonal.dashboard",
+      "area": "zonal",
+      "label": "The zonal dashboard",
+      "sensitive": false,
+      "everywhere": [
+        "Zonal Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/zonal/zonal_views.py `@role_required([ZONAL_CAMPUS_LEAD])`; the zone is the caller's verified college's"
+    },
+    {
+      "name": "district.dashboard",
+      "area": "district",
+      "label": "The district dashboard",
+      "sensitive": false,
+      "everywhere": [
+        "District Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/district/district_views.py `@role_required([DISTRICT_CAMPUS_LEAD])`; the district is the caller's verified college's"
+    },
+    {
+      "name": "campus.read",
+      "area": "campus",
+      "label": "See one's own campus",
+      "sensitive": false,
+      "everywhere": [
+        "Campus Lead",
+        "Lead Enabler",
+        "Enabler"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/campus `campus_staff_required` (Campus Lead, Lead Enabler, Enabler, approved Campus Mentor); own verified college"
+    },
+    {
+      "name": "campus.manage",
+      "area": "campus",
+      "label": "Manage one's own campus",
+      "sensitive": false,
+      "everywhere": [
+        "Campus Lead",
+        "Lead Enabler"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/campus `@role_required([CAMPUS_LEAD, LEAD_ENABLER])`; own verified college; the lead transfers are the Campus Lead's"
+    },
+    {
+      "name": "enabler.workspace",
+      "area": "enabler",
+      "label": "The enabler workspace",
+      "sensitive": false,
+      "everywhere": [
+        "Enabler",
+        "Lead Enabler"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/enabler/enabler_views.py `@role_required([ENABLER, LEAD_ENABLER])`"
+    },
+    {
+      "name": "role.manage",
+      "area": "role",
+      "label": "Manage roles",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/roles/dash_roles_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "organisation.manage",
+      "area": "organisation",
+      "label": "Manage organisations",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`"
+    },
+    {
+      "name": "event.create",
+      "area": "event",
+      "label": "Create events and manage one's own",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Campus Lead",
+        "IG Lead",
+        "Zonal Campus Lead",
+        "District Campus Lead",
+        "Company",
+        "Enabler",
+        "Lead Enabler"
+      ],
+      "per_ig_lead": true,
+      "capability": null,
+      "django": "api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler"
+    },
+    {
+      "name": "event.review",
+      "area": "event",
+      "label": "Review and feature events",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "catalog.manage",
+      "area": "catalog",
+      "label": "Manage skills, categories and task channels",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/skill, category and channels `@role_required([ADMIN])`"
+    },
+    {
+      "name": "settings.manage",
+      "area": "settings",
+      "label": "Change feature flags and app versions",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/feature/feature_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "problem_statement.admin",
+      "area": "problem_statement",
+      "label": "Manage every problem statement",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])`"
+    },
+    {
+      "name": "company.workspace",
+      "area": "company",
+      "label": "The company workspace",
+      "sensitive": false,
+      "everywhere": [
+        "Company"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler"
+    },
+    {
+      "name": "company.admin",
+      "area": "company",
+      "label": "Manage every company",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "mentor.workspace",
+      "area": "mentor",
+      "label": "The mentor workspace",
+      "sensitive": false,
+      "everywhere": [
+        "Mentor"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`)"
+    },
+    {
+      "name": "mentor.activity",
+      "area": "mentor",
+      "label": "See the mentor activity feed",
+      "sensitive": false,
+      "everywhere": [
+        "Campus Lead",
+        "Lead Enabler"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace`"
+    },
+    {
+      "name": "mentor.admin",
+      "area": "mentor",
+      "label": "Manage mentors",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+    },
+    {
+      "name": "media_content.write",
+      "area": "media_content",
+      "label": "Manage media content",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead",
+        "Zonal Campus Lead",
+        "District Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+    },
+    {
+      "name": "media_content.announce",
+      "area": "media_content",
+      "label": "Announce media content",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": true,
+      "capability": "Push Notifications",
+      "django": "api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3)"
+    },
+    {
+      "name": "comic.manage",
+      "area": "comic",
+      "label": "Manage muComics",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8)"
+    },
+    {
+      "name": "comic.moderate",
+      "area": "comic",
+      "label": "Moderate muComics comments",
+      "sensitive": false,
+      "everywhere": [
+        "Comic Admin",
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/muComics/comment/admin_views.py `role_required([\"Comic Admin\"])`; Admins added (owner default H-Q4)"
+    },
+    {
+      "name": "intern.self",
+      "area": "intern",
+      "label": "Intern self-service",
+      "sensitive": false,
+      "everywhere": [
+        "Intern"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/intern `@role_required([INTERN])` (timesheets, monthly reviews, overview, tasks, leave, team members); the handler adds the working membership"
+    },
+    {
+      "name": "intern.board",
+      "area": "intern",
+      "label": "The intern leaderboard and team list",
+      "sensitive": false,
+      "everywhere": [
+        "Intern",
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/intern leaderboard_views.py and team_views.py `InternTeamListAPI` `@role_required([INTERN, ADMIN])`"
+    },
+    {
+      "name": "intern.minutes_read",
+      "area": "intern",
+      "label": "Read guild minutes",
+      "sensitive": false,
+      "everywhere": [
+        "Intern",
+        "Intern Lead",
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/intern/minutes/minutes_views.py `get` `@role_required([INTERN, INTERN_LEAD, ADMIN])`; members read their own team only (F-Q4)"
+    },
+    {
+      "name": "intern.manage",
+      "area": "intern",
+      "label": "Manage interns",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Intern Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/intern/minutes writes `INTERN_LEAD_ROLES` and manage-interns `MANAGE_ROLES` `[ADMIN, INTERN_LEAD]`; a Lead acts on their own team only (`caller_team_id`)"
+    },
+    {
+      "name": "intern.admin",
+      "area": "intern",
+      "label": "Intern administration",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/manage-interns `@role_required([ADMIN])` and the handlers' `RoleType.ADMIN` branches"
+    },
+    {
+      "name": "career_lab.manage",
+      "area": "career_lab",
+      "label": "Manage career lab posts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])`"
+    },
+    {
+      "name": "capability.manage",
+      "area": "capability",
+      "label": "Manage capabilities",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5)"
+    },
+    {
+      "name": "error_log.manage",
+      "area": "error_log",
+      "label": "See the error logs",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Tech Team"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`"
+    },
+    {
+      "name": "error_log.clear",
+      "area": "error_log",
+      "label": "Clear an error log",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only)"
+    },
+    {
+      "name": "discord.moderate",
+      "area": "discord",
+      "label": "The Discord moderation pages",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "Discord Moderation",
+      "django": "api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)`"
+    },
+    {
+      "name": "task_report.manage",
+      "area": "task_report",
+      "label": "Manage task reports",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`"
+    },
+    {
+      "name": "voucher.manage",
+      "area": "voucher",
+      "label": "Manage karma vouchers",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/karma_voucher/karma_voucher_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`; `base-template/` too (owner default B-Q5)"
+    },
+    {
+      "name": "short_link.manage",
+      "area": "short_link",
+      "label": "Manage short links",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/url_shortener/url_shortener_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    }
+  ],
+  "resource_rules": [
+    {
+      "name": "event.managers",
+      "narrows": [
+        "event.create"
+      ],
+      "rule": "An event is managed by whoever created it, its co-owners, and the owners, co-admins and mentors of its organising company.",
+      "code": "crates/events/src/dash/access.rs"
+    },
+    {
+      "name": "mentor.scopes",
+      "narrows": [
+        "mentor.workspace"
+      ],
+      "rule": "A mentor acts on the interest groups, campuses and companies of the active grants of their approved applications, while their mentor profile is active.",
+      "code": "crates/mentors/src/scopes.rs"
+    },
+    {
+      "name": "company.actor",
+      "narrows": [
+        "company.workspace"
+      ],
+      "rule": "Company pages act for a verified company the caller owns, co-administers or mentors.",
+      "code": "crates/companies/src/actor.rs"
+    },
+    {
+      "name": "intern.team",
+      "narrows": [
+        "intern.self",
+        "intern.minutes_read",
+        "intern.manage"
+      ],
+      "rule": "An intern acts on their own working membership and reads their own team's minutes; an Intern Lead manages their own team only. Admins act on every team.",
+      "code": "crates/interns/src/member.rs"
+    }
+  ]
+}

@@ -72,7 +72,7 @@ pub async fn managed_as(
 /// Mentor), whose writes are bound to their tiers.
 pub fn mentor_only(roles: &RoleSet) -> bool {
     holds(roles, MENTOR)
-        && !platform::permission::Permission::EventCreate.rule().everywhere.iter().any(|t| holds(roles, t))
+        && !platform::permission::Permission::EventCreate.rule().grant.everywhere.iter().any(|t| holds(roles, t))
 }
 
 /// The plain payload of a body (`_querydict_to_plain_dict`): one value

@@ -8,11 +8,13 @@ reports every role with its links by state, the roles that carry an interest gro
 title, the capability grants, duplicate and orphan links, how many people hold more than one
 access role, and, for each repository given, which files name which role title.
 
-Role titles, capability kinds and the permission table are read from crates/platform/src, so
-the census cannot drift from the code. It prints counts and role titles only: no person is named.
+The permission table comes from docs/roles/catalogue.json, the copy a platform test keeps equal
+to the code, and the role titles from crates/platform/src/permission_role.rs, so the census cannot
+drift from the code. It prints counts and role titles only: no person is named.
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -23,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 PLATFORM = REPO / "crates" / "platform" / "src"
+CATALOGUE = REPO / "docs" / "roles" / "catalogue.json"
 DEVCLONE = REPO.parent / "_worktrees" / ".tools" / "devclone.sh"
 # The server's own condition for a link that grants (platform::held_link!).
 HELD = "l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL"
@@ -34,18 +37,13 @@ GENERATED = (".g.dart", ".freezed.dart")
 TABLE_WORDS = ("user_role_link", "dynamic_role", "dynamic_user")
 
 
-def consts(text: str) -> dict[str, list[str]]:
-    """Each `pub const NAME` of a Rust file that is a string or a slice of strings, as its titles.
-    Slice items naming another constant of the file are expanded.
+def consts(text: str) -> dict[str, str]:
+    """Each `pub const NAME: &str` of a Rust file.
 
-    >>> consts('pub const A: &str = "Admins";\\npub const B: &str = "Bee";\\npub const S: &[&str] = &[A, B];')
-    {'A': ['Admins'], 'B': ['Bee'], 'S': ['Admins', 'Bee']}
+    >>> consts('pub const A: &str = "Admins";\\npub const N: u8 = 1;\\npub const S: &[&str] = &[A];')
+    {'A': 'Admins'}
     """
-    out = {k: [v] for k, v in re.findall(r'pub const ([A-Z_0-9]+): &str = "([^"]*)";', text)}
-    for name, items in re.findall(r"pub const ([A-Z_0-9]+): &\[&str\] = &\[(.*?)\];", text, re.S):
-        out[name] = [t for item in re.findall(r'"[^"]*"|[A-Z_0-9]+', items)
-                     for t in ([item.strip('"')] if item.startswith('"') else out.get(item, [item]))]
-    return out
+    return dict(re.findall(r'pub const ([A-Z_0-9]+): &str = "([^"]*)";', text))
 
 
 def fixed_titles(text: str) -> list[str]:
@@ -58,20 +56,10 @@ def fixed_titles(text: str) -> list[str]:
     return re.findall(r'"([^"]+)"', block.group(1)) if block else []
 
 
-def rules(texts: list[str], roles: dict[str, list[str]], kinds: dict[str, list[str]]) -> list[dict]:
-    """Each `Rule { permission: .. }` of the permission table: its name, the titles that grant it
-    everywhere, whether `"{code} IGLead"` grants it in that group, and its capability type."""
-    out = []
-    for text in texts:
-        for body in re.findall(r"Rule \{\s*permission: Permission::\w+,(.*?)\n\s*\},", text, re.S):
-            every = re.search(r"everywhere: (&\[.*?\]|role::[A-Z_0-9]+)", body, re.S)
-            titles = [t for name in re.findall(r"role::([A-Z_0-9]+)", every.group(1) if every else "")
-                      for t in roles.get(name, [name])]
-            cap = re.search(r"capability: Some\(capability::kind::([A-Z_0-9]+)\)", body)
-            out.append({"name": re.search(r'name: "([^"]+)"', body).group(1), "everywhere": titles,
-                        "per_ig_lead": "per_ig_lead: true" in body,
-                        "capability": kinds.get(cap.group(1), [cap.group(1)])[0] if cap else None})
-    return out
+def load_catalogue(path: Path) -> list[dict]:
+    """The permissions of the catalogue copy: name, area, label, the titles that grant each one
+    everywhere, `per_ig_lead`, the capability type and the Django check."""
+    return json.loads(path.read_text())["permissions"]
 
 
 def grants_by_title(table: list[dict]) -> dict[str, list[str]]:
@@ -199,16 +187,15 @@ def census(db: str, repos: list[tuple[str, Path]]) -> dict:
     """Everything the report shows, read from `db`, the code and `repos`."""
     role_rs = (PLATFORM / "permission_role.rs").read_text()
     names, fixed = consts(role_rs), fixed_titles(role_rs)
-    suffixes = [v[0] for k, v in names.items() if k.endswith("_SUFFIX")]
-    kinds = consts((PLATFORM / "capability_kind.rs").read_text())
-    table = rules([(PLATFORM / f).read_text() for f in ("permission_rules.rs", "permission_rules_2.rs")], names, kinds)
+    suffixes = [v for k, v in names.items() if k.endswith("_SUFFIX")]
+    table = load_catalogue(CATALOGUE)
     grants = grants_by_title(table)
     groups = sql(db, "SELECT IFNULL(code, ''), IFNULL(category, '') FROM interest_group")
     known = {"group": {g[0].casefold() for g in groups}, "cluster": {g[1].casefold() for g in groups}}
     roles = []
     for rid, title, execom, desc, total, held, unverified, revoked, inactive, with_ig in sql(db, ROLES):
         kind, detail = classify(title, execom == "1", desc, fixed, suffixes)
-        scope = scope_of(title, names["CLUSTER_LEAD_SUFFIX"][0]) if kind == "title-scoped" else None
+        scope = scope_of(title, names["CLUSTER_LEAD_SUFFIX"]) if kind == "title-scoped" else None
         roles.append({"id": rid, "title": title, "kind": kind, "detail": detail, "scope": scope,
                       "group_known": detail.casefold() in known[scope] if scope else None,
                       "grants": len(grants.get(title.casefold(), [])),
