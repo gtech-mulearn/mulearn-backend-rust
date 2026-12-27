@@ -117,7 +117,8 @@ A campaign with a time is `scheduled`, one without is a `draft`. `target_count` 
 | W2-NTF-16 | Each stats visit scanned up to 90 days of deliveries | One answer per `days` is kept for a minute |
 | W2-NTF-17 | The people search matched any part of every user's muid and name | A muid matches from its start (the unique index), a name from 3 characters |
 | W2-NTF-41 | (Django PR #3538) Turning a member's quiet hours on restored the global default hours with `int()`, which takes `"21"` or `21.0` and gives 500 for anything else | A stored default that is not a whole JSON number gives the code's default hour. The settings page only saves whole numbers, so only a row edited by hand differs |
+| W2-NTF-42 | Dev's Django (before PR #3538 merges) answers neither `quiet_hours_enabled` on `push/preferences/` nor `limits` on `push/admin/config/` | Rust follows the PR and answers both. Parity against dev sees each as one added key; the rule accepts it only when it is the sole difference, no row differs, and its value is what the PR computes (the hours differ; whole `[lowest, highest]` ranges). Once the PR merges, the difference goes away |
 
 The people picker still lists private profiles: it is a team tool (W2-NTF-27, kept as Django).
 
-Parity checks W2-NTF-10, 11, 12 and 22 with rules that also check the rows behind each difference (`tools/paritylib/wave2/rules_push.py`). The API tests in `crates/server/tests/api/notify_push/` cover the others ([parity](../../operations/parity.md)).
+Parity checks W2-NTF-10, 11, 12, 22 and 42 with rules that also check the rows behind each difference (`tools/paritylib/wave2/rules_push.py`). The API tests in `crates/server/tests/api/notify_push/` cover the others ([parity](../../operations/parity.md)).

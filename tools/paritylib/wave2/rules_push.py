@@ -1,4 +1,4 @@
-"""Wave 2 push rules: the push routes' intended differences (W2-NTF-10, 11, 12, 22).
+"""Wave 2 push rules: the push routes' intended differences (W2-NTF-10, 11, 12, 22, 42).
 
 Each rule checks the rows behind the difference (the push checks, or the copies) as well as the answers.
 """
@@ -138,5 +138,38 @@ def r_device_cap(req, dj, rs, diffs, ctx):
     return None
 
 
+# Django PR #3538 (fix/push-outreach-audit, open when ported): the key each route answers in mulearn-api
+# that dev's Django does not have yet (api/push/views.py:153 and :246 on that branch).
+PR_3538_KEYS = {f"{P}/preferences/": "quiet_hours_enabled", f"{P}/admin/config/": "limits"}
+
+
+def _whole(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def pr_3538_value(key: str, response: dict) -> bool:
+    """The PR's key holds what the branch computes: whether the hours differ, or a `[lowest, highest]`
+    range of whole numbers per numeric setting."""
+    value = response.get(key)
+    if key == "quiet_hours_enabled":
+        return isinstance(value, bool) and value == (response.get("quiet_start") != response.get("quiet_end"))
+    return isinstance(value, dict) and bool(value) and all(
+        isinstance(r, list) and len(r) == 2 and _whole(r[0]) and _whole(r[1]) and r[0] <= r[1] for r in value.values())
+
+
+def r_pr_3538(req, dj, rs, diffs, ctx):
+    """W2-NTF-42: mulearn-api follows Django PR #3538, not merged on dev, so push/preferences answers
+    quiet_hours_enabled and push/admin/config answers limits. That key is the only difference: no other
+    field and no row may differ."""
+    key = PR_3538_KEYS.get(route(req))
+    if key is None or dj["status"] != 200 or rs["status"] != 200:
+        return None
+    if [d["path"] for d in diffs] != [f".response.{key}"] or diffs[0]["dj"] != "<missing>":
+        return None
+    if not pr_3538_value(key, rs["json"].get("response") or {}):
+        return None
+    return f"{key}, from PR #3538"
+
+
 RULES = [("W2-NTF-22", r_token_shape), ("W2-NTF-10", r_typed), ("W2-NTF-11", r_strict),
-         ("W2-NTF-12", r_type_key), ("W2-NTF-22", r_device_cap)]
+         ("W2-NTF-12", r_type_key), ("W2-NTF-22", r_device_cap), ("W2-NTF-42", r_pr_3538)]

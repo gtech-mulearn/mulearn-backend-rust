@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the parity rules widened for the dev clone's real data (W1-B9, W1-B42, W1-B44, W1-B45, W2-IGA-73,
-W3-ORG-29):
+W3-ORG-29), and the push keys of an unmerged Django PR mulearn-api follows (W2-NTF-42):
 python3 -m unittest tools/test_parity_rules.py
 
 The rules read the database through `column` or `sql`; these tests put a stub in its place, so they need no MySQL."""
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from types import SimpleNamespace  # noqa: E402
 
 from paritylib.wave1 import rules, rules_cal  # noqa: E402
-from paritylib.wave2 import rules_groups  # noqa: E402
+from paritylib.wave2 import rules_groups, rules_push  # noqa: E402
 from paritylib.wave3 import rules_orgs  # noqa: E402
 
 
@@ -154,6 +154,48 @@ class RequestListDepartment(unittest.TestCase):
 
     def test_the_place_lists_keep_their_looser_check(self):
         self.assertTrue(rules_orgs._drf_skipped([self.row(), self.row()], [self.row(district=None)]))
+
+
+class PushPr3538(unittest.TestCase):
+    """W2-NTF-42: push/preferences answers quiet_hours_enabled and push/admin/config answers limits (PR #3538)."""
+    PREFS = "/api/v1/push/preferences/"
+    CONFIG = "/api/v1/push/admin/config/"
+
+    def judge(self, path, response, diffs, dj_status=200, method="GET"):
+        req = {"method": method, "path": path, "body": {}}
+        return rules_push.r_pr_3538(req, res({}, dj_status), res(response), diffs, {})
+
+    def prefs(self, start, end, on):
+        return {"push_enabled": True, "quiet_start": start, "quiet_end": end, "quiet_hours_enabled": on}
+
+    def only(self, key, value):
+        return [{"path": f".response.{key}", "dj": "<missing>", "rs": value}]
+
+    def test_the_switch_that_matches_the_hours_is_intended(self):
+        self.assertTrue(self.judge(self.PREFS, self.prefs(22, 8, True), self.only("quiet_hours_enabled", True)))
+        self.assertTrue(self.judge(self.PREFS, self.prefs(9, 9, False), self.only("quiet_hours_enabled", False), method="PATCH"))
+
+    def test_a_switch_that_contradicts_the_hours_is_not(self):
+        self.assertFalse(self.judge(self.PREFS, self.prefs(22, 8, False), self.only("quiet_hours_enabled", False)))
+        self.assertFalse(self.judge(self.PREFS, self.prefs(9, 9, 0), self.only("quiet_hours_enabled", 0)))
+
+    def test_limits_of_whole_ranges_are_intended(self):
+        limits = {"daily_cap": [0, 50], "nudge_window_end": [1, 24]}
+        self.assertTrue(self.judge(self.CONFIG, {"configured": False, "limits": limits}, self.only("limits", limits)))
+
+    def test_limits_that_are_not_ranges_are_not(self):
+        for bad in ({}, {"daily_cap": [50, 0]}, {"daily_cap": [0]}, {"daily_cap": [0, 50.5]}, {"daily_cap": [False, 1]}):
+            self.assertFalse(self.judge(self.CONFIG, {"limits": bad}, self.only("limits", bad)), bad)
+
+    def test_any_other_difference_or_route_or_status_is_not(self):
+        on = self.prefs(22, 8, True)
+        extra = self.only("quiet_hours_enabled", True) + [{"path": ".response.timezone", "dj": "A", "rs": "B"}]
+        self.assertFalse(self.judge(self.PREFS, on, extra))
+        self.assertFalse(self.judge(self.PREFS, on, self.only("quiet_hours_enabled", True) + [{"path": "<rows:prefs>", "dj": {}, "rs": {}}]))
+        self.assertFalse(self.judge(self.PREFS, on, [{"path": ".response.quiet_hours_enabled", "dj": False, "rs": True}]))
+        self.assertFalse(self.judge(self.PREFS, on, self.only("quiet_hours_enabled", True), dj_status=400))
+        self.assertFalse(self.judge("/api/v1/push/devices/", on, self.only("quiet_hours_enabled", True)))
+        self.assertFalse(self.judge(self.CONFIG, on, self.only("quiet_hours_enabled", True)))
 
 
 if __name__ == "__main__":
