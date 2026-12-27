@@ -7,10 +7,12 @@ and `docs/modules/notify/push.md`; W2-IGA-72 and W2-TSK-34 are new (see `w4_7_bu
 - `W2-TSK-33` `template_order`: the import template: the same `Sheet1`, and each `Data Definitions` column the
   same names, Rust's in the order `tasks::sheets` builds them (levels by level order, then id; the other
   lists by id; recomputed from the copy), Django's as MySQL returned them.
-- `W2-IGA-72, W1-B40` `ig_csv`: the groups CSV: the same groups, columns and cells but three: in
+- `W2-IGA-72, W1-B40, W2-IGA-73` `ig_csv`: the groups CSV: the same groups, columns and cells but four: in
   `media_content_links` Django wrote each date as `datetime.date(y, m, d)` and in `impact_projects` each
   project as an `OrderedDict` (Python's repr of the serializer's objects), Rust ISO dates and plain dicts, the
-  values equal; `community_partners` the same partners, Rust's in the order they were linked (W1-B40).
+  values equal; `community_partners` the same partners, Rust's in the order they were linked (W1-B40);
+  `mentors` the same mentors, Rust's in the order they were linked (W2-IGA-73; the dev clone's groups have
+  several).
 - `W2-TSK-32` `import_rows`: `w import`: the same tasks made and the same failed rows, but Rust's failed rows keep
   every cell of the uploaded row (Django dropped the five lookup cells of a row that failed a lookup);
   `w import folded hashtag`: the hashtag of the seed's first import in capitals: Django's 500 (an exact
@@ -44,7 +46,8 @@ NOT_ROUTED = (("DELETE", r"list-task-type/"), ("PUT", r"list-task-type/"), ("GET
 TEMPLATE = ("SELECT name FROM level ORDER BY level_order, id", "SELECT name FROM channel ORDER BY id",
             "SELECT title FROM task_type ORDER BY id", "SELECT name FROM interest_group ORDER BY id",
             "SELECT code FROM organization ORDER BY id")
-IG_CELLS = ("media_content_links", "community_partners", "impact_projects")
+IG_CELLS = ("media_content_links", "community_partners", "impact_projects", "mentors")
+LINK_ORDERED = {"community_partners": "id", "mentors": "muid"}  # cards' lists in link order (W1-B40, W2-IGA-73)
 NOT_XLSX = "The file is not a readable .xlsx workbook."
 NO_CHANGE = {"added": [], "removed": []}
 
@@ -175,17 +178,20 @@ def ig_csv(req, dj, rs, diffs, ctx):
                 theirs, mine = literal(x[c]), literal(y[c])
             except ValueError:
                 return None
-            if head[c] == "community_partners":
-                by_id = lambda v: sorted(v, key=lambda p: str(p.get("id")))  # noqa: E731
-                if canon(by_id(theirs)) != canon(by_id(mine)):
+            if head[c] in LINK_ORDERED:
+                key = LINK_ORDERED[head[c]]
+                by_key = lambda v: sorted(v, key=lambda p: str(p.get(key)))  # noqa: E731
+                if not all(isinstance(v, list) and all(isinstance(p, dict) for p in v) for v in (theirs, mine)) \
+                        or canon(by_key(theirs)) != canon(by_key(mine)):
                     return None
-                cards.append({"id": y[0], "community_partners": mine})
+                cards.append({"id": y[0], head[c]: mine})
             elif canon(theirs) != canon(mine):
                 return None
             n += 1
     if not n or not linked_in_order(ctx, cards):
         return None
-    return f"the same groups; {n} cells written as Python reprs by Django (dates, OrderedDict) or partners reordered"
+    return (f"the same groups; {n} cells written as Python reprs by Django (dates, OrderedDict) or partners and "
+            "mentors in link order")
 
 
 def uploaded(req: dict) -> list[dict] | None:

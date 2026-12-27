@@ -21,7 +21,8 @@ Rust's answer from the setup's own tables (`interns_self.MEMBERS`, `TASKS`, `LEA
 - `W4-INT-18` the overview counts the caller's team (current members holding a member role), shows the
   membership's join date and counts the verified tasks of the current team.
 - `W4-INT-20` the monthly prefill's `leave_days` counts approved leave in the period and leaves WFH out.
-The other `im:` rules are in `rules_interns_manage`.
+The other `im:` rules are in `rules_interns_manage`; the rules for callers with real memberships (the dev clone's
+Admin) in `rules_interns_live`.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from ..core import sql
 from .c_common import mark, utc_today
 from .interns_self import GUILDS, LEAVES, MEMBERS, NAMES, TASKS
 from .rules_answers import NOT_ALLOWED, body, delta, django_failed, envelope_only, general, ok, says, unchanged
+from .rules_interns_live import RULES as LIVE_RULES
 
 NOT_FOUND = "Guild minute not found."
 BAD_DATE = "date must be a date in YYYY-MM-DD format."
@@ -361,4 +363,4 @@ RULES = (("W4-INT-11", r_405_failed), ("W4-INT-12", r_405_refused), ("W4-INT-16"
          ("W4-INT-4", r_minutes_list), ("W4-INT-4", r_minutes_one), ("W4-INT-28", r_minutes_write),
          ("W4-INT-3", r_output_link), ("W4-INT-6", r_leave_days), ("W4-INT-15", r_task_stamp),
          ("W4-INT-29", r_task_null), ("W4-INT-13", r_entry_status), ("W4-INT-18", r_overview),
-         ("W4-INT-20", r_prefill_leave))
+         ("W4-INT-20", r_prefill_leave)) + LIVE_RULES

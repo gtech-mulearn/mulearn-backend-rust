@@ -6,6 +6,7 @@ copies once a run ends, so a replay cannot read them back).
 
 from __future__ import annotations
 
+import re
 import urllib.parse
 
 from .c_common import UPLOADED, mark
@@ -13,6 +14,7 @@ from .comics_core import CHAPTERS, COMICS, LINKS, NAMES
 from .rules_answers import body, canon, delta, unmasked
 
 ROLE_TEXT = "You do not have the required role to access this page."
+COMIC_ONE = re.compile(r"comics/[0-9a-f-]{36}/")
 
 
 def short(req: dict) -> str:
@@ -50,6 +52,17 @@ def items(res: dict) -> list | None:
     b = body(res)
     got = b.get("data") if isinstance(b, dict) and res["status"] == 200 else None
     return got if isinstance(got, list) else None
+
+
+def comics_of(req: dict, res: dict) -> list | None:
+    """The comics an answer shows: a `comics/` list's items, or the comic of a detail or an edit."""
+    r, b = route(req), body(res)
+    if req["method"] == "GET" and r == "comics/":
+        return items(res)
+    if req["method"] in ("GET", "PATCH") and COMIC_ONE.fullmatch(r) and res["status"] == 200 \
+            and isinstance(b, dict) and isinstance(b.get("contributors"), list):
+        return [b]
+    return None
 
 
 def pages(res: dict) -> dict:

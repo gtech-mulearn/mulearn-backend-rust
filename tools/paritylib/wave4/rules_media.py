@@ -5,11 +5,12 @@
   the write made or changed (its title), `MEDIA_CONTENT_<CREATE|UPDATE|DELETE|IMPORT>` by the caller; no body
   difference.
 - W4-NTF-1 `active_audience`: an Office Hours announcement: Django's notices number every learner of the record's
-  groups, Rust's those not suspended other than the caller (both counted from the copy's links and accounts);
-  the rest as `audit`.
+  groups, Rust's those not suspended; neither notifies the caller (the dispatcher drops the actor on both sides,
+  which matters on the dev clone, where an IG lead is often also a learner of the group); both counted from the
+  copy's links and accounts; the rest as `audit`.
 - W4-MED-2 `lead_other_group` (confidential notes): `w oh create by iglead other group`; Rust's answer and rows
   follow the README's announcement rule (no notice, its message adding `NOT_ANNOUNCED`); Django's notice is
-  counted against the groups' learners in the copy; the rest as `audit`.
+  counted against the groups' learners in the copy, the caller aside; the rest as `audit`.
 - W4-MED-4 `repeated_group`: a group id sent twice: Django's 500 after making the record without its group list
   or links; Rust's 200 with the group once (its message adding `NOT_ANNOUNCED`), the same record but its list of
   one, one link and the audit row.
@@ -21,6 +22,9 @@
   copy's only in accents (linked to that group, its notices to the group's learners not suspended), Django
   reported it failed; the poster cell as in `poster_url` (W4-MED-5: Rust leaves it to the worker); the rest
   alike, with Rust's audit rows and its `announcements_skipped` (`unannounced`).
+- W4-MED-5 `import_poster`: the CSV import where both servers took the same rows (no group name that differs
+  only in accents, as on the dev clone, which holds the real "Creative Design" group): the same answer and rows,
+  but the poster cell (Django stored the URL, Rust leaves it to the worker) and Rust's audit rows.
 - W4-MED-7 `import_text_field`: a `file` field that is not a file: Django's 500, Rust's 400 "File is required.",
   no row changed.
 - W4-MED-9 `export_order`: an export: the same header and rows (each side's id and `created_at` of a record only it
@@ -84,13 +88,15 @@ def audit(req, dj, rs, diffs, ctx):
     return f"the same change; Rust adds {len(made(got[0]))} audit row(s)"
 
 
-def learners(ctx: dict, codes: list[str], actor: str | None = None) -> int:
-    """Learners with an active link to the groups `codes`; with `actor`, only accounts not suspended, but him."""
-    keep = f"AND COALESCE(u.suspended_at, u.suspended_by) IS NULL AND u.id <> '{actor}'" if actor else ""
-    names = ", ".join(f"'{c}'" for c in codes)
+def learners(ctx: dict, codes: list[str], actor: str, active: bool = False) -> int:
+    """Learners with an active link to the groups `codes` but `actor` (neither server notifies the actor); with
+    `active`, only accounts not suspended (Rust's audience, W4-NTF-1)."""
+    keep = "AND COALESCE(u.suspended_at, u.suspended_by) IS NULL" if active else ""
+    names = ", ".join(["%s"] * len(codes))
     return int(sql(ctx["args"].rs_db, f"""SELECT COUNT(DISTINCT u.id) FROM user_ig_link l
                    JOIN interest_group g ON g.id = l.ig_id JOIN `user` u ON u.id = l.user_id
-                   WHERE g.code IN ({names}) AND l.assignment_type = 'LEARNER' AND l.is_active = 1 {keep}""")[0][0])
+                   WHERE g.code IN ({names}) AND l.assignment_type = 'LEARNER' AND l.is_active = 1
+                     AND u.id <> %s {keep}""", *codes, actor)[0][0])
 
 
 def groups(c: dict, title: str) -> list[str]:
@@ -120,7 +126,8 @@ def active_audience(req, dj, rs, diffs, ctx):
         return None
     (kind, n_dj, text), (kind_rs, n_rs, text_rs) = a[0][2].split("|"), b[0][2].split("|")
     codes = groups(cdj, a[0][1])
-    every, active = learners(ctx, codes), learners(ctx, codes, req["meta"]["user"])
+    me = req["meta"]["user"]
+    every, active = learners(ctx, codes, me), learners(ctx, codes, me, active=True)
     if (kind, text) != (kind_rs, text_rs) or (int(n_dj), int(n_rs)) != (every, active) or every == active:
         return None
     swapped = {"added": sorted(a[0] if r == b[0] else r for r in crs["added"]), "removed": crs["removed"]}
@@ -140,7 +147,7 @@ def lead_other_group(req, dj, rs, diffs, ctx):
     cdj, crs = change(diffs)
     a, title = notes(cdj), (made(cdj) or [""])[0]
     codes = groups(cdj, title)
-    if len(a) != 1 or notes(crs) or set(codes) <= {LEAD} or int(a[0][2].split("|")[1]) != learners(ctx, codes):
+    if len(a) != 1 or notes(crs) or set(codes) <= {LEAD} or int(a[0][2].split("|")[1]) != learners(ctx, codes, fx["iglead"][0]):
         return None
     if not same_but_audit(req, without(cdj, "note"), crs):
         return None
@@ -220,27 +227,46 @@ def import_accents(req, dj, rs, diffs, ctx):
     name = sql(ctx["args"].rs_db, "SELECT name FROM interest_group WHERE code = 'CRE'")[0][0]
     if name == "Creative Design" or rust_fold(name) != rust_fold("Creative Design"):
         return None
-    if int(notes(crs, accent)[0][2].split("|")[1]) != learners(ctx, ["CRE"], req["meta"]["user"]):
+    if int(notes(crs, accent)[0][2].split("|")[1]) != learners(ctx, ["CRE"], req["meta"]["user"], active=True):
         return None
     titles = made(crs)
     if br["announcements_skipped"] != sum(unannounced(crs, t) for t in titles):
         return None
     rest = {k: [r for r in crs[k] if r[1] != accent or r[0] == "sal"] for k in ("added", "removed")}
+    if not posters_aside(req, cdj, rest, poster, titles):
+        return None
+    return f"Rust matches {name!r} for 'Creative Design' and leaves the poster cell to the worker; the rest alike"
+
+
+def posters_aside(req: dict, cdj: dict, crs: dict, poster: str, titles: list[str]) -> bool:
+    """Rust's import change, its audit rows for `titles` aside and its record `poster` read with Django's poster
+    cell (Django stored the URL, Rust leaves it to the worker: an empty cell), is Django's."""
     fixed = []
-    for r in rest["added"]:
+    for r in crs["added"]:
         if r[0] == "rec" and r[1] == poster:
             mine = next((x for x in cdj["added"] if x[0] == "rec" and x[1] == poster), None)
             if mine is None:
-                return None
+                return False
             a, b = mine[2].split("|"), r[2].split("|")
             same = a[:POSTER] + a[POSTER + 1:] == b[:POSTER] + b[POSTER + 1:]
             if b[POSTER] != "-" or not a[POSTER].startswith("http") or not same:
-                return None
+                return False
             r = mine
         fixed.append(r)
-    if without({"added": sorted(fixed), "removed": rest["removed"]}, "sal") != cdj or not audited(req, crs, titles):
+    return without({"added": sorted(fixed), "removed": crs["removed"]}, "sal") == cdj and audited(req, crs, titles)
+
+
+def import_poster(req, dj, rs, diffs, ctx):
+    if short(req) != "w import" or dj["status"] != 200 or rs["status"] != 200 or body(dj) != body(rs):
         return None
-    return f"Rust matches {name!r} for 'Creative Design' and leaves the poster cell to the worker; the rest alike"
+    if not rows_only(diffs):
+        return None
+    cdj, crs = change(diffs)
+    poster = f"{mark(req['meta']['seed'])} md csv oh poster"
+    titles = made(crs)
+    if made(cdj) != titles or not posters_aside(req, cdj, crs, poster, titles):
+        return None
+    return f"the same {len(titles)} records; Rust leaves the poster cell to the worker and adds its audit rows"
 
 
 def import_text_field(req, dj, rs, diffs, ctx):
@@ -298,6 +324,7 @@ RULES = [
     ("W4-MED-1", poster_key),
     ("W4-MED-5", poster_url),
     ("W4-MED-8", import_accents),
+    ("W4-MED-5", import_poster),
     ("W4-MED-7", import_text_field),
     ("W4-MED-9", export_order),
     ("W4-MED-10", audit),

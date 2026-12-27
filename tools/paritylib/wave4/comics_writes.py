@@ -15,7 +15,9 @@ from .comics_chapters import chapter_requests, comment_requests, reader_requests
 from .comics_core import C, forget_mc
 from .comics_even import even_mc
 
-MASK = NEW + (r"\.response(.*\.)?(upload_url|image_key|cover_image_key)",)
+# Each server's own: upload targets and keys, and the time it saved a reading position (`last_read_at`: Django
+# answers before Rust, so the two stamps fall a second apart now and then).
+MASK = NEW + (r"\.response(.*\.)?(upload_url|image_key|cover_image_key|last_read_at)",)
 UPLOAD_PATH = C + "chapters/upload-url/"
 
 
