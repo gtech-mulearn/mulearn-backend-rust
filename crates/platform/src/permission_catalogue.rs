@@ -45,6 +45,30 @@ pub struct Bundle {
 /// Every bundle.
 pub const BUNDLES: &[Bundle] = &[
     Bundle {
+        name: "location.manage",
+        label: "Location admin",
+        actions: &[
+            Permission::LocationView,
+            Permission::LocationCreate,
+            Permission::LocationEdit,
+            Permission::LocationDelete,
+        ],
+    },
+    Bundle {
+        name: "community_partner.manage",
+        label: "Community partner admin",
+        actions: &[
+            Permission::CommunityPartnerCreate,
+            Permission::CommunityPartnerEdit,
+            Permission::CommunityPartnerDelete,
+        ],
+    },
+    Bundle {
+        name: "catalog.manage",
+        label: "Catalog admin",
+        actions: &[Permission::CatalogCreate, Permission::CatalogEdit, Permission::CatalogDelete],
+    },
+    Bundle {
         name: "career_lab.manage",
         label: "Career lab admin",
         actions: &[

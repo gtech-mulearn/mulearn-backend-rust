@@ -1,6 +1,6 @@
 //! `POST dashboard/community-partner/`, `PATCH` and `DELETE {id}/`.
 //!
-//! - `community_partner.write`, checked before the body is read; which
+//! - `community_partner.create`, `.edit` or `.delete`, checked before the body is read; which
 //!   partners each role may write is in [`super::access`] (ADR 0032, W1-B29:
 //!   Django refused per-IG leads outright). A per-IG lead's delete of a
 //!   partner shared with groups they do not lead takes it off their groups
@@ -205,7 +205,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerWrite).await?;
+    let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let input = validate(&mut tx, &body, None).await?;
@@ -271,7 +271,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerWrite).await?;
+    let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerEdit).await?;
     let mut tx = st.core.pool.begin().await?;
     let mut partner = locked(&mut tx, &id).await?;
     let before = linked(&mut tx, &partner.id).await?;
@@ -314,7 +314,7 @@ pub async fn edit(
 /// for a per-IG lead on a partner shared with groups they do not lead, its
 /// links to their groups only ([`removal`]).
 pub async fn remove(State(st): State<CatalogState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerWrite).await?;
+    let access = st.core.permissions.require_somewhere(&user, Permission::CommunityPartnerDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     let partner = locked(&mut tx, &id).await?;
     let before = linked(&mut tx, &partner.id).await?;

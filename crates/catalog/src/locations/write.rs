@@ -147,7 +147,7 @@ pub async fn create(
     bytes: &[u8],
     level: Level,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::LocationWrite).await?;
+    st.core.permissions.require(user, Permission::LocationCreate).await?;
     let body = Body::parse(headers, bytes)?;
     let mut tx = st.core.pool.begin().await?;
     lock_names(&mut tx, level).await?;
@@ -176,7 +176,7 @@ pub async fn edit(
     bytes: &[u8],
     level: Level,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::LocationWrite).await?;
+    st.core.permissions.require(user, Permission::LocationEdit).await?;
     let body = Body::parse(headers, bytes)?;
     let mut tx = st.core.pool.begin().await?;
     lock_names(&mut tx, level).await?;
@@ -205,7 +205,7 @@ pub async fn edit(
 
 /// `DELETE dashboard/location/{level}/{id}/`: refused while in use.
 pub async fn remove(st: &CatalogState, user: &AuthUser, id: &str, level: Level) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::LocationWrite).await?;
+    st.core.permissions.require(user, Permission::LocationDelete).await?;
     let sql = level.sql();
     let mut tx = st.core.pool.begin().await?;
     // The row lock makes an insert that refers to it wait for the delete, so

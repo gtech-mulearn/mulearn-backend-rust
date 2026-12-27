@@ -1,4 +1,4 @@
-//! The skill writes, each `catalog.manage` (Django: Admin) and each in one
+//! The skill writes, each its `catalog.*` action (Django: Admin) and each in one
 //! transaction with its audit row: create (`SkillCreateAPI`), edit
 //! (`SkillDetailAPI.put`) and delete (`SkillDetailAPI.delete`).
 //!
@@ -152,7 +152,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CatalogManage).await?;
+    st.core.permissions.require(&user, Permission::CatalogCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let f = fields(&body, true).map_err(invalid)?;
     let (name, code) = (f.name.unwrap_or_default(), f.code.unwrap_or_default());
@@ -206,7 +206,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CatalogManage).await?;
+    st.core.permissions.require(&user, Permission::CatalogEdit).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let old = lock(&mut tx, &id).await?;
@@ -256,7 +256,7 @@ pub async fn edit(
 
 /// `DELETE dashboard/skill/{skill_id}/`: refused while anything uses it.
 pub async fn remove(State(st): State<CatalogState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CatalogManage).await?;
+    st.core.permissions.require(&user, Permission::CatalogDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     // The row lock makes a new task or project link (each with a foreign
     // key to the skill) wait for this delete.

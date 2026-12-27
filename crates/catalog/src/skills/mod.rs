@@ -4,9 +4,9 @@
 //! | Route (`dashboard/skill/…`) | Methods | Access | Django view |
 //! |---|---|---|---|
 //! | `` (the prefix) | GET | login | `SkillListAPI` |
-//! | `create/` | POST | `catalog.manage` | `SkillCreateAPI` |
+//! | `create/` | POST | `catalog.create` | `SkillCreateAPI` |
 //! | `dropdown/` | GET | login | `SkillDropdownAPI` |
-//! | `{skill_id}/` | GET; PUT, DELETE | login; `catalog.manage` | `SkillDetailAPI` |
+//! | `{skill_id}/` | GET; PUT, DELETE | login; `catalog.edit`, `catalog.delete` | `SkillDetailAPI` |
 //! | `{skill_id}/tasks/` | GET | login | `SkillTasksAPI` |
 //!
 //! Reads are in [`read`], writes in [`write`]. An unknown id is Django's

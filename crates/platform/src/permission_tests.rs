@@ -34,7 +34,7 @@ fn data_roles_never_grant_access() {
 
 #[test]
 fn titles_match_exactly() {
-    let rule = Permission::CommunityPartnerWrite.rule();
+    let rule = Permission::CommunityPartnerCreate.rule();
     for (titles, everywhere) in [
         (&["Admins"][..], true),
         (&["Associate"], true),
@@ -47,7 +47,7 @@ fn titles_match_exactly() {
     ] {
         assert_eq!(RoleSet::from_titles(titles.iter().copied()).grants_everywhere(rule), everywhere, "{titles:?}");
     }
-    let location = Permission::LocationWrite.rule();
+    let location = Permission::LocationCreate.rule();
     assert!(!RoleSet::from_titles(["Associate", "IG Lead"]).grants_everywhere(location));
 }
 

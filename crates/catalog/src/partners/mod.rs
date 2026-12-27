@@ -4,9 +4,9 @@
 //! | Route | Methods | Access |
 //! |---|---|---|
 //! | `dashboard/community-partner/` | GET | public: the paged list, `?ig_id=` for one group's |
-//! | `dashboard/community-partner/` | POST | `community_partner.write` |
+//! | `dashboard/community-partner/` | POST | `community_partner.create` |
 //! | `dashboard/community-partner/{id}/` | GET | public |
-//! | `dashboard/community-partner/{id}/` | PATCH, DELETE | `community_partner.write` |
+//! | `dashboard/community-partner/{id}/` | PATCH, DELETE | `community_partner.edit`, `community_partner.delete` |
 //!
 //! Reads take no login: Django skipped authentication on GET, so a token,
 //! even a bad one, changes nothing. Writes are in [`write`].

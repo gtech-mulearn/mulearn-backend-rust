@@ -99,14 +99,21 @@ fn a_bundle_is_a_whole_split_area_sharing_one_grant() {
     }
 }
 
+/// The action names of an area split by action.
+const ACTIONS: &[&str] = &["view", "create", "edit", "delete", "import", "export"];
+
 #[test]
-fn every_area_split_from_one_grant_has_a_bundle() {
+fn an_area_has_a_bundle_exactly_when_it_is_split() {
     let areas: BTreeSet<&str> = RULES.iter().map(Rule::area).collect();
     for area in areas {
         let rules = area_rules(area);
-        let one_grant = rules.iter().all(|r| r.grant == rules[0].grant);
+        let split = rules.len() > 1 && rules.iter().all(|r| ACTIONS.contains(&r.name.split_once('.').unwrap().1));
         let bundled = BUNDLES.iter().any(|b| b.name == format!("{area}.manage"));
-        assert_eq!(rules.len() > 1 && one_grant, bundled, "{area}: a bundle exactly when its actions share one grant");
+        assert_eq!(split, bundled, "{area}: a bundle exactly when the area is split into actions");
     }
-    assert_eq!(json()["bundles"][1]["label"], "Voucher admin");
+    let first: Vec<usize> =
+        BUNDLES.iter().map(|b| Permission::ALL.iter().position(|p| *p == b.actions[0]).unwrap()).collect();
+    assert!(first.is_sorted(), "bundles follow the table order");
+    let voucher = json()["bundles"].as_array().unwrap().iter().find(|b| b["name"] == "voucher.manage").cloned();
+    assert_eq!(voucher.unwrap()["label"], "Voucher admin");
 }

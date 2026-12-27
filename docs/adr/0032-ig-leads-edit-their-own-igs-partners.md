@@ -18,7 +18,7 @@ The owner said: "corresponding ig leads should also have the option to edit".
 
 ## Decision
 
-Permission `community_partner.write` ([ADR 0021](0021-permissions-named-in-code-roles-as-data-later.md)):
+Permission `community_partner.write` ([ADR 0021](0021-permissions-named-in-code-roles-as-data-later.md); split into `community_partner.create`, `.edit` and `.delete` by step 2 of the [roles-as-data plan](../architecture/roles-as-data-plan.md), same holders):
 
 | Role | May write |
 |---|---|

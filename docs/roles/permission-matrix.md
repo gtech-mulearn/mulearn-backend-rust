@@ -79,11 +79,11 @@ The terms row is two operations. `cover-pic/` is served, and with the media work
 | GET | `dashboard/college/` | public | No |
 | GET | `dashboard/college/{id}/` | public | No |
 | PATCH | `dashboard/college/change-college/` | login (owner) | Holders of a verified campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead`, `{code} CampusIGCoLead`) cannot change college; the department may change ([ADR 0028](../adr/0028-college-change-waits-for-campus-approval.md)) |
-| GET | `dashboard/location/{level}/` | role: Admins (`location.read`) | No |
-| GET | `dashboard/location/{level}/{id}/` | role: Admins (`location.read`) | No |
-| POST | `dashboard/location/{level}/` | role: Admins (`location.write`) | No |
-| PATCH | `dashboard/location/{level}/{id}/` | role: Admins (`location.write`) | No |
-| DELETE | `dashboard/location/{level}/{id}/` | role: Admins (`location.write`) | No |
+| GET | `dashboard/location/{level}/` | role: Admins (`location.view`) | No |
+| GET | `dashboard/location/{level}/{id}/` | role: Admins (`location.view`) | No |
+| POST | `dashboard/location/{level}/` | role: Admins (`location.create`) | No |
+| PATCH | `dashboard/location/{level}/{id}/` | role: Admins (`location.edit`) | No |
+| DELETE | `dashboard/location/{level}/{id}/` | role: Admins (`location.delete`) | No |
 
 `{level}` is `countries`, `states`, `zones` or `districts`, so the five location rows are 20 operations. A caller without the permission gets 403 "You do not have the required role to access this page." before the body is parsed.
 
@@ -405,9 +405,13 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 
 | Permission | Granted to | Django check it copies |
 |---|---|---|
-| `location.read` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get` |
-| `location.write` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
-| `community_partner.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+| `location.view` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
+| `location.create` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
+| `location.edit` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
+| `location.delete` | Admins (everywhere) | api/dashboard/location/location_views.py `@role_required([ADMIN])` |
+| `community_partner.create` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+| `community_partner.edit` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
+| `community_partner.delete` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
 | `team_notify.manage` | Admins (everywhere), holders of the `Push Notifications` capability (everywhere) | api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)` |
 | `push_config.write` | Admins (everywhere) | api/push/views.py `@verified_role_required([ADMINS])` on config `patch` |
 | `task.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
@@ -429,7 +433,9 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `organisation.manage` | Admins (everywhere) | api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])` |
 | `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler |
 | `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
-| `catalog.manage` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
+| `catalog.create` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
+| `catalog.edit` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
+| `catalog.delete` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
 | `settings.manage` | Admins (everywhere) | api/dashboard/feature/feature_views.py `@role_required([ADMIN])` |
 | `problem_statement.admin` | Admins (everywhere) | api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])` |
 | `company.workspace` | Company (everywhere) | Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler |

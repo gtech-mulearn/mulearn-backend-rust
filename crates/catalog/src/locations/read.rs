@@ -81,7 +81,7 @@ fn items(level: Level, rows: &[Row]) -> Vec<Item<'_>> {
 
 /// `GET dashboard/location/{level}/`.
 pub async fn list(st: &CatalogState, user: &AuthUser, raw: Option<&str>, level: Level) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::LocationRead).await?;
+    st.core.permissions.require(user, Permission::LocationView).await?;
     let columns: Vec<&str> = level.sql().searched.iter().map(String::as_str).collect();
     let mut w = Where::default();
     w.search(&columns, PageQuery::parse(raw).search.as_deref());
@@ -91,7 +91,7 @@ pub async fn list(st: &CatalogState, user: &AuthUser, raw: Option<&str>, level: 
 
 /// `GET dashboard/location/{level}/{id}/`.
 pub async fn one(st: &CatalogState, user: &AuthUser, id: &str, level: Level) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::LocationRead).await?;
+    st.core.permissions.require(user, Permission::LocationView).await?;
     let row: Option<Row> =
         sqlx::query_as(sqlx::AssertSqlSafe(level.sql().one.as_str())).bind(id).fetch_optional(&st.core.pool).await?;
     let rows: Vec<Row> = row.into_iter().collect();

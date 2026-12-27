@@ -7,12 +7,20 @@ use super::{RULES, Rule};
 /// its [`Rule`] at the same position in [`RULES`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Permission {
-    /// Read the admin lists of countries, states, zones and districts.
-    LocationRead,
-    /// Create, edit and delete countries, states, zones and districts.
-    LocationWrite,
-    /// Create, edit and delete community partners and their IG links.
-    CommunityPartnerWrite,
+    /// See the admin lists of countries, states, zones and districts.
+    LocationView,
+    /// Create a country, state, zone or district.
+    LocationCreate,
+    /// Edit a country, state, zone or district.
+    LocationEdit,
+    /// Delete a country, state, zone or district.
+    LocationDelete,
+    /// Create a community partner and its IG links.
+    CommunityPartnerCreate,
+    /// Edit a community partner and its IG links.
+    CommunityPartnerEdit,
+    /// Delete a community partner, or a per-IG lead's links to it.
+    CommunityPartnerDelete,
     /// Team announcements, push campaigns and the team activity log.
     TeamNotifyManage,
     /// Change the push settings.
@@ -61,8 +69,12 @@ pub enum Permission {
     EventCreate,
     /// The admin tier of the event review queue, and featuring events.
     EventReview,
-    /// Create, edit and delete skills, categories and task channels.
-    CatalogManage,
+    /// Create a skill, category or task channel.
+    CatalogCreate,
+    /// Edit a skill, category or task channel.
+    CatalogEdit,
+    /// Delete a skill, category or task channel.
+    CatalogDelete,
     /// Feature flags and the app version keys.
     SettingsManage,
     /// Every problem statement: create, edit, re-link, publish, delete, remove interactions.
@@ -149,9 +161,13 @@ pub enum Permission {
 impl Permission {
     /// Every permission, in [`RULES`] order.
     pub const ALL: &[Self] = &[
-        Self::LocationRead,
-        Self::LocationWrite,
-        Self::CommunityPartnerWrite,
+        Self::LocationView,
+        Self::LocationCreate,
+        Self::LocationEdit,
+        Self::LocationDelete,
+        Self::CommunityPartnerCreate,
+        Self::CommunityPartnerEdit,
+        Self::CommunityPartnerDelete,
         Self::TeamNotifyManage,
         Self::PushConfigWrite,
         Self::TaskManage,
@@ -173,7 +189,9 @@ impl Permission {
         Self::OrgManage,
         Self::EventCreate,
         Self::EventReview,
-        Self::CatalogManage,
+        Self::CatalogCreate,
+        Self::CatalogEdit,
+        Self::CatalogDelete,
         Self::SettingsManage,
         Self::ProblemStatementAdmin,
         Self::CompanyWorkspace,

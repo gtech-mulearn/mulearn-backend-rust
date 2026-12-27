@@ -118,6 +118,16 @@ const fn join<const N: usize>(first: &[Rule], second: &[Rule]) -> [Rule; N] {
 use Permission as P;
 
 const ADMINS: &[&str] = &[role::ADMINS];
+/// Every `location.*` action.
+const LOCATIONS: Grant = Grant::to(ADMINS, "api/dashboard/location/location_views.py `@role_required([ADMIN])`");
+/// Every `community_partner.*` action.
+const PARTNERS: Grant = Grant::to(
+    &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD],
+    "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032",
+)
+.and_ig_leads();
+/// Every `catalog.*` action.
+const CATALOG: Grant = Grant::to(ADMINS, "api/dashboard/skill, category and channels `@role_required([ADMIN])`");
 const STAFF_TASKS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 const EVENT_MANAGERS: &[&str] = &[
     role::ADMINS,
@@ -132,29 +142,13 @@ const EVENT_MANAGERS: &[&str] = &[
 
 /// The first part of [`RULES`]: locations to problem statements.
 const PART_1: &[Rule] = &[
-    Rule::new(
-        P::LocationRead,
-        "location.read",
-        "See countries, states, zones and districts",
-        Grant::to(ADMINS, "api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get`"),
-    ),
-    Rule::new(
-        P::LocationWrite,
-        "location.write",
-        "Change countries, states, zones and districts",
-        Grant::to(ADMINS, "api/dashboard/location/location_views.py `@role_required([ADMIN])`"),
-    ),
-    Rule::new(
-        P::CommunityPartnerWrite,
-        "community_partner.write",
-        "Manage community partners",
-        Grant::to(
-            &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD],
-            "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by \
-                ADR 0032",
-        )
-        .and_ig_leads(),
-    ),
+    Rule::new(P::LocationView, "location.view", "See countries, states, zones and districts", LOCATIONS),
+    Rule::new(P::LocationCreate, "location.create", "Create countries, states, zones and districts", LOCATIONS),
+    Rule::new(P::LocationEdit, "location.edit", "Edit countries, states, zones and districts", LOCATIONS),
+    Rule::new(P::LocationDelete, "location.delete", "Delete countries, states, zones and districts", LOCATIONS),
+    Rule::new(P::CommunityPartnerCreate, "community_partner.create", "Create community partners", PARTNERS),
+    Rule::new(P::CommunityPartnerEdit, "community_partner.edit", "Edit community partners", PARTNERS),
+    Rule::new(P::CommunityPartnerDelete, "community_partner.delete", "Delete community partners", PARTNERS),
     Rule::new(
         P::TeamNotifyManage,
         "team_notify.manage",
@@ -342,12 +336,9 @@ const PART_1: &[Rule] = &[
         "Review and feature events",
         Grant::to(ADMINS, "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"),
     ),
-    Rule::new(
-        P::CatalogManage,
-        "catalog.manage",
-        "Manage skills, categories and task channels",
-        Grant::to(ADMINS, "api/dashboard/skill, category and channels `@role_required([ADMIN])`"),
-    ),
+    Rule::new(P::CatalogCreate, "catalog.create", "Create skills, categories and task channels", CATALOG),
+    Rule::new(P::CatalogEdit, "catalog.edit", "Edit skills, categories and task channels", CATALOG),
+    Rule::new(P::CatalogDelete, "catalog.delete", "Delete skills, categories and task channels", CATALOG),
     Rule::new(
         P::SettingsManage,
         "settings.manage",

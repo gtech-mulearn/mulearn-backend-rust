@@ -2,21 +2,9 @@
   "generated": "from crates/platform/src/permission_rules*.rs and permission_catalogue.rs; regenerate with MULEARN_RS_BLESS_CATALOGUE=1 cargo test -p platform --lib catalogue",
   "permissions": [
     {
-      "name": "location.read",
+      "name": "location.view",
       "area": "location",
       "label": "See countries, states, zones and districts",
-      "sensitive": false,
-      "everywhere": [
-        "Admins"
-      ],
-      "per_ig_lead": false,
-      "capability": null,
-      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])` on `get`"
-    },
-    {
-      "name": "location.write",
-      "area": "location",
-      "label": "Change countries, states, zones and districts",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -26,9 +14,73 @@
       "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
     },
     {
-      "name": "community_partner.write",
+      "name": "location.create",
+      "area": "location",
+      "label": "Create countries, states, zones and districts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "location.edit",
+      "area": "location",
+      "label": "Edit countries, states, zones and districts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "location.delete",
+      "area": "location",
+      "label": "Delete countries, states, zones and districts",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/location/location_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "community_partner.create",
       "area": "community_partner",
-      "label": "Manage community partners",
+      "label": "Create community partners",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead"
+      ],
+      "per_ig_lead": true,
+      "capability": null,
+      "django": "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032"
+    },
+    {
+      "name": "community_partner.edit",
+      "area": "community_partner",
+      "label": "Edit community partners",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead"
+      ],
+      "per_ig_lead": true,
+      "capability": null,
+      "django": "api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032"
+    },
+    {
+      "name": "community_partner.delete",
+      "area": "community_partner",
+      "label": "Delete community partners",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -308,9 +360,33 @@
       "django": "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"
     },
     {
-      "name": "catalog.manage",
+      "name": "catalog.create",
       "area": "catalog",
-      "label": "Manage skills, categories and task channels",
+      "label": "Create skills, categories and task channels",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/skill, category and channels `@role_required([ADMIN])`"
+    },
+    {
+      "name": "catalog.edit",
+      "area": "catalog",
+      "label": "Edit skills, categories and task channels",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/skill, category and channels `@role_required([ADMIN])`"
+    },
+    {
+      "name": "catalog.delete",
+      "area": "catalog",
+      "label": "Delete skills, categories and task channels",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -804,6 +880,34 @@
     }
   ],
   "bundles": [
+    {
+      "name": "location.manage",
+      "label": "Location admin",
+      "actions": [
+        "location.view",
+        "location.create",
+        "location.edit",
+        "location.delete"
+      ]
+    },
+    {
+      "name": "community_partner.manage",
+      "label": "Community partner admin",
+      "actions": [
+        "community_partner.create",
+        "community_partner.edit",
+        "community_partner.delete"
+      ]
+    },
+    {
+      "name": "catalog.manage",
+      "label": "Catalog admin",
+      "actions": [
+        "catalog.create",
+        "catalog.edit",
+        "catalog.delete"
+      ]
+    },
     {
       "name": "career_lab.manage",
       "label": "Career lab admin",

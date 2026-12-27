@@ -3,8 +3,8 @@
 //!
 //! | Route (`dashboard/category/…`) | Methods | Access |
 //! |---|---|---|
-//! | `` (the prefix) | GET; POST | login; `catalog.manage` |
-//! | `{category_id}/` | GET; PUT, PATCH, DELETE | login; `catalog.manage` |
+//! | `` (the prefix) | GET; POST | login; `catalog.create` |
+//! | `{category_id}/` | GET; PUT, PATCH, DELETE | login; `catalog.edit`, `catalog.delete` |
 //!
 //! - Django's other four combinations (PUT, PATCH, DELETE on the prefix and
 //!   POST on an id) answered 500 to every caller; they are not routed, so
@@ -185,7 +185,7 @@ async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CatalogManage).await?;
+    st.core.permissions.require(&user, Permission::CatalogCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let new = fields(&body, &Fields::default(), false).map_err(Errors::into_general_error)?;
     let id = uuid::Uuid::new_v4().to_string();
@@ -231,7 +231,7 @@ async fn update(
     bytes: Bytes,
     partial: bool,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CatalogManage).await?;
+    st.core.permissions.require(&user, Permission::CatalogEdit).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let old = lock(&mut tx, &id).await?;
@@ -298,7 +298,7 @@ pub fn in_use_refusal(counts: &[(&str, i64)]) -> Option<String> {
 
 /// `DELETE dashboard/category/{category_id}/`: refused while in use.
 async fn remove(State(st): State<CatalogState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CatalogManage).await?;
+    st.core.permissions.require(&user, Permission::CatalogDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     // The row lock makes an event that picks the category (a foreign key)
     // wait for this delete.

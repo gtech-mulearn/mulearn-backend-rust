@@ -3,8 +3,8 @@
 //!
 //! | Route | Methods | Permission |
 //! |---|---|---|
-//! | `dashboard/location/{level}/` | GET (paged list), POST | `location.read`, `location.write` |
-//! | `dashboard/location/{level}/{id}/` | GET, PATCH, DELETE | `location.read`, `location.write` |
+//! | `dashboard/location/{level}/` | GET (paged list), POST | `location.view`, `location.create` |
+//! | `dashboard/location/{level}/{id}/` | GET, PATCH, DELETE | `location.view`, `location.edit`, `location.delete` |
 //!
 //! `{level}` is `countries`, `states`, `zones` or `districts`. The other
 //! method and path pairs answer 405 (W1-B2: Django answered 500). One

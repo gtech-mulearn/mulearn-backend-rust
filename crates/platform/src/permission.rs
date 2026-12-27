@@ -1,6 +1,6 @@
 //! Named permissions ([ADR 0021](../../../docs/adr/0021-permissions-named-in-code-roles-as-data-later.md)).
 //!
-//! A handler asks for a permission such as `location.write`, never for a role
+//! A handler asks for a permission such as `location.create`, never for a role
 //! title. [`RULES`] is the one place that says which roles grant each
 //! permission today, copied from the Django decorator of the route it guards.
 //! `docs/roles/permission-matrix.md` lists the same table, and a test keeps

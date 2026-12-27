@@ -23,25 +23,25 @@ The catalog module serves the reference lists the dashboard and the public site 
 | DELETE | `dashboard/location/{level}/{id}/` | Admins | the same | `{}`, message "{Level} deleted successfully" |
 | GET | `dashboard/community-partner/` | public | `community_partner/views.py::CommunityPartnerListCreateAPI` | `{data: [partner], pagination}` |
 | GET | `dashboard/community-partner/{id}/` | public | `CommunityPartnerDetailAPI` | `partner` |
-| POST | `dashboard/community-partner/` | `community_partner.write` | `CommunityPartnerListCreateAPI` | `partner` |
-| PATCH | `dashboard/community-partner/{id}/` | `community_partner.write` | `CommunityPartnerDetailAPI` | `partner` |
-| DELETE | `dashboard/community-partner/{id}/` | `community_partner.write` (a per-IG lead on a shared partner: its links to their groups only) | `CommunityPartnerDetailAPI` | `{}` |
+| POST | `dashboard/community-partner/` | `community_partner.create` | `CommunityPartnerListCreateAPI` | `partner` |
+| PATCH | `dashboard/community-partner/{id}/` | `community_partner.edit` | `CommunityPartnerDetailAPI` | `partner` |
+| DELETE | `dashboard/community-partner/{id}/` | `community_partner.delete` (a per-IG lead on a shared partner: its links to their groups only) | `CommunityPartnerDetailAPI` | `{}` |
 | GET | `dashboard/skill/` | login | `skill_views.py::SkillListAPI` | `{skills: [skill], pagination: {totalRecords, currentPage, perPage, totalPages}}` |
-| POST | `dashboard/skill/create/` | `catalog.manage` | `SkillCreateAPI` | `skill`, message "Skill created successfully" |
+| POST | `dashboard/skill/create/` | `catalog.create` | `SkillCreateAPI` | `skill`, message "Skill created successfully" |
 | GET | `dashboard/skill/dropdown/` | login | `SkillDropdownAPI` | `[{id, name, code}]` of active skills |
 | GET | `dashboard/skill/{id}/` | login | `SkillDetailAPI` | `skill` with `task_count` |
-| PUT | `dashboard/skill/{id}/` | `catalog.manage` | `SkillDetailAPI` | `skill`, message "Skill updated successfully" |
-| DELETE | `dashboard/skill/{id}/` | `catalog.manage` | `SkillDetailAPI` | `{}`, message "Skill '{name}' deleted successfully" |
+| PUT | `dashboard/skill/{id}/` | `catalog.edit` | `SkillDetailAPI` | `skill`, message "Skill updated successfully" |
+| DELETE | `dashboard/skill/{id}/` | `catalog.delete` | `SkillDetailAPI` | `{}`, message "Skill '{name}' deleted successfully" |
 | GET | `dashboard/skill/{id}/tasks/` | login | `SkillTasksAPI` | `[{id, title, hashtag, karma, active}]` |
 | GET | `dashboard/category/` | login | `category_views.py::CategoryAPI` | `{data: [category], pagination}` |
-| POST | `dashboard/category/` | `catalog.manage` | `CategoryAPI` | the saved fields |
+| POST | `dashboard/category/` | `catalog.create` | `CategoryAPI` | the saved fields |
 | GET | `dashboard/category/{id}/` | login | `CategoryAPI` | `category` |
-| PUT, PATCH | `dashboard/category/{id}/` | `catalog.manage` | `CategoryAPI` | the saved fields |
-| DELETE | `dashboard/category/{id}/` | `catalog.manage` | `CategoryAPI` | `{}`, message "Category deleted successfully" |
+| PUT, PATCH | `dashboard/category/{id}/` | `catalog.edit` | `CategoryAPI` | the saved fields |
+| DELETE | `dashboard/category/{id}/` | `catalog.delete` | `CategoryAPI` | `{}`, message "Category deleted successfully" |
 | GET | `dashboard/channels/` | login | `channel_views.py::ChannelCRUDAPI` | `{data: [channel], pagination}` |
-| POST | `dashboard/channels/` | `catalog.manage` | `ChannelCRUDAPI` | `{name, discord_id}`, message "{name} Channel created successfully" |
-| PUT | `dashboard/channels/{id}/` | `catalog.manage` | `ChannelCRUDAPI` | `{}`, message "{name} Edited Successfully" |
-| DELETE | `dashboard/channels/{id}/` | `catalog.manage` | `ChannelCRUDAPI` | `{}`, message "{name} Deleted Successfully" |
+| POST | `dashboard/channels/` | `catalog.create` | `ChannelCRUDAPI` | `{name, discord_id}`, message "{name} Channel created successfully" |
+| PUT | `dashboard/channels/{id}/` | `catalog.edit` | `ChannelCRUDAPI` | `{}`, message "{name} Edited Successfully" |
+| DELETE | `dashboard/channels/{id}/` | `catalog.delete` | `ChannelCRUDAPI` | `{}`, message "{name} Deleted Successfully" |
 | GET | `dashboard/feature/grit-meter/` | login | `feature_views.py::GritMeterToggleAPI` | `{enabled}` |
 | POST | `dashboard/feature/grit-meter/` | `settings.manage` | `GritMeterToggleAPI` | `{enabled}` |
 | GET | `dashboard/feature/app-version/` | login | `AppVersionSettingsAPI` | `{android: {...}, ios: {...}}` |
@@ -138,11 +138,11 @@ The catalog module serves the reference lists the dashboard and the public site 
 
 ## Roles
 
-The location admin routes need `location.read` (GET) or `location.write` (POST, PATCH, DELETE), both granted to Admins; anyone else gets 403 "You do not have the required role to access this page." before the body is parsed. The other lists are public; a token, good or bad, is not looked at. `change-college` needs a login, and holders of a verified, active campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead` or `{code} CampusIGCoLead`) get 400 "Your campus role belongs to your current college. Ask an Admin to change it." unless they keep a membership they already have and lose no verified one at another college. They may change their department, or cancel a pending transfer; they cannot move, complete a transfer, or pick a first college.
+The location admin routes need `location.view` (GET), `location.create` (POST), `location.edit` (PATCH) or `location.delete` (DELETE), all granted to Admins (the editor's `location.manage` bundle); anyone else gets 403 "You do not have the required role to access this page." before the body is parsed. The other lists are public; a token, good or bad, is not looked at. `change-college` needs a login, and holders of a verified, active campus role (Campus Lead, Lead Enabler, Enabler, `{code} CampusIGLead` or `{code} CampusIGCoLead`) get 400 "Your campus role belongs to your current college. Ask an Admin to change it." unless they keep a membership they already have and lose no verified one at another college. They may change their department, or cancel a pending transfer; they cannot move, complete a transfer, or pick a first college.
 
-Community-partner reads are public. Writes need `community_partner.write`, checked before the body is read: Admins, Associate and "IG Lead" write any partner. A per-IG lead ("{code} IGLead") writes a partner only when every group it is linked to, before and after the change, is one they lead, and it stays linked to at least one. When a per-IG lead deletes a partner that is also linked to groups they do not lead, it is taken off their groups only: 200 "Community partner removed from your interest groups.", and the partner and its other links stay (owner, 2026-12-19). Anything else answers 400 "You can change only partners linked to interest groups you lead. Ask an Admin to make this change." ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md), W1-B29). The rule is in `partners/access.rs`. Campus chapter leads of an IG get no partner rights.
+Community-partner reads are public. Writes need `community_partner.create`, `.edit` or `.delete` (the `community_partner.manage` bundle), checked before the body is read: Admins, Associate and "IG Lead" write any partner. A per-IG lead ("{code} IGLead") writes a partner only when every group it is linked to, before and after the change, is one they lead, and it stays linked to at least one. When a per-IG lead deletes a partner that is also linked to groups they do not lead, it is taken off their groups only: 200 "Community partner removed from your interest groups.", and the partner and its other links stay (owner, 2026-12-19). Anything else answers 400 "You can change only partners linked to interest groups you lead. Ask an Admin to make this change." ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md), W1-B29). The rule is in `partners/access.rs`. Campus chapter leads of an IG get no partner rights.
 
-Skill, category and channel writes need `catalog.manage`; feature saves need `settings.manage`; both are granted to Admins, as Django's `[Admin]` checks. The check comes before the body is read: anyone else gets 403 "You do not have the required role to access this page.". Their reads need a login.
+Skill, category and channel writes need `catalog.create`, `.edit` or `.delete` (the `catalog.manage` bundle); feature saves need `settings.manage`; all are granted to Admins, as Django's `[Admin]` checks. The check comes before the body is read: anyone else gets 403 "You do not have the required role to access this page.". Their reads need a login.
 
 ## Data
 

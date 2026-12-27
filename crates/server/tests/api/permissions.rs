@@ -50,11 +50,11 @@ fn denied(res: &Res) {
 }
 
 #[tokio::test]
-async fn location_write_needs_a_verified_active_unrevoked_admins_link() {
+async fn location_create_needs_a_verified_active_unrevoked_admins_link() {
     let Some((t, core)) = app().await else { return };
     let user = pick(&t.pool, PLAIN, 300).await;
     reset(&t.pool, &user).await;
-    let path = "/api/v1/probe/require/location.write/";
+    let path = "/api/v1/probe/require/location.create/";
     let tok = token(&user);
 
     let anon = t.get(path, None).await;
@@ -89,11 +89,11 @@ async fn location_write_needs_a_verified_active_unrevoked_admins_link() {
 }
 
 #[tokio::test]
-async fn community_partner_write_is_scoped_to_led_groups() {
+async fn community_partner_edit_is_scoped_to_led_groups() {
     let Some((t, core)) = app().await else { return };
     let user = pick(&t.pool, PLAIN, 301).await;
     reset(&t.pool, &user).await;
-    let path = "/api/v1/probe/scope/community_partner.write/";
+    let path = "/api/v1/probe/scope/community_partner.edit/";
     let tok = token(&user);
     let ig = |code: &'static str| {
         let pool = t.pool.clone();
@@ -121,7 +121,7 @@ async fn community_partner_write_is_scoped_to_led_groups() {
     let mut want = vec![ai, cloud];
     want.sort();
     assert_eq!(t.get(path, Some(&tok)).await.ok(), &json!(want));
-    denied(&t.get("/api/v1/probe/require/community_partner.write/", Some(&tok)).await);
+    denied(&t.get("/api/v1/probe/require/community_partner.edit/", Some(&tok)).await);
 
     grant(&t.pool, &user, "Associate", true, true).await;
     core.permissions.invalidate(&user.id).await;
@@ -135,7 +135,7 @@ async fn a_django_side_version_bump_ends_the_cached_roles_at_once() {
     let Some(mut redis) = core.django_cache.connection() else { panic!("tests need Django's Redis on 6390") };
     let user = pick(&t.pool, PLAIN, 302).await;
     reset(&t.pool, &user).await;
-    let path = "/api/v1/probe/require/location.write/";
+    let path = "/api/v1/probe/require/location.create/";
     let tok = token(&user);
     let key = format!(":1:verified_roles:version:{}", user.id.to_lowercase().replace('-', ""));
 
@@ -163,7 +163,7 @@ async fn invalidating_many_users_moves_each_version_on_once() {
     let Some(mut redis) = core.django_cache.connection() else { panic!("tests need Django's Redis on 6390") };
     let (kept, missing) = (pick(&t.pool, PLAIN, 303).await, pick(&t.pool, PLAIN, 304).await);
     let key = |id: &str| format!(":1:verified_roles:version:{}", id.to_lowercase().replace('-', ""));
-    let path = "/api/v1/probe/require/location.write/";
+    let path = "/api/v1/probe/require/location.create/";
     for user in [&kept, &missing] {
         reset(&t.pool, user).await;
     }

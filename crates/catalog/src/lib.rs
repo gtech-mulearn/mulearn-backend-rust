@@ -7,11 +7,11 @@
 //! | `public/list/{country,state,district,college}/` | GET | public | [`lists`] |
 //! | `dashboard/college/`, `dashboard/college/{id}/` | GET | public | [`colleges`] |
 //! | `dashboard/college/change-college/` | PATCH | login | [`college_change`] |
-//! | `dashboard/location/{countries,states,zones,districts}/`, `.../{id}/` | GET, POST, PATCH, DELETE | `location.read`, `location.write` | [`locations`] |
-//! | `dashboard/community-partner/`, `.../{id}/` | GET; POST, PATCH, DELETE | public; `community_partner.write` | [`partners`] |
-//! | `dashboard/skill/…` | GET; POST, PUT, DELETE | login; `catalog.manage` | [`skills`] |
-//! | `dashboard/category/`, `.../{id}/` | GET; POST, PUT, PATCH, DELETE | login; `catalog.manage` | [`categories`] |
-//! | `dashboard/channels/`, `.../{id}/` | GET; POST, PUT, DELETE | login; `catalog.manage` | [`channels`] |
+//! | `dashboard/location/{countries,states,zones,districts}/`, `.../{id}/` | GET, POST, PATCH, DELETE | `location.view`, `.create`, `.edit`, `.delete` | [`locations`] |
+//! | `dashboard/community-partner/`, `.../{id}/` | GET; POST, PATCH, DELETE | public; `community_partner.create`, `.edit`, `.delete` | [`partners`] |
+//! | `dashboard/skill/…` | GET; POST, PUT, DELETE | login; `catalog.create`, `.edit`, `.delete` | [`skills`] |
+//! | `dashboard/category/`, `.../{id}/` | GET; POST, PUT, PATCH, DELETE | login; `catalog.create`, `.edit`, `.delete` | [`categories`] |
+//! | `dashboard/channels/`, `.../{id}/` | GET; POST, PUT, DELETE | login; `catalog.create`, `.edit`, `.delete` | [`channels`] |
 //! | `dashboard/feature/{grit-meter,app-version}/` | GET; POST | login; `settings.manage` | [`settings`] |
 #![forbid(unsafe_code)]
 
