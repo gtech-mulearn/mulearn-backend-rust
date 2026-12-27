@@ -1,4 +1,5 @@
 """Wave 0 rules: each explains one intended difference (B1-B25, D1, D2) after checking the data behind it.
+PR-3494 (rules_year.py) sets aside the profile form's graduation year and judges the rest with these.
 """
 
 from __future__ import annotations
@@ -7,6 +8,7 @@ import collections
 
 from ..core import call, canon, diff, general, norm, only_paths, placeholders, rows_of, rust_fold, sql
 from .requests import rows_for
+from .rules_year import with_year
 
 
 MONTH = ("k.created_at >= DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-01') "
@@ -286,7 +288,7 @@ def r_w2_reg_36(req, dj, rs, diffs, ctx):
     return "an email change refused (verified change flow only); Django listed each field's error"
 
 
-RULES = [("B1", r_b1), ("B2", r_b2), ("B3", r_b3), ("B4", r_b4), ("B5", r_b5), ("B6", r_b6), ("B7", r_b7),
-         ("B12", r_b12), ("B14", r_b14), ("B16", r_b16), ("B20", r_b20), ("B21", r_b21), ("B22", r_b22), ("B25", r_b25),
-         ("D1", r_d1), ("D2", r_d2), ("W2-REG-36", r_w2_reg_36)]
+RULES = with_year([("B1", r_b1), ("B2", r_b2), ("B3", r_b3), ("B4", r_b4), ("B5", r_b5), ("B6", r_b6),
+                   ("B7", r_b7), ("B12", r_b12), ("B14", r_b14), ("B16", r_b16), ("B20", r_b20), ("B21", r_b21),
+                   ("B22", r_b22), ("B25", r_b25), ("D1", r_d1), ("D2", r_d2), ("W2-REG-36", r_w2_reg_36)])
 

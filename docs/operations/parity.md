@@ -71,7 +71,7 @@ It also found five gaps in the harness, where Rust was right and a rule was miss
 
 ### Re-judging a saved run
 
-`tools/parity_replay.py --in RUN.json --waves N` gives the REGRESSIONs of a run saved with `--bodies` to the current rules, without starting a server. Rules that read the copies see them as the last wave left them, so a replay is a quick check while a rule is written and the live run is what counts. `--out NEW.json` writes the run with the replayed verdicts, each changed one marked `"replayed": true`. Publish such a file only when every rule that changed a verdict reads no database: the end-to-end report's wave 2 used it for W2-NTF-42, whose rule compares the two answers alone.
+`tools/parity_replay.py --in RUN.json --waves N` gives the REGRESSIONs of a run saved with `--bodies` to the current rules, without starting a server. Rules that read the copies see them as the last wave left them, so a replay is a quick check while a rule is written and the live run is what counts. `--out NEW.json` writes the run with the replayed verdicts, each changed one marked `"replayed": true`. Publish such a file only when every rule that changed a verdict reads no database: the end-to-end report's wave 2 used it for W2-NTF-42, whose rule compares the two answers alone. The saved run does not keep each request's caller, so requests that share a name, method and path (wave 0's `own:edit`, one per actor) are all matched to the last one built; a rule that reads the caller's rows can only be confirmed by a live run there.
 
 ## Checking the harness itself
 

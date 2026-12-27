@@ -121,6 +121,7 @@ A change to `is_public` applies at once to every public-profile route.
 - Not numbered: a unique-index clash from a concurrent edit is a 400 with the field message, not a 500.
 - Not numbered: the webhook is sent in the background. Django sent it on the request thread (P5).
 - **W2-REG-36**: fixed. A security fix; the details are in the confidential blueprint. An email change is refused here (step 2) and made through `email-verification/change/`.
+- **PR-3494** (Django PR #3494, open): `GET` and `PATCH` both answer `graduation_year`, because the PR adds it to `UserProfileEditSerializer`, which renders both answers. Dev's Django has no such key yet, so parity against dev sees one added key. The wave-0 rule (`tools/paritylib/wave0/rules_year.py`) accepts it only when the value is the newest College link's year read from the database, and judges any other difference in the same answer with the other wave-0 rules. The difference goes away once the PR merges.
 - **B25**: fixed. Passwords are not trimmed, and a new one needs at least 8 characters that are not all whitespace ([ADR 0014](../../adr/0014-passwords-are-not-trimmed.md)). Django trimmed both and had no minimum.
 
 Validation order and every message match `UserProfileEditSerializer` (`profile_serializer.py:536-621`), `ResetPasswordSerialzier` (`:806-808`) and `ShareUserProfileUpdateSerializer` (`:519-533`).
