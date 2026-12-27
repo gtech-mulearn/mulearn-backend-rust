@@ -5,13 +5,20 @@
 pub mod openapi;
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use axum::Router;
 use axum::serve::{ListenerExt, TapIo};
 use metrics_exporter_prometheus::PrometheusHandle;
 use platform::Core;
 use platform::http::{OpsState, method_not_allowed, not_found, ops_router, with_layers};
+use sqlx::MySqlPool;
 use tokio::net::{TcpListener, TcpStream};
+
+/// How long shutdown waits for the pool to get every connection back
+/// ([`close_pool`]): longer than a connection's own release check
+/// ([`platform::db::RELEASE_DEADLINE`]), so normal releases finish first.
+pub const CLOSE_DEADLINE: Duration = Duration::from_secs(10);
 
 /// Every migrated route behind the standard layers, and the API description
 /// when `MULEARN_RS_OPENAPI` is on ([`openapi::PATH`]). The operational
@@ -79,8 +86,27 @@ fn nagle_off(tcp: &mut TcpStream) {
     }
 }
 
+/// Closes `pool`, waiting at most `deadline` for its connections to come
+/// back; `false`, with a warning naming the connections still out, when
+/// they do not. sqlx's `close` waits for every connection with no limit, so
+/// one connection that never came back kept the stopped server running
+/// (the load test of 2026-12-27).
+pub async fn close_pool(pool: &MySqlPool, deadline: Duration) -> bool {
+    let closed = tokio::time::timeout(deadline, pool.close()).await.is_ok();
+    if !closed {
+        tracing::warn!(
+            size = pool.size(),
+            idle = pool.num_idle(),
+            ?deadline,
+            "the pool did not get every connection back; stopping anyway"
+        );
+    }
+    closed
+}
+
 /// Serves the API and the operational routes on `listener` until `shutdown`
-/// resolves; in-flight requests finish, then the pool closes. Every
+/// resolves; in-flight requests finish, then the pool closes, within
+/// [`CLOSE_DEADLINE`] ([`close_pool`]). Every
 /// connection is served without Nagle's algorithm ([`without_nagle`]).
 ///
 /// # Errors
@@ -97,7 +123,7 @@ pub async fn serve(
     axum::serve(without_nagle(listener), app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown)
         .await?;
-    pool.close().await;
+    close_pool(&pool, CLOSE_DEADLINE).await;
     tracing::info!("mulearn-api stopped");
     Ok(())
 }

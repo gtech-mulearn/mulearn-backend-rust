@@ -51,6 +51,7 @@ donate.workspace = true
 admin.workspace = true
 links.workspace = true
 integrations.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
@@ -69,7 +70,6 @@ jsonschema.workspace = true
 redis.workspace = true
 http-body-util.workspace = true
 sha2.workspace = true
-sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 tower.workspace = true
 tracing-subscriber.workspace = true

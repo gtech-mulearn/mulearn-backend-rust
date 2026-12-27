@@ -14,16 +14,63 @@
 //! Transactions run at READ COMMITTED, as Django's do ([ADR 0034](../../../docs/adr/0034-read-committed-like-django.md)):
 //! the server default, REPEATABLE READ, takes gap locks on index ranges, and
 //! two users' writes deadlocked on them.
+//!
+//! A connection handed back to the pool must drain and answer a ping within
+//! [`RELEASE_DEADLINE`] ([`answered_within`]), or it is closed. sqlx's own
+//! check on release has no deadline: a request cancelled in the middle of a
+//! query (the client hung up, the request timed out) could leave a
+//! connection whose check never ended. Its slot was lost for good, and
+//! shutdown waited for it forever (the load test of 2026-12-27).
 
+use std::future::Future;
 use std::time::Duration;
 
-use sqlx::ConnectOptions;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
+use sqlx::{ConnectOptions, Connection as _};
 
 use crate::config::Settings;
 
 /// The isolation level of every connection: Django's default for MySQL.
 pub const ISOLATION: &str = "READ-COMMITTED";
+
+/// How long a connection handed back to the pool may take to drain what a
+/// cancelled request left on it and answer a ping. A connection that a
+/// request finished with answers in well under a millisecond; one still
+/// streaming a large result is closed rather than drained.
+pub const RELEASE_DEADLINE: Duration = Duration::from_secs(2);
+
+/// `Ok(true)` when `check` succeeds within `deadline`; its error when it
+/// fails; a time-out error when it takes longer. Run on every connection
+/// handed back to the pool ([`connect`]): on an error sqlx closes the
+/// connection, frees its slot and logs the error, so a connection left
+/// broken by a cancelled request cannot hold a slot forever. Each time-out
+/// is counted in `mulearn_db_release_timeouts_total`.
+///
+/// # Errors
+/// `check` fails, or does not finish within `deadline`.
+///
+/// ```
+/// # tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap().block_on(async {
+/// use std::time::Duration;
+/// use platform::db::answered_within;
+/// let short = Duration::from_millis(10);
+/// assert!(answered_within(short, async { Ok(()) }).await.unwrap());
+/// assert!(answered_within(short, std::future::pending()).await.is_err());
+/// # });
+/// ```
+pub async fn answered_within(deadline: Duration, check: impl Future<Output = sqlx::Result<()>>) -> sqlx::Result<bool> {
+    match tokio::time::timeout(deadline, check).await {
+        Ok(Ok(())) => Ok(true),
+        Ok(Err(err)) => Err(err),
+        Err(_) => {
+            metrics::counter!("mulearn_db_release_timeouts_total").increment(1);
+            Err(sqlx::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("a released connection did not answer within {deadline:?}; closed"),
+            )))
+        }
+    }
+}
 
 /// Opens the pool and checks one connection.
 pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
@@ -55,6 +102,7 @@ pub async fn connect(settings: &Settings) -> anyhow::Result<MySqlPool> {
                 Ok(())
             })
         })
+        .after_release(|conn, _meta| Box::pin(answered_within(RELEASE_DEADLINE, conn.ping())))
         .connect_with(options)
         .await?;
     sqlx::query("SELECT 1").execute(&pool).await?;
@@ -194,4 +242,30 @@ pub async fn lock_users(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, ids: &[impl
         crate::sql::fetch_in::<(String,), _>(&mut **tx, sql, &[], &chunk).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHORT: Duration = Duration::from_millis(20);
+
+    #[tokio::test]
+    async fn a_check_that_answers_keeps_the_connection() {
+        assert!(answered_within(SHORT, async { Ok(()) }).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_failed_check_passes_its_error_on() {
+        let err = answered_within(SHORT, async { Err(sqlx::Error::PoolClosed) }).await.unwrap_err();
+        assert!(matches!(err, sqlx::Error::PoolClosed), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn a_check_that_never_answers_times_out_instead_of_hanging() {
+        let started = std::time::Instant::now();
+        let err = answered_within(SHORT, std::future::pending()).await.unwrap_err();
+        assert!(matches!(&err, sqlx::Error::Io(io) if io.kind() == std::io::ErrorKind::TimedOut), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(1), "gave up at the deadline");
+    }
 }

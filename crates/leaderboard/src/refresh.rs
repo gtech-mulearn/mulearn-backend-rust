@@ -5,6 +5,8 @@
 //! snapshot without locks; a failed rebuild keeps serving the previous one.
 //! Until the first build finishes, readers wait (bounded) instead of each
 //! running the board queries themselves, so there is no cache stampede.
+//! The task ends once the pool is closed (shutdown), instead of retrying
+//! against it forever.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,6 +78,10 @@ async fn run(boards: Arc<Boards>, pool: MySqlPool, media: MediaStore, interval: 
                 boards.current.store(Some(Arc::new(snapshot)));
                 boards.ready.send_replace(true);
             }
+            Err(_) if pool.is_closed() => {
+                tracing::info!("the pool is closed; the leaderboard refresh stops");
+                return;
+            }
             Err(err) => {
                 failures += 1;
                 metrics::counter!("mulearn_leaderboard_build_failures_total").increment(1);
@@ -100,12 +106,27 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn readers_get_an_error_not_a_hang_when_every_rebuild_fails() {
-        let pool = MySqlPoolOptions::new().connect_lazy("mysql://nobody@127.0.0.1:1/none").unwrap();
-        pool.close().await;
+        // Open, but nothing listens on port 1: every rebuild fails to connect.
+        let pool = MySqlPoolOptions::new()
+            .acquire_timeout(Duration::from_secs(1))
+            .connect_lazy("mysql://nobody@127.0.0.1:1/none")
+            .unwrap();
         let boards = Boards::start(pool, MediaStore::new("/nonexistent", ""), Duration::from_secs(60));
         // Rebuilds fail and back off (5 s, 10 s, ...) while the reader waits its 60 s.
         let err = boards.get().await.unwrap_err();
         assert!(matches!(err, ApiError::Internal(_)), "{err:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_refresh_ends_once_the_pool_is_closed() {
+        let pool = MySqlPoolOptions::new().connect_lazy("mysql://nobody@127.0.0.1:1/none").unwrap();
+        pool.close().await;
+        let boards = Boards::fixed(Snapshot::default());
+        let media = MediaStore::new("/nonexistent", "");
+        // Without the stop it would retry every 5 s, 10 s, ... and never return.
+        tokio::time::timeout(Duration::from_mins(1), run(boards, pool, media, Duration::from_secs(60)))
+            .await
+            .expect("the refresh task returned");
     }
 
     #[tokio::test]

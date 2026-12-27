@@ -60,7 +60,8 @@ The snapshot also records `month` (`YYYY-MM`) and `built_at`.
 | Event | What happens |
 |---|---|
 | A build fails | The previous snapshot stays in place. `mulearn_leaderboard_build_failures_total` goes up by one, and an error is logged (`leaderboard snapshot rebuild failed`, with the count of failures in a row). |
-| Retry after a failure | The next try comes 5 s times the number of failures in a row later (5 s, 10 s, 15 s, …), capped at the interval (`refresh.rs:86`). |
+| Retry after a failure | The next try comes 5 s times the number of failures in a row later (5 s, 10 s, 15 s, …), capped at the interval (`refresh.rs:92`). |
+| The pool is closed (shutdown) | The refresh task logs `the pool is closed; the leaderboard refresh stops` and ends, instead of retrying against the closed pool. |
 | A build succeeds | Its duration goes to the histogram `mulearn_leaderboard_build_seconds`, and an info line `leaderboard snapshot rebuilt` logs `seconds` and the sizes of both student boards. The failure count resets. |
 | The picture directory cannot be read | A warning is logged. The build goes on, and that snapshot shows no pictures. |
 | A query runs too long | Every pool connection sets `max_execution_time` (`MULEARN_RS_DB_STATEMENT_TIMEOUT_MS`, 10 s by default), so a slower query fails the build. |

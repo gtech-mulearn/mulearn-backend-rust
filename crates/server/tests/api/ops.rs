@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use axum::body::Body;
 use axum::http::StatusCode;
 use http_body_util::BodyExt as _;
@@ -160,4 +162,42 @@ async fn browsers_get_djangos_cors_and_security_headers() {
         assert!(res.headers.get("x-frame-options").is_none(), "Django sends no security headers on a preflight");
         assert_eq!(res.headers["x-request-id"].len(), 36);
     }
+}
+
+/// A request cancelled mid-query hands its connection back with a result
+/// still to come. The pool gets the slot back within the release deadline
+/// (the connection is closed) instead of waiting for the result, or forever.
+#[tokio::test]
+async fn a_cancelled_query_frees_its_connection_within_the_release_deadline() {
+    let Some(pending) = Pending::new(&[]).await else { return };
+    let pool = pending.pool.clone();
+    let mut conn = pool.acquire().await.unwrap();
+    let slow = sqlx::query("SELECT SLEEP(8)").execute(&mut *conn);
+    assert!(tokio::time::timeout(Duration::from_millis(300), slow).await.is_err(), "the query is still running");
+    drop(conn);
+    let started = Instant::now();
+    while usize::try_from(pool.size()).unwrap() != pool.num_idle() {
+        assert!(
+            started.elapsed() < platform::db::RELEASE_DEADLINE + Duration::from_secs(1),
+            "the cancelled connection still holds its slot ({} open, {} idle)",
+            pool.size(),
+            pool.num_idle()
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    sqlx::query("SELECT 1").execute(&pool).await.expect("the pool still serves");
+}
+
+/// Shutdown does not wait forever for a connection that never comes back.
+#[tokio::test]
+async fn closing_the_pool_gives_up_at_its_deadline_while_a_connection_is_out() {
+    let Some(pending) = Pending::new(&[]).await else { return };
+    let pool = pending.pool.clone();
+    let held = pool.acquire().await.unwrap();
+    let started = Instant::now();
+    assert!(!server::close_pool(&pool, Duration::from_millis(300)).await, "a held connection keeps close waiting");
+    assert!(started.elapsed() < Duration::from_secs(2), "gave up at the deadline");
+    assert!(pool.is_closed(), "closed to new work all the same");
+    drop(held);
+    assert!(server::close_pool(&pool, Duration::from_secs(5)).await, "closes once every connection is back");
 }

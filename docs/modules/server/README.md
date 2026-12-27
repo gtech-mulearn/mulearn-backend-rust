@@ -6,7 +6,7 @@ The server crate owns no routes of its own. It joins the module routers into one
 
 | File | What it does |
 |---|---|
-| `src/lib.rs` | `api(core)`: merges the module routers (leaderboard, profile, site, events, calendar, identity, catalog), sets the JSON 404 fallback and applies `with_layers`. `serve(...)`: adds `/healthz`, `/readyz` and `/metrics`, listens, shuts down gracefully and closes the pool. |
+| `src/lib.rs` | `api(core)`: merges the module routers (leaderboard, profile, site, events, calendar, identity, catalog), sets the JSON 404 fallback and applies `with_layers`. `serve(...)`: adds `/healthz`, `/readyz` and `/metrics`, listens, shuts down gracefully and closes the pool within `CLOSE_DEADLINE` (`close_pool`). |
 | `src/main.rs` | Process setup only: tracing, the Prometheus recorder, `Settings::from_env`, bind, connect the pool, build `Core`, serve until SIGINT or SIGTERM. |
 | `tests/api/*.rs` | Integration tests that drive the real router (see below). |
 | `examples/microbench.rs` | Function-level benchmark cases for the [performance report](../../performance/README.md). |
@@ -40,7 +40,7 @@ The layers are built in `platform::http::with_layers` ([http-and-telemetry.md](.
 
 ## Shutdown
 
-On SIGINT or SIGTERM, the server stops accepting connections and lets in-flight requests finish. It then closes the database pool. The webhook queue is in memory and is not drained, so messages still queued at exit are lost ([webhooks.md](../platform/webhooks.md)). A transactional outbox is the planned fix.
+On SIGINT or SIGTERM, the server stops accepting connections and lets in-flight requests finish. It then closes the database pool, waiting at most `CLOSE_DEADLINE` (10 s) for the pool to get its connections back (`close_pool`); if some are still out, it logs a warning with the pool's size and idle count and exits anyway. sqlx's own `close` has no limit, and in the load test of 2026-12-27 one connection that never came back kept the stopped server running. The leaderboard refresh task ends once the pool is closed. The webhook queue is in memory and is not drained, so messages still queued at exit are lost ([webhooks.md](../platform/webhooks.md)). A transactional outbox is the planned fix.
 
 ## Roles
 

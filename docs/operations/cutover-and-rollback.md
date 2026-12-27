@@ -93,6 +93,7 @@ Not ported: the retired routes (Wadhwani, [ADR 0020](../adr/0020-wadhwani-is-ret
   - `mulearn_http_requests_total` with status 5xx;
   - `mulearn_internal_errors_total`;
   - `mulearn_leaderboard_build_failures_total`;
+  - `mulearn_db_release_timeouts_total` (a steady rise means requests are often cancelled in the middle of queries);
   - `mulearn_webhook_dropped_total`;
   - `mulearn_panics_total`.
 

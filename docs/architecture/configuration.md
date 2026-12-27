@@ -57,7 +57,7 @@ The four settings above and `MEDIA_PUBLIC_BASE_URL` go together: all five set tu
 |---|---|
 | `/healthz` | `ok` while the process runs. |
 | `/readyz` | `ready` (200) when MySQL answers `SELECT 1` within 2 s, 503 otherwise. |
-| `/metrics` | Prometheus text: `mulearn_http_requests_total{route,method,status}`, `mulearn_http_request_seconds{route,method}`, `mulearn_token_rejected_total{reason}`, `mulearn_internal_errors_total`, `mulearn_panics_total`, `mulearn_leaderboard_build_seconds`, `mulearn_leaderboard_build_failures_total`, and `mulearn_webhook_{sent,failed,dropped,skipped}_total`. |
+| `/metrics` | Prometheus text: `mulearn_http_requests_total{route,method,status}`, `mulearn_http_request_seconds{route,method}`, `mulearn_token_rejected_total{reason}`, `mulearn_internal_errors_total`, `mulearn_panics_total`, `mulearn_leaderboard_build_seconds`, `mulearn_leaderboard_build_failures_total`, `mulearn_db_release_timeouts_total` (connections closed because they did not answer within the release deadline), and `mulearn_webhook_{sent,failed,dropped,skipped}_total`. |
 
 nginx should not expose `/metrics` publicly.
 
