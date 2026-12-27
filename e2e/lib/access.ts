@@ -39,6 +39,11 @@ export async function api(page: Page, method: string, path: string, body?: unkno
   return { status: res.status(), body: json };
 }
 
+/** Waits until `locator` and everything in it stop animating (a sheet sliding in), so a screenshot shows it whole. */
+export async function still(locator: Locator): Promise<void> {
+  await locator.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+}
+
 /** A page logged in as `persona`, with the "what's new" dialog and the tour dismissed whenever they show. */
 export async function open(flow: Flow, browser: Browser, persona: string): Promise<Page> {
   const page = await flow.open(browser, persona);

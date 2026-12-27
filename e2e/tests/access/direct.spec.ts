@@ -5,7 +5,7 @@
 // for Admins only); taking grants back; an expired grant.
 import { test } from "@playwright/test";
 import { Flow, lit, settle, sql, sqlOne, toast } from "../../lib/flows";
-import { A, account, admin, api, choose, general, lastAudit, lookAlike, open, pickPerson, until, visit } from "../../lib/access";
+import { A, account, admin, api, choose, general, lastAudit, lookAlike, open, pickPerson, still, until, visit } from "../../lib/access";
 
 const LINKS = "/api/v1/url-shortener/list/";
 // The list answers Django's 400 "No URL related data available" on an empty table: allowed, nothing to show.
@@ -85,6 +85,7 @@ test("direct grants, the access check and the permissions page", async ({ browse
       const sheet = ad.getByRole("dialog");
       await sheet.getByRole("heading", { name: "Roles that grant it" }).waitFor({ timeout: 20_000 });
       await sheet.getByRole("link", { name: learner.name }).first().waitFor();
+      await still(sheet);
       await flow.shot(ad, "permission-sheet");
       await ad.keyboard.press("Escape");
       await ad.getByRole("textbox", { name: "Search permissions" }).fill("");
@@ -174,12 +175,13 @@ test("direct grants, the access check and the permissions page", async ({ browse
 
     await flow.step("take every direct grant back from the person page", ad, async () => {
       await visit(ad, `/people?user=${learner.id}`, "People");
-      // The person's grants load after the page: wait for them before counting buttons.
-      await ad.getByRole("button", { name: /^Take (access\.edit|access\.view|ig\.edit|short_link\.view) back$/ }).first().waitFor({ timeout: 20_000 });
-      for (const permission of ["access.edit", "access.view", "ig.edit", "short_link.view"]) {
-        const button = ad.getByRole("button", { name: `Take ${permission} back` });
-        if (!(await button.count())) continue;
-        await button.first().click();
+      // The grants the person holds, from the database: the page may render again after it loads, so each
+      // button is clicked (which waits for it), never counted.
+      const held = sql(`SELECT permission FROM user_grant WHERE user_id = ${lit(learner.id)} ORDER BY permission`).map(
+        (row) => row[0],
+      );
+      for (const permission of held) {
+        await ad.getByRole("button", { name: `Take ${permission} back` }).click();
         await ad.getByTestId("confirm-dialog-confirm").click();
         await toast(ad, /Permission taken back\./);
         await settle(ad, 3_000);
@@ -188,6 +190,7 @@ test("direct grants, the access check and the permissions page", async ({ browse
       await flow.shot(ad, "direct-taken-back");
       const after = await api(le, "GET", LINKS);
       if (after.status !== before.status) throw new Error(`the learner's read is ${after.status}, was ${before.status}`);
+      return `took back ${held.join(", ")}`;
     });
     flow.check("no direct grant is left", "0", sqlOne(`SELECT COUNT(*) FROM user_grant WHERE user_id = ${lit(learner.id)}`));
 

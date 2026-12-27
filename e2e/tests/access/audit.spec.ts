@@ -3,7 +3,7 @@
 // Database: each undo writes its own audit row (undoes) and puts back exactly the state the entry changed.
 import { test } from "@playwright/test";
 import { Flow, lit, settle, sql, sqlOne, toast } from "../../lib/flows";
-import { A, account, admin, api, auditCount, general, makeRole, open, visit } from "../../lib/access";
+import { A, account, admin, api, auditCount, general, makeRole, open, still, visit } from "../../lib/access";
 
 test("audit log: filters, details, undo and its refusals", async ({ browser }) => {
   const flow = new Flow("access-audit", ["admin"]);
@@ -33,6 +33,7 @@ test("audit log: filters, details, undo and its refusals", async ({ browser }) =
       await ad.getByRole("button", { name: `Details: Gave ${title} to ${learner.name}` }).first().click();
       const sheet = ad.getByRole("dialog");
       await sheet.getByText("After").first().waitFor();
+      await still(sheet);
       await flow.shot(ad, "audit-details");
       await ad.keyboard.press("Escape");
     });
