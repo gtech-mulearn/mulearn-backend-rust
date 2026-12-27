@@ -69,10 +69,11 @@ async fn mentor_role(conn: &mut MySqlConnection) -> sqlx::Result<Option<String>>
 /// A failed query.
 pub async fn hold_mentor_role(conn: &mut MySqlConnection, user_id: &str, actor: &str) -> sqlx::Result<()> {
     let Some(role_id) = mentor_role(conn).await? else { return Ok(()) };
-    let repaired = sqlx::query(
-        "UPDATE user_role_link SET verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL \
-         WHERE user_id = ? AND role_id = ?",
-    )
+    let repaired = sqlx::query(concat!(
+        "UPDATE user_role_link SET ",
+        platform::revive_link!(),
+        " WHERE user_id = ? AND role_id = ?"
+    ))
     .bind(user_id)
     .bind(&role_id)
     .execute(&mut *conn)

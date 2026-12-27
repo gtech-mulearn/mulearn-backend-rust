@@ -24,12 +24,16 @@ use super::status::{PENDING_ADMIN, PENDING_CAMPUS, PENDING_MENTOR};
 use crate::rows::EventRow;
 
 /// The campus reviewers of organisation `?`.
-pub const CAMPUS_REVIEWERS: &str = "SELECT DISTINCT l.user_id FROM user_organization_link l
-    JOIN user_role_link rl ON rl.user_id = l.user_id AND rl.verified = 1 AND rl.is_active = 1
+pub const CAMPUS_REVIEWERS: &str = concat!(
+    "SELECT DISTINCT l.user_id FROM user_organization_link l
+    JOIN user_role_link rl ON rl.user_id = l.user_id AND ",
+    platform::held_link!("rl"),
+    "
     JOIN role r ON r.id = rl.role_id
     WHERE l.org_id = ? AND l.verified = 1 AND (l.is_alumni = 0 OR l.is_alumni IS NULL)
       AND r.title IN ('Campus Lead', 'Zonal Campus Lead', 'District Campus Lead', 'Enabler', 'Lead Enabler')
-    ORDER BY l.user_id";
+    ORDER BY l.user_id"
+);
 
 /// The event facts a notification reads.
 #[derive(Debug, Clone, Copy)]

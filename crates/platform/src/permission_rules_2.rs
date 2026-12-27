@@ -119,4 +119,6 @@ pub(super) const PART_2: &[Rule] = &[
     Rule::new(P::ShortLinkCreate, "short_link.create", "Create short links", SHORT_LINKS),
     Rule::new(P::ShortLinkEdit, "short_link.edit", "Edit short links", SHORT_LINKS),
     Rule::new(P::ShortLinkDelete, "short_link.delete", "Delete short links", SHORT_LINKS),
+    Rule::new(P::AccessView, "access.view", "See roles, grants and the access audit", Grant::to(ADMINS)).sensitive(),
+    Rule::new(P::AccessEdit, "access.edit", "Change roles, grants and who holds them", Grant::to(ADMINS)).sensitive(),
 ];

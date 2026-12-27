@@ -130,6 +130,21 @@ impl DjangoCache {
         self.query(op, &Self::script(script, name, args), Level::Debug).await
     }
 
+    /// [`eval_read`](Self::eval_read) over several names in one call
+    /// (`KEYS[1]`, `KEYS[2]`, ...), for values read together, such as a
+    /// user's role version and the global grants version.
+    pub async fn eval_read_names<T: redis::FromRedisValue>(
+        &self,
+        op: &'static str,
+        script: &str,
+        names: &[&str],
+        args: &[i64],
+    ) -> Option<T> {
+        let keys: Vec<String> = names.iter().map(|name| Self::key(name)).collect();
+        let cmd = redis::cmd("EVAL").arg(script).arg(keys.len()).arg(keys).arg(args).to_owned();
+        self.query(op, &cmd, Level::Debug).await
+    }
+
     /// Runs the Lua `script` on `keys` as they are (keys Rust owns, not
     /// Django's `:1:` names) with `args`, for state that must not be lost
     /// silently, such as verification codes. Unlike [`eval`](Self::eval), an

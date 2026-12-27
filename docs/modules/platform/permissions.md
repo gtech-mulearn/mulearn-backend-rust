@@ -39,7 +39,7 @@ Call it first in the handler, before reading the body, so the order of refusals 
 
 | Step | Rule |
 |---|---|
-| Rows | `user_role_link` with `verified = 1` and `is_active = 1`, joined to `role.title` (Django's `verified_role_titles`) |
+| Rows | `user_role_link` with `verified = 1`, `is_active = 1`, no `revoked_at`, and no `expires_at` in the past (`sql::held_link!`), joined to `role.title` (Django's `verified_role_titles`). A write that brings a link back sets all four with `sql::revive_link!`, so an old expiry never survives a re-grant |
 | Legacy titles | `"{code} CampusLead"` also counts as `"{code} CampusIGLead"` (renamed in release 1.91, Django's `_with_renamed_role_titles`) |
 | Matching | Exact, in Rust. The collation folds case and accents, so the database never decides whether `ai IGLead` leads `AI` |
 | Per-IG leads | `"{code} IGLead"` grants a rule with `per_ig_lead` inside the interest group whose `code` is exactly `{code}`. `"{code} CampusIGLead"` and `"{code} CampusIGCoLead"` grant nothing ([ADR 0032](../../adr/0032-ig-leads-edit-their-own-igs-partners.md)) |
@@ -57,6 +57,36 @@ A user's role set is cached for 60 s (moka, 100,000 users), Django's `VERIFIED_R
 - Without Redis, or when it does not answer within 100 ms, the version is `0` and the 60-second TTL alone bounds staleness, as before. Such failures count `mulearn_django_cache_errors_total{op="role_version"}`.
 
 The grants of a capability type are cached for 60 s ([ADR 0016](../../adr/0016-sixty-second-freshness.md); Django keeps them 5 minutes) under Django's single version `:1:dynamic_access:version`, read before the rows. Django bumps it on every grant change, so a removed grant stops working at once. A missing version is created from the clock with no expiry, as Django's `cache.add(..., None)` does.
+
+## The grant tables (`permission_grants.rs`, `permission_source.rs`, `permission_seed*.rs`)
+
+The roles-as-data plan ([roles-as-data-plan.md](../../architecture/roles-as-data-plan.md)) moves "who holds what" from the code table into three tables of alter 2.09: `role_grant` (a role holds a permission with a scope rule), `user_grant` (a person holds one directly, with a reason and an optional expiry) and `access_audit` (every change, before and after). `role` gains `role_key`, `kind` (`access`, `label`, `system`), `scope_kind` and `is_locked`; `user_role_link` gains `expires_at` and `assigned_by`.
+
+**Which table decides** is a setting ([configuration.md](../../architecture/configuration.md#rust-only)):
+
+| `MULEARN_RS_ACCESS_SOURCE` | Decision |
+|---|---|
+| `code` (default) | The code table and the capability rows, as above. The grant tables are not read |
+| `shadow` | The code decides; the grant tables are read too, and each disagreement counts `mulearn_access_shadow_mismatches_total{permission}` and logs a warning with the user id and both answers |
+| `grants` | The grant tables decide. With `MULEARN_RS_ACCESS_GRANT_AREAS=voucher,location` only those areas do and the code decides the rest, so areas switch one at a time (plan, step 6) |
+
+**Scope rules** (`ScopeRule`): `everywhere`; `assigned`, in the link's interest group (for a link without one, the group its `"{code} IGLead"` title names, matched exactly: 13 role-link writers do not set `ig_id` yet); `own_campus`, `own_zone`, `own_district`. The `own_*` rules count as everywhere at the check, and the handlers narrow to the holder's own place as they do today (plan, D10). `ScopeRule::allowed(permission, kind)` lists the rules a grant may use on a role of a scope kind: `everywhere` where the permission is held unscoped today, and the kind's own rule where it is held at that kind. The editor refuses the others.
+
+**Folding** (`Effective::from_held`): any grant that is not `assigned` makes the permission everywhere; `assigned` grants add their groups; an assigned grant whose group cannot be found grants nothing. Unknown permission names or rules in a row are skipped with a warning, never a 500.
+
+**Cache**: the role grant table is cached whole and each user's folded grants for 60 seconds, keyed by two versions read in one Redis call: the user's role version (bumped by `invalidate`, as above) and a global `access_grants:version`. `Permissions::grants_changed()` drops this process's caches and bumps the global version, so every process reloads on its next check; call it after writing `role_grant` rows. `invalidate(user)` also drops that user's folded grants (their links or direct grants changed). Without Redis the 60-second TTL bounds staleness, as for roles.
+
+**`Permissions::all_access(user)`** answers every permission at once, as `access` would one by one: what `GET /me/access` returns (plan, step 4). **`effective(user)`** reads the grant tables whichever source decides: the editor's "what can this person do" view.
+
+### The seed and the check
+
+`mulearn-api roles seed [--dry-run]` fills the tables once from what the code grants today ([operations/roles-seed.md](../../operations/roles-seed.md)); `mulearn-api roles check` lists where they differ and exits non-zero when they do. `seed::plan` is pure:
+
+- every role without a key gets one (`slug` of its title: lower case, other characters as one `_`, at most 60, `_2`, `_3` on a clash), a kind (`system` for the fixed titles and the coded lead titles, `access` when the code grants it anything, else `label`), its scope kind (`ScopeKind::of_title`) and `is_locked` for system roles, which the editor never renames or deletes;
+- each unscoped link of a coded title gets the interest group its code names, matched exactly;
+- `code_grants`: each title in a rule's `everywhere` list holds the permission with its kind's rule (`ScopeRule::for_kind`), each `"{code} IGLead"` role holds the per-group rules as `assigned`, and each capability row of a type some rule reads becomes a role or direct grant `everywhere`. Rows of the 13 types no rule reads are counted in the output and the audit row, not granted (plan, D9: the seed equals today's access).
+
+`seed::apply` writes it all in one transaction with one `access_audit` row (`action = 'seed'`, the counts) and refuses when `role_grant` already has rows: a second run would bring back grants an Admin has since removed. It locks the roles and people it grants to (`FOR SHARE`) and skips any deleted since the read, so a delete during the seed cannot fail it on a foreign key. The rows are stamped with `SYSTEM_ADMIN_ID` when that user exists.
 
 ## Capability writes (`capability_write.rs`, `capability_kind.rs`)
 
@@ -95,4 +125,6 @@ Neither table has a unique key on the type and the role or user, so each write l
 - `permission_catalogue_tests.rs`: the committed `catalogue.json`, labels, the sensitive meta areas, scope kinds, bundles (the actions of an area sharing a grant, in table order), resource rules that point at real code.
 - `crates/server/tests/api/permissions.rs`: verified and active links only, scoped IG access with exact codes, the cross-system version bump, a `discord.moderate` capability that counts as soon as its grant commits, all on probe routes against `mu_test` and Redis.
 - `capability_tests.rs`: the 18 types, the refusal texts, which roles are learner roles, the audit data.
+- `permission_grants_tests.rs`, `permission_source_tests.rs`, `permission_seed_tests.rs`: scope rules and what each kind allows, the fold, the source setting and its refusals, the held grants (title-code fallback included), the seed plan (keys, kinds, locks, link groups, unread types) and the differences.
+- `crates/server/tests/api/access/`: per-action decisions from the tables, expired links and direct grants, areas switched one at a time, code and shadow sources ignoring the tables, the shadow counter, assigned grants by link group and by title code; the seed and check commands end to end, and a role deleted between the seed's read and its write.
 - `crates/server/tests/api/capabilities/`: grant, re-point and revoke rows and audit rows, every refusal in Django's order, the version bump after a commit only, and two writers of the same grant queueing (the second refused).

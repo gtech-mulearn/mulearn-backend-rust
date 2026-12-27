@@ -62,7 +62,7 @@ Every request counts towards the limit, whatever the answer. The client is the a
 The enablers the public website may show, paged with `pageIndex` and `perPage`. A user is listed once when all of these hold:
 - the account is active (neither suspended nor erased);
 - the profile is public: a `user_settings` row with `is_public`; no row counts as private, as on the profile pages;
-- a verified, active role link titled `Enabler` (compared in SQL, as Django). A Lead Enabler without an `Enabler` link is not listed, as shipped (owner default E-Q7).
+- a verified, active role link titled `Enabler` (compared in SQL, as Django), not taken back and not expired in the access editor (ACC-6). A Lead Enabler without an `Enabler` link is not listed, as shipped (owner default E-Q7).
 
 `search` matches the full name or the μID. `sortBy` takes `full_name` or `muid` (a leading `-` for descending), then the user id. Without `sortBy`, or with another key: by name, then id. Each row is `{full_name, muid, profile_pic}` and nothing else; `profile_pic` is the picture URL when the file exists, otherwise `null`. The page's pictures are checked in one blocking task.
 

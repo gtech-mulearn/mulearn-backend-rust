@@ -15,8 +15,20 @@ pub const PLAIN: &str = "u.suspended_at IS NULL AND u.suspended_by IS NULL
                     AND (r.title IN ('Admins', 'Associate', 'IG Lead') OR r.title LIKE '% IGLead'
                          OR r.title LIKE '% CampusIGLead'))";
 
+/// The seed's system account (`tools/seed.py` `SYSTEM_ID`).
+const SEED_SYSTEM: &str = "00000000-0000-4000-8000-000000000001";
+
+/// Who a missing role with this title is created by: a fixed title belongs
+/// to the seed's system account, so that dropping the test account that
+/// happened to create it first cannot cascade it (and every other test's
+/// links to it) away; a test's own title goes with its account.
+pub fn creator_of<'a>(title: &str, user: &'a str) -> &'a str {
+    if platform::permission::role::FIXED.contains(&title) { SEED_SYSTEM } else { user }
+}
+
 /// The id of the role with this exact title, created when missing.
-async fn role(pool: &MySqlPool, title: &str, creator: &str) -> String {
+async fn role(pool: &MySqlPool, title: &str, user: &str) -> String {
+    let creator = creator_of(title, user);
     sqlx::query(
         "INSERT INTO role (id, title, updated_by, updated_at, created_by, created_at)
          SELECT UUID(), ?, ?, UTC_TIMESTAMP(), ?, UTC_TIMESTAMP() FROM DUAL
@@ -49,6 +61,12 @@ pub async fn grant(pool: &MySqlPool, user: &Fixture, title: &str, verified: bool
     .execute(pool)
     .await
     .unwrap();
+}
+
+#[test]
+fn fixed_titles_belong_to_the_seed_system_account() {
+    assert_eq!(creator_of("Zonal Campus Lead", "u-1"), SEED_SYSTEM);
+    assert_eq!(creator_of("WEB IGLead", "u-1"), "u-1");
 }
 
 /// Removes every role link the tests gave this user.

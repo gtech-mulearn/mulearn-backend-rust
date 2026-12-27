@@ -172,3 +172,15 @@ fn worker_settings_come_from_django_names() {
     assert_eq!(s.discord_bot.map(|b| b.guild_id).as_deref(), Some("1"));
     assert!(settings(&[("EMAIL_USE_TLS", "yes"), ("EMAIL_USE_SSL", "on")]).is_err());
 }
+
+#[test]
+fn the_access_source_is_read_and_checked() {
+    use crate::permission::{AccessSource, Permission};
+    assert_eq!(settings(&[]).unwrap().access.source, AccessSource::Code);
+    let s = settings(&[("MULEARN_RS_ACCESS_SOURCE", "grants"), ("MULEARN_RS_ACCESS_GRANT_AREAS", "voucher")]).unwrap();
+    assert!(s.access.grants_decide(Permission::VoucherEdit) && !s.access.grants_decide(Permission::EventCreate));
+    assert_eq!(settings(&[("MULEARN_RS_ACCESS_SOURCE", "shadow")]).unwrap().access.source, AccessSource::Shadow);
+    let refused = settings(&[("MULEARN_RS_ACCESS_SOURCE", "rows")]).unwrap_err().to_string();
+    assert!(refused.contains("MULEARN_RS_ACCESS_SOURCE"), "{refused}");
+    assert!(settings(&[("MULEARN_RS_ACCESS_GRANT_AREAS", "voucher")]).is_err(), "areas need the grants source");
+}

@@ -8,6 +8,7 @@ use super::{R, audits, drop_marked, link, mark, role, role_id};
 use crate::common::{
     Fixture, Pending, TestApp, adding_accounts, admin, drop_account, someone, suspended, throwaway, token,
 };
+use crate::interns::seeded_membership;
 
 const OWN: &str = "You can't change your own roles. Ask another admin.";
 
@@ -157,25 +158,6 @@ async fn a_bulk_removal_refuses_protected_roles_the_caller_unknown_roles_and_lon
     drop_account(&t.pool, &other).await;
 }
 
-/// A current membership of `user` in the first team; its id.
-async fn member(pool: &MySqlPool, user: &Fixture) -> String {
-    let id = uuid::Uuid::new_v4().to_string();
-    sqlx::query(
-        "INSERT INTO user_intern_team_link (id, user_id, team_id, intern_status, is_current, join_date, end_date,
-                                            created_by, created_at, updated_by, updated_at)
-         SELECT ?, ?, id, 'ACTIVE', 1, CURDATE() - INTERVAL 10 DAY, CURDATE() + INTERVAL 30 DAY, ?, UTC_TIMESTAMP(), ?,
-                UTC_TIMESTAMP() FROM intern_teams ORDER BY id LIMIT 1",
-    )
-    .bind(&id)
-    .bind(&user.id)
-    .bind(&user.id)
-    .bind(&user.id)
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
 #[tokio::test]
 async fn removing_intern_roles_in_bulk_moves_the_memberships() {
     let Some(t) = TestApp::start().await else { return };
@@ -186,7 +168,7 @@ async fn removing_intern_roles_in_bulk_moves_the_memberships() {
     link(&t.pool, &intern, &intern_role, true).await;
     link(&t.pool, &lead, &intern_role, true).await;
     link(&t.pool, &lead, &lead_role, true).await;
-    let (ended, kept) = (member(&t.pool, &intern).await, member(&t.pool, &lead).await);
+    let (ended, kept) = (seeded_membership(&t.pool, &intern).await, seeded_membership(&t.pool, &lead).await);
     let state = |id: String| {
         let pool = t.pool.clone();
         async move {

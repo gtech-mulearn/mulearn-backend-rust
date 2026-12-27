@@ -16,6 +16,9 @@ The roles module manages the role table: the admin list and its spreadsheet, cre
 | One grant, one removal | `dashboard/roles/user-role/` (POST, DELETE) | Admins (`role.manage`) | served |
 | Sheet import | `dashboard/roles/bulk-assign-excel/` (POST) | Admins (`role.manage`) | served |
 | Sheet template | `dashboard/roles/base-template/` (GET) | Admins (`role.manage`) | served |
+| Access editor, reads | `dashboard/access/…` (GET), see below | Admins (`access.view`) | new (no Django twin) |
+| Access editor, writes | `dashboard/access/…` (POST, PUT, PATCH, DELETE) | Admins (`access.edit`) | new (no Django twin) |
+| The caller's permissions | `me/access` (GET) | any login | new (no Django twin) |
 
 ## Grants
 
@@ -28,12 +31,22 @@ One dispatcher (`grant`) takes every grant and single removal and routes by titl
 | `Company` | `companies::lifecycle::roles` (company, organisation, link) | `companies::lifecycle::roles` |
 | any other | a verified, active global link | the links are deleted |
 
+## The access editor
+
+The editor (`src/access/`) reads and changes roles as data: each role's per-action grants (`role_grant`), who holds a role (`user_role_link`, with `assigned_by` and an optional `expires_at`), and grants to one person with a reason (`user_grant`). Every change writes an `access_audit` row with the state before and after, and most can be undone. Its routes, rules and response shapes are in [roles-editor-api.md](../../architecture/roles-editor-api.md); the plan and its decisions are in [roles-as-data-plan.md](../../architecture/roles-as-data-plan.md). It reads the grant tables whatever `MULEARN_RS_ACCESS_SOURCE` says, so an Admin can prepare grants before an area switches to them. `me/access` answers from the source that decides checks.
+
+- A role is given through the same dispatcher as `user-role/` (`grant::hold_in`), so Discord and the role audit run as for a grant there; Intern, Intern Lead, Mentor and Company are refused ("The Mentor role needs its own details: give it and take it back with /dashboard/roles/user-role/.").
+- `access.edit` and `role.manage` always keep a holder for good (a link or direct grant without an end date). Removals lock the permission's `role_grant` and `user_grant` rows before the link or direct grant they change, so racing removals queue (see rule 7 of the API page).
+- A system role is given and taken back only by holders of `role.manage`, the roles that only mark accounts (Student, member labels, Mulearner, Pre Member, Suspended) take no grants, and a sensitive permission goes only on a role of scope `none`. Undo re-checks what a give checks.
+- The editor deletes a role while no link of it is still in force; links taken back or expired go with it. The roles page's delete below still counts every link.
+- A plain grant through `user-role/` and every role the editor gives stamp `assigned_by` on the link.
+
 ## Behaviour
 
 - **The list** is paged (`pageIndex`, `perPage`), searched (`search` on the id, title, description and the two editors' names) and sorted (`sortBy` on title, description, members, updated_by, created_by, updated_at, created_at, ties by id); without `sortBy` it is in id order. Each row is Django's: `id`, `updated_by` and `created_by` (full names), `members`, `title`, `description`, `updated_at`, `created_at`, `is_execom_role`. `members` counts verified links. All counts of a page are read in one query.
 - **The spreadsheet** (`Roles.csv`, gzip) has the same columns for every role, in id order, read page by page.
 - **Holder lists** show the active accounts that hold a link to the role, verified or not, paged and searched on muid and full name (`sortBy` on muid and full_name, ties by id). `user-role/{role_id}/` rows are `id`, `full_name`, `muid`, `verified`; `bulk-assign/{role_id}/` rows are `id`, `muid`, `full_name`, `profile_pic`, `verified`. An unknown role gives an empty list, as Django's did.
-- **A create or edit** reads `title` (trimmed, 1 to 75 characters, required to create), `description` (at most 300, may be null) and `is_execom_role`, and ignores every other key. Field errors are `general: [{field: [message]}]`, as Django's. A title another role holds, compared through the column's collation (case and accents folded), is refused: "A role with this title already exists."
+- **A create or edit** reads `title` (trimmed, 1 to 75 characters, required to create), `description` (at most 300, may be null) and `is_execom_role`, and ignores every other key. Field errors are `general: [{field: [message]}]`, as Django's. A title another role holds, compared through the column's collation (case and accents folded), is refused: "A role with this title already exists." An edit that would make a role with grants (a `role_grant` row or a capability grant) an interest group's member role is refused: "A role that grants permissions can't become an interest group's member role." (W3-ROL-28).
 - **System roles.** Every fixed role title (`Admins`, `Campus Lead`, `Mentor`, ...) and every interest-group role title (`"{code} IGLead"`, `"{code} CampusIGLead"`, `"{code} CampusIGCoLead"`, `"{code} CampusLead"`, `"{cluster} ClusterIGLead"`) is a system role. Its title is never changed ("The 'Admins' role is a system role and cannot be renamed."), though its description and `is_execom_role` may be; it is never deleted ("... cannot be deleted."). No role is created or renamed into such a title, compared folded ("'admins' is reserved for a system role. Choose another title.").
 - **A delete** is refused while anything uses the role ("This role is in use (role links: 3, capability grants: 1) and cannot be deleted.", [ADR 0023](../../adr/0023-location-delete-refused-while-in-use.md)).
 - **Unknown ids** in an edit, delete or bulk removal are a 400, "Role not found.".
@@ -53,7 +66,7 @@ One dispatcher (`grant`) takes every grant and single removal and routes by titl
 
 ## Data
 
-Reads `role`, `user_role_link`, `user`, `dynamic_role` (the in-use check), `intern_teams` and the profile pictures; writes `role`, `user_role_link`, `system_action_log`, and through the intern, mentor and company modules their own tables (`user_intern_team_link`, `intern_history`, the mentor applications and profiles, the companies).
+Reads `role`, `user_role_link`, `user`, `dynamic_role` (the in-use check), `intern_teams` and the profile pictures; the editor also reads and writes `role_grant`, `user_grant` and `access_audit` (alter 2.09). Writes `role`, `user_role_link`, `system_action_log`, and through the intern, mentor and company modules their own tables (`user_intern_team_link`, `intern_history`, the mentor applications and profiles, the companies).
 
 ## Differences from Django
 
@@ -78,9 +91,11 @@ Reads `role`, `user_role_link`, `user`, `dynamic_role` (the in-use check), `inte
 | W3-ROL-24 | A plain bulk grant takes at most 1000 users and an intern bulk grant 200; Django had no cap. |
 | W3-ROL-25 | Removing Mentor revokes the approved applications through the mentors module (`GRANT_REVOKED`); Django marked them rejected. |
 | W3-ROL-26 | A Mentor grant reuses the open application of the tier and organisation and keeps the five-group cap. |
+| W3-ROL-27 | Sensitive: see the confidential list. |
+| W3-ROL-28 | An edit that would make a role with grants an interest group's member role is refused (the roles that only mark accounts take no grants). |
 | Q4 | `Admins`, `Mentor` and `Company` are not removed or granted in bulk, nor through the sheet (`Admins`, Company); `Admins` is granted one user at a time. |
 | Choice | A bulk removal takes at most 1000 users; Django had no cap. |
 
 ## Tests
 
-`crates/server/tests/api/roles/` (`reads.rs`, `writes.rs`, `bulk.rs`, `grants.rs`, `many.rs`, `excel.rs`); hand mutants in `mutants/w3_roles.py` and `mutants/w4_interns2.py`.
+`crates/server/tests/api/roles/` (`reads.rs`, `writes.rs`, `bulk.rs`, `grants.rs`, `many.rs`, `excel.rs`); hand mutants in `mutants/w3_roles.py` and `mutants/w4_interns2.py`. The editor's tests are in `crates/server/tests/api/access/` (`editor_read.rs`, `editor_write.rs`, `editor_guard.rs`, `editor_rules.rs`, `expiry_reads.rs`), with the seed and the deciding source in `seed.rs` and `decide.rs`.

@@ -11,6 +11,7 @@
 
 use platform::ApiError;
 use platform::permission::role;
+use platform::permission::seed::shape;
 use platform::search::fold;
 use platform::time::now_micros;
 use sqlx::MySqlConnection;
@@ -127,7 +128,9 @@ pub async fn ensure(conn: &mut MySqlConnection, name: &str, code: &str, actor: &
 }
 
 /// The id of the role titled `role.title` (the first by id), created from
-/// `role` when there is none; and whether it was created.
+/// `role` when there is none; and whether it was created. A new role gets
+/// the kind, scope kind and lock the seed would give it
+/// ([`shape`]): the member label is a label, so it never takes grants.
 ///
 /// # Errors
 /// A failed query, such as a duplicate title written meanwhile.
@@ -140,12 +143,17 @@ pub async fn find_or_create(conn: &mut MySqlConnection, role: &GroupRole, actor:
         return Ok((id, false));
     }
     let (id, now) = (uuid::Uuid::new_v4().to_string(), now_micros());
+    let (kind, scope, locked) = shape(&role.title, role.execom, Some(&role.description));
     sqlx::query(
-        "INSERT INTO role (id, title, description, updated_by, updated_at, created_by, created_at, is_execom_role)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO role (id, title, kind, scope_kind, is_locked, description, updated_by, updated_at, created_by,
+         created_at, is_execom_role)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&role.title)
+    .bind(kind.name())
+    .bind(scope.name())
+    .bind(locked)
     .bind(&role.description)
     .bind(actor)
     .bind(now)

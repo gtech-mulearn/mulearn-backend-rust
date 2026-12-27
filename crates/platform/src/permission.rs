@@ -55,6 +55,9 @@ pub const DATA_ROLES: &[&str] = &["Student"];
 mod names;
 pub use names::Permission;
 
+#[path = "permission_all.rs"]
+mod all;
+
 #[path = "permission_rules.rs"]
 mod rules;
 pub use rules::{Grant, RULES, Rule};
@@ -62,6 +65,23 @@ pub use rules::{Grant, RULES, Rule};
 #[path = "permission_scope.rs"]
 mod scope;
 pub use scope::ScopeKind;
+
+#[path = "permission_grants.rs"]
+mod grants;
+pub use grants::{Because, Effective, Held, ScopeRule, Sourced};
+
+#[path = "permission_source.rs"]
+mod source;
+pub use source::{AccessConfig, AccessSource};
+
+/// The first fill of the grant tables from the code, and the comparison
+/// between them (roles-as-data plan, step 3).
+#[path = "permission_seed.rs"]
+pub mod seed;
+
+/// The access audit trail.
+#[path = "permission_audit.rs"]
+pub mod audit;
 
 /// Where a caller holds a permission.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +136,15 @@ const BUMP: &str = "if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call
 const READ_VERSION: &str = "local v = redis.call('GET', KEYS[1]) if v then return v end \
                             redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) return redis.call('GET', KEYS[1])";
 
+/// The global version of the role grants (stored under [`DjangoCache::key`]),
+/// bumped when the editor changes a role's grants.
+const GRANTS_VERSION: &str = "access_grants:version";
+/// Both versions a grants decision depends on, in one call: each key's value,
+/// created from the clock when missing.
+const READ_VERSIONS: &str = "local out = {} for i, k in ipairs(KEYS) do local v = redis.call('GET', k) \
+                             if not v then redis.call('SET', k, ARGV[1], 'NX', 'EX', ARGV[2]) v = redis.call('GET', k) end \
+                             out[i] = v or '0' end return out";
+
 /// Answers permission checks. Cheap to clone.
 #[derive(Clone)]
 pub struct Permissions {
@@ -123,6 +152,8 @@ pub struct Permissions {
     django_cache: DjangoCache,
     roles: Cache<String, (i64, Arc<RoleSet>)>,
     capabilities: Capabilities,
+    config: AccessConfig,
+    grants: source::GrantStore,
 }
 
 impl std::fmt::Debug for Permissions {
@@ -136,7 +167,20 @@ impl Permissions {
     pub fn new(pool: MySqlPool, django_cache: DjangoCache) -> Self {
         let roles = Cache::builder().max_capacity(100_000).time_to_live(Duration::from_secs(60)).build();
         let capabilities = Capabilities::new(pool.clone(), django_cache.clone());
-        Self { pool, django_cache, roles, capabilities }
+        let grants = source::GrantStore::new(pool.clone());
+        Self { pool, django_cache, roles, capabilities, config: AccessConfig::default(), grants }
+    }
+
+    /// The same checker deciding from the source `config` names.
+    #[must_use]
+    pub fn with_config(mut self, config: AccessConfig) -> Self {
+        self.config = config;
+        self
+    }
+
+    /// Which table decides.
+    pub fn config(&self) -> &AccessConfig {
+        &self.config
     }
 
     /// The capability grants behind the rules.
@@ -167,8 +211,99 @@ impl Permissions {
         Ok(set)
     }
 
-    /// Where `user` holds `permission`.
+    /// Where `user` holds `permission`, from the source the settings name
+    /// (see [`AccessSource`]).
     pub async fn access(&self, user: &AuthUser, permission: Permission) -> Result<Access, ApiError> {
+        if self.config.grants_decide(permission) {
+            return Ok(self.effective(user.id()).await?.access(permission));
+        }
+        let code = self.code_access(user, permission).await?;
+        if self.config.source == AccessSource::Shadow {
+            self.shadow(user.id(), permission, &code).await;
+        }
+        Ok(code)
+    }
+
+    /// Where `user` holds every permission they hold, decided as
+    /// [`access`](Self::access) decides each: what `GET /me/access` returns.
+    ///
+    /// # Errors
+    /// A failed role, capability or grant read.
+    pub async fn all_access(&self, user: &AuthUser) -> Result<Vec<(Permission, Access)>, ApiError> {
+        let grants =
+            if self.config.source == AccessSource::Grants { Some(self.effective(user.id()).await?) } else { None };
+        let mut all = Vec::new();
+        for permission in Permission::ALL.iter().copied() {
+            let access = match &grants {
+                Some(effective) if self.config.grants_decide(permission) => effective.access(permission),
+                _ => self.code_access(user, permission).await?,
+            };
+            if access != Access::Nowhere {
+                all.push((permission, access));
+            }
+        }
+        Ok(all)
+    }
+
+    /// What `user_id` may do according to the grant tables, whichever
+    /// source decides (the editor's "what can this person do" view).
+    ///
+    /// # Errors
+    /// A failed grant read.
+    pub async fn effective(&self, user_id: &str) -> Result<Arc<Effective>, ApiError> {
+        let versions = self.versions(user_id).await;
+        self.grants.effective(user_id, user_key(user_id), versions).await
+    }
+
+    /// Every grant `user_id` holds by the grant tables and where each comes
+    /// from (a role link or a direct grant), read now: the editor's
+    /// "because". The role grants come from the cached table.
+    ///
+    /// # Errors
+    /// A failed grant read.
+    pub async fn explain(&self, user_id: &str) -> Result<Vec<Sourced>, ApiError> {
+        let (_, version) = self.versions(user_id).await;
+        self.grants.explain(user_id, version).await
+    }
+
+    /// Makes every cached grant decision stale, here and in the other
+    /// processes: call it after changing `role_grant` rows.
+    pub async fn grants_changed(&self) {
+        self.grants.forget_all();
+        let _: Option<i64> =
+            self.django_cache.eval("grants_bump", BUMP, GRANTS_VERSION, &[now_ns(), VERSION_TTL_SECS]).await;
+    }
+
+    /// Compares the grant tables' decision with the code's, counting and
+    /// logging a difference. A failed read is logged, never answered.
+    async fn shadow(&self, user_id: &str, permission: Permission, code: &Access) {
+        match self.effective(user_id).await {
+            Ok(effective) => {
+                let grants = effective.access(permission);
+                if &grants != code {
+                    metrics::counter!("mulearn_access_shadow_mismatches_total", "permission" => permission.name())
+                        .increment(1);
+                    tracing::warn!(permission = permission.name(), user_id, ?code, ?grants, "access shadow mismatch");
+                }
+            }
+            Err(failed) => tracing::debug!(error = %failed, "access shadow read failed"),
+        }
+    }
+
+    /// The user's role version and the global grants version, created when
+    /// missing; `(0, 0)` without Redis.
+    async fn versions(&self, user_id: &str) -> (i64, i64) {
+        let names = [version_name(user_id), GRANTS_VERSION.to_owned()];
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let args = [now_ns(), VERSION_TTL_SECS];
+        let read: Option<Vec<String>> =
+            self.django_cache.eval_read_names("access_versions", READ_VERSIONS, &names, &args).await;
+        let number = |v: Option<&String>| v.and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        read.map_or((0, 0), |v| (number(v.first()), number(v.get(1))))
+    }
+
+    /// Where `user` holds `permission` by the code table and the capability rows.
+    async fn code_access(&self, user: &AuthUser, permission: Permission) -> Result<Access, ApiError> {
         let rule = permission.rule();
         let roles = self.roles(user.id()).await?;
         if roles.grants_everywhere(rule) {
@@ -226,6 +361,7 @@ impl Permissions {
         let keys: BTreeSet<String> = user_ids.iter().map(|u| user_key(u.as_ref())).collect();
         for key in &keys {
             self.roles.invalidate(key).await;
+            self.grants.forget(key).await;
         }
         let names: Vec<String> = keys.iter().map(|k| version_name(k)).collect();
         self.django_cache.eval_each("role_bump", BUMP, &names, &[now_ns(), VERSION_TTL_SECS]).await;

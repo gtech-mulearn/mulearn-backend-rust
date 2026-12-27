@@ -21,7 +21,8 @@ async fn expected(pool: &MySqlPool) -> Vec<String> {
          WHERE u.suspended_at IS NULL AND u.suspended_by IS NULL
            AND u.id IN (SELECT s.user_id FROM user_settings s WHERE s.is_public = 1)
            AND u.id IN (SELECT rl.user_id FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-                        WHERE r.title = 'Enabler' AND rl.verified = 1 AND rl.is_active = 1)
+                        WHERE r.title = 'Enabler' AND rl.verified = 1 AND rl.is_active = 1
+                          AND rl.revoked_at IS NULL AND (rl.expires_at IS NULL OR rl.expires_at > UTC_TIMESTAMP()))
          ORDER BY u.full_name, u.id",
     )
     .fetch_all(pool)
@@ -115,12 +116,20 @@ async fn who_is_listed_search_sort_and_paging() {
         ("g suspended", Some(true), "Enabler", true, true),
         ("h lead", Some(true), "Lead Enabler", true, true),
         ("i mentor", Some(true), "Mentor", true, true),
+        ("j taken back", Some(true), "Enabler", true, true),
+        ("k expired", Some(true), "Enabler", true, true),
     ] {
         let user = account(pool, &mark, name, public).await;
         grant(pool, &user, title, verified, active).await;
         hidden.push(user);
     }
     suspended(pool, &hidden[4].id, true).await;
+    for (user, change) in
+        [(&hidden[7], "revoked_at = UTC_TIMESTAMP()"), (&hidden[8], "expires_at = UTC_TIMESTAMP() - INTERVAL 1 MINUTE")]
+    {
+        let sql = format!("UPDATE user_role_link SET {change} WHERE user_id = ?");
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&user.id).execute(pool).await.unwrap();
+    }
     put_picture(&t.media, "profile", &good.id);
 
     let get = |query: String| {
@@ -163,7 +172,7 @@ async fn who_is_listed_search_sort_and_paging() {
                 "pagination": {"count": 2, "totalPages": 1, "isNext": false, "isPrev": false, "nextPage": null},
             },
         }),
-        "verified, active Enabler links of public, active accounts only, each listed once (E-Q7)"
+        "verified, active Enabler links in force of public, active accounts only, each listed once (E-Q7)"
     );
     assert_eq!(muids(&by_name_desc.json), [twice.muid.as_str(), good.muid.as_str()]);
     assert_eq!(muids(&by_muid.json), [twice.muid.as_str(), good.muid.as_str()]);

@@ -56,7 +56,7 @@ analyze() {
 
 # The db-scripts alters the Rust port needs that are not on db-scripts main yet: they live on the local
 # branch rust-migration (worktree _worktrees/db-scripts-rust-migration). Each one is idempotent.
-RUST_ALTERS=(1.97 1.98 1.99 2.00 2.01 2.02 2.03 2.04 2.05 2.06 2.07 2.08)
+RUST_ALTERS=(1.97 1.98 1.99 2.00 2.01 2.02 2.03 2.04 2.05 2.06 2.07 2.08 2.09)
 
 alters() {
     local dir="$root/_worktrees/db-scripts-rust-migration/alter" v out

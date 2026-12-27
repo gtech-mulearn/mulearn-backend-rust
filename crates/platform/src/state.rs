@@ -57,7 +57,7 @@ impl Core {
         let django_cache = DjangoCache::connect(settings.django_cache_redis.as_deref()).await?;
         let celery = Broker::connect(settings.celery_broker_redis.as_deref(), &settings.worker_tasks).await?;
         Ok(Self {
-            permissions: Permissions::new(pool.clone(), django_cache.clone()),
+            permissions: Permissions::new(pool.clone(), django_cache.clone()).with_config(settings.access.clone()),
             auth: AuthService::new(TokenVerifier::new(settings.secret_key.expose().as_bytes()), pool.clone()),
             media: MediaStore::new(settings.media_root.clone(), &settings.be_domain_name)
                 .with_public_base(&settings.media_public_base_url),

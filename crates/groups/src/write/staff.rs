@@ -127,8 +127,7 @@ pub async fn sync_leads(
     let lapsed: Vec<&str> =
         held.iter().filter(|(_, user, ok)| !ok && wanted.contains(user)).map(|(id, ..)| id.as_str()).collect();
     if !lapsed.is_empty() {
-        let sql = "UPDATE user_role_link SET verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL
-                   WHERE id IN ({ids})";
+        let sql = concat!("UPDATE user_role_link SET ", platform::revive_link!(), " WHERE id IN ({ids})");
         query_in(sql, &[], &lapsed).execute(&mut *conn).await?;
     }
     let holders: HashSet<&str> = held.iter().map(|(_, user, _)| user.as_str()).collect();

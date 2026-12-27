@@ -8,6 +8,7 @@ use sqlx::MySqlPool;
 
 use super::{U, bare, bares, lock, strip};
 use crate::common::{Fixture, TestApp, adding_accounts, admin, drop_account, throwaway, token};
+use crate::interns::seeded_membership;
 
 /// Gives `user` a link to role `title`; the link's id. `days_ago` dates it.
 async fn request(pool: &MySqlPool, user: &Fixture, title: &str, verified: bool, days_ago: i64) -> String {
@@ -266,25 +267,6 @@ async fn a_request_is_verified_once_and_other_flows_are_refused() {
     }
 }
 
-/// A current membership of `user` in the first team; its id.
-async fn member(pool: &MySqlPool, user: &Fixture) -> String {
-    let id = uuid::Uuid::new_v4().to_string();
-    sqlx::query(
-        "INSERT INTO user_intern_team_link (id, user_id, team_id, intern_status, is_current, join_date, end_date,
-                                            created_by, created_at, updated_by, updated_at)
-         SELECT ?, ?, id, 'ACTIVE', 1, CURDATE() - INTERVAL 10 DAY, CURDATE() + INTERVAL 30 DAY, ?, UTC_TIMESTAMP(), ?,
-                UTC_TIMESTAMP() FROM intern_teams ORDER BY id LIMIT 1",
-    )
-    .bind(&id)
-    .bind(&user.id)
-    .bind(&user.id)
-    .bind(&user.id)
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
 #[tokio::test]
 async fn removing_an_intern_role_moves_the_membership() {
     let Some(t) = TestApp::start().await else { return };
@@ -295,7 +277,7 @@ async fn removing_an_intern_role_moves_the_membership() {
     let lead_link = request(&t.pool, &lead, "Intern Lead", true, 0).await;
     request(&t.pool, &lead, "Intern", true, 0).await;
     let spare = request(&t.pool, &lead, "Intern", true, 0).await;
-    let (ended, kept) = (member(&t.pool, &intern).await, member(&t.pool, &lead).await);
+    let (ended, kept) = (seeded_membership(&t.pool, &intern).await, seeded_membership(&t.pool, &lead).await);
     let tok = token(&admin(&t.pool).await);
     let state = |id: String| {
         let pool = t.pool.clone();

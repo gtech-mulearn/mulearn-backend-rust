@@ -216,10 +216,11 @@ pub async fn grant(
     let mut tx = st.core.pool.begin().await?;
     let (_, title) = super::role(&mut tx, &f.role_id, Lock::Read).await?.ok_or_else(|| ApiError::bad(NOT_FOUND))?;
     let plan = plan(&mut tx, &title, &f).await?;
-    if same_user(&f.user_id, user.id()) {
+    let uid = lock_active(&mut tx, &f.user_id).await?.ok_or_else(|| ApiError::bad(NO_USER))?;
+    // The locked row's id, not the one asked for (W3-ROL-27).
+    if same_user(&uid, user.id()) {
         return Err(ApiError::Forbidden(OWN.to_owned()));
     }
-    let uid = lock_active(&mut tx, &f.user_id).await?.ok_or_else(|| ApiError::bad(NO_USER))?;
     let (role_id, _) = super::role(&mut tx, &f.role_id, Lock::Share).await?.ok_or_else(|| ApiError::bad(NOT_FOUND))?;
     let mut out = Outbox::new(&st.core);
     let mut member = membership::Changed::default();

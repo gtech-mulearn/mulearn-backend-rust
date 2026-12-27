@@ -14,6 +14,9 @@
 //!   only while no link and no capability grant uses it (W3-ROL-4: Django
 //!   cascaded them away).
 //! - An unknown id is 400 [`NOT_FOUND`] (W3-ROL-2: a 500 on Django).
+//! - An edit that would make a role which grants something (a `role_grant`
+//!   row or a capability grant) one every learner holds is 400
+//!   [`GRANTING_MARKER`] (W3-ROL-28).
 //! - Every change writes an audit row in its transaction (W3-ROL-23). After
 //!   the commit a rename clears its holders' cached roles in one round trip
 //!   (W3-ROL-15) and the capability grants, which name roles by title, and
@@ -108,7 +111,10 @@ pub fn read(body: &Body, creating: bool) -> ApiResult<Input> {
 
 /// The refusal of `title` for a role, `id` when it is an edit: a system
 /// title, or one another role holds.
-async fn refuse_title(conn: &mut MySqlConnection, title: &str, id: &str) -> ApiResult<()> {
+///
+/// # Errors
+/// The refusal, or a failed query.
+pub async fn refuse_title(conn: &mut MySqlConnection, title: &str, id: &str) -> ApiResult<()> {
     if system::is_reserved(conn, title).await? {
         return Err(ApiError::bad(system::taken(title)));
     }
@@ -120,8 +126,36 @@ async fn refuse_title(conn: &mut MySqlConnection, title: &str, id: &str) -> ApiR
     if taken { Err(ApiError::bad(DUPLICATE)) } else { Ok(()) }
 }
 
+/// A role that grants something made one every learner holds.
+pub const GRANTING_MARKER: &str = "A role that grants permissions can't become an interest group's member role.";
+
+/// 400 [`GRANTING_MARKER`] when role `id`, once its title, execom flag and
+/// description are as given, would be a learner role
+/// ([`platform::capability::is_learner_role`]) while a `role_grant` row or a
+/// capability grant names it (W3-ROL-28).
+///
+/// # Errors
+/// The refusal, or a failed query.
+pub async fn refuse_granting_marker(
+    conn: &mut MySqlConnection,
+    id: &str,
+    (title, execom, description): (&str, bool, Option<&str>),
+) -> ApiResult<()> {
+    if !platform::capability::is_learner_role(title, execom, description) {
+        return Ok(());
+    }
+    let grants: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM role_grant WHERE role_id = ?) OR EXISTS (SELECT 1 FROM dynamic_role WHERE role = ?)",
+    )
+    .bind(id)
+    .bind(id)
+    .fetch_one(conn)
+    .await?;
+    if grants { Err(ApiError::bad(GRANTING_MARKER)) } else { Ok(()) }
+}
+
 /// A unique-key refusal (two writes of one title at once) as [`DUPLICATE`].
-fn unique(e: sqlx::Error) -> ApiError {
+pub fn unique(e: sqlx::Error) -> ApiError {
     match &e {
         sqlx::Error::Database(d) if d.is_unique_violation() => ApiError::bad(DUPLICATE),
         _ => e.into(),
@@ -129,7 +163,11 @@ fn unique(e: sqlx::Error) -> ApiError {
 }
 
 /// The audited fields of a role.
-fn audited(title: &str, description: Option<&str>, execom: bool) -> Value {
+///
+/// ```
+/// assert_eq!(roles::write::audited("T", None, true), serde_json::json!({"title": "T", "description": null, "is_execom_role": true}));
+/// ```
+pub fn audited(title: &str, description: Option<&str>, execom: bool) -> Value {
     json!({"title": title, "description": description, "is_execom_role": execom})
 }
 
@@ -224,6 +262,7 @@ pub async fn patch(
     let title = renamed.clone().unwrap_or_else(|| old_title.clone());
     let description = input.description.unwrap_or_else(|| old_description.clone());
     let execom = input.execom.unwrap_or(old_execom);
+    refuse_granting_marker(&mut tx, &id, (&title, execom, description.as_deref())).await?;
     let now = now_micros();
     sqlx::query(
         "UPDATE role SET title = ?, description = ?, is_execom_role = ?, updated_by = ?, updated_at = ? WHERE id = ?",
@@ -267,13 +306,20 @@ pub async fn patch(
     let members = row::members(&mut *tx, &[&id]).await?.get(&id).copied().unwrap_or(0);
     tx.commit().await?;
     if renamed.is_some() {
-        st.core.permissions.invalidate_many(&holders).await;
-        st.core.permissions.capabilities().invalidate().await;
-        st.core.webhooks.general_update("role", "edit", &[&title, &old_title]);
+        self::renamed(&st.core, &holders, &title, &old_title).await;
     }
     // Django's answer shows the saved instance: the edit time to the microsecond.
     row.updated_at = now;
     Ok(envelope::ok(&json!({"data": row.json(members)})))
+}
+
+/// After a rename commits: the holders' cached roles go here and in
+/// Django (W3-ROL-15), the capability grants, which name roles by title, are
+/// read again, and Discord hears the new title beside the old.
+pub async fn renamed(core: &platform::Core, holders: &[String], title: &str, old_title: &str) {
+    core.permissions.invalidate_many(holders).await;
+    core.permissions.capabilities().invalidate().await;
+    core.webhooks.general_update("role", "edit", &[title, old_title]);
 }
 
 /// `DELETE dashboard/roles/{roles_id}/`.

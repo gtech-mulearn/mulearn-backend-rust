@@ -21,7 +21,7 @@ use tokio::sync::{Mutex, MutexGuard, RwLockReadGuard};
 use crate::common::{Fixture, Pending, adding_accounts, drop_account, throwaway};
 
 /// One test at a time: they share the version key on [`DJANGO_CACHE`].
-static LOCK: Mutex<()> = Mutex::const_new(());
+pub static LOCK: Mutex<()> = Mutex::const_new(());
 
 /// A Django cache no other test reads.
 const DJANGO_CACHE: &str = "redis://127.0.0.1:6390/7";

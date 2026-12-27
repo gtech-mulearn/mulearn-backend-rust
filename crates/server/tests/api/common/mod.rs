@@ -24,7 +24,7 @@ use platform::Core;
 use platform::config::Settings;
 pub use queue::{BROKER, bodies, cache, queued, wait_for_body, wait_for_mail, wait_for_task};
 pub use queue::{wait_for_worker_job, worker_bodies};
-pub use roles::{PLAIN, grant, reset};
+pub use roles::{PLAIN, creator_of, grant, reset};
 use serde_json::Value;
 use sqlx::MySqlPool;
 use tokio::task::JoinHandle;

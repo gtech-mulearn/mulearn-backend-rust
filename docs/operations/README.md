@@ -11,6 +11,7 @@ Runbooks for working on `mulearn-rs` locally and for moving routes in production
 | [pgo.md](pgo.md) | Build the profile-guided production binary |
 | [end-to-end.md](end-to-end.md) | Run the dashboard on mulearn-rs in a browser as every persona, parity on real data, and load tests |
 | [cutover-and-rollback.md](cutover-and-rollback.md) | Move routes to Rust in nginx, watch them, move them back |
+| [roles-seed.md](roles-seed.md) | Fill the grant tables from today's access, compare them with the code, and switch permission checks to them |
 
 **Two rules apply everywhere:**
 - Nothing here touches a remote database or a real outside service. Databases are local copies, and outbound calls go to fakes on 127.0.0.1.

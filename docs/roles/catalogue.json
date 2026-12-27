@@ -1798,6 +1798,34 @@
       "scopes": [
         "none"
       ]
+    },
+    {
+      "name": "access.view",
+      "area": "access",
+      "label": "See roles, grants and the access audit",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
+    },
+    {
+      "name": "access.edit",
+      "area": "access",
+      "label": "Change roles, grants and who holds them",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     }
   ],
   "bundles": [
@@ -2014,6 +2042,14 @@
         "short_link.create",
         "short_link.edit",
         "short_link.delete"
+      ]
+    },
+    {
+      "name": "access.manage",
+      "label": "Access admin",
+      "actions": [
+        "access.view",
+        "access.edit"
       ]
     }
   ],

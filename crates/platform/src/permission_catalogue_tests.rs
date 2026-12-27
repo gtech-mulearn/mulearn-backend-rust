@@ -8,7 +8,7 @@ use super::*;
 use crate::permission::{Grant, role};
 
 /// The meta areas of the plan's rule 15: each can make someone an Admin.
-const META_AREAS: &[&str] = &["role", "capability", "user"];
+const META_AREAS: &[&str] = &["role", "capability", "user", "access"];
 
 fn workspace() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -68,6 +68,8 @@ fn meta_areas_are_admin_only_and_only_they_are_sensitive() {
             "capability.view",
             "capability.grant",
             "capability.revoke",
+            "access.view",
+            "access.edit",
         ]
     );
 }

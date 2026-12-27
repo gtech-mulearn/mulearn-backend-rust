@@ -69,13 +69,10 @@ pub async fn grant(conn: &mut MySqlConnection, user_id: &str, role_id: &str, act
     match plan(&links) {
         Plan::Refuse => Err(ApiError::bad(HAS_ROLE)),
         Plan::Restore(id) => {
-            sqlx::query(
-                "UPDATE user_role_link SET verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL \
-                 WHERE id = ?",
-            )
-            .bind(&id)
-            .execute(&mut *conn)
-            .await?;
+            sqlx::query(concat!("UPDATE user_role_link SET ", platform::revive_link!(), " WHERE id = ?"))
+                .bind(&id)
+                .execute(&mut *conn)
+                .await?;
             Ok(id)
         }
         Plan::Insert => {
@@ -205,7 +202,8 @@ mod tests {
 
     #[test]
     fn existing_links_are_read_with_their_state_and_locked() {
-        assert!(LINKS.contains("(verified = 1 AND is_active = 1 AND revoked_at IS NULL) AS held"), "{LINKS}");
+        assert!(LINKS.contains(concat!("(", platform::held_link!(), ") AS held")), "{LINKS}");
+        assert!(LINKS.contains("expires_at > UTC_TIMESTAMP()"), "an expired link is not held: {LINKS}");
         assert!(LINKS.ends_with("ORDER BY id FOR UPDATE"));
     }
 

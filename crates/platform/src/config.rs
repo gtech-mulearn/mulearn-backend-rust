@@ -127,6 +127,10 @@ pub struct Settings {
     /// Multiplies every per-client rate limit (`MULEARN_RS_THROTTLE_FACTOR`, default 1). Load
     /// tests send everything from one address and raise it; production leaves it at 1.
     pub throttle_factor: u32,
+    /// Which table decides permissions (`MULEARN_RS_ACCESS_SOURCE`: code, shadow or grants; with
+    /// grants, `MULEARN_RS_ACCESS_GRANT_AREAS` may list the areas switched): roles-as-data plan,
+    /// steps 5 and 6.
+    pub access: crate::permission::AccessConfig,
     /// Whether `GET /api/v1/openapi.json` serves the API description (`MULEARN_RS_OPENAPI`,
     /// Rust only, default false): it lists every route, so it is turned on where wanted.
     pub serve_openapi: bool,
@@ -280,6 +284,11 @@ impl Settings {
             request_timeout: Duration::from_secs(v.parse_or("MULEARN_RS_REQUEST_TIMEOUT_SECS", 30)?),
             trusted_proxies: v.parse_or("MULEARN_RS_TRUSTED_PROXIES", 1)?,
             throttle_factor: v.parse_or::<u32>("MULEARN_RS_THROTTLE_FACTOR", 1)?.max(1),
+            access: crate::permission::AccessConfig::parse(
+                v.non_empty("MULEARN_RS_ACCESS_SOURCE").as_deref(),
+                v.non_empty("MULEARN_RS_ACCESS_GRANT_AREAS").as_deref(),
+            )
+            .map_err(anyhow::Error::msg)?,
             serve_openapi: v.decouple_bool("MULEARN_RS_OPENAPI", false)?,
             gta_rank_url: v.var_or("MULEARN_RS_GTA_RANK_URL", "https://devfolio.vez.social/rank"),
             push_configured: v.decouple_bool("PUSH_ENABLED", true)?

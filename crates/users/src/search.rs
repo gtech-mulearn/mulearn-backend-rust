@@ -49,8 +49,12 @@ pub fn filter(raw: Option<&str>) -> Where {
     let sent = |key| query_last(raw, key).filter(|v| !v.is_empty());
     if let Some(role) = sent("role") {
         w.and(
-            "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-                      WHERE rl.user_id = u.id AND rl.verified = 1 AND r.title = ?)",
+            concat!(
+                "EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
+                      WHERE rl.user_id = u.id AND rl.verified = 1 AND r.title = ? AND ",
+                platform::link_in_force!("rl"),
+                ")"
+            ),
             [Arg::Str(role)],
         );
     }

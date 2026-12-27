@@ -67,6 +67,7 @@ form_urlencoded.workspace = true
 futures-util.workspace = true
 hmac.workspace = true
 jsonschema.workspace = true
+metrics.workspace = true
 redis.workspace = true
 http-body-util.workspace = true
 sha2.workspace = true

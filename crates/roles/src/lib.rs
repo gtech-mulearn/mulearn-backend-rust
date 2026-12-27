@@ -12,12 +12,16 @@
 //! | `dashboard/roles/bulk-assign-excel/` | POST (sheet import) | [`grant::excel`] |
 //! | `dashboard/roles/base-template/` | GET (the sheet template) | [`grant::excel`] |
 //!
+//! The access editor (`dashboard/access/`, `me/access`; roles-as-data
+//! plan, steps 4, 8 and 9) is in [`access`].
+//!
 //! Every grant and single removal goes through [`grant`], which routes by
 //! title to the intern, mentor and company modules; nothing here stays on
 //! Django. The method and path pairs Django always failed on answer 405
 //! (W3-ROL-1), the whole `bulk-assign/` collection included.
 #![forbid(unsafe_code)]
 
+pub mod access;
 pub mod bulk;
 pub mod grant;
 pub mod holders;
@@ -62,5 +66,6 @@ pub fn router(state: RolesState) -> Router {
         .route(&format!("{R}/base-template/"), get(grant::excel::template))
         // Django routed every method here to a handler that always failed.
         .route(&format!("{R}/bulk-assign/"), MethodRouter::new())
+        .merge(access::routes())
         .with_state(state)
 }

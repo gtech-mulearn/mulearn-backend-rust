@@ -46,7 +46,7 @@ Mutating a function that writes rows can leave rows behind in the test database 
 - Tests use only local databases named `mu_test*`; the harness refuses any other host or name. Parity and benchmarks use their own local copies (`mu_parity*`, `mu_bench`) ([ADR 0008](../adr/0008-test-data-local-clone-only.md), [local-databases.md](../operations/local-databases.md)).
 - **The API tests skip themselves when `MULEARN_RS_TEST_ENV_FILE` is not set.** A green run without it proves nothing about routes; `scripts/check.sh` fails in that case.
 - Tests never reach a real outside service. Upstreams are local fakes on ephemeral ports, and keys are test keys.
-- A test that creates rows names them so they are recognisable (the `rs-tmp-` prefix for throwaways) and does not depend on rows another test creates.
+- A test that creates rows names them so they are recognisable (the `rs-tmp-` prefix for throwaways) and does not depend on rows another test creates. A shared row a test creates on demand, such as a fixed role title the seed lacks, belongs to the seed's system account, never to the throwaway that happened to create it first: dropping that throwaway would cascade the row, and every other test's links to it, away (`common::creator_of`).
 
 ## Coverage
 

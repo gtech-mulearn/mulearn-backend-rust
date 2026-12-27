@@ -271,3 +271,24 @@ pub async fn karma(pool: &MySqlPool, cast: &Cast, i: usize, karma: i32, task: Op
     .await
     .unwrap();
 }
+
+/// A current membership of `user` in the first seeded team; its id. Teams
+/// the tests make are named `rs-…` and are skipped: a membership in one of
+/// them would stop that test's [`Cast::finish`] from deleting its team.
+pub async fn seeded_membership(pool: &MySqlPool, user: &Fixture) -> String {
+    let id = uuid::Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO user_intern_team_link (id, user_id, team_id, intern_status, is_current, join_date, end_date,
+                                            created_by, created_at, updated_by, updated_at)
+         SELECT ?, ?, id, 'ACTIVE', 1, CURDATE() - INTERVAL 10 DAY, CURDATE() + INTERVAL 30 DAY, ?, UTC_TIMESTAMP(), ?,
+                UTC_TIMESTAMP() FROM intern_teams WHERE name NOT LIKE 'rs-%' ORDER BY id LIMIT 1",
+    )
+    .bind(&id)
+    .bind(&user.id)
+    .bind(&user.id)
+    .bind(&user.id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}

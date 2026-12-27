@@ -2,6 +2,7 @@
 //! serve the exact same router.
 #![forbid(unsafe_code)]
 
+pub mod cli;
 pub mod openapi;
 
 use std::net::SocketAddr;

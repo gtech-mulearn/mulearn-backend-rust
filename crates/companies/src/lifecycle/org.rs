@@ -135,12 +135,10 @@ async fn company_role(conn: &mut MySqlConnection, user_id: &str) -> sqlx::Result
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(id) = link {
-        sqlx::query(
-            "UPDATE user_role_link SET verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL WHERE id = ?",
-        )
-        .bind(&id)
-        .execute(&mut *conn)
-        .await?;
+        sqlx::query(concat!("UPDATE user_role_link SET ", platform::revive_link!(), " WHERE id = ?"))
+            .bind(&id)
+            .execute(&mut *conn)
+            .await?;
     } else {
         sqlx::query(
             "INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at, is_active, is_primary)

@@ -13,6 +13,7 @@
 //! refuses any host but 127.0.0.1/localhost and any database not named
 //! `mu_test*`. Write tests each use their own users, so they run in parallel.
 
+mod access;
 mod accounts;
 mod achievements;
 mod admin;

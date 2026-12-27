@@ -265,17 +265,18 @@ impl World {
         .unwrap();
     }
 
-    /// A role link of `user` to `title` made at `at`, in `state` (the role is made by the owner when
-    /// missing).
+    /// A role link of `user` to `title` made at `at`, in `state` (the role is made when missing: by
+    /// the owner, or by the seed's system account for a fixed title, see `common::creator_of`).
     pub async fn role(&self, user: &Fixture, title: &str, state: Link, at: NaiveDateTime) {
+        let creator = crate::common::creator_of(title, &self.owner.id);
         sqlx::query(
             "INSERT INTO role (id, title, updated_by, updated_at, created_by, created_at)
              SELECT CONCAT('w3zd-role-', LEFT(UUID(), 8)), ?, ?, UTC_TIMESTAMP(), ?, UTC_TIMESTAMP() FROM DUAL
               WHERE NOT EXISTS (SELECT 1 FROM role WHERE title = ?)",
         )
         .bind(title)
-        .bind(&self.owner.id)
-        .bind(&self.owner.id)
+        .bind(creator)
+        .bind(creator)
         .bind(title)
         .execute(&self.pool)
         .await

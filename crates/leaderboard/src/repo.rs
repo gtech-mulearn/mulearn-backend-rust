@@ -149,13 +149,15 @@ pub async fn wallets(pool: &MySqlPool) -> sqlx::Result<Vec<WalletRow>> {
         .await
 }
 
-/// Mentor and Enabler role links (any state): they decide the peer group.
+/// Mentor and Enabler role links (verified or not) still in force: they
+/// decide the peer group. A link taken back or expired no longer does.
 pub async fn staff_links(pool: &MySqlPool) -> sqlx::Result<Vec<StaffLink>> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "SELECT DISTINCT l.user_id, r.title, l.verified = 1 FROM user_role_link l
          JOIN role r ON r.id = l.role_id
-         WHERE r.title IN ('Mentor', 'Enabler')",
-    )
+         WHERE r.title IN ('Mentor', 'Enabler') AND ",
+        platform::link_in_force!("l")
+    ))
     .fetch_all(pool)
     .await
 }

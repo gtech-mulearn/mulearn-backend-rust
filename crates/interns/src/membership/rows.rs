@@ -45,10 +45,11 @@ pub(super) async fn grant(
     let have = held(conn, user_id).await?;
     for &title in titles.iter().filter(|t| !have.contains(t)) {
         let role_id = role_id(conn, title).await?;
-        let repaired = sqlx::query(
-            "UPDATE user_role_link SET verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL \
-             WHERE user_id = ? AND role_id = ?",
-        )
+        let repaired = sqlx::query(concat!(
+            "UPDATE user_role_link SET ",
+            platform::revive_link!(),
+            " WHERE user_id = ? AND role_id = ?"
+        ))
         .bind(user_id)
         .bind(&role_id)
         .execute(&mut *conn)

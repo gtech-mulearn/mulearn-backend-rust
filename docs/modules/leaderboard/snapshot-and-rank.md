@@ -28,7 +28,7 @@ None of its own. It is read by:
 | `colleges_monthly` | Colleges with counted karma this month | `colleges_monthly` |
 | `first_colleges` | `(user_id, College title)` for every College link, by user, then link id | `institutions` |
 | `wallets` | every wallet: `user_id`, `karma`, `updated_at`, `created_at` | `wallet_karma`, `peers` |
-| `staff_links` | distinct `(user_id, title, verified)` of `Mentor` and `Enabler` role links | `peers` |
+| `staff_links` | distinct `(user_id, title, verified)` of `Mentor` and `Enabler` role links not taken back and not expired | `peers` |
 | `active_users` | number of users not suspended | `active_users` |
 
 The board queries, their eligibility and their order are described in [boards.md](boards.md).
@@ -78,8 +78,8 @@ Neither the code nor the docs record how long a build takes. The `mulearn_leader
 
 1. The person is on the all-time student board of the snapshot: `rank` is their board position (`StudentBoard::rank_of`).
 2. The person has no wallet: `rank` is `null`.
-3. The person has a `Mentor` role link, in any state: if one of their `Mentor` links is verified, `rank` is their position among the wallets of people with a verified `Mentor` link. If none is verified, `rank` is `null`.
-4. Otherwise, the person has an `Enabler` role link, in any state: the same rule with `Enabler`.
+3. The person has a `Mentor` role link, in any state but taken back or expired (ACC-6): if one of their `Mentor` links is verified, `rank` is their position among the wallets of people with a verified `Mentor` link. If none is verified, `rank` is `null`.
+4. Otherwise, the person has an `Enabler` role link, in the same states: the same rule with `Enabler`.
 5. Otherwise: their position among the wallets of people with no `Mentor` or `Enabler` link at all.
 
 Notes:

@@ -39,7 +39,9 @@ const LISTED: &str = concat!(
     platform::active_user!(),
     " AND EXISTS (SELECT 1 FROM user_settings s WHERE s.user_id = u.id AND s.is_public = 1)
   AND EXISTS (SELECT 1 FROM user_role_link rl JOIN role r ON r.id = rl.role_id
-              WHERE rl.user_id = u.id AND r.title = 'Enabler' AND rl.verified = 1 AND rl.is_active = 1)"
+              WHERE rl.user_id = u.id AND r.title = 'Enabler' AND ",
+    platform::held_link!("rl"),
+    ")"
 );
 /// The columns `search` matches.
 const SEARCHED: &[&str] = &["u.full_name", "u.muid"];

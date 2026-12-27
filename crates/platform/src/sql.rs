@@ -184,20 +184,76 @@ macro_rules! bind_args {
     }};
 }
 
-/// The SQL test for a role link that grants its role: verified, active and
-/// not revoked. `held_link!("l")` names the columns through alias `l`,
+/// The SQL test for a role link that grants its role: verified, active, not
+/// revoked and not expired (`expires_at`, alter 2.09; roles-as-data plan,
+/// D7). `held_link!("l")` names the columns through alias `l`,
 /// `held_link!()` leaves them bare. It is a literal, so it fits `concat!`.
 ///
 /// ```
-/// assert_eq!(platform::held_link!("l"), "l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL");
-/// assert_eq!(platform::held_link!(), "verified = 1 AND is_active = 1 AND revoked_at IS NULL");
+/// assert_eq!(
+///     platform::held_link!("l"),
+///     "l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL \
+///      AND (l.expires_at IS NULL OR l.expires_at > UTC_TIMESTAMP())"
+/// );
+/// assert_eq!(
+///     platform::held_link!(),
+///     "verified = 1 AND is_active = 1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())"
+/// );
 /// ```
 #[macro_export]
 macro_rules! held_link {
     () => {
-        "verified = 1 AND is_active = 1 AND revoked_at IS NULL"
+        "verified = 1 AND is_active = 1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())"
     };
     ($a:literal) => {
-        concat!($a, ".verified = 1 AND ", $a, ".is_active = 1 AND ", $a, ".revoked_at IS NULL")
+        concat!(
+            $a,
+            ".verified = 1 AND ",
+            $a,
+            ".is_active = 1 AND ",
+            $a,
+            ".revoked_at IS NULL AND (",
+            $a,
+            ".expires_at IS NULL OR ",
+            $a,
+            ".expires_at > UTC_TIMESTAMP())"
+        )
+    };
+}
+
+/// The SQL condition that role link `$a` is still in force: not taken back
+/// and not expired. [`held_link!`] adds verified and active; reads that
+/// keep Django's own link filter (verified only, or any state) add this, so
+/// a link taken back or expired in the access editor stops counting there
+/// too. A literal, so it fits `concat!`.
+///
+/// ```
+/// assert_eq!(
+///     platform::link_in_force!("rl"),
+///     "rl.revoked_at IS NULL AND (rl.expires_at IS NULL OR rl.expires_at > UTC_TIMESTAMP())"
+/// );
+/// ```
+#[macro_export]
+macro_rules! link_in_force {
+    ($a:literal) => {
+        concat!($a, ".revoked_at IS NULL AND (", $a, ".expires_at IS NULL OR ", $a, ".expires_at > UTC_TIMESTAMP())")
+    };
+}
+
+/// The SQL `SET` list that makes a role link held again: verified, active,
+/// not revoked and without an end. Every flow that revives a link uses it,
+/// so a link that expired is held again when it is granted again. A
+/// literal, so it fits `concat!`.
+///
+/// ```
+/// assert_eq!(
+///     platform::revive_link!(),
+///     "verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL, expires_at = NULL"
+/// );
+/// ```
+#[macro_export]
+macro_rules! revive_link {
+    () => {
+        "verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL, expires_at = NULL"
     };
 }

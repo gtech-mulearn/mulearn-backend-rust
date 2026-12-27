@@ -224,6 +224,7 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::ShortLinkDelete,
         ],
     },
+    Bundle { name: "access.manage", label: "Access admin", actions: &[Permission::AccessView, Permission::AccessEdit] },
 ];
 
 /// Every resource rule.

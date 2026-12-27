@@ -88,6 +88,20 @@ async fn grants_take_directory_titles_and_enabler_and_refuse_system_titles() {
     assert_eq!(rows[0].subject.as_deref(), Some(member.id.as_str()));
     assert_eq!(rows[0].new, json!({"role": "W3ZD Treasurer", "college": college, "role_created": true}));
     t.json("POST", &at("execom/"), Some(&tok), &post("W3ZD Treasurer")).await.assert_bad(HAS_ROLE);
+    // An expired link holds nothing: the grant revives it instead of refusing.
+    let expire = "UPDATE user_role_link l JOIN role r ON r.id = l.role_id
+                  SET l.expires_at = UTC_TIMESTAMP() - INTERVAL 1 MINUTE WHERE l.user_id = ? AND r.title = 'W3ZD Treasurer'";
+    sqlx::query(expire).bind(&member.id).execute(&t.pool).await.unwrap();
+    let res = t.json("POST", &at("execom/"), Some(&tok), &post("W3ZD Treasurer")).await;
+    assert_eq!(res.general(), Some("Role assigned successfully"), "{}", res.json);
+    let left: Option<chrono::NaiveDateTime> = sqlx::query_scalar(
+        "SELECT l.expires_at FROM user_role_link l JOIN role r ON r.id = l.role_id WHERE l.user_id = ? AND r.title = 'W3ZD Treasurer'",
+    )
+    .bind(&member.id)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, None, "the same link, revived without an end");
     w.done().await;
 }
 

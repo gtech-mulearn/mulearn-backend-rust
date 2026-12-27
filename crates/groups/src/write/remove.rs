@@ -24,7 +24,7 @@ use crate::GroupsState;
 
 /// What still uses a group. Partner links and media content links are the
 /// group's own settings and go with it (their keys cascade).
-pub const USES: [Use; 16] = [
+pub const USES: [Use; 17] = [
     Use { label: "members", table: "user_ig_link", column: "ig_id" },
     Use { label: "tasks", table: "task_list", column: "ig_id" },
     Use { label: "learning circles", table: "learning_circle", column: "ig_id" },
@@ -34,6 +34,7 @@ pub const USES: [Use; 16] = [
     Use { label: "levels", table: "user_ig_lvl_link", column: "ig_id" },
     Use { label: "level history", table: "user_ig_lvl_log", column: "ig_id" },
     Use { label: "role links", table: "user_role_link", column: "ig_id" },
+    Use { label: "direct grants", table: "user_grant", column: "ig_id" },
     Use { label: "opportunities", table: "ig_opportunity", column: "ig_id" },
     Use { label: "mentor sessions", table: "mentor_session", column: "ig_id" },
     Use { label: "mentor task requests", table: "mentor_task_request", column: "ig_id" },

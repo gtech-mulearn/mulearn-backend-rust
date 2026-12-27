@@ -60,10 +60,20 @@ async fn a_plain_grant_links_verifies_audits_and_syncs_and_a_removal_takes_every
     t.upstream.wait_for_hook(&role_sync(&u.id)).await;
     assert!(core.permissions.roles(&u.id).await.unwrap().contains(&title));
 
-    // An existing pending link is verified, not doubled (W3-ROL-7).
+    // An existing pending link is verified, not doubled (W3-ROL-7), and an
+    // expiry it carried is cleared.
     let asked = link(&t.pool, &pending, &rid, false).await;
+    let expire = "UPDATE user_role_link SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 DAY WHERE id = ?";
+    sqlx::query(expire).bind(&asked).execute(&t.pool).await.unwrap();
     let body = json!({"user_id": format!(" {} ", pending.id), "role_id": rid});
     post(&t, &tok, &body).await.ok();
+    let expiry: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT expires_at FROM user_role_link WHERE id = ?")
+            .bind(&asked)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(expiry, None, "the revived link no longer expires");
     assert_eq!(links(&t.pool, &pending.id, &rid).await, [(asked, true)]);
 
     // A removal takes both links of the pair (W3-ROL-2) and reaches Discord (W3-ROL-12).

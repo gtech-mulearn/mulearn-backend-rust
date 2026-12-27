@@ -19,7 +19,7 @@ pub mod many;
 pub mod mentor;
 pub mod single;
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use platform::audit::{self, Action, Entry};
 use platform::permission::role;
 use platform::time::now_micros;
@@ -124,32 +124,68 @@ pub async fn hold(
     role_id: &str,
     actor: &str,
 ) -> sqlx::Result<(String, bool)> {
+    hold_in(conn, &Hold { user: user_id, role: role_id, ig: None, actor, expires: None }).await
+}
+
+/// A link [`hold_in`] makes or repairs.
+#[derive(Debug, Clone, Copy)]
+pub struct Hold<'a> {
+    /// The person.
+    pub user: &'a str,
+    /// The role.
+    pub role: &'a str,
+    /// The interest group; `None` for a global link.
+    pub ig: Option<&'a str>,
+    /// Who gives it (`created_by` of a new link, `assigned_by` of both).
+    pub actor: &'a str,
+    /// When it ends; `None` for never.
+    pub expires: Option<NaiveDateTime>,
+}
+
+/// Gives `h.user` a verified, active link to `h.role` in `h.ig`, stamped
+/// with who gave it and when it ends; an existing link of the same person,
+/// role and group is revived (W3-ROL-7). Returns the link id and whether it
+/// was created.
+///
+/// # Errors
+/// A failed query.
+pub async fn hold_in(conn: &mut MySqlConnection, h: &Hold<'_>) -> sqlx::Result<(String, bool)> {
     let existing: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM user_role_link WHERE user_id = ? AND role_id = ? AND ig_id IS NULL ORDER BY id LIMIT 1 FOR UPDATE",
+        "SELECT id FROM user_role_link WHERE user_id = ? AND role_id = ? AND ig_id <=> ? ORDER BY id LIMIT 1 FOR UPDATE",
     )
-    .bind(user_id)
-    .bind(role_id)
+    .bind(h.user)
+    .bind(h.role)
+    .bind(h.ig)
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(id) = existing {
-        sqlx::query(
-            "UPDATE user_role_link SET verified = 1, is_active = 1, revoked_at = NULL, revoked_by = NULL WHERE id = ?",
-        )
-        .bind(&id)
-        .execute(conn)
-        .await?;
+        sqlx::query(concat!("UPDATE user_role_link SET ", platform::revive_link!(), ", assigned_by = ? WHERE id = ?"))
+            .bind(h.actor)
+            .bind(&id)
+            .execute(&mut *conn)
+            .await?;
+        if h.expires.is_some() {
+            sqlx::query("UPDATE user_role_link SET expires_at = ? WHERE id = ?")
+                .bind(h.expires)
+                .bind(&id)
+                .execute(conn)
+                .await?;
+        }
         return Ok((id, false));
     }
     let id = uuid::Uuid::new_v4().to_string();
     sqlx::query(
-        "INSERT INTO user_role_link (id, user_id, role_id, verified, created_by, created_at, is_active, is_primary) \
-         VALUES (?, ?, ?, 1, ?, ?, 1, 0)",
+        "INSERT INTO user_role_link (id, user_id, role_id, ig_id, verified, created_by, created_at, is_active, is_primary, \
+         assigned_by, expires_at) VALUES (?, ?, ?, ?, 1, ?, ?, 1, 0, ?, ?)",
     )
     .bind(&id)
-    .bind(user_id)
-    .bind(role_id)
-    .bind(actor)
+    .bind(h.user)
+    .bind(h.role)
+    .bind(h.ig)
+    .bind(h.actor)
     .bind(now_micros())
+    .bind(h.actor)
+    .bind(h.expires)
     .execute(conn)
     .await?;
     Ok((id, true))

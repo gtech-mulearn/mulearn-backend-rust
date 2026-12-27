@@ -79,6 +79,28 @@ pub async fn titles(pool: &MySqlPool, name: &str, code: &str) -> Vec<(String, Op
         .unwrap()
 }
 
+/// `"{kind} {scope_kind} {is_locked}"` of group `name`'s member label,
+/// campus lead and lead roles, in the order of [`titles`].
+pub async fn shapes(pool: &MySqlPool, name: &str, code: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT CONCAT_WS(' ', kind, scope_kind, is_locked) FROM role WHERE title IN (?, ?, ?)
+         ORDER BY title COLLATE utf8mb4_bin",
+    )
+    .bind(name)
+    .bind(format!("{code} CampusIGLead"))
+    .bind(format!("{code} IGLead"))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Asserts the roles a created group made: titles and descriptions, then
+/// kinds (the member label takes no grants).
+async fn assert_made(pool: &MySqlPool, name: &str, code: &str, want: &[(String, Option<String>)]) {
+    assert_eq!(titles(pool, name, code).await, want);
+    assert_eq!(shapes(pool, name, code).await, ["label none 0", "system ig_campus 1", "system ig 1"]);
+}
+
 /// The users holding a group's lead role, verified and active.
 pub async fn leads(pool: &MySqlPool, code: &str) -> Vec<String> {
     sqlx::query_scalar(
@@ -176,7 +198,7 @@ async fn admins_create_groups_with_their_roles_and_leads() {
         ("WWA CampusIGLead".to_owned(), Some(format!("{name} Interest Group Campus Lead"))),
         ("WWA IGLead".to_owned(), Some(format!("{name} Interest Group Lead"))),
     ];
-    assert_eq!(titles(pool, &name, "WWA").await, want);
+    assert_made(pool, &name, "WWA", &want).await;
     assert_eq!(leads(pool, "WWA").await, std::slice::from_ref(&lead.id), "the listed lead holds the lead role");
     let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notification WHERE user_id = ? AND title = ?")
         .bind(&lead.id)

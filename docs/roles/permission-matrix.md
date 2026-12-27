@@ -399,6 +399,21 @@ Rows naming two paths or two methods are two operations each. The method and pat
 
 Rows naming two or three paths are that many operations. `kkem/authorization/{token}/` and the other method on `kkem/authorization/` answer 405 (W5-KKM-8, -9); the Wadhwani routes answer the JSON 404 ([ADR 0020](../adr/0020-wadhwani-is-retired.md)).
 
+### Access editor (roles-as-data, 19)
+
+The role editor and `me/access` (`roles::access`; contract in [roles-editor-api.md](../architecture/roles-editor-api.md)). New routes, no Django twin.
+
+| Method | Path | Access | Roles change the answer? |
+|---|---|---|---|
+| GET | `me/access` | Any logged-in account | Yes: the caller's own permissions |
+| GET | `dashboard/access/catalogue/`, `roles/`, `roles/{id}/`, `roles/{id}/people/` | `access.view` | No |
+| GET | `dashboard/access/people/{user_id}/`, `permissions/{name}/`, `check/`, `audit/` | `access.view` | No |
+| POST, PATCH, DELETE | `dashboard/access/roles/`, `roles/{id}/` | `access.edit` | No |
+| POST, PUT | `dashboard/access/roles/{id}/grants/preview/`, `roles/{id}/grants/` | `access.edit` | No; a grant the caller does not hold everywhere is refused |
+| POST, DELETE | `dashboard/access/roles/{id}/people/`, `roles/{id}/people/{link_id}/` | `access.edit` | No; not one's own roles |
+| POST, DELETE | `dashboard/access/people/{user_id}/grants/`, `people/{user_id}/grants/{id}/` | `access.edit` | No; not one's own access |
+| POST | `dashboard/access/audit/{id}/undo/` | `access.edit` | No |
+
 ### Permissions
 
 Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md)). The table is `platform::permission::RULES`; a unit test fails when this list and the code differ. Grants come from verified, active role links in the database that are not revoked (Django ignored `revoked_at`, W2-TSK-23), matched exactly (case and accents count).
@@ -525,6 +540,8 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `short_link.create` | Create short links | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
 | `short_link.edit` | Edit short links | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
 | `short_link.delete` | Delete short links | Admins (everywhere), Fellow (everywhere), Associate (everywhere) |
+| `access.view` | See roles, grants and the access audit | Admins (everywhere) |
+| `access.edit` | Change roles, grants and who holds them | Admins (everywhere) |
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
