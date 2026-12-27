@@ -16,12 +16,13 @@ use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, query_last};
+use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use serde_json::Value;
 
 use crate::profiles::{self, Audience, MentorRow};
 use crate::rows::{self, APP_FROM, APP_SELECT, AppRow};
-use crate::{MentorsState, access, model};
+use crate::{MentorsState, model};
 
 /// A pending application of a tier the user already holds approved.
 const CHANGE_REQUEST: &str = "a.status = 'PENDING' AND EXISTS (SELECT 1 FROM mentor_application p \
@@ -74,7 +75,7 @@ pub fn list_filter(raw: Option<&str>) -> Where {
 
 /// `GET list/`: the review queue.
 pub async fn list(State(st): State<MentorsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorView).await?;
     page(&st, raw.as_deref(), &list_filter(raw.as_deref()), LIST_SORT).await
 }
 
@@ -84,7 +85,7 @@ pub async fn change_requests(
     user: AuthUser,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorView).await?;
     let mut w = Where::default();
     w.and(CHANGE_REQUEST, []).search(&SEARCH, PageQuery::parse(raw.as_deref()).search.as_deref());
     page(&st, raw.as_deref(), &w, CHANGE_SORT).await
@@ -92,7 +93,7 @@ pub async fn change_requests(
 
 /// `GET detail/{id}/`.
 pub async fn detail(State(st): State<MentorsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorView).await?;
     let mut conn = st.core.pool.acquire().await?;
     let app = rows::app_by_id(&mut conn, &id).await?.ok_or_else(|| ApiError::coded(404, model::NO_APPLICATION))?;
     Ok(ok(&app.list_json()))
@@ -134,7 +135,7 @@ pub fn roster_filter(raw: Option<&str>) -> Where {
 
 /// `GET roster/`: active mentors, with their applications and ratings.
 pub async fn roster(State(st): State<MentorsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorView).await?;
     let w = roster_filter(raw.as_deref());
     let list = List {
         count_from: "FROM user_mentor m JOIN `user` u ON u.id = m.user_id",

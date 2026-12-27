@@ -658,9 +658,45 @@
       "django": "Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler"
     },
     {
-      "name": "company.admin",
+      "name": "company.view",
       "area": "company",
-      "label": "Manage every company",
+      "label": "See every company",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "company.verify",
+      "area": "company",
+      "label": "Verify companies",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "company.review_sponsorship",
+      "area": "company",
+      "label": "Review IG sponsorship requests",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/company/company_views.py `@role_required([ADMIN])`"
+    },
+    {
+      "name": "company.deactivate",
+      "area": "company",
+      "label": "Deactivate and reactivate companies",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -695,9 +731,69 @@
       "django": "api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace`"
     },
     {
-      "name": "mentor.admin",
+      "name": "mentor.view",
       "area": "mentor",
-      "label": "Manage mentors",
+      "label": "See every mentor",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+    },
+    {
+      "name": "mentor.verify",
+      "area": "mentor",
+      "label": "Decide mentor applications",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+    },
+    {
+      "name": "mentor.verify_session",
+      "area": "mentor",
+      "label": "Verify mentor sessions",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+    },
+    {
+      "name": "mentor.assign",
+      "area": "mentor",
+      "label": "Assign mentors",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+    },
+    {
+      "name": "mentor.revoke",
+      "area": "mentor",
+      "label": "Revoke mentors and their grants",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
+    },
+    {
+      "name": "mentor.deactivate",
+      "area": "mentor",
+      "label": "Deactivate and reactivate mentors",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -1261,6 +1357,28 @@
         "catalog.create",
         "catalog.edit",
         "catalog.delete"
+      ]
+    },
+    {
+      "name": "company.admin",
+      "label": "Company admin",
+      "actions": [
+        "company.view",
+        "company.verify",
+        "company.review_sponsorship",
+        "company.deactivate"
+      ]
+    },
+    {
+      "name": "mentor.admin",
+      "label": "Mentor admin",
+      "actions": [
+        "mentor.view",
+        "mentor.verify",
+        "mentor.verify_session",
+        "mentor.assign",
+        "mentor.revoke",
+        "mentor.deactivate"
       ]
     },
     {

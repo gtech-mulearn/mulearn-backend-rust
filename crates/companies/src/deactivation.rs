@@ -3,7 +3,7 @@
 //! `CompanyReactivateAPI`, company_views.py:620-733).
 //!
 //! The owner deactivates their own verified company; Admins
-//! (`company.admin`) deactivate any verified one and reactivate a
+//! (`company.deactivate`) deactivate any verified one and reactivate a
 //! deactivated one. The work is [`lifecycle::deactivate`] and
 //! [`lifecycle::reactivate`], each in one transaction with its audit row and
 //! notifications (Django sent them after the commit, best effort).
@@ -45,7 +45,7 @@ pub async fn own(State(st): State<CompaniesState>, user: AuthUser, RawQuery(raw)
 
 /// `POST {company_id}/deactivate/`.
 pub async fn by_admin(State(st): State<CompaniesState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyDeactivate).await?;
     let mut tx = st.core.pool.begin().await?;
     let c = lifecycle::lock(&mut tx, &id)
         .await?
@@ -63,7 +63,7 @@ pub async fn reactivate(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyDeactivate).await?;
     let mut tx = st.core.pool.begin().await?;
     let c = lifecycle::lock(&mut tx, &id)
         .await?

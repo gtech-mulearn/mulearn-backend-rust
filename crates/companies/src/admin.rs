@@ -1,7 +1,8 @@
 //! The Admins' company routes: `summary/`, `list/`, `{company_id}/` and
 //! `verify/{company_id}/` (Django `CompanyAdminSummaryAPI`,
 //! `CompanyListAPI`, `CompanyDetailAPI`, `CompanyVerifyAPI`,
-//! company_views.py:430-570, :783-815). Each needs `company.admin`.
+//! company_views.py:430-570, :783-815). The reads need `company.view`,
+//! verification `company.verify`.
 //!
 //! - `summary/` counts companies by status, jobs (not deleted, W4-COM-15)
 //!   and company tasks, in one query.
@@ -58,7 +59,7 @@ pub const FILTERS: [(&str, &str); 6] = [
 
 /// `GET summary/`.
 pub async fn summary(State(st): State<CompaniesState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyView).await?;
     let (total, verified, pending, rejected, deactivated, jobs, tasks): (i64, i64, i64, i64, i64, i64, i64) =
         sqlx::query_as(
             "SELECT COUNT(*), CAST(COALESCE(SUM(status = 'verified'), 0) AS SIGNED),
@@ -96,7 +97,7 @@ pub fn filter(raw: Option<&str>) -> Where {
 
 /// `GET list/`.
 pub async fn list(State(st): State<CompaniesState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyView).await?;
     let w = filter(raw.as_deref());
     let list = List {
         count_from: rows::FROM,
@@ -112,7 +113,7 @@ pub async fn list(State(st): State<CompaniesState>, user: AuthUser, RawQuery(raw
 
 /// `GET {company_id}/`.
 pub async fn detail(State(st): State<CompaniesState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyView).await?;
     let mut conn = st.core.pool.acquire().await?;
     let row = rows::by_id(&mut conn, &id).await?.ok_or_else(|| ApiError::coded(404, NOT_FOUND))?;
     Ok(ok(&row.admin_detail()))
@@ -170,7 +171,7 @@ pub async fn verify(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyVerify).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let c = lifecycle::lock(&mut tx, &id).await?.ok_or_else(|| ApiError::coded(404, NOT_FOUND))?;

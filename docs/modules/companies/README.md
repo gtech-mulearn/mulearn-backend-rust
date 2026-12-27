@@ -17,13 +17,13 @@ Every path is under `/api/v1/dashboard/company/`. Part 1 has 40 operations (39 h
 | PATCH | `profile/` | the owner | `CompanyProfileAPI.patch` | the company detail |
 | GET | `profile/public/{slug}/` | public (cached, limited) | `PublicCompanyProfileAPI.get` | the public page |
 | GET | `profile/public/{slug}/jobs/` | public (cached, limited) | `job_views.py::PublicCompanyJobListAPI.get` | `{data, pagination}` |
-| GET | `summary/` | `company.admin` | `CompanyAdminSummaryAPI.get` | counts |
-| GET | `list/` | `company.admin` | `CompanyListAPI.get` | `{data, pagination}` |
-| GET | `{company_id}/` | `company.admin` | `CompanyDetailAPI.get` | the detail with the review fields |
-| PATCH | `verify/{company_id}/` | `company.admin` | `CompanyVerifyAPI.patch` | the company |
+| GET | `summary/` | `company.view` | `CompanyAdminSummaryAPI.get` | counts |
+| GET | `list/` | `company.view` | `CompanyListAPI.get` | `{data, pagination}` |
+| GET | `{company_id}/` | `company.view` | `CompanyDetailAPI.get` | the detail with the review fields |
+| PATCH | `verify/{company_id}/` | `company.verify` | `CompanyVerifyAPI.patch` | the company |
 | POST | `deactivate/` | the owner | `CompanyDeactivateAPI.post` | message |
-| POST | `{company_id}/deactivate/` | `company.admin` | `CompanyAdminDeactivateAPI.post` | message |
-| POST | `{company_id}/reactivate/` | `company.admin` | `CompanyReactivateAPI.post` | message |
+| POST | `{company_id}/deactivate/` | `company.deactivate` | `CompanyAdminDeactivateAPI.post` | message |
+| POST | `{company_id}/reactivate/` | `company.deactivate` | `CompanyReactivateAPI.post` | message |
 | POST | `admin-link/` | the owner | `CompanyAdminLinkCreateAPI.post` | the link |
 | GET | `admin-link/list/` | the owner or a co-admin | `CompanyAdminLinkListAPI.get` | links |
 | GET | `admin-link/invitations/` | login | `CompanyAdminLinkMyInvitationsAPI.get` | the caller's pending invitations |
@@ -103,7 +103,7 @@ None of these routes had a method and path pair that always failed in Django, so
 
 ## Roles
 
-- `company.admin` (granted to Admins) guards `summary/`, `list/`, `{company_id}/`, `verify/`, and the Admin deactivate and reactivate. It is checked before the body is read; anyone else gets 403 "You do not have the required role to access this page.".
+- Admins hold the company actions (the `company.admin` bundle): `company.view` guards `summary/`, `list/`, `{company_id}/` and the sponsorship queue, `company.verify` guards `verify/`, `company.review_sponsorship` the sponsorship review, and `company.deactivate` the Admin deactivate and reactivate. It is checked before the body is read; anyone else gets 403 "You do not have the required role to access this page.".
 - The staff routes use the actor rules above. They read verified company, link and grant rows, not the token's roles claim.
 - Admins notified by the lifecycle are the holders of a verified, active Admins link (`Audience::Admins`, W4-COM-21).
 
@@ -184,8 +184,8 @@ Every path is under `/api/v1/dashboard/company/`. 40 operations: 37 ported and 3
 | GET | `collaborations/incoming/` | login (campus and IG leads see rows) | `CompanyCollaborationIncomingAPI.get` | a list |
 | POST | `collaborations/{collaboration_id}/respond/` | the lead of the target | `CompanyCollaborationRespondAPI.post` | `{status, event_connection_created}` |
 | POST | `ig-sponsorship/{ig_id}/` | a manager | `IgSponsorshipRequestAPI.post` | message |
-| GET | `ig-sponsorship/pending/` | `company.admin` | `IgSponsorshipPendingListAPI.get` | a list |
-| PATCH | `ig-sponsorship/{ig_id}/review/` | `company.admin` | `IgSponsorshipReviewAPI.patch` | message |
+| GET | `ig-sponsorship/pending/` | `company.view` | `IgSponsorshipPendingListAPI.get` | a list |
+| PATCH | `ig-sponsorship/{ig_id}/review/` | `company.review_sponsorship` | `IgSponsorshipReviewAPI.patch` | message |
 | GET | `ig-sponsorship/{ig_id}/metrics/` | a manager of the sponsor | `IgSponsorshipMetricsAPI.get` | figures |
 | GET, POST | `events/templates/`, `tasks/templates/` | read: an actor; save: a manager | `CompanyEventTemplateListCreateAPI`, `CompanyTaskTemplateListCreateAPI` | `{data}` / `{id}` |
 | DELETE | `events/templates/{template_id}/`, `tasks/templates/{template_id}/` | a manager | `CompanyEventTemplateDetailAPI`, `CompanyTaskTemplateDetailAPI` | message |

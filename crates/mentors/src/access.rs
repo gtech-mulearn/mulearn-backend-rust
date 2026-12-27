@@ -43,20 +43,13 @@ pub async fn active_mentor(st: &MentorsState, user: &AuthUser) -> ApiResult<()> 
     }
 }
 
-/// The Admin role (`mentor.admin`), or Django's 403.
-///
-/// # Errors
-/// The refusal, or a failed role read.
-pub async fn admin(st: &MentorsState, user: &AuthUser) -> ApiResult<()> {
-    st.core.permissions.require(user, Permission::MentorAdmin).await
-}
-
-/// Whether the caller is an Admin, for routes open to others too.
+/// Whether the caller may take the Admin `action` (`mentor.verify`,
+/// `mentor.view`, ...) on every application, for routes open to others too.
 ///
 /// # Errors
 /// A failed role read.
-pub async fn is_admin(st: &MentorsState, user: &AuthUser) -> ApiResult<bool> {
-    Ok(st.core.permissions.access(user, Permission::MentorAdmin).await? == Access::Everywhere)
+pub async fn is_admin(st: &MentorsState, user: &AuthUser, action: Permission) -> ApiResult<bool> {
+    Ok(st.core.permissions.access(user, action).await? == Access::Everywhere)
 }
 
 /// The application facts a decision depends on.

@@ -117,17 +117,33 @@ pub enum Permission {
     ProblemStatementAdmin,
     /// Company staff pages; the handler adds the verified company the caller may act for.
     CompanyWorkspace,
-    /// Every company: the list, details, verification, deactivation and the summary.
-    CompanyAdmin,
+    /// See every company: the summary, the list, one company and the IG sponsorship queue.
+    CompanyView,
+    /// Verify or reject a company.
+    CompanyVerify,
+    /// Approve or reject a company's IG sponsorship request.
+    CompanyReviewSponsorship,
+    /// Deactivate and reactivate any company.
+    CompanyDeactivate,
     /// The mentor workspace; what a mentor may act on comes from their
     /// active grants (`mentors::scopes`), checked in the handler.
     MentorWorkspace,
     /// The mentor activity feed for campus staff; mentors read it through
     /// [`Permission::MentorWorkspace`].
     MentorActivity,
-    /// Mentor administration: every application, assignment, revocation
-    /// and deactivation.
-    MentorAdmin,
+    /// See every mentor: the review queue, change requests, one application, the roster, the
+    /// deactivated list, the admin session list and an application's grants.
+    MentorView,
+    /// Decide any mentor application.
+    MentorVerify,
+    /// Verify a mentor session.
+    MentorVerifySession,
+    /// Make users mentors of a tier.
+    MentorAssign,
+    /// Revoke a mentor's approved applications or an application's grants.
+    MentorRevoke,
+    /// Deactivate and reactivate any mentor.
+    MentorDeactivate,
     /// Create media content (every show).
     MediaContentCreate,
     /// Edit media content (every show, every record).
@@ -260,10 +276,18 @@ impl Permission {
         Self::SettingsManage,
         Self::ProblemStatementAdmin,
         Self::CompanyWorkspace,
-        Self::CompanyAdmin,
+        Self::CompanyView,
+        Self::CompanyVerify,
+        Self::CompanyReviewSponsorship,
+        Self::CompanyDeactivate,
         Self::MentorWorkspace,
         Self::MentorActivity,
-        Self::MentorAdmin,
+        Self::MentorView,
+        Self::MentorVerify,
+        Self::MentorVerifySession,
+        Self::MentorAssign,
+        Self::MentorRevoke,
+        Self::MentorDeactivate,
         Self::MediaContentCreate,
         Self::MediaContentEdit,
         Self::MediaContentDelete,

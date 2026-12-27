@@ -18,12 +18,13 @@ use platform::envelope::{ApiError, ApiResult, ok_message};
 use platform::form::{Body, CharSpec, Errors};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
+use platform::permission::Permission;
 use platform::sql::Where;
 use platform::time::now_micros;
 use serde_json::json;
 
 use crate::profiles::{self, Audience, MentorRow};
-use crate::{MentorsState, access, form, model};
+use crate::{MentorsState, form, model};
 
 /// `user_mentor`, the table the audit rows name.
 const PROFILE_TABLE: &str = "user_mentor";
@@ -37,7 +38,7 @@ pub async fn deactivated(
     user: AuthUser,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorView).await?;
     let mut w = Where::default();
     w.and("m.is_active = 0", [])
         .search(&["u.full_name", "u.muid", "u.email"], PageQuery::parse(raw.as_deref()).search.as_deref());
@@ -122,7 +123,7 @@ pub async fn deactivate(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorDeactivate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let m = locked(&mut tx, &id).await?;
@@ -154,7 +155,7 @@ pub async fn deactivate(
 /// # Errors
 /// 403, 404, 400 when active, or a failed query.
 pub async fn reactivate(State(st): State<MentorsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorDeactivate).await?;
     let mut tx = st.core.pool.begin().await?;
     let m = locked(&mut tx, &id).await?;
     if m.is_active {

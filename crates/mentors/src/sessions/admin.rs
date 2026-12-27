@@ -15,13 +15,14 @@ use platform::envelope::{ApiError, ApiResult, ok_message};
 use platform::form::{Body, Errors, boolean_field};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, query_last};
+use platform::permission::Permission;
 use platform::sql::{Arg, Where, execute};
 use platform::time::{now_micros, whole_second};
 use serde_json::Value;
 
 use super::form::{keep, present};
 use super::{FROM, NOT_FOUND, Row, SELECT, items};
-use crate::{MentorsState, access};
+use crate::MentorsState;
 
 /// The Admin list's sort keys.
 const SORT: SortMap =
@@ -53,7 +54,7 @@ pub fn filter(raw: Option<&str>) -> Where {
 /// # Errors
 /// 403 for a non-Admin, or a failed query.
 pub async fn list(State(st): State<MentorsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorView).await?;
     let w = filter(raw.as_deref());
     let list = List { count_from: FROM, select: SELECT, sort: SORT, tiebreak: "s.id", default_order: "s.id ASC" };
     let page = list.fetch::<Row>(&st.core.pool, raw.as_deref(), &w.sql(), w.args()).await?;
@@ -87,7 +88,7 @@ pub async fn verify(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorVerifySession).await?;
     let body = Body::parse(&headers, &bytes)?;
     if let Some(e) = body.shape_errors() {
         return Err(e.into_message_error());

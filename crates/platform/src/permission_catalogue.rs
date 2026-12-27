@@ -108,6 +108,28 @@ pub const BUNDLES: &[Bundle] = &[
         actions: &[Permission::CatalogCreate, Permission::CatalogEdit, Permission::CatalogDelete],
     },
     Bundle {
+        name: "company.admin",
+        label: "Company admin",
+        actions: &[
+            Permission::CompanyView,
+            Permission::CompanyVerify,
+            Permission::CompanyReviewSponsorship,
+            Permission::CompanyDeactivate,
+        ],
+    },
+    Bundle {
+        name: "mentor.admin",
+        label: "Mentor admin",
+        actions: &[
+            Permission::MentorView,
+            Permission::MentorVerify,
+            Permission::MentorVerifySession,
+            Permission::MentorAssign,
+            Permission::MentorRevoke,
+            Permission::MentorDeactivate,
+        ],
+    },
+    Bundle {
         name: "media_content.write",
         label: "Media content editor",
         actions: &[

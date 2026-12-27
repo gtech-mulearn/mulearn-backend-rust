@@ -20,6 +20,7 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult, ok_message};
 use platform::form::{Body, Errors, REQUIRED};
+use platform::permission::Permission;
 use platform::time::{now_micros, py_str_datetime, whole_second};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -311,7 +312,7 @@ pub async fn verify(
     bytes: Bytes,
 ) -> ApiResult<Response> {
     let body = Body::parse(&headers, &bytes)?;
-    let admin = access::is_admin(&st, &user).await?;
+    let admin = access::is_admin(&st, &user, Permission::MentorVerify).await?;
     let mut tx = st.core.pool.begin().await?;
     let app = open_for(&mut tx, user.id(), admin, &id).await?;
     if let Some(e) = body.shape_errors() {

@@ -16,14 +16,14 @@ Mentor paths are under `/api/v1/dashboard/mentor/`, company mentor paths under `
 | GET | `status/` | login | `MentorStatusAPI.get` | the caller's applications, newest first |
 | POST | `change-company/` | `mentor.workspace`, an approved `COMPANY_MENTOR` application | `MentorChangeCompanyAPI.post` | the new pending application |
 | GET, PATCH | `{mentor_id}/preferred-igs/` | `mentor.workspace`, own approved application | `MentorPreferredIgAPI` | the groups / the change request |
-| GET | `list/`, `roster/`, `change-requests/`, `detail/{mentor_id}/` | `mentor.admin` | `MentorListAPI`, `MentorRosterAPI`, `MentorChangeRequestListAPI`, `MentorDetailAPI` | `{data, pagination}` / the application |
-| PATCH | `verify/{mentor_id}/` | an Admin, the IG leads of every requested group (`IG_MENTOR`), the owner or an accepted co-admin of the verified company (`COMPANY_MENTOR`) | `MentorVerifyAPI.patch` | message |
-| GET | `{mentor_id}/grants/` | `mentor.admin`, or a manager of the application's verified company | `MentorScopeGrantListAPI.get` | the grants |
-| DELETE | `{mentor_id}/grants/{grant_id}/` | as the grant list | `MentorScopeGrantRevokeAPI.delete` | message |
-| POST | `admin/assign/` | `mentor.admin` | `AdminAssignMentorAPI.post` | `{assigned_user_muids}` |
-| DELETE | `admin/assign/{user_muid}/` | `mentor.admin` | `AdminAssignMentorAPI.delete` | message |
-| GET | `admin/deactivated/` | `mentor.admin` | `MentorDeactivatedListAPI.get` | `{data, pagination}` |
-| POST | `admin/deactivate/{user_mentor_id}/`, `admin/reactivate/{user_mentor_id}/` | `mentor.admin` | `MentorDeactivationAPI.post`, `MentorReactivationAPI.post` | message |
+| GET | `list/`, `roster/`, `change-requests/`, `detail/{mentor_id}/` | `mentor.view` | `MentorListAPI`, `MentorRosterAPI`, `MentorChangeRequestListAPI`, `MentorDetailAPI` | `{data, pagination}` / the application |
+| PATCH | `verify/{mentor_id}/` | `mentor.verify` (Admins), the IG leads of every requested group (`IG_MENTOR`), the owner or an accepted co-admin of the verified company (`COMPANY_MENTOR`) | `MentorVerifyAPI.patch` | message |
+| GET | `{mentor_id}/grants/` | `mentor.view`, or a manager of the application's verified company | `MentorScopeGrantListAPI.get` | the grants |
+| DELETE | `{mentor_id}/grants/{grant_id}/` | `mentor.revoke`, or a manager of the application's verified company | `MentorScopeGrantRevokeAPI.delete` | message |
+| POST | `admin/assign/` | `mentor.assign` | `AdminAssignMentorAPI.post` | `{assigned_user_muids}` |
+| DELETE | `admin/assign/{user_muid}/` | `mentor.revoke` | `AdminAssignMentorAPI.delete` | message |
+| GET | `admin/deactivated/` | `mentor.view` | `MentorDeactivatedListAPI.get` | `{data, pagination}` |
+| POST | `admin/deactivate/{user_mentor_id}/`, `admin/reactivate/{user_mentor_id}/` | `mentor.deactivate` | `MentorDeactivationAPI.post`, `MentorReactivationAPI.post` | message |
 | GET, PATCH | `profile/` | `mentor.workspace` | `MentorProfileAPI` | the profile |
 | GET | `profile/completion/` | `mentor.workspace` | `MentorProfileCompletionAPI.get` | the percentage and missing fields |
 | GET | `activity/` | `mentor.workspace` or `mentor.activity` | `MentorActivityListAPI.get` | the activity feed |
@@ -46,8 +46,8 @@ Part 2. "Active mentor" is `mentor.workspace` and an active mentor profile; a mi
 | PATCH, DELETE | `session/update/{session_id}/` | active mentor, own SCHEDULED session (DELETE: not COMPLETED) | `MentorSessionUpdateAPI` | the session / message; a delete tells the participants ("Session Cancelled") |
 | POST | `session/complete/{session_id}/` | active mentor, own SCHEDULED session that has started | `MentorSessionCompleteAPI.post` | the session |
 | GET | `session/available/` | login, the session's audience | `AvailableSessionListAPI.get` | `{data, pagination}`; the meeting link only to joined users |
-| GET | `session/admin/list/` | `mentor.admin` | `AdminSessionListAPI.get` | `{data, pagination}` |
-| PATCH | `session/admin/verify/{session_id}/` | `mentor.admin` | `AdminSessionVerifyAPI.patch` | the session |
+| GET | `session/admin/list/` | `mentor.view` | `AdminSessionListAPI.get` | `{data, pagination}` |
+| PATCH | `session/admin/verify/{session_id}/` | `mentor.verify_session` | `AdminSessionVerifyAPI.patch` | the session |
 | POST | `session/participation/join/{session_id}/` | login, the session's audience | `SessionJoinAPI.post` | message |
 | GET | `session/participant/history/` | login | `UserSessionHistoryAPI.get` | `{data, pagination}` |
 | POST | `session/participant/add/{session_id}/` | active mentor, own session | `MentorAddParticipantAPI.post` | the link |

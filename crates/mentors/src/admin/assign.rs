@@ -21,6 +21,7 @@ use platform::envelope::{ApiError, ApiResult, Message, ok_message, ok_with};
 use platform::form::{Body, CharSpec, Errors, char_field, list_items};
 use platform::json_text::JsonText;
 use platform::pagination::query_last;
+use platform::permission::Permission;
 use platform::sql::fetch_in;
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -29,7 +30,7 @@ use crate::form::{self, safe_text};
 use crate::grant::{self, Approve, NewApplication};
 use crate::links::{Changed, Profile};
 use crate::model::{APPROVED, ENTITY, MAX_PREFERRED_IGS, Tier, distinct_ids};
-use crate::{MentorsState, access, igs, revoke};
+use crate::{MentorsState, igs, revoke};
 
 /// Users one assignment may name (W4-MEN-34).
 pub const MAX_USERS: usize = 1000;
@@ -313,7 +314,7 @@ pub async fn assign(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorAssign).await?;
     let body = Body::parse(&headers, &bytes)?;
     if let Some(e) = body.shape_errors() {
         return Err(e.into_message_error());
@@ -344,7 +345,7 @@ pub async fn revoke(
     Path(muid): Path<String>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    access::admin(&st, &user).await?;
+    st.core.permissions.require(&user, Permission::MentorRevoke).await?;
     let mut tx = st.core.pool.begin().await?;
     let sql = concat!("SELECT u.id FROM `user` u WHERE u.muid = ? AND ", platform::active_user!(), " LIMIT 1");
     let found: Option<String> = sqlx::query_scalar(sql).bind(&muid).fetch_optional(&mut *tx).await?;

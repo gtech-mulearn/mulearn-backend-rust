@@ -9,6 +9,14 @@ use crate::permission::{Permission as P, role};
 const ADMINS: &[&str] = &[role::ADMINS];
 const STAFF_TOOLS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 
+/// Every `company.*` action but the workspace.
+const COMPANIES: Grant = Grant::to(ADMINS, "api/dashboard/company/company_views.py `@role_required([ADMIN])`");
+/// Every `mentor.*` action but the workspace and the activity feed.
+const MENTORS: Grant = Grant::to(
+    ADMINS,
+    "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in \
+     fetch_role`",
+);
 /// Every `media_content.*` action but announcing.
 const MEDIA: Grant = Grant::to(
     &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD],
@@ -50,12 +58,10 @@ pub(super) const PART_2: &[Rule] = &[
                 handler",
         ),
     ),
-    Rule::new(
-        P::CompanyAdmin,
-        "company.admin",
-        "Manage every company",
-        Grant::to(ADMINS, "api/dashboard/company/company_views.py `@role_required([ADMIN])`"),
-    ),
+    Rule::new(P::CompanyView, "company.view", "See every company", COMPANIES),
+    Rule::new(P::CompanyVerify, "company.verify", "Verify companies", COMPANIES),
+    Rule::new(P::CompanyReviewSponsorship, "company.review_sponsorship", "Review IG sponsorship requests", COMPANIES),
+    Rule::new(P::CompanyDeactivate, "company.deactivate", "Deactivate and reactivate companies", COMPANIES),
     Rule::new(
         P::MentorWorkspace,
         "mentor.workspace",
@@ -76,16 +82,12 @@ pub(super) const PART_2: &[Rule] = &[
              LEAD_ENABLER])`; mentors through `mentor.workspace`",
         ),
     ),
-    Rule::new(
-        P::MentorAdmin,
-        "mentor.admin",
-        "Manage mentors",
-        Grant::to(
-            ADMINS,
-            "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and \
-             `RoleType.ADMIN in fetch_role`",
-        ),
-    ),
+    Rule::new(P::MentorView, "mentor.view", "See every mentor", MENTORS),
+    Rule::new(P::MentorVerify, "mentor.verify", "Decide mentor applications", MENTORS),
+    Rule::new(P::MentorVerifySession, "mentor.verify_session", "Verify mentor sessions", MENTORS),
+    Rule::new(P::MentorAssign, "mentor.assign", "Assign mentors", MENTORS),
+    Rule::new(P::MentorRevoke, "mentor.revoke", "Revoke mentors and their grants", MENTORS),
+    Rule::new(P::MentorDeactivate, "mentor.deactivate", "Deactivate and reactivate mentors", MENTORS),
     Rule::new(P::MediaContentCreate, "media_content.create", "Create media content", MEDIA),
     Rule::new(P::MediaContentEdit, "media_content.edit", "Edit media content", MEDIA),
     Rule::new(P::MediaContentDelete, "media_content.delete", "Delete media content", MEDIA),

@@ -457,10 +457,18 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `settings.manage` | Admins (everywhere) | api/dashboard/feature/feature_views.py `@role_required([ADMIN])` |
 | `problem_statement.admin` | Admins (everywhere) | api/dashboard/problem_statement/manage_views.py `role_guarded([ADMIN])` |
 | `company.workspace` | Company (everywhere) | Company role checks (`role_guarded([COMPANY])` and others); the verified company is checked in the handler |
-| `company.admin` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
+| `company.view` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
+| `company.verify` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
+| `company.review_sponsorship` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
+| `company.deactivate` | Admins (everywhere) | api/dashboard/company/company_views.py `@role_required([ADMIN])` |
 | `mentor.workspace` | Mentor (everywhere) | api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`) |
 | `mentor.activity` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace` |
-| `mentor.admin` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `mentor.view` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `mentor.verify` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `mentor.verify_session` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `mentor.assign` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `mentor.revoke` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
+| `mentor.deactivate` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
 | `media_content.create` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
 | `media_content.edit` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
 | `media_content.delete` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |

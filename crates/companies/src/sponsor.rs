@@ -128,7 +128,7 @@ struct Pending {
 
 /// `GET ig-sponsorship/pending/`: the review queue, newest request first.
 pub async fn pending(State(st): State<CompaniesState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyView).await?;
     let sql = format!(
         "SELECT g.id AS ig_id, g.name AS ig_name, c.id AS company_id, c.name AS company_name, g.updated_at AS requested_at
            FROM interest_group g JOIN company c ON c.id = g.sponsor_company_id
@@ -153,7 +153,7 @@ pub async fn review(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CompanyAdmin).await?;
+    st.core.permissions.require(&user, Permission::CompanyReviewSponsorship).await?;
     let body = Body::parse_object(&headers, &bytes)?;
     let mut tx = st.core.pool.begin().await?;
     let found: Option<(String, String)> = sqlx::query_as(

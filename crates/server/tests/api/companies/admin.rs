@@ -1,5 +1,5 @@
 //! The Admins' routes: `summary/`, `list/`, `{company_id}/` and
-//! `verify/{company_id}/`, each behind `company.admin`. Verification links
+//! `verify/{company_id}/`, behind `company.view` and `company.verify`. Verification links
 //! a new organisation (only through `company.org_id`, W4-COM-26), the
 //! owner's membership and role (W4-COM-3, W4-COM-20); approval clears the
 //! rejection reason; a deactivated company is reactivated, not verified
