@@ -10,7 +10,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "location.create",
@@ -21,7 +24,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "location.edit",
@@ -32,7 +38,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "location.delete",
@@ -43,7 +52,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "community_partner.create",
@@ -56,7 +68,11 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "ig"
+      ]
     },
     {
       "name": "community_partner.edit",
@@ -69,7 +85,11 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "ig"
+      ]
     },
     {
       "name": "community_partner.delete",
@@ -82,7 +102,11 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "ig"
+      ]
     },
     {
       "name": "team_notify.manage",
@@ -93,7 +117,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Push Notifications"
+      "capability": "Push Notifications",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "push_config.write",
@@ -104,7 +131,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.view",
@@ -117,7 +147,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.create",
@@ -130,7 +163,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.edit",
@@ -143,7 +179,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.delete",
@@ -156,7 +195,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.import",
@@ -169,7 +211,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.export",
@@ -182,7 +227,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.view_events",
@@ -193,7 +241,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.create_type",
@@ -204,7 +255,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.edit_type",
@@ -215,7 +269,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.delete_type",
@@ -226,7 +283,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.review",
@@ -237,7 +297,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task.view_history",
@@ -248,7 +311,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "ig.request",
@@ -260,7 +326,10 @@
         "Company"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "ig.review",
@@ -271,7 +340,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "ig.create",
@@ -283,7 +355,10 @@
         "IG Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "ig.change_status",
@@ -295,7 +370,10 @@
         "IG Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "ig.edit",
@@ -307,7 +385,11 @@
         "IG Lead"
       ],
       "per_ig_lead": true,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "ig"
+      ]
     },
     {
       "name": "ig.delete",
@@ -318,7 +400,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "achievement.view",
@@ -329,7 +414,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management"
+      "capability": "Achievement Management",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "achievement.create",
@@ -340,7 +428,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management"
+      "capability": "Achievement Management",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "achievement.edit",
@@ -351,7 +442,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management"
+      "capability": "Achievement Management",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "achievement.delete",
@@ -362,7 +456,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management"
+      "capability": "Achievement Management",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "achievement.issue",
@@ -373,7 +470,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management"
+      "capability": "Achievement Management",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "achievement.revoke",
@@ -384,7 +484,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Achievement Management"
+      "capability": "Achievement Management",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "user.view",
@@ -395,7 +498,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "user.export",
@@ -406,7 +512,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "user.edit",
@@ -417,7 +526,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "user.delete",
@@ -428,7 +540,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "account.lookup",
@@ -439,7 +554,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "LC Reports"
+      "capability": "LC Reports",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "role.verify",
@@ -450,7 +568,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "org_link.verify",
@@ -462,7 +583,11 @@
         "Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "campus"
+      ]
     },
     {
       "name": "org_link.verify_any",
@@ -473,7 +598,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "zonal.dashboard",
@@ -484,7 +612,10 @@
         "Zonal Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "zone"
+      ]
     },
     {
       "name": "district.dashboard",
@@ -495,7 +626,10 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "district"
+      ]
     },
     {
       "name": "campus.read",
@@ -508,7 +642,10 @@
         "Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "campus"
+      ]
     },
     {
       "name": "campus.manage",
@@ -520,7 +657,10 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "campus"
+      ]
     },
     {
       "name": "campus.view_sessions",
@@ -533,7 +673,11 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "campus"
+      ]
     },
     {
       "name": "enabler.workspace",
@@ -545,7 +689,10 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "campus"
+      ]
     },
     {
       "name": "role.manage",
@@ -556,7 +703,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.view",
@@ -567,7 +717,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.create",
@@ -578,7 +731,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.edit",
@@ -589,7 +745,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.delete",
@@ -600,7 +759,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.import",
@@ -611,7 +773,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.export",
@@ -622,7 +787,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.verify",
@@ -633,7 +801,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.merge",
@@ -644,7 +815,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "organisation.transfer",
@@ -655,7 +829,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Manage Organization"
+      "capability": "Manage Organization",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "event.create",
@@ -673,7 +850,14 @@
         "Lead Enabler"
       ],
       "per_ig_lead": true,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "ig",
+        "campus",
+        "zone",
+        "district"
+      ]
     },
     {
       "name": "event.review",
@@ -684,7 +868,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "event.view_any",
@@ -695,7 +882,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "event.manage_any",
@@ -706,7 +896,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "event.organise_as_mulearn",
@@ -719,7 +912,11 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "campus"
+      ]
     },
     {
       "name": "event.organise_any",
@@ -730,7 +927,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "catalog.create",
@@ -741,7 +941,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "catalog.edit",
@@ -752,7 +955,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "catalog.delete",
@@ -763,7 +969,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "settings.manage",
@@ -774,7 +983,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "problem_statement.admin",
@@ -785,7 +997,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "company.workspace",
@@ -796,7 +1011,10 @@
         "Company"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "company.view",
@@ -807,7 +1025,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "company.verify",
@@ -818,7 +1039,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "company.review_sponsorship",
@@ -829,7 +1053,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "company.deactivate",
@@ -840,7 +1067,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.workspace",
@@ -851,7 +1081,10 @@
         "Mentor"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.activity",
@@ -863,7 +1096,10 @@
         "Lead Enabler"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "campus"
+      ]
     },
     {
       "name": "mentor.view",
@@ -874,7 +1110,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.verify",
@@ -885,7 +1124,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.verify_session",
@@ -896,7 +1138,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.view_session_links",
@@ -907,7 +1152,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.assign",
@@ -918,7 +1166,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.revoke",
@@ -929,7 +1180,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "mentor.deactivate",
@@ -940,7 +1194,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "media_content.create",
@@ -955,7 +1212,12 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "zone",
+        "district"
+      ]
     },
     {
       "name": "media_content.edit",
@@ -970,7 +1232,12 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "zone",
+        "district"
+      ]
     },
     {
       "name": "media_content.delete",
@@ -985,7 +1252,12 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "zone",
+        "district"
+      ]
     },
     {
       "name": "media_content.import",
@@ -1000,7 +1272,12 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "zone",
+        "district"
+      ]
     },
     {
       "name": "media_content.export",
@@ -1015,7 +1292,12 @@
         "District Campus Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none",
+        "zone",
+        "district"
+      ]
     },
     {
       "name": "media_content.announce",
@@ -1026,7 +1308,11 @@
         "Admins"
       ],
       "per_ig_lead": true,
-      "capability": "Push Notifications"
+      "capability": "Push Notifications",
+      "scopes": [
+        "none",
+        "ig"
+      ]
     },
     {
       "name": "comic.manage",
@@ -1037,7 +1323,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "comic.moderate",
@@ -1049,7 +1338,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "intern.self",
@@ -1060,7 +1352,10 @@
         "Intern"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "intern.board",
@@ -1072,7 +1367,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "intern.minutes_read",
@@ -1085,7 +1383,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "intern.manage",
@@ -1097,7 +1398,10 @@
         "Intern Lead"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "intern.admin",
@@ -1108,7 +1412,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "career_lab.view",
@@ -1120,7 +1427,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "career_lab.create",
@@ -1132,7 +1442,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "career_lab.edit",
@@ -1144,7 +1457,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "career_lab.delete",
@@ -1156,7 +1472,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "career_lab.import",
@@ -1168,7 +1487,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "career_lab.export",
@@ -1180,7 +1502,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "capability.view",
@@ -1191,7 +1516,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "capability.grant",
@@ -1202,7 +1530,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "capability.revoke",
@@ -1213,7 +1544,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "error_log.view",
@@ -1226,7 +1560,10 @@
         "Tech Team"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "error_log.edit",
@@ -1239,7 +1576,10 @@
         "Tech Team"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "error_log.clear",
@@ -1250,7 +1590,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "discord.moderate",
@@ -1261,7 +1604,10 @@
         "Admins"
       ],
       "per_ig_lead": false,
-      "capability": "Discord Moderation"
+      "capability": "Discord Moderation",
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task_report.view",
@@ -1273,7 +1619,10 @@
         "Fellow"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "task_report.edit",
@@ -1285,7 +1634,10 @@
         "Fellow"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "voucher.view",
@@ -1298,7 +1650,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "voucher.create",
@@ -1311,7 +1666,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "voucher.edit",
@@ -1324,7 +1682,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "voucher.delete",
@@ -1337,7 +1698,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "voucher.import",
@@ -1350,7 +1714,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "voucher.export",
@@ -1363,7 +1730,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "short_link.view",
@@ -1376,7 +1746,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "short_link.create",
@@ -1389,7 +1762,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "short_link.edit",
@@ -1402,7 +1778,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     },
     {
       "name": "short_link.delete",
@@ -1415,7 +1794,10 @@
         "Associate"
       ],
       "per_ig_lead": false,
-      "capability": null
+      "capability": null,
+      "scopes": [
+        "none"
+      ]
     }
   ],
   "bundles": [

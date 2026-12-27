@@ -59,6 +59,10 @@ pub use names::Permission;
 mod rules;
 pub use rules::{Grant, RULES, Rule};
 
+#[path = "permission_scope.rs"]
+mod scope;
+pub use scope::ScopeKind;
+
 /// Where a caller holds a permission.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Access {

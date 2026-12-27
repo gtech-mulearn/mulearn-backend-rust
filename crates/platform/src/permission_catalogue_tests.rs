@@ -123,3 +123,25 @@ fn actions_of_an_area_sharing_a_grant_are_bundled() {
     let voucher = json()["bundles"].as_array().unwrap().iter().find(|b| b["name"] == "voucher.manage").cloned();
     assert_eq!(voucher.unwrap()["label"], "Voucher admin");
 }
+
+#[test]
+fn every_rule_names_the_scopes_its_holders_use() {
+    use crate::permission::ScopeKind::{self, Campus, District, Ig, None, Zone};
+    for rule in RULES {
+        let scopes = rule.scopes();
+        assert!(!scopes.is_empty() && scopes.is_sorted(), "{}: {scopes:?}", rule.name);
+        assert_eq!(scopes.contains(&Ig), rule.grant.per_ig_lead, "{}: Ig exactly for per-IG leads", rule.name);
+        if META_AREAS.contains(&rule.area()) {
+            assert_eq!(scopes, [None], "{}: a meta area is everywhere or nowhere", rule.name);
+        }
+    }
+    let of = |p: Permission| p.rule().scopes();
+    assert_eq!(of(Permission::EventCreate), [None, Ig, Campus, Zone, District]);
+    assert_eq!(of(Permission::ZonalDashboard), [Zone]);
+    assert_eq!(of(Permission::DistrictDashboard), [District]);
+    assert_eq!(of(Permission::OrgLinkVerify), [None, Campus]);
+    assert_eq!(of(Permission::CampusViewSessions), [None, Campus]);
+    assert!(ScopeKind::ALL.is_sorted());
+    let catalogue = json();
+    assert_eq!(catalogue["permissions"][0]["scopes"], serde_json::json!(["none"]), "the catalogue carries the names");
+}

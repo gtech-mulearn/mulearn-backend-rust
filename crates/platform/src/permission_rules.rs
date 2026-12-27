@@ -9,7 +9,9 @@
 //! only to keep each file short; [`RULES`] joins them at compile time, in
 //! `Permission::ALL` order.
 
-use super::{PERMISSION_REQUIRED_MESSAGE, Permission, ROLE_REQUIRED_MESSAGE, role};
+use std::collections::BTreeSet;
+
+use super::{PERMISSION_REQUIRED_MESSAGE, Permission, ROLE_REQUIRED_MESSAGE, ScopeKind, role};
 use crate::capability;
 
 #[path = "permission_rules_2.rs"]
@@ -90,6 +92,29 @@ impl Rule {
     /// ```
     pub fn area(&self) -> &'static str {
         self.name.split_once('.').map_or(self.name, |(area, _)| area)
+    }
+
+    /// The scope kinds a grant of this rule can carry (plan 4.4), from its
+    /// default holders: each title's [`ScopeKind::of_title`], `Ig` when
+    /// `"{code} IGLead"` holds it in its group, and `None` for a capability's
+    /// holders (they hold it everywhere). Sorted, never empty for a granted rule.
+    ///
+    /// ```
+    /// use platform::permission::{Permission, ScopeKind};
+    /// assert_eq!(Permission::VoucherView.rule().scopes(), [ScopeKind::None]);
+    /// assert_eq!(Permission::CampusRead.rule().scopes(), [ScopeKind::Campus]);
+    /// assert_eq!(Permission::IgEdit.rule().scopes(), [ScopeKind::None, ScopeKind::Ig]);
+    /// assert_eq!(Permission::AccountLookup.rule().scopes(), [ScopeKind::None]);
+    /// ```
+    pub fn scopes(&self) -> Vec<ScopeKind> {
+        let mut kinds: BTreeSet<ScopeKind> = self.grant.everywhere.iter().map(|t| ScopeKind::of_title(t)).collect();
+        if self.grant.per_ig_lead {
+            kinds.insert(ScopeKind::Ig);
+        }
+        if self.grant.capability.is_some() {
+            kinds.insert(ScopeKind::None);
+        }
+        kinds.into_iter().collect()
     }
 
     /// Django's 403 text when the caller lacks it.

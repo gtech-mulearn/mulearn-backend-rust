@@ -278,6 +278,7 @@ pub fn json() -> Value {
                 "everywhere": r.grant.everywhere,
                 "per_ig_lead": r.grant.per_ig_lead,
                 "capability": r.grant.capability,
+                "scopes": r.scopes().iter().map(|k| k.name()).collect::<Vec<_>>(),
             })
         })
         .collect();
