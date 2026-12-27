@@ -62,7 +62,8 @@ python3 tools/e2e_pages.py    --db mu_test_e2e_ui    # every dashboard route, dy
 ```
 
 How personas are chosen:
-- `e2e_personas.py` picks, for each role the dashboard treats differently, an active account holding that role verified, without Admins and with as few other roles as possible.
+- `e2e_personas.py` picks, for each role the dashboard treats differently, an active account whose link to that role is verified, active and not revoked, without Admins and with as few other roles as possible.
+- The four campus personas (Campus Lead, Lead Enabler, Enabler, Campus IG Lead) must also be verified members of a college, since their pages read their campus.
 - A seeded account is preferred over a dev-clone account.
 - A role nobody holds cleanly (Zonal and District Campus Lead, Fellow, Tech Team, Comic Admin, Appraiser) is given, on the copy, to a seeded student of a college in a district.
 - Each chosen account gets a random password, stored as a Django hash on the copy.
@@ -89,6 +90,18 @@ E2E_ADMIN_PASSWORD=... npx playwright test
 The results go to one file per persona in `e2e/out/crawl/`. A page whose API calls answered 5xx fails the test.
 
 A signed-in persona can be logged out by the crawl itself: a full page load cancels a token refresh still in flight, and the authserver has already used up the refresh token. So before each page load the crawl waits for refreshes in flight (`settle` in `lib/record.ts`). If a signed-in persona still lands on `/login`, it logs in again and retries the page once, and records `session-lost` if that fails too. Set `E2E_SKIP_LOGIN=1` to reuse the saved logins, and `E2E_ONLY=admin,learner` to crawl a few personas.
+
+### Write flows
+
+`tests/flows/*.spec.ts` drive a task through the dashboard from start to finish, as the personas who do it: signing up with the mailed code, editing a profile, joining a group, a learning circle, a company job and its application, admin create-edit-delete of tasks, colleges, short links and users, an intern's timesheet and leave, a role request's approval, an announcement, and the session (refresh, a forged token, logout). Each step records its API calls and time; `lib/flows.ts` reads `mu_test_e2e_ui` to check the rows each step should leave, and the SMTP sink for mailed codes. Results go to `e2e/out/flows/<flow>.json`, with screenshots beside them.
+
+```sh
+cd e2e && E2E_ADMIN_PASSWORD=... npx playwright test tests/flows --workers 1 --reporter=line --trace off --output /tmp/flows-out
+```
+
+- Use `--reporter=line` and your own `--output`: the configured json reporter writes `out/playwright.json`, which the crawl also writes, and Playwright empties its output folder at each start.
+- With the default trace setting, runs have hung after the test finished.
+- The flows change the data: run them after the crawl, or on a fresh copy (the stack makes one at each start). The interns flow can run once per IST day (a second timesheet that day is refused with 409), and the learning-circle flow needs the learner's college still verified, so run it before the profile flow, which moves the learner to another college pending approval.
 
 ### The per-operation sweep
 
