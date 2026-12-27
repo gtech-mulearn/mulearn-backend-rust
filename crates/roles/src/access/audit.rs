@@ -1,5 +1,14 @@
 //! `GET audit/?role=&user=&action=`: the access audit trail, newest first,
 //! paged; each entry says whether it can still be undone.
+//!
+//! An entry naming a role that no longer exists names it by the last state
+//! the trail keeps of it (its delete entry's `before`, else its latest create
+//! or change), as an existing role is named by its current title on every
+//! entry; or as "Deleted role" when the trail keeps none (a role deleted
+//! by the roles page or an interest group's delete). The reference always has
+//! a title and a kind, so one deleted role cannot break a client's page.
+
+use std::collections::BTreeMap;
 
 use axum::extract::{RawQuery, State};
 use axum::response::Response;
@@ -126,13 +135,14 @@ pub async fn json(conn: &mut MySqlConnection, entries: &[Entry]) -> sqlx::Result
     let people = model::people(conn, &ids).await?;
     let role_ids: Vec<&str> = entries.iter().filter_map(|e| e.role_id.as_deref()).collect();
     let roles = holders_of(conn, &role_ids).await?;
+    let gone: Vec<&str> = role_ids.iter().copied().filter(|id| !roles.contains_key(*id)).collect();
+    let known = last_known(conn, &gone).await?;
     Ok(entries
         .iter()
         .map(|e| {
-            let role = e
-                .role_id
-                .as_deref()
-                .map_or(Value::Null, |id| roles.get(id).map_or_else(|| removed_role(id, e), RoleRow::reference));
+            let role = e.role_id.as_deref().map_or(Value::Null, |id| {
+                roles.get(id).map_or_else(|| removed_role(id, e, known.get(id)), RoleRow::reference)
+            });
             json!({
                 "id": e.id,
                 "created_at": time(Some(e.created_at)),
@@ -151,10 +161,69 @@ pub async fn json(conn: &mut MySqlConnection, entries: &[Entry]) -> sqlx::Result
         .collect())
 }
 
-/// The reference of a role that no longer exists, from the entry's states.
-fn removed_role(id: &str, e: &Entry) -> Value {
-    let state = [e.before(), e.after()].into_iter().find(|s| s.get("title").is_some()).unwrap_or(Value::Null);
-    json!({"id": id, "title": state.get("title"), "key": state.get("key"), "kind": state.get("kind")})
+/// The reference of a role that no longer exists: from the last state the
+/// trail keeps of it (`known`), as a role that exists is named by its
+/// current title on every entry; else from the entry's own states; else
+/// [`DELETED_TITLE`] and [`DELETED_KIND`].
+fn removed_role(id: &str, e: &Entry, known: Option<&Value>) -> Value {
+    let own = || [e.before(), e.after()].into_iter().find(|s| s.get("title").is_some_and(Value::is_string));
+    let state = known.cloned().or_else(own).unwrap_or(Value::Null);
+    let text = |field: &str| state.get(field).and_then(Value::as_str).map(str::to_owned);
+    json!({
+        "id": id,
+        "title": text("title").unwrap_or_else(|| DELETED_TITLE.to_owned()),
+        "key": text("key"),
+        "kind": text("kind").unwrap_or_else(|| DELETED_KIND.to_owned()),
+    })
+}
+
+/// The title of a deleted role the trail keeps no state of.
+pub const DELETED_TITLE: &str = "Deleted role";
+
+/// The kind of a deleted role the trail keeps no state of.
+pub const DELETED_KIND: &str = "deleted";
+
+/// The last states of roles: a delete's `before` first, then the newest
+/// create or change `after`.
+const LAST_KNOWN: &str = "SELECT role_id, CAST(IF(action = 'role.delete', before_state, after_state) AS CHAR) \
+     FROM access_audit WHERE role_id IN ({ids}) AND action IN ('role.delete', 'role.update', 'role.create') \
+     ORDER BY action = 'role.delete' DESC, created_at DESC, id DESC";
+
+/// The last state the trail keeps of each role in `ids` (roles that no
+/// longer exist), in one query.
+///
+/// # Errors
+/// A failed query.
+async fn last_known(conn: &mut MySqlConnection, ids: &[&str]) -> sqlx::Result<BTreeMap<String, Value>> {
+    let rows: Vec<(String, Option<String>)> = platform::sql::fetch_in(conn, LAST_KNOWN, &[], ids).await?;
+    Ok(first_titled(rows))
+}
+
+/// For each role, the first of its states (in the order given) that has a
+/// title.
+///
+/// ```
+/// let rows = vec![
+///     ("r1".to_owned(), Some(r#"{"grants": []}"#.to_owned())),
+///     ("r1".to_owned(), Some(r#"{"title": "Desk", "kind": "access"}"#.to_owned())),
+///     ("r1".to_owned(), Some(r#"{"title": "Older"}"#.to_owned())),
+///     ("r2".to_owned(), None),
+///     ("r3".to_owned(), Some(r#"{"title": null}"#.to_owned())),
+/// ];
+/// let known = roles::access::audit::first_titled(rows);
+/// assert_eq!(known["r1"]["title"], "Desk");
+/// assert!(!known.contains_key("r2"));
+/// assert!(!known.contains_key("r3"), "a title that is not text does not count");
+/// ```
+pub fn first_titled(rows: Vec<(String, Option<String>)>) -> BTreeMap<String, Value> {
+    let mut known = BTreeMap::new();
+    for (id, state) in rows {
+        let state = parse(state.as_deref());
+        if state.get("title").is_some_and(Value::is_string) {
+            known.entry(id).or_insert(state);
+        }
+    }
+    known
 }
 
 /// `GET audit/`.
@@ -179,4 +248,52 @@ pub async fn lock_entry(conn: &mut MySqlConnection, id: &str) -> sqlx::Result<Op
         .await?;
     let Some(id) = found else { return Ok(None) };
     sqlx::query_as(sqlx::AssertSqlSafe(format!("{ENTRY_SELECT} WHERE a.id = ?"))).bind(id).fetch_optional(conn).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(before: Option<&str>, after: Option<&str>) -> Entry {
+        Entry {
+            id: "e1".to_owned(),
+            created_at: NaiveDateTime::default(),
+            actor_id: None,
+            action: "link.create".to_owned(),
+            role_id: Some("r1".to_owned()),
+            user_id: None,
+            before_state: before.map(str::to_owned),
+            after_state: after.map(str::to_owned),
+            reason: None,
+            undoes: None,
+            undone_by: None,
+        }
+    }
+
+    #[test]
+    fn a_removed_role_is_named_by_the_trail_then_its_own_state_then_deleted() {
+        let own = entry(Some(r#"{"title": "Own", "key": "own", "kind": "access"}"#), None);
+        let known = json!({"title": "Trail", "key": "trail", "kind": "system"});
+        let trail = json!({"id": "r1", "title": "Trail", "key": "trail", "kind": "system"});
+        assert_eq!(removed_role("r1", &own, Some(&known)), trail, "the last state wins over an older one");
+        assert_eq!(removed_role("r1", &own, None), json!({"id": "r1", "title": "Own", "key": "own", "kind": "access"}));
+        let link = entry(None, Some(r#"{"user_id": "u1"}"#));
+        assert_eq!(removed_role("r1", &link, Some(&known)), trail);
+        assert_eq!(
+            removed_role("r1", &link, None),
+            json!({"id": "r1", "title": DELETED_TITLE, "key": null, "kind": DELETED_KIND})
+        );
+        let odd = entry(Some(r#"{"title": null, "key": 3}"#), None);
+        assert_eq!(
+            removed_role("r1", &odd, None),
+            json!({"id": "r1", "title": "Deleted role", "key": null, "kind": "deleted"}),
+            "a state whose title is not text does not count"
+        );
+    }
+
+    #[test]
+    fn last_states_prefer_the_delete_then_the_newest() {
+        assert!(LAST_KNOWN.contains("IF(action = 'role.delete', before_state, after_state)"));
+        assert!(LAST_KNOWN.contains("ORDER BY action = 'role.delete' DESC, created_at DESC, id DESC"));
+    }
 }

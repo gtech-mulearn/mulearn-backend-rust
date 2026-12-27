@@ -1,11 +1,12 @@
 //! The access editor's reads and `me/access`: who may call them, and the
 //! exact answers.
 
+use axum::body::Body;
 use platform::permission::{Permission, ROLE_REQUIRED_MESSAGE};
 use serde_json::{Value, json};
 
 use super::{Access, E};
-use crate::common::token;
+use crate::common::{request, token};
 
 #[tokio::test]
 async fn reads_need_access_view_and_writes_access_edit() {
@@ -193,5 +194,64 @@ async fn person_check_and_permission_views_say_why() {
     assert!(perm["direct"].as_array().unwrap().iter().any(|d| d["user"]["id"] == user.id.as_str()));
     assert_eq!(s.app.get(&format!("{E}/permissions/voucher.manage/"), Some(&admin)).await.status, 404);
     assert_eq!(s.app.get(&format!("{E}/people/nope/"), Some(&admin)).await.status, 404);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn the_audit_names_a_deleted_role_by_its_last_known_state() {
+    let Some(s) = Access::start(&[]).await else { return };
+    let admin = s.admin().await;
+    let title = format!("Access test gone {}", &s.actor.id[..8]);
+    let made =
+        s.app.json("POST", &format!("{E}/roles/"), Some(&admin), &json!({"title": title, "scope_kind": "none"})).await;
+    let role = made.json["response"]["role"].clone();
+    let id = role["id"].as_str().unwrap().to_owned();
+    let grants = json!({"grants": [{"permission": "voucher.view", "scope_rule": "everywhere"}], "reason": "r"});
+    let saved = s.app.json("PUT", &format!("{E}/roles/{id}/grants/"), Some(&admin), &grants).await;
+    assert_eq!(saved.general(), Some("Grants saved."), "{}", saved.json);
+    let renamed = format!("{title} renamed");
+    let res = s.app.json("PATCH", &format!("{E}/roles/{id}/"), Some(&admin), &json!({"title": renamed})).await;
+    assert_eq!(res.general(), Some("Role updated."), "{}", res.json);
+    let gone =
+        s.app.call(request("DELETE", &format!("{E}/roles/{id}/"), Some(&admin)).body(Body::empty()).unwrap()).await;
+    assert_eq!(gone.general(), Some("Role deleted."), "{}", gone.json);
+
+    let list = s.app.get(&format!("{E}/audit/?role={id}"), Some(&admin)).await;
+    let data = list.json["response"]["data"].as_array().unwrap().clone();
+    let actions: Vec<&str> = data.iter().filter_map(|e| e["action"].as_str()).collect();
+    assert_eq!(actions, ["role.delete", "role.update", "role.grants", "role.create"]);
+    let named = json!({"id": id, "title": renamed, "key": role["key"], "kind": "access"});
+    assert!(data.iter().all(|e| e["role"] == named), "every entry names it by its last title: {data:?}");
+
+    // Deleted outside the editor (the roles page, a group's delete): no delete entry, the newest change names it.
+    let other = format!("{title} other");
+    let made =
+        s.app.json("POST", &format!("{E}/roles/"), Some(&admin), &json!({"title": other, "scope_kind": "none"})).await;
+    let other_id = made.json["response"]["role"]["id"].as_str().unwrap().to_owned();
+    let last = format!("{other} last");
+    s.app.json("PATCH", &format!("{E}/roles/{other_id}/"), Some(&admin), &json!({"title": last})).await;
+    sqlx::query("DELETE FROM role WHERE id = ?").bind(&other_id).execute(&s.pool).await.unwrap();
+    let list = s.app.get(&format!("{E}/audit/?role={other_id}"), Some(&admin)).await;
+    let titles: Vec<&Value> =
+        list.json["response"]["data"].as_array().unwrap().iter().map(|e| &e["role"]["title"]).collect();
+    assert_eq!(titles, [&json!(last), &json!(last)], "role.update and role.create");
+
+    let unknown = uuid::Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO access_audit (id, created_at, actor_id, action, role_id, user_id, after_state)
+         VALUES (UUID(), UTC_TIMESTAMP(), ?, 'link.create', ?, ?, '{}')",
+    )
+    .bind(&s.actor.id)
+    .bind(&unknown)
+    .bind(&s.actor.id)
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    let list = s.app.get(&format!("{E}/audit/?role={unknown}"), Some(&admin)).await;
+    assert_eq!(
+        list.json["response"]["data"][0]["role"],
+        json!({"id": unknown, "title": "Deleted role", "key": null, "kind": "deleted"})
+    );
+    sqlx::query("DELETE FROM access_audit WHERE role_id = ?").bind(&unknown).execute(&s.pool).await.unwrap();
     s.finish().await;
 }

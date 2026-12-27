@@ -8,6 +8,9 @@ import { Flow, lit, settle, sql, sqlOne, toast } from "../../lib/flows";
 import { A, account, admin, api, choose, general, lastAudit, lookAlike, open, pickPerson, until, visit } from "../../lib/access";
 
 const LINKS = "/api/v1/url-shortener/list/";
+// The list answers Django's 400 "No URL related data available" on an empty table: allowed, nothing to show.
+// Refused is 401 or 403.
+const reads = (status: number) => status !== 401 && status !== 403;
 
 test("direct grants, the access check and the permissions page", async ({ browser }) => {
   const flow = new Flow("access-direct", ["admin", "learner"]);
@@ -22,7 +25,7 @@ test("direct grants, the access check and the permissions page", async ({ browse
 
     await flow.step("the give-permission dialog refuses an empty form", ad, async () => {
       await visit(ad, `/people?user=${learner.id}`, "People");
-      await ad.getByRole("heading", { level: 2, name: learner.name }).waitFor({ timeout: 20_000 });
+      await ad.getByRole("heading", { level: 2, name: learner.name }).first().waitFor({ timeout: 20_000 });
       await flow.shot(ad, "person");
       await ad.getByRole("button", { name: "Give permission" }).click();
       const dialog = ad.getByRole("dialog");
@@ -52,14 +55,14 @@ test("direct grants, the access check and the permissions page", async ({ browse
 
     await flow.step("the learner reads short links at once; the same grant twice is refused", le, async () => {
       const after = await api(le, "GET", LINKS);
-      if (after.status !== 200) throw new Error(`the learner's short-link read: ${after.status}`);
+      if (!reads(after.status)) throw new Error(`the learner's short-link read: ${after.status}`);
       const again = await api(ad, "POST", `${A}/people/${learner.id}/grants/`, {
         permission: "short_link.view",
         scope_rule: "everywhere",
         reason: "twice",
       });
       if (again.status !== 400) throw new Error(`a second grant: ${again.status}`);
-      return general(again.body);
+      return `read ${after.status} (was ${before.status}); a second grant: 400 "${general(again.body)}"`;
     });
 
     await flow.step("the access check says allowed, and why", ad, async () => {
@@ -81,9 +84,10 @@ test("direct grants, the access check and the permissions page", async ({ browse
       await ad.getByRole("button", { name: /^short_link\.view/ }).click();
       const sheet = ad.getByRole("dialog");
       await sheet.getByRole("heading", { name: "Roles that grant it" }).waitFor({ timeout: 20_000 });
-      await sheet.getByRole("link", { name: learner.name }).waitFor();
+      await sheet.getByRole("link", { name: learner.name }).first().waitFor();
       await flow.shot(ad, "permission-sheet");
       await ad.keyboard.press("Escape");
+      await ad.getByRole("textbox", { name: "Search permissions" }).fill("");
       await choose(ad, ad.locator("main"), "Area", /Access/);
       await ad.getByRole("button", { name: /^access\.edit/ }).waitFor();
       await flow.shot(ad, "permissions-area");
@@ -170,6 +174,8 @@ test("direct grants, the access check and the permissions page", async ({ browse
 
     await flow.step("take every direct grant back from the person page", ad, async () => {
       await visit(ad, `/people?user=${learner.id}`, "People");
+      // The person's grants load after the page: wait for them before counting buttons.
+      await ad.getByRole("button", { name: /^Take (access\.edit|access\.view|ig\.edit|short_link\.view) back$/ }).first().waitFor({ timeout: 20_000 });
       for (const permission of ["access.edit", "access.view", "ig.edit", "short_link.view"]) {
         const button = ad.getByRole("button", { name: `Take ${permission} back` });
         if (!(await button.count())) continue;
@@ -193,9 +199,9 @@ test("direct grants, the access check and the permissions page", async ({ browse
         expires_at: new Date(Date.now() + 3_600_000).toISOString(),
       });
       if (given.status !== 200) throw new Error(`give: ${given.status}`);
-      if ((await api(le, "GET", LINKS)).status !== 200) throw new Error("not granted before the end");
+      if (!reads((await api(le, "GET", LINKS)).status)) throw new Error("not granted before the end");
       sql(`UPDATE user_grant SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 SECOND WHERE user_id = ${lit(learner.id)}`);
-      const took = await until(async () => (await api(le, "GET", LINKS)).status !== 200, 90_000, 5_000);
+      const took = await until(async () => !reads((await api(le, "GET", LINKS)).status), 90_000, 5_000);
       if (took === undefined) throw new Error("the expired grant still grants after 90 s");
       await visit(ad, `/people?user=${learner.id}`, "People");
       await ad.getByRole("row").filter({ hasText: "short_link.view" }).filter({ hasText: "Expired" }).first().waitFor({ timeout: 20_000 });

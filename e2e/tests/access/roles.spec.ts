@@ -172,8 +172,8 @@ test("roles: list, views, create, grants, scope fit, rename, delete", async ({ b
       await ad.waitForURL(/\/access\/roles\/[0-9a-f-]{36}$/);
       igRoleId = ad.url().split("/").pop() ?? "";
       const search = ad.getByRole("textbox", { name: "Search permissions" });
-      await search.fill("location.view");
-      await expect(ad.getByRole("checkbox", { name: "Grant location.view" })).toBeDisabled();
+      await search.fill("campus.read");
+      await expect(ad.getByRole("checkbox", { name: "Grant campus.read" })).toBeDisabled();
       await ad.getByText(/can't be given on a role of this kind/).first().waitFor();
       await flow.shot(ad, "ig-role-unfit");
       await search.fill("access.view");
@@ -184,7 +184,7 @@ test("roles: list, views, create, grants, scope fit, rename, delete", async ({ b
       await flow.shot(ad, "ig-role-scoped-grant");
       await ad.getByRole("button", { name: "Discard" }).click();
       const bad = await api(ad, "PUT", `${A}/roles/${igRoleId}/grants/`, {
-        grants: [{ permission: "location.view", scope_rule: "everywhere" }],
+        grants: [{ permission: "campus.read", scope_rule: "everywhere" }],
       });
       if (bad.status !== 400) throw new Error(`an unfit grant through the API: ${bad.status}`);
       const sensitive = await api(ad, "PUT", `${A}/roles/${igRoleId}/grants/`, {

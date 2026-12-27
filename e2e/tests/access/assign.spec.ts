@@ -18,7 +18,7 @@ import {
   visit,
 } from "../../lib/access";
 
-const PROBE = "/api/v1/dashboard/location/country/";
+const PROBE = "/api/v1/dashboard/location/countries/";
 
 test("roles: give, refuse, take back, expire, delete", async ({ browser }) => {
   const flow = new Flow("access-assign", ["admin", "learner"]);
