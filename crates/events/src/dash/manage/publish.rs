@@ -11,6 +11,7 @@ use notify::dispatch::Outbox;
 use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
+use platform::permission::Permission;
 use serde_json::json;
 
 use super::managed;
@@ -46,7 +47,7 @@ fn missing_of(e: &EventRow) -> Vec<&'static str> {
 pub async fn publish(State(st): State<EventsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let core = &st.core;
     let mut tx = core.pool.begin().await?;
-    let (ev, roles) = managed(core, &mut tx, &user, &id, true, true).await?;
+    let (ev, roles) = managed(core, &mut tx, &user, (&id, true, true), Permission::EventManageAny).await?;
     if ev.status != DRAFT && ev.status != REJECTED {
         return Err(ApiError::bad(format!("Only draft or rejected events can be published (current: {}).", ev.status)));
     }
@@ -67,8 +68,8 @@ pub async fn publish(State(st): State<EventsState>, user: AuthUser, Path(id): Pa
         org: ev.organiser_org_id.as_deref(),
         scope_org: ev.scope_org_id.as_deref(),
     };
-    let admin = roles.contains(platform::permission::role::ADMINS);
-    let standing = crate::dash::access::standing(&mut tx, user.id(), admin, campus_title, o).await?;
+    let reviewer = core.permissions.everywhere(&user, Permission::EventReview).await?;
+    let standing = crate::dash::access::standing(&mut tx, user.id(), reviewer, campus_title, o).await?;
     let now = chrono::Utc::now().naive_utc();
     let to = status::terminal(status::decide(&ev.organiser_type, standing), ev.start_datetime, ev.end_datetime, now);
     let at = platform::time::now_micros();

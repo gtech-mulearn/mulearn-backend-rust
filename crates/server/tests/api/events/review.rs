@@ -150,7 +150,7 @@ async fn admins_review_pending_events_but_never_approve_their_own() {
 }
 
 #[tokio::test]
-async fn admins_decide_company_events_for_their_owners() {
+async fn admins_decide_company_and_campus_events() {
     let Some(s) = Suite::start().await else { return };
     let pool = &s.t.pool;
     let mark = format!("{MARK}company-");
@@ -179,6 +179,19 @@ async fn admins_decide_company_events_for_their_owners() {
         reviewed(pool, &co_no).await,
         [decided("COMPANY_EVENT_REJECT", &admin.id, &creator.id, flow, Some("Full"))]
     );
+
+    // An Admin also decides for any campus (`event.review`), linked or not.
+    let campus = [
+        ("status", "pending_campus_approval"),
+        ("organiser_type", "campus"),
+        ("organiser_org_id", school.as_str()),
+        ("scope", "campus"),
+        ("scope_org_id", school.as_str()),
+    ];
+    let fest = event(pool, &mark, "Fest", &creator, &campus).await;
+    let res = s.t.json("POST", &format!("{E}/campus/{fest}/approve/"), Some(&atok), &json!({})).await;
+    assert_eq!(res.general(), Some("Event approved successfully."));
+    assert_eq!(status(pool, &fest).await, "published");
 
     cleanup(pool, &mark).await;
     s.take_all(&[&creator, &admin]).await;

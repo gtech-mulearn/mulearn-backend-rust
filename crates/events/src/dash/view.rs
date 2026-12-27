@@ -1,12 +1,12 @@
 //! `GET dashboard/events/{id}/` and `POST`/`DELETE {id}/interest/`
 //! (`EventDetailAPI`, `EventInterestAPI`, `public_views.py`).
 //!
-//! **The detail** shows a live event to its managers and the Admins, and to
+//! **The detail** shows a live event to its managers and `event.view_any`, and to
 //! anyone else only under the visibility rule. A draft, pending or rejected event is
-//! shown to its managers and the Admins, and a pending one also to whoever
+//! shown to its managers and `event.view_any`, and a pending one also to whoever
 //! decides its current review stage (W4-EVT-6). Anyone else is told "Event
 //! not found.". The registration URL and the online link are shown to
-//! managers, the Admins, and a viewer who can register: a published or
+//! managers, `event.view_any`, and a viewer who can register: a published or
 //! ongoing event whose karma gate they meet.
 //!
 //! **Interest** may be marked on a published or ongoing event that has not
@@ -19,7 +19,7 @@ use axum::response::Response;
 use chrono::Utc;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
-use platform::permission::role;
+use platform::permission::Permission;
 use serde_json::json;
 
 use super::review::approves;
@@ -35,11 +35,13 @@ pub async fn detail(State(st): State<EventsState>, user: AuthUser, Path(id): Pat
     let row = load_detail(&mut conn, &id, true).await?.ok_or_else(not_found)?;
     let e = &row.event;
     let roles = st.core.permissions.roles(user.id()).await?;
-    let manager = roles.contains(role::ADMINS) || access::manages(&mut conn, user.id(), &e.id).await?;
+    let manager = st.core.permissions.everywhere(&user, Permission::EventViewAny).await?
+        || access::manages(&mut conn, user.id(), &e.id).await?;
     let seen_by_rule = if manager {
         false
     } else if matches!(e.status.as_str(), "draft" | "rejected") || is_pending(&e.status) {
-        if !(is_pending(&e.status) && approves(&mut conn, user.id(), &roles, e).await?) {
+        let reviewer = st.core.permissions.everywhere(&user, Permission::EventReview).await?;
+        if !(is_pending(&e.status) && approves(&mut conn, user.id(), (&roles, reviewer), e).await?) {
             return Err(not_found());
         }
         false
@@ -74,8 +76,9 @@ pub async fn detail(State(st): State<EventsState>, user: AuthUser, Path(id): Pat
 pub async fn interest(State(st): State<EventsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let mut tx = st.core.pool.begin().await?;
     let ev = load(&mut tx, &id, true, true).await?.ok_or_else(not_found)?;
-    let roles = st.core.permissions.roles(user.id()).await?;
-    if !roles.contains(role::ADMINS) && !access::manages(&mut tx, user.id(), &ev.id).await? {
+    if !st.core.permissions.everywhere(&user, Permission::EventViewAny).await?
+        && !access::manages(&mut tx, user.id(), &ev.id).await?
+    {
         let viewer = Viewer::user(&mut *tx, user.id()).await?;
         if !visible(&mut tx, &viewer, &ev.id).await? {
             return Err(not_found());

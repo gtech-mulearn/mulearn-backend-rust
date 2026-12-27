@@ -5,14 +5,15 @@
 //! **Edits** follow Django's order: the manager check, "Cannot edit a
 //! cancelled event.", the images, the mentor tiers, the company and campus
 //! checks, a campus IG event's campus pinned to its creator's, the form.
-//! A non-Admin who changes the organiser must hold the new one and cannot
-//! set `is_featured`. The change list is logged as
+//! A non-Admin who changes the organiser must hold the new one; only
+//! `event.review` sets `is_featured`. The change list is logged as
 //! `EVENT_UPDATED`, with an `EVENT_UPDATE` audit row.
 //!
 //! The status is then settled against the clock. An event moved back into
 //! a live state, or a live event whose title, description, links, karma
-//! gate, scope or organiser a non-Admin changed, is routed as
-//! a fresh publish would be; a new review stage is told to its approvers.
+//! gate, scope or organiser someone without `event.review` changed, is
+//! routed as a fresh publish would be (an `event.review` publish needs no
+//! review); a new review stage is told to its approvers.
 //!
 //! **Cancel** marks the event cancelled and deleted, logs it (no audit row,
 //! as in Django), tells the interested users and unlinks the notifications
@@ -25,6 +26,7 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Errors, multipart};
+use platform::permission::Permission;
 use platform::permission::{RoleSet, role};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
@@ -45,7 +47,7 @@ use crate::rows::EventRow;
 /// `GET manage/{id}/`.
 pub async fn detail(State(st): State<EventsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let mut conn = st.core.pool.acquire().await?;
-    let (ev, _) = managed(&st.core, &mut conn, &user, &id, false, false).await?;
+    let (ev, _) = managed(&st.core, &mut conn, &user, (&id, false, false), Permission::EventViewAny).await?;
     drop(conn);
     detail_response(&st.core, user.id(), &ev.id, true, "Event detail retrieved.").await
 }
@@ -106,11 +108,12 @@ fn effective(ev: &EventRow, d: &Draft) -> Draft {
     out
 }
 
-/// The route a fresh publish of `e` by the caller would take.
+/// The route a fresh publish of `e` by the caller would take; `reviewer`
+/// (`event.review`) publishes without a review.
 async fn routed(
     conn: &mut MySqlConnection,
     user_id: &str,
-    roles: &RoleSet,
+    (roles, reviewer): (&RoleSet, bool),
     e: &EventRow,
 ) -> sqlx::Result<&'static str> {
     let campus_title =
@@ -121,7 +124,7 @@ async fn routed(
         org: e.organiser_org_id.as_deref(),
         scope_org: e.scope_org_id.as_deref(),
     };
-    let s = access::standing(conn, user_id, roles.contains(role::ADMINS), campus_title, o).await?;
+    let s = access::standing(conn, user_id, reviewer, campus_title, o).await?;
     Ok(status::decide(&e.organiser_type, s))
 }
 
@@ -136,6 +139,7 @@ async fn apply(
 ) -> ApiResult<()> {
     let core = &st.core;
     let admin = roles.contains(role::ADMINS);
+    let reviewer = core.permissions.everywhere(user, Permission::EventReview).await?;
     let mut tx = core.pool.begin().await?;
     let ev = load(&mut tx, id, false, true).await?.ok_or_else(crate::dash::not_found)?;
     if mentor_only(roles) {
@@ -148,7 +152,7 @@ async fn apply(
     {
         p.insert("scope_org".into(), Value::String(campus));
     }
-    if !admin {
+    if !reviewer {
         p.remove("is_featured");
     }
     let draft = form::check(&mut tx, &p, Some(&ev), partial).await?.map_err(Errors::into_general_error)?;
@@ -163,9 +167,13 @@ async fn apply(
         history::write(&mut tx, &ev.id, user.id(), action::UPDATED, Some(Value::Object(diff.clone())), None).await?;
     }
     let after = load(&mut tx, id, false, false).await?.ok_or_else(crate::dash::not_found)?;
-    let route = if order(&ev.status).is_some() { routed(&mut tx, user.id(), roles, &after).await? } else { PUBLISHED };
+    let route = if order(&ev.status).is_some() {
+        routed(&mut tx, user.id(), (roles, reviewer), &after).await?
+    } else {
+        PUBLISHED
+    };
     let now = chrono::Utc::now().naive_utc();
-    let reviewed = !admin && save::reviewed(&fields);
+    let reviewed = !reviewer && save::reviewed(&fields);
     let settled = settle(&ev.status, after.start_datetime, after.end_datetime, now, reviewed, route);
     let mut out = Outbox::new(core);
     if settled != after.status {
@@ -195,7 +203,7 @@ async fn apply(
 async fn update(st: EventsState, user: AuthUser, id: String, req: Request, partial: bool) -> ApiResult<Response> {
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
-    let (ev, roles) = managed(core, &mut conn, &user, &id, false, false).await?;
+    let (ev, roles) = managed(core, &mut conn, &user, (&id, false, false), Permission::EventManageAny).await?;
     drop(conn);
     if ev.status == CANCELLED {
         return Err(ApiError::bad(format!("Cannot edit a {} event.", ev.status)));
@@ -241,7 +249,7 @@ pub async fn patch(
 pub async fn cancel(State(st): State<EventsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let core = &st.core;
     let mut tx = core.pool.begin().await?;
-    let (ev, _) = managed(core, &mut tx, &user, &id, false, true).await?;
+    let (ev, _) = managed(core, &mut tx, &user, (&id, false, true), Permission::EventManageAny).await?;
     if ev.status == CANCELLED {
         return Err(ApiError::bad("Event is already cancelled."));
     }

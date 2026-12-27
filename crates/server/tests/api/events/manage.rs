@@ -269,3 +269,28 @@ async fn covers_are_uploaded_kept_and_cleared() {
     cleanup(pool, mark).await;
     s.take(&owner).await;
 }
+
+/// An Admin reaches events it does not manage: the list holds others' live
+/// events but not their drafts (`event.view_any`, W4-EVT-5), their analytics
+/// open (`event.view_any`), and an Admin's edit keeps its featuring
+/// (`event.review`).
+#[tokio::test]
+async fn admins_reach_events_they_do_not_manage() {
+    let Some(s) = Suite::start().await else { return };
+    let pool = &s.t.pool;
+    let mark = "rs-w4-reach-";
+    cleanup(pool, mark).await;
+    let (owner, _) = s.user(25).await;
+    let (admin, atok) = s.user(26).await;
+    s.give(&admin, "Admins").await;
+    let draft = event(pool, mark, "Draft", &owner, &[]).await;
+    let live = event(pool, mark, "Live", &owner, &[("status", "published")]).await;
+    let list = s.t.get(&format!("{E}/manage/?search={mark}&perPage=100"), Some(&atok)).await;
+    assert_eq!(listed(list.ok()), std::slice::from_ref(&live), "others' live events, not their drafts");
+    let stats = s.t.get(&format!("{E}/manage/{live}/analytics/"), Some(&atok)).await;
+    assert_eq!(stats.general(), Some("Event analytics retrieved."));
+    let res = s.t.json("PATCH", &format!("{E}/manage/{draft}/"), Some(&atok), &json!({"is_featured": true})).await;
+    assert_eq!(res.ok()["is_featured"], true, "an Admin's featuring is kept");
+    cleanup(pool, mark).await;
+    s.take_all(&[&owner, &admin]).await;
+}

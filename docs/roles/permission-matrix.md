@@ -456,6 +456,8 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `organisation.transfer` | Admins (everywhere), holders of the `Manage Organization` capability (everywhere) | api/dashboard/organisation/organisation_views.py `TransferAPI` `@capability_required(MANAGE_ORGANIZATION)` |
 | `event.create` | Admins (everywhere), Campus Lead (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere), Company (everywhere), Enabler (everywhere), Lead Enabler (everywhere), `{code} IGLead` (that IG only) | api/dashboard/events/manage_views.py `MANAGEABLE_ROLES` and titles ending `IGLead`; Mentor by its approved scopes (checked in the handler, not by this rule) and `CampusIGLead` titles in the handler |
 | `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
+| `event.view_any` | Admins (everywhere) | api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check |
+| `event.manage_any` | Admins (everywhere) | api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check |
 | `catalog.create` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
 | `catalog.edit` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
 | `catalog.delete` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
@@ -662,7 +664,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | dashboard/company | Admin endpoints: Admins. The rest: company owner, co-admins or company mentors, in three tiers. |
 | dashboard/problem_statement | Company side: the Company role and company ownership. Admin side: Admins. Lists are public. |
 | dashboard/career_lab | Admins or Associate. The two public lists are public. |
-| dashboard/events | Manage rights: creator, co-owners, the company's owner, co-admins or mentors, and Admins. Approval stages each have their own rule. Public lists are public. |
+| dashboard/events | Manage rights: creator, co-owners, the company's owner, co-admins or mentors; `event.view_any` and `event.manage_any` (Admins) on every event. Approval stages each have their own rule. Public lists are public. |
 | dashboard/achievement | Own data needs a login. Admin operations need the Achievement Management capability. Bulk claim needs the service key. |
 | dashboard/media_content, dashboard/community_partner | Reads are public. Writes: Admins, Associate or IG Lead (media also Zonal and District Campus Lead). Media content is ported to Rust ([media_content](../modules/media_content/README.md)). |
 | dashboard/projects | Login, with member and ownership checks. |

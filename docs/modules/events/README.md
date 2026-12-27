@@ -25,27 +25,27 @@ A bad or expired token is treated as no login.
 | POST, DELETE | `{id}/interest/` | login | `dash/view.rs` |
 | GET | `ig/{id}/`, `ig/cluster/{cluster}/`, `campus/{id}/`, `campus-ig/{id}/`, `company/{id}/` | login | `dash/scoped.rs` |
 | GET, POST | `manage/` | login; create needs `event.create`, a `CampusIGLead` title or the Mentor role | `dash/manage/list.rs`, `create.rs` |
-| GET, PUT, PATCH, DELETE | `manage/{id}/` | the event's managers (DELETE cancels) | `dash/manage/edit.rs` |
-| POST | `manage/{id}/publish/` | managers | `dash/manage/publish.rs` |
-| GET | `manage/{id}/analytics/` | managers | `dash/analytics.rs` |
-| GET, POST | `manage/{id}/co-owners/` | managers | `dash/owners.rs` |
-| DELETE | `manage/{id}/co-owners/{co_owner_id}/` | managers | `dash/owners.rs` |
-| GET, POST | `manage/{id}/collaborators/` | managers | `dash/collab/mod.rs` |
-| DELETE | `manage/{id}/collaborators/{cid}/` | managers | `dash/collab/mod.rs` |
+| GET, PUT, PATCH, DELETE | `manage/{id}/` | the event's managers; `event.view_any` reads, `event.manage_any` writes (DELETE cancels) | `dash/manage/edit.rs` |
+| POST | `manage/{id}/publish/` | managers, `event.manage_any` | `dash/manage/publish.rs` |
+| GET | `manage/{id}/analytics/` | managers, `event.view_any` | `dash/analytics.rs` |
+| GET, POST | `manage/{id}/co-owners/` | managers; `event.view_any` lists, `event.manage_any` adds | `dash/owners.rs` |
+| DELETE | `manage/{id}/co-owners/{co_owner_id}/` | managers, `event.manage_any` | `dash/owners.rs` |
+| GET, POST | `manage/{id}/collaborators/` | managers; `event.view_any` lists, `event.manage_any` invites | `dash/collab/mod.rs` |
+| DELETE | `manage/{id}/collaborators/{cid}/` | managers, `event.manage_any` | `dash/collab/mod.rs` |
 | POST | `manage/{id}/collaborators/{cid}/accept/`, `…/reject/` | the invite's responders | `dash/collab/answer.rs` |
 | GET | `my-invites/` | login | `dash/invites.rs` |
 | GET | `admin/` | `event.review` | `dash/review/admin.rs` |
 | POST | `admin/{id}/approve/`, `admin/{id}/reject/` | `event.review` | `dash/review/admin.rs` |
 | PATCH | `admin/{id}/feature/` | `event.review` | `dash/review/admin.rs` |
 | POST | `mentor/{id}/approve/`, `…/reject/` | Mentor in scope | `dash/review/tiers.rs` |
-| POST | `campus/{id}/approve/`, `…/reject/` | campus titles linked to the event's campus, or Admins | `dash/review/tiers.rs` |
-| POST | `company/{id}/approve/`, `…/reject/` | the company's owners, or Admins | `dash/review/tiers.rs` |
-| GET, POST | `manage/{id}/tasks/` | managers | `tasks::event` |
-| GET | `manage/{id}/tasks/meta/` | managers | `tasks::event` |
-| GET, PATCH, DELETE | `manage/{id}/tasks/{task_id}/` | managers | `tasks::event` |
+| POST | `campus/{id}/approve/`, `…/reject/` | campus titles linked to the event's campus, or `event.review` | `dash/review/tiers.rs` |
+| POST | `company/{id}/approve/`, `…/reject/` | the company's owners, or `event.review` | `dash/review/tiers.rs` |
+| GET, POST | `manage/{id}/tasks/` | managers; `event.view_any` lists, `event.manage_any` creates | `tasks::event` |
+| GET | `manage/{id}/tasks/meta/` | managers, `event.view_any` | `tasks::event` |
+| GET, PATCH, DELETE | `manage/{id}/tasks/{task_id}/` | managers; `event.view_any` reads, `event.manage_any` writes | `tasks::event` |
 | GET | `tasks/` | login | `tasks::event::feed` |
 
-Every route of the area is ported; none is left 405. A manager is an Admin, the creator, a co-owner, or the owner, co-admin or company mentor of the organising company. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold; approving one's own event (every tier, Admins included) answers as Django's company tier does, HTTP 400 with `statusCode` 403.
+Every route of the area is ported; none is left 405. A manager is the creator, a co-owner, or the owner, co-admin or company mentor of the organising company (the `event.managers` resource rule); `event.view_any` and `event.manage_any` (Admins) reach every event, reads and writes. `event.review` (Admins) decides any review stage, features events, and publishes or edits without a review. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold; approving one's own event (every tier, Admins included) answers as Django's company tier does, HTTP 400 with `statusCode` 403.
 
 ### Writes, logs and notices
 

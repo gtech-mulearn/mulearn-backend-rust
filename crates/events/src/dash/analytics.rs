@@ -10,7 +10,7 @@ use axum::response::Response;
 use chrono::NaiveDate;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
-use platform::permission::role;
+use platform::permission::Permission;
 use serde_json::{Value, json};
 
 use super::{access, load, not_found};
@@ -54,7 +54,7 @@ pub async fn analytics(State(st): State<EventsState>, user: AuthUser, Path(id): 
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
     let ev = load(&mut conn, &id, true, false).await?.ok_or_else(not_found)?;
-    let admin = core.permissions.roles(user.id()).await?.contains(role::ADMINS);
+    let admin = core.permissions.everywhere(&user, Permission::EventViewAny).await?;
     if !admin && !access::manages(&mut conn, user.id(), &ev.id).await? {
         return Err(ApiError::bad("You do not have permission to view analytics for this event."));
     }

@@ -18,6 +18,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::{Body, Errors};
 use platform::in_use::{self, Use};
+use platform::permission::Permission;
 use platform::time::now_micros;
 use sqlx::MySqlConnection;
 
@@ -67,7 +68,7 @@ pub async fn create(
     let core = &st.core;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = core.pool.begin().await?;
-    let ev = managed(core, &mut tx, &user, &id, true).await?;
+    let ev = managed(core, &mut tx, &user, (&id, true), Permission::EventManageAny).await?;
     let checked = form::validate(&mut tx, &body, None).await?.map_err(Errors::into_message_error)?;
     let mut columns = Changes::defaults();
     columns.apply(checked);
@@ -106,7 +107,7 @@ pub async fn patch(
     let core = &st.core;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = core.pool.begin().await?;
-    let ev = managed(core, &mut tx, &user, &id, false).await?;
+    let ev = managed(core, &mut tx, &user, (&id, false), Permission::EventManageAny).await?;
     let task = locked(&mut tx, &ev.id, &task_id).await?;
     let editing = Editing { id: &task.id, hashtag: &task.hashtag };
     let mut columns = form::validate(&mut tx, &body, Some(editing)).await?.map_err(Errors::into_message_error)?;
@@ -143,7 +144,7 @@ pub async fn remove(
 ) -> ApiResult<Response> {
     let core = &st.core;
     let mut tx = core.pool.begin().await?;
-    let ev = managed(core, &mut tx, &user, &id, false).await?;
+    let ev = managed(core, &mut tx, &user, (&id, false), Permission::EventManageAny).await?;
     let task = locked(&mut tx, &ev.id, &task_id).await?;
     if rules::is_protected(&task.hashtag) {
         return Err(ApiError::bad(rules::SYSTEM_DELETE));

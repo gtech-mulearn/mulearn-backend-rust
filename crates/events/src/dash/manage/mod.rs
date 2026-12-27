@@ -3,7 +3,8 @@
 //! the caller's events ([`list`]), create ([`create`]), the manager's
 //! detail, edits and cancel ([`edit`]) and publish ([`publish`]).
 //!
-//! A manager (M) is an Admin or [`access::manages`]; the others are told
+//! A manager (M) is [`access::manages`], or holds `event.view_any` (reads)
+//! or `event.manage_any` (writes); the others are told
 //! "You do not have permission to manage this event.". Managers also see
 //! cancelled events.
 
@@ -19,6 +20,7 @@ use platform::Core;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
+use platform::permission::Permission;
 use platform::permission::{RoleSet, role};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
@@ -32,8 +34,9 @@ use crate::rows::EventRow;
 /// The refusal of a caller who does not manage the event.
 pub const NOT_MANAGER: &str = "You do not have permission to manage this event.";
 
-/// The event `id` (cancelled ones too) when the caller manages it, with
-/// their roles; locked when `lock`.
+/// The event `id` (cancelled ones too) when the caller manages it or holds
+/// `action` (`event.view_any`, `event.manage_any`), with their roles; locked
+/// when `lock`.
 ///
 /// # Errors
 /// 400 "Event not found." or [`NOT_MANAGER`].
@@ -41,11 +44,10 @@ pub async fn managed(
     core: &Core,
     conn: &mut MySqlConnection,
     user: &AuthUser,
-    id: &str,
-    live: bool,
-    lock: bool,
+    (id, live, lock): (&str, bool, bool),
+    action: Permission,
 ) -> ApiResult<(EventRow, Arc<RoleSet>)> {
-    managed_as(core, conn, user, (id, live, lock), NOT_MANAGER).await
+    managed_as(core, conn, user, (id, live, lock), action, NOT_MANAGER).await
 }
 
 /// [`managed`] with another refusal: the co-owner and collaborator routes
@@ -58,11 +60,12 @@ pub async fn managed_as(
     conn: &mut MySqlConnection,
     user: &AuthUser,
     (id, live, lock): (&str, bool, bool),
+    action: Permission,
     refusal: &str,
 ) -> ApiResult<(EventRow, Arc<RoleSet>)> {
     let ev = load(conn, id, live, lock).await?.ok_or_else(not_found)?;
     let roles = core.permissions.roles(user.id()).await?;
-    if !roles.contains(role::ADMINS) && !access::manages(conn, user.id(), &ev.id).await? {
+    if !core.permissions.everywhere(user, action).await? && !access::manages(conn, user.id(), &ev.id).await? {
         return Err(ApiError::bad(refusal));
     }
     Ok((ev, roles))

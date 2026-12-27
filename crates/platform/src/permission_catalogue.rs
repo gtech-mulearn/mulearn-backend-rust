@@ -115,6 +115,11 @@ pub const BUNDLES: &[Bundle] = &[
         ],
     },
     Bundle {
+        name: "event.admin",
+        label: "Event admin",
+        actions: &[Permission::EventViewAny, Permission::EventManageAny],
+    },
+    Bundle {
         name: "catalog.manage",
         label: "Catalog admin",
         actions: &[Permission::CatalogCreate, Permission::CatalogEdit, Permission::CatalogDelete],

@@ -214,12 +214,17 @@ pub async fn reject(
 
 /// Whether the user may decide the event's current review stage: the
 /// check of the matching approve route, without the self-approval rule.
-/// The detail shows a pending event to them (W4-EVT-6).
+/// The detail shows a pending event to them (W4-EVT-6). `admin` holds
+/// `event.review`.
 ///
 /// # Errors
 /// A failed query.
-pub async fn approves(conn: &mut MySqlConnection, user_id: &str, roles: &RoleSet, ev: &EventRow) -> sqlx::Result<bool> {
-    let admin = roles.contains(role::ADMINS);
+pub async fn approves(
+    conn: &mut MySqlConnection,
+    user_id: &str,
+    (roles, admin): (&RoleSet, bool),
+    ev: &EventRow,
+) -> sqlx::Result<bool> {
     Ok(match ev.status.as_str() {
         PENDING_ADMIN => admin,
         PENDING_CAMPUS => {

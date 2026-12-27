@@ -115,6 +115,12 @@ pub enum Permission {
     EventCreate,
     /// The admin tier of the event review queue, and featuring events.
     EventReview,
+    /// See any event as its managers do: the manage detail and list, analytics,
+    /// the co-owner and collaborator lists.
+    EventViewAny,
+    /// Manage any event as its managers do: edit, cancel, publish, co-owners and
+    /// collaborators.
+    EventManageAny,
     /// Create a skill, category or task channel.
     CatalogCreate,
     /// Edit a skill, category or task channel.
@@ -285,6 +291,8 @@ impl Permission {
         Self::OrgTransfer,
         Self::EventCreate,
         Self::EventReview,
+        Self::EventViewAny,
+        Self::EventManageAny,
         Self::CatalogCreate,
         Self::CatalogEdit,
         Self::CatalogDelete,

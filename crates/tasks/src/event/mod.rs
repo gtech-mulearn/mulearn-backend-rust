@@ -3,8 +3,8 @@
 //! and `dashboard/events/tasks/` lists the live tasks of the events the
 //! caller may see ([`feed`]).
 //!
-//! A manager is an Admin or someone who manages the event
-//! (`events::dash::access::manages`); others are told "You do not have
+//! A manager manages the event (`events::dash::access::manages`) or holds
+//! `event.view_any` (reads) or `event.manage_any` (writes); others are told "You do not have
 //! permission to manage tasks for this event.". The event must not be
 //! cancelled or deleted.
 //!
@@ -34,6 +34,7 @@ use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::ig_media::{self, MinimalIg};
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
+use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
@@ -47,7 +48,9 @@ pub const NOT_MANAGER: &str = "You do not have permission to manage tasks for th
 /// The refusal of a task that is missing, deleted or another event's.
 pub const NOT_FOUND: &str = "Task not found or does not belong to this event.";
 
-/// The live event `id` when the caller manages it; locked when `lock`.
+/// The live event `id` when the caller manages it or holds `action`
+/// (`event.view_any` for reads, `event.manage_any` for writes); locked when
+/// `lock`.
 ///
 /// # Errors
 /// 400 "Event not found." or [`NOT_MANAGER`].
@@ -55,10 +58,10 @@ pub async fn managed(
     core: &Core,
     conn: &mut MySqlConnection,
     user: &AuthUser,
-    id: &str,
-    lock: bool,
+    (id, lock): (&str, bool),
+    action: Permission,
 ) -> ApiResult<EventRow> {
-    let (ev, _) = events::dash::manage::managed_as(core, conn, user, (id, true, lock), NOT_MANAGER).await?;
+    let (ev, _) = events::dash::manage::managed_as(core, conn, user, (id, true, lock), action, NOT_MANAGER).await?;
     Ok(ev)
 }
 
@@ -159,7 +162,7 @@ pub async fn list(
 ) -> ApiResult<Response> {
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
-    let ev = managed(core, &mut conn, &user, &id, false).await?;
+    let ev = managed(core, &mut conn, &user, (&id, false), Permission::EventViewAny).await?;
     drop(conn);
     let raw = raw.as_deref();
     let mut w = Where::default();
@@ -179,7 +182,7 @@ pub async fn detail(
 ) -> ApiResult<Response> {
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
-    let ev = managed(core, &mut conn, &user, &id, false).await?;
+    let ev = managed(core, &mut conn, &user, (&id, false), Permission::EventViewAny).await?;
     let row = one(&mut conn, &ev.id, &task_id).await?.ok_or_else(|| ApiError::bad(NOT_FOUND))?;
     drop(conn);
     Ok(envelope::ok_with(&Message::general("Task detail retrieved."), &show_one(core, row).await?))
@@ -189,7 +192,7 @@ pub async fn detail(
 pub async fn meta(State(st): State<TasksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
-    managed(core, &mut conn, &user, &id, false).await?;
+    managed(core, &mut conn, &user, (&id, false), Permission::EventViewAny).await?;
     drop(conn);
     let pool = &core.pool;
     let pairs = |sql: &'static str| sqlx::query_as::<_, (String, String)>(sql).fetch_all(pool);

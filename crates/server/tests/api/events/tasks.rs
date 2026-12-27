@@ -50,24 +50,35 @@ async fn karma_log(pool: &MySqlPool, user: &str, task: &str) {
     .unwrap();
 }
 
-/// `meta/`: the pickers' lists, managers only.
+/// The pickers' lists as the tables hold them now.
+async fn pickers(pool: &MySqlPool) -> Value {
+    json!({
+        "task_types": named(pool, "SELECT id, title FROM task_type ORDER BY title, id", "title").await,
+        "interest_groups": named(pool, "SELECT id, name FROM interest_group ORDER BY name, id", "name").await,
+        "levels": named(pool, "SELECT id, name FROM level ORDER BY name, id", "name").await,
+        "channels": named(pool, "SELECT id, name FROM channel ORDER BY name, id", "name").await,
+        "organizations": named(pool, "SELECT id, title FROM organization ORDER BY title, id", "title").await,
+    })
+}
+
+/// `meta/`: the pickers' lists, managers only. Other suites write those
+/// tables meanwhile, so the answer is compared when the tables read the
+/// same before and after it (five tries).
 async fn meta_lists(s: &Suite, base: &str, otok: &str, btok: &str) {
     let pool = &s.t.pool;
     s.t.get(&format!("{base}meta/"), Some(btok))
         .await
         .assert_bad("You do not have permission to manage tasks for this event.");
-    let meta = s.t.get(&format!("{base}meta/"), Some(otok)).await;
-    assert_eq!(meta.general(), Some("Task metadata retrieved."));
-    assert_eq!(
-        meta.ok(),
-        &json!({
-            "task_types": named(pool, "SELECT id, title FROM task_type ORDER BY title, id", "title").await,
-            "interest_groups": named(pool, "SELECT id, name FROM interest_group ORDER BY name, id", "name").await,
-            "levels": named(pool, "SELECT id, name FROM level ORDER BY name, id", "name").await,
-            "channels": named(pool, "SELECT id, name FROM channel ORDER BY name, id", "name").await,
-            "organizations": named(pool, "SELECT id, title FROM organization ORDER BY title, id", "title").await,
-        })
-    );
+    for attempt in 1..=5 {
+        let before = pickers(pool).await;
+        let meta = s.t.get(&format!("{base}meta/"), Some(otok)).await;
+        let after = pickers(pool).await;
+        if before == after || attempt == 5 {
+            assert_eq!(meta.general(), Some("Task metadata retrieved."));
+            assert_eq!(meta.ok(), &after);
+            return;
+        }
+    }
 }
 
 #[tokio::test]

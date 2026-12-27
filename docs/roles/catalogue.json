@@ -646,6 +646,30 @@
       "django": "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"
     },
     {
+      "name": "event.view_any",
+      "area": "event",
+      "label": "See any event as its managers do",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check"
+    },
+    {
+      "name": "event.manage_any",
+      "area": "event",
+      "label": "Manage any event as its managers do",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check"
+    },
+    {
       "name": "catalog.create",
       "area": "catalog",
       "label": "Create skills, categories and task channels",
@@ -1420,6 +1444,14 @@
         "organisation.export",
         "organisation.verify",
         "organisation.merge"
+      ]
+    },
+    {
+      "name": "event.admin",
+      "label": "Event admin",
+      "actions": [
+        "event.view_any",
+        "event.manage_any"
       ]
     },
     {

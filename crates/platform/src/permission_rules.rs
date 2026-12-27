@@ -144,6 +144,12 @@ const ACHIEVEMENTS: Grant =
         .or_capability(capability::kind::ACHIEVEMENT_MANAGEMENT);
 /// Every `catalog.*` action.
 const CATALOG: Grant = Grant::to(ADMINS, "api/dashboard/skill, category and channels `@role_required([ADMIN])`");
+/// The Admins' reach over every event: Django's manager checks pass an Admin.
+const EVENTS_ANY: Grant = Grant::to(
+    ADMINS,
+    "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` \
+     passes every manager check",
+);
 const STAFF_TASKS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 const EVENT_MANAGERS: &[&str] = &[
     role::ADMINS,
@@ -356,6 +362,8 @@ const PART_1: &[Rule] = &[
         "Review and feature events",
         Grant::to(ADMINS, "api/dashboard/events/admin_views.py `@role_required([ADMIN])`"),
     ),
+    Rule::new(P::EventViewAny, "event.view_any", "See any event as its managers do", EVENTS_ANY),
+    Rule::new(P::EventManageAny, "event.manage_any", "Manage any event as its managers do", EVENTS_ANY),
     Rule::new(P::CatalogCreate, "catalog.create", "Create skills, categories and task channels", CATALOG),
     Rule::new(P::CatalogEdit, "catalog.edit", "Edit skills, categories and task channels", CATALOG),
     Rule::new(P::CatalogDelete, "catalog.delete", "Delete skills, categories and task channels", CATALOG),

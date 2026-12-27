@@ -6,10 +6,10 @@
 //!   move on to the campus) or an IG-mentor grant and an active mentor link
 //!   to the organising IG (global IG events, which move on to the Admins).
 //! - **Campus**: a campus title and a verified, non-alumni link to the
-//!   event's campus, or an Admin; a campus event is published,
+//!   event's campus, or `event.review`; a campus event is published,
 //!   a campus IG event moves on to the Admins.
 //! - **Company**: the owner or an accepted co-admin of the organising
-//!   company, or an Admin; the event moves on to the Admins.
+//!   company, or `event.review`; the event moves on to the Admins.
 //!
 //! Every refusal is Django's 400 text, but self-approval (403).
 
@@ -21,7 +21,7 @@ use chrono::Utc;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::Body;
-use platform::permission::role;
+use platform::permission::Permission;
 
 use super::{CAMPUS_TIER, Tier, approve, mentor_reach, own_event, reason, reason_required, reject};
 use crate::EventsState;
@@ -104,7 +104,9 @@ async fn campus_checks<'a>(
     }
     let (mut tx, ev) = locked(st, id).await?;
     pending(&ev, PENDING_CAMPUS, "Event is not pending campus approval.")?;
-    if !roles.contains(role::ADMINS) && !access::campus_member(&mut tx, user.id(), ev.scope_org_id.as_deref()).await? {
+    if !st.core.permissions.everywhere(user, Permission::EventReview).await?
+        && !access::campus_member(&mut tx, user.id(), ev.scope_org_id.as_deref()).await?
+    {
         return Err(ApiError::bad(format!("You are not authorized to {verb} events for this campus.")));
     }
     Ok((tx, ev))
@@ -156,9 +158,9 @@ async fn company_event<'a>(st: &'a EventsState, id: &str) -> ApiResult<(Tx<'a>, 
     Ok((tx, ev))
 }
 
-/// Refuses a caller who neither owns the company nor is an Admin.
+/// Refuses a caller who neither owns the company nor holds `event.review`.
 async fn company_owner(st: &EventsState, tx: &mut Tx<'_>, user: &AuthUser, ev: &EventRow, verb: &str) -> ApiResult<()> {
-    let admin = st.core.permissions.roles(user.id()).await?.contains(role::ADMINS);
+    let admin = st.core.permissions.everywhere(user, Permission::EventReview).await?;
     if admin || access::owns_company(tx, user.id(), ev.organiser_org_id.as_deref()).await? {
         Ok(())
     } else {

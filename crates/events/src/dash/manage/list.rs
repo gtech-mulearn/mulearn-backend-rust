@@ -1,8 +1,8 @@
 //! `GET dashboard/events/manage/`: the events the caller manages, or a
 //! review queue (`ManageEventListCreateAPI.get`).
 //!
-//! - **Admins** see every event that is not a draft, and the drafts they
-//!   manage (W4-EVT-5).
+//! - **`event.view_any`** (Admins) sees every event that is not a draft,
+//!   and the drafts it manages (W4-EVT-5).
 //! - **Others** see the events they manage.
 //! - `status=pending_mentor_approval`, for a mentor: the events of that
 //!   status they may approve (campus IG events of their campus-mentor
@@ -23,6 +23,7 @@ use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
 use platform::paged::List;
 use platform::pagination::{SortMap, query_last};
+use platform::permission::Permission;
 use platform::permission::{RoleSet, role};
 use platform::sql::{Arg, Where};
 use sqlx::MySqlConnection;
@@ -70,15 +71,16 @@ async fn mentor_queue(conn: &mut MySqlConnection, user_id: &str, w: &mut Where) 
 }
 
 /// The scope of the list for this caller and `status`, and whether it is
-/// a review queue (whose rows' links follow the list rule).
+/// a review queue (whose rows' links follow the list rule). `any`
+/// (`event.view_any`) sees every event but others' drafts.
 async fn scope(
     conn: &mut MySqlConnection,
     user_id: &str,
-    roles: &RoleSet,
+    (roles, any): (&RoleSet, bool),
     status: Option<&str>,
 ) -> sqlx::Result<(Where, bool)> {
     let mut w = Where::default();
-    if roles.contains(role::ADMINS) {
+    if any {
         let mut args = vec![Arg::Str("draft".into())];
         args.extend(manage_args(user_id));
         w.and(format!("(e.status <> ? OR {MANAGES})"), args);
@@ -121,7 +123,8 @@ pub async fn list(State(st): State<EventsState>, user: AuthUser, RawQuery(raw): 
     let roles = core.permissions.roles(user.id()).await?;
     let status = query_last(raw, "status").filter(|s| !s.is_empty());
     let mut conn = core.pool.acquire().await?;
-    let (mut w, queue) = scope(&mut conn, user.id(), &roles, status.as_deref()).await?;
+    let any = core.permissions.everywhere(&user, Permission::EventViewAny).await?;
+    let (mut w, queue) = scope(&mut conn, user.id(), (&roles, any), status.as_deref()).await?;
     let karma = people::karma(&mut conn, user.id()).await?;
     drop(conn);
     let search = query_last(raw, "search").filter(|s| !s.is_empty());

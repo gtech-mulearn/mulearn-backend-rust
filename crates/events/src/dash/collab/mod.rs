@@ -25,6 +25,7 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
+use platform::permission::Permission;
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
 
@@ -191,7 +192,7 @@ pub async fn show_one(core: &platform::Core, row: CollabRow) -> sqlx::Result<Val
 pub async fn list(State(st): State<EventsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
-    let (ev, _) = managed_as(core, &mut conn, &user, (&id, true, false), DENIED).await?;
+    let (ev, _) = managed_as(core, &mut conn, &user, (&id, true, false), Permission::EventViewAny, DENIED).await?;
     let sql = format!(
         "SELECT {COLLAB_COLUMNS} FROM events_connection ec WHERE ec.event_id = ? AND ec.entity_type IN {COLLAB_IN}
          ORDER BY ec.created_at, ec.id"
@@ -214,7 +215,7 @@ pub async fn invite(
     let core = &st.core;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = core.pool.begin().await?;
-    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), DENIED).await?;
+    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), Permission::EventManageAny, DENIED).await?;
     let kind = match body.get("entity_type") {
         Some(Value::String(k)) if COLLAB_TYPES.contains(&k.as_str()) => k.clone(),
         _ => return Err(ApiError::bad(format!("Invalid entity_type. Must be one of: {}", COLLAB_TYPES.join(", ")))),
@@ -278,7 +279,7 @@ pub async fn remove(
 ) -> ApiResult<Response> {
     let core = &st.core;
     let mut tx = core.pool.begin().await?;
-    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), DENIED).await?;
+    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), Permission::EventManageAny, DENIED).await?;
     let inv = load_invite(&mut tx, &ev.id, &cid).await?.ok_or_else(|| ApiError::bad("Collaborator not found."))?;
     let kind = inv.row.entity_type.clone().unwrap_or_default();
     let name = entity_name(&mut tx, &kind, &inv.row.entity_id).await?;

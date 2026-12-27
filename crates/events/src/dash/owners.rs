@@ -12,6 +12,7 @@ use notify::dispatch::{Audience, Dispatch, Kind, Outbox};
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
+use platform::permission::Permission;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
@@ -56,7 +57,7 @@ async fn show(core: &platform::Core, rows: &[CoOwnerRow]) -> sqlx::Result<Vec<Va
 pub async fn list(State(st): State<EventsState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
     let core = &st.core;
     let mut conn = core.pool.acquire().await?;
-    let (ev, _) = managed_as(core, &mut conn, &user, (&id, true, false), DENIED).await?;
+    let (ev, _) = managed_as(core, &mut conn, &user, (&id, true, false), Permission::EventViewAny, DENIED).await?;
     let sql = format!(
         "SELECT {CO_OWNER_COLUMNS} FROM events_connection ec WHERE ec.event_id = ? AND ec.entity_type = 'co_owner'
          ORDER BY ec.created_at, ec.id"
@@ -77,7 +78,7 @@ pub async fn add(
     let core = &st.core;
     let body = Body::parse(&headers, &bytes)?;
     let mut tx = core.pool.begin().await?;
-    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), DENIED).await?;
+    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), Permission::EventManageAny, DENIED).await?;
     let Some(wanted) = body.get("user_id").filter(|v| platform::py::truthy(v)).map(platform::py::to_str) else {
         return Err(ApiError::bad("user_id is required."));
     };
@@ -122,7 +123,7 @@ pub async fn remove(
 ) -> ApiResult<Response> {
     let core = &st.core;
     let mut tx = core.pool.begin().await?;
-    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), DENIED).await?;
+    let (ev, _) = managed_as(core, &mut tx, &user, (&id, true, true), Permission::EventManageAny, DENIED).await?;
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT id, entity_id FROM events_connection WHERE id = ? AND event_id = ? AND entity_type = 'co_owner' FOR UPDATE",
     )
