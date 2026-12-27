@@ -69,6 +69,10 @@ It also found five gaps in the harness, where Rust was right and a rule was miss
 
 `scripts/serve_rust.sh` refuses a release or dist binary older than the sources, so a run cannot test stale code by mistake.
 
+### Re-judging a saved run
+
+`tools/parity_replay.py --in RUN.json --waves N` gives the REGRESSIONs of a run saved with `--bodies` to the current rules, without starting a server. Rules that read the copies see them as the last wave left them, so a replay is a quick check while a rule is written and the live run is what counts. `--out NEW.json` writes the run with the replayed verdicts, each changed one marked `"replayed": true`. Publish such a file only when every rule that changed a verdict reads no database: the end-to-end report's wave 2 used it for W2-NTF-42, whose rule compares the two answers alone.
+
 ## Checking the harness itself
 
 ```sh
