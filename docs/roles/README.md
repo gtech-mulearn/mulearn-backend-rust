@@ -3,6 +3,7 @@
 This folder describes the μLearn role model as the backend implements it on `dev` (61d7c949). It covers every role, how a user gets or loses it, how roles relate to each other, and what each role reaches in each module.
 
 - [permission-matrix.md](permission-matrix.md): access per module and per role, and every route Rust serves today.
+- [census-2026-12-27.md](census-2026-12-27.md): every role and its links by state, title-scoped roles, capability grants, and who reads role titles (step 1 of the [roles-as-data plan](../architecture/roles-as-data-plan.md); dev clone, made by `tools/roles_census.py`).
 - One page per role, linked from the catalogue below.
 
 Counts of holders come from the local dev clone (305 users), so they show shape, not production numbers.

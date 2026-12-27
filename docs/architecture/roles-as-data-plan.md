@@ -204,7 +204,7 @@ Each step ships on its own and is verified like a migration sub-wave: tests for 
 
 | Step | What | Done when |
 |---|---|---|
-| 1 | **Census:** role links per role (verified, unverified, revoked, title-scoped), and every reader of role titles in the bot, the app and the authserver. Read-only, on a copy of the data. | The census is in `docs/roles/` and reviewed. |
+| 1 | **Census:** role links per role (verified, unverified, revoked, title-scoped), and every reader of role titles in the bot, the app and the authserver. Read-only, on a copy of the data. | The census is in `docs/roles/` and reviewed. Done on the dev clone ([census-2026-12-27.md](../roles/census-2026-12-27.md)); run again on a production copy before step 3. |
 | 2 | **Catalogue split** in code: per-action permissions for the admin areas (D2), bundles, `sensitive`, scope kinds, and the resource rules listed. Default grants equal today's. No schema change. | Parity of the previous build against the new one: 0 differences on every wave. |
 | 3 | **Schema** (db-scripts alters, branch `rust-migration`): role `key`, `kind`, `scope_kind`, `is_locked`; link scope columns, `expires_at`, `assigned_by`; `role_grant`, `user_grant`, `access_audit`. A `mulearn-api roles seed` command fills the grants from the code table and migrates `dynamic_role` and `dynamic_user`; title-scoped roles become role plus scope, keeping their titles. Needs the role-verification Track 1 rules in place first. | A test reads both and finds the seeded grants equal to the code table. |
 | 4 | **`GET /api/v1/me/access`** ([6](#6-clients)). | API tests for every persona of the e2e test. |
@@ -216,6 +216,19 @@ Each step ships on its own and is verified like a migration sub-wave: tests for 
 | 10 | **Retire title-encoded roles** once nothing reads them: the bot, the app and the authserver read keys and scopes; boards and ranks read keys. | No `"<ig> IGLead"` reader left. |
 
 Steps 1 to 7 change nothing a user sees. Steps 8 and 9 are what users get.
+
+### What the census found (dev clone, 2026-12-27)
+
+`tools/roles_census.py` made [census-2026-12-27.md](../roles/census-2026-12-27.md). The dev clone shows the shape, not production numbers:
+
+- **57 roles.** 24 fixed (every title the code names has a row), 31 title-scoped (23 `IGLead`, 2 `CampusIGLead`, 1 `CampusIGCoLead`, 5 `ClusterIGLead`), and 2 interest-group member labels. None is unclassified.
+- **351 links.** 343 grant; 8 wait for verification, all Mentor. None is revoked or inactive. There are no duplicates and no orphans.
+- **No link carries `ig_id`.** A title-scoped role's scope lives only in its title, so step 3 takes the scope from the prefix. 30 of the 31 prefixes match a group code or a cluster. `others ClusterIGLead` matches no category; it has no links, but step 3 must drop it or map it.
+- **`dynamic_role` and `dynamic_user` are empty here.** This data does not exercise the capability migration in step 3; the production census must.
+- **9 fixed titles grant nothing in the table:** Appraiser, Bot Dev, Campus Activation Team, Discord Moderator, Ex Official, Mulearner, Pre Member, Student and Suspended. They label people, or other code reads them: the bot lists them in `utils/types.py`, and Rust names Student in org links. In step 3 they become kind `label`.
+- **Several roles at once.** 26 people hold an access role. 7 of them hold more than one, and one holds 10.
+- **Rust decides outside the table in 28 files** that call `.roles(` themselves, most of them in the events dashboard (organizer, review, manage). Two capability checks also sit outside the table: LC Reports in `accounts` lookups and Manage Organization in the `orgs` merge. This is the inventory for step 2.
+- **Clients.** The bot reads `user_role_link` itself in 7 files. The authserver reads it in 3 files, for the token's roles claim. The dashboard keeps titles in `src/lib/auth/` (`roles.ts`, `route-access.ts`, `permissions.ts`) and `src/proxy.ts`. The app keeps them in `lib/core/session/` (`role_titles.dart`, `workspace_access.dart`). Most other matches are screen labels, which step 7 checks one by one.
 
 ## 9. Risks and what answers them
 
