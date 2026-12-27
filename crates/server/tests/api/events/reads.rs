@@ -202,6 +202,11 @@ async fn a_campus_event_shows_and_takes_interest_only_at_its_campus() {
     s.take_all(&[&owner, &member, &outsider]).await;
 }
 
+/// The title mark of the IG test's events. Not under [`MARK`]: the campus
+/// test's cleanup removes every title starting with `MARK`, and the two run
+/// at the same time.
+const IG_MARK: &str = "rs-w4-igreads-";
+
 /// The `created_at` that marks the IG links this file adds.
 const IG_LINK_MARK: &str = "2001-01-01 00:00:00";
 
@@ -214,8 +219,7 @@ async fn unlink_igs(pool: &MySqlPool) {
 async fn an_ig_event_shows_only_to_active_members() {
     let Some(s) = Suite::start().await else { return };
     let pool = &s.t.pool;
-    let mark = format!("{MARK}ig-");
-    cleanup(pool, &mark).await;
+    cleanup(pool, IG_MARK).await;
     unlink_igs(pool).await;
     let (owner, _) = s.user(46).await;
     let (member, mtok) = s.user(47).await;
@@ -228,7 +232,7 @@ async fn an_ig_event_shows_only_to_active_members() {
     .await
     .unwrap();
     // A draft: visibility answers first, and no public list shows it.
-    let ev = event(pool, &mark, "Club", &owner, &[("scope", "ig"), ("scope_ig_id", &ig)]).await;
+    let ev = event(pool, IG_MARK, "Club", &owner, &[("scope", "ig"), ("scope_ig_id", &ig)]).await;
     sqlx::query(
         "INSERT INTO user_ig_link (id, user_id, ig_id, created_by, created_at, is_active)
          VALUES (UUID(), ?, ?, ?, ?, 0)",
@@ -252,6 +256,6 @@ async fn an_ig_event_shows_only_to_active_members() {
         .assert_bad("Cannot express interest in an unpublished event.");
 
     unlink_igs(pool).await;
-    cleanup(pool, &mark).await;
+    cleanup(pool, IG_MARK).await;
     s.take_all(&[&owner, &member]).await;
 }
