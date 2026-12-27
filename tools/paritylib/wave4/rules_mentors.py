@@ -12,7 +12,8 @@ held links (W4-MEN-32): the seed's own and the area's `boss`/`lead` must get it,
   scopes and that count are recomputed with Rust's SQL (crates/mentors/src/overview.rs); the other counts matched.
 - `W4-MEN-9` the overview scopes are active grants on approved applications (Rust's answer recomputed); Django
   refused mentors whose approved applications have no organisation, and counted MENTOR IG links of a pending
-  applicant. A persona switch into a scope of a pending application is refused.
+  applicant, or of a mentor whose IG grant names another group (Django's scopes recomputed). A persona switch into
+  a scope of a pending application is refused.
 - `W4-MEN-10` a deactivated profile is not public (404); after the revoke Rust still answers 404 first.
 - `W4-MEN-26` the persona after a revoke of its scope is learner; `W4-MEN-2-26` the fallback persona is the one
   scope Rust holds.
@@ -24,6 +25,8 @@ The write rules are in `rules_mentors_writes` (the 400-line limit):
   plus the notices (and the company tier's MENTOR_APP_SUBMITTED, lost after Django's failed notice).
   `W4-MEN-36-D-Q2` an IG lead's approval, which Django silently rolled back, is made and synced.
 - `W4-MEN-22` the rejected applicant's resubmission (Django: 500) and its cascade: Rust's reject sees PENDING.
+- `W4-MEN-36` `w reject` after a resubmission both made (the applicant had a socials row): Django answered 200 but its
+  over-long notice button rolled the rejection back; Rust rejects (`rejects`, shared with W4-MEN-22).
 - `W4-MEN-12` change-company refuses a College organisation and a non-company tier; Django filed an application.
 - `W4-MEN-9` the persona switch into the pending application's campus is refused.
 - `W4-MEN-26` a persona switch stamps `last_persona_switched_at` and writes PERSONA_SWITCH.
@@ -43,8 +46,8 @@ from .b_common import fixed, mark
 from .mentors_apps import quoted
 from .rules_answers import NOT_ALLOWED, body, django_failed, envelope_only, ok, says, unchanged
 from .rules_mentors_more import RULES as MORE_RULES
-from .rules_mentors_writes import (HELD, NOT_AUTH, NOT_FOUND, NOT_SCOPED, WRITE_RULES, fx, ig_name, name_of, nm,
-                                   one, paths, refused, same_plus, sal)
+from .rules_mentors_writes import (HELD, NOT_AUTH, NOT_FOUND, NOT_SCOPED, UPDATED, WRITE_RULES, fx, ig_name, name_of,
+                                   nm, one, paths, refused, rejects, same_plus, sal)
 
 
 SESSIONS = """(SELECT COUNT(*) FROM mentorship_session s WHERE s.entity_id = {i} AND s.session_type = '{t}'
@@ -116,6 +119,16 @@ def django_scopeless(db: str, uid: str) -> bool:
                       AND is_active = 1)""", uid, uid) == "0"
 
 
+def django_scopes(db: str, uid: str) -> set[tuple[str, str]]:
+    """get_mentor_overview's scopes: approved campus and company applications with an organisation, and active
+    MENTOR IG links."""
+    rows = sql(db, """SELECT mentor_tier, org_id FROM mentor_application WHERE user_id = %s AND status = 'APPROVED'
+                      AND org_id IS NOT NULL AND mentor_tier IN ('CAMPUS_MENTOR', 'COMPANY_MENTOR')
+                      UNION SELECT 'IG_MENTOR', ig_id FROM user_ig_link WHERE user_id = %s
+                      AND assignment_type = 'MENTOR' AND is_active = 1""", uid, uid)
+    return {(t, i) for t, i in rows}
+
+
 def r_overview(req, dj, rs, diffs, ctx):
     if not nm(req).startswith("overview "):
         return None
@@ -124,6 +137,10 @@ def r_overview(req, dj, rs, diffs, ctx):
     if refused(dj, 403, NOT_SCOPED) and says(rs, 200, "Mentor dashboard fetched successfully.") and mine \
             and ok(rs) == {"scopes": mine} and django_scopeless(ddb, uid):
         return "Rust's scopes are its active grants on approved applications (recomputed)"
+    held = {(s["scope_type"], s["scope_id"]) for s in mine}
+    if ok(dj) and mine and ok(rs) == {"scopes": mine} and held != django_scopes(ddb, uid) \
+            and {(s["scope_type"], s["scope_id"]) for s in ok(dj)["scopes"]} == django_scopes(ddb, uid):
+        return "Rust's scopes are its active grants (recomputed); Django's are its MENTOR links and organisations"
     if refused(rs, 403, NOT_SCOPED) and not mine and ok(dj):
         igs = {r[0] for r in sql(ddb, "SELECT ig_id FROM user_ig_link WHERE user_id = %s AND assignment_type = "
                                       "'MENTOR' AND is_active = 1", uid)}
@@ -147,14 +164,25 @@ def r_overview_campus(req, dj, rs, diffs, ctx):
     f = fx(req)
     if nm(req) != "w overview campus" or not (ok(dj) and ok(rs)):
         return None
-    want = {".response.scopes[0].metrics." + k for k in ("total_learners", "inactive_learners", "pending_task_reviews")}
+    db, me = ctx["args"].dj_db, f["as3"][0]
+    active = one(db, f"SELECT COUNT(*) FROM wallet WHERE user_id = %s AND karma_last_updated_at >= {MONTH}", me) == "1"
+    moved = "active_learners" if active else "inactive_learners"  # the one learner's activity in the last 30 days
+    want = {".response.scopes[0].metrics." + k for k in ("total_learners", moved, "pending_task_reviews")}
     scope, got = ok(dj)["scopes"][0], {d["path"].rsplit(".", 1)[1]: d["dj"] for d in diffs}
-    pending = one(ctx["args"].dj_db, "SELECT COUNT(*) FROM karma_activity_log WHERE user_id = %s AND "
-                                     "mentor_review_status = 'PENDING'", f["as3"][0])
+    pending = one(db, "SELECT COUNT(*) FROM karma_activity_log WHERE user_id = %s AND mentor_review_status = 'PENDING'",
+                  me)
     if paths(diffs) == want and scope["scope_id"] == f["orgs"]["col"] and got["total_learners"] == 1 \
-            and got["inactive_learners"] == 1 and str(got["pending_task_reviews"]) == pending \
+            and got[moved] == 1 and str(got["pending_task_reviews"]) == pending \
             and set(ok(rs)["scopes"][0]["metrics"].values()) == {0}:
         return "see the bug note"
+    return None
+
+
+def r_reject_lost(req, dj, rs, diffs, ctx):
+    if nm(req) != "w reject" or not says(dj, 200, UPDATED.format("REJECTED")) or paths(diffs) != {"<rows:mn>"}:
+        return None
+    if rejects(req, rs, diffs, ctx):
+        return "Django's over-long notice button rolled its rejection back (answering 200); Rust rejects"
     return None
 
 
@@ -277,4 +305,5 @@ def r_status_many(req, dj, rs, diffs, ctx):
 
 RULES = (("W4-MEN-1", r_405), ("W4-MEN-31", r_unknown_app), ("W4-MEN-20", r_no_org), ("W4-MEN-9-19", r_overview),
          ("W4-MEN-8", r_overview_campus), ("W4-MEN-10", r_inactive_profile), ("W4-MEN-26", r_persona_after),
-         ("W4-MEN-2-26", r_persona_fallback), ("W4-MEN-2-12-20", r_status_many)) + WRITE_RULES + MORE_RULES
+         ("W4-MEN-2-26", r_persona_fallback), ("W4-MEN-2-12-20", r_status_many), ("W4-MEN-36", r_reject_lost)) \
+    + WRITE_RULES + MORE_RULES

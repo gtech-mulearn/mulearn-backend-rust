@@ -12,6 +12,9 @@ rows Django made that Rust refused are left out, the rows Rust left as they were
   organisation (Django: null).
 - `W4-MEN-14` `participants deleted`: the creator's deleted session has no participant list (Rust's 403).
 - `W4-MEN-9` `ig dropdown *`: the groups of the caller's IG grants on approved applications (Django: MENTOR links).
+- `W4-MEN-9` `student requests *`: the REQUESTED IG sessions of the caller's IG grants (Rust's SQL, recomputed), in id
+  order; Django's those of the caller's MENTOR links, when the two sets of groups differ (the e2e data's grants name
+  groups the MENTOR links do not).
 - `W4-MEN-13-30` `w admin list`, `w list own` (whole lists): without the sessions only Django created (past start,
   no seats, unknown entity), and `s_early` still SCHEDULED; Rust's by start, then id.
 - `W4-MEN-10-13-15-30` `w available`: the same, without the company session the mentee is not in the audience of,
@@ -38,6 +41,7 @@ from __future__ import annotations
 
 import math
 import re
+from urllib.parse import unquote
 
 from ..core import sql
 from .b_common import mark
@@ -148,6 +152,45 @@ def r_dropdown(req, dj, rs, diffs, ctx):
     pairs = lambda xs: [[x["id"], x["name"]] for x in xs]  # noqa: E731
     if pairs(ok(rs)) == [list(r) for r in want] and sorted(pairs(ok(dj))) == sorted(map(list, links)):
         return "the groups of the caller's IG grants on approved applications (recomputed); Django's MENTOR links"
+    return None
+
+
+GRANTS = """SELECT DISTINCT g.scope_type, g.scope_id FROM mentor_scope_grant g JOIN mentor_application a
+    ON a.id = g.application_id WHERE a.user_id = %s AND a.status = 'APPROVED' AND g.is_active = 1"""
+MENTOR_LINKS = "SELECT ig_id FROM user_ig_link WHERE user_id = %s AND assignment_type = 'MENTOR' AND is_active = 1"
+
+
+def requested(db: str, groups: list[str], word: str | None) -> list[str]:
+    """requests::for_mentor's rows for IG scopes `groups`: REQUESTED, live IG sessions, searched in the title and the
+    requester's name, in id order."""
+    if not groups:
+        return []
+    find = " AND (s.title LIKE %s OR r.full_name LIKE %s)" if word is not None else ""
+    return [r[0] for r in sql(db, f"""SELECT s.id FROM mentorship_session s LEFT JOIN user r ON r.id = s.requested_by
+        WHERE s.status = 'REQUESTED' AND s.is_deleted = 0 AND s.session_type = 'IG_SESSION'
+        AND s.entity_id IN ({', '.join(['%s'] * len(groups))}){find} ORDER BY s.id""",
+                              *groups, *([f"%{word}%"] * 2 if word is not None else []))]
+
+
+def r_student_requests(req, dj, rs, diffs, ctx):
+    if not nm(req).startswith("student requests ") or not (ok(dj) and ok(rs)):
+        return None
+    db, uid, query = seed_db(ctx), req["meta"]["user"], req["path"].partition("?")[2]
+    grants = sql(db, GRANTS, uid)
+    igs = sorted({i.lower() for t, i in grants if t.upper() == "IG_MENTOR" and i != "NULL"})
+    links = sorted({r[0].lower() for r in sql(db, MENTOR_LINKS, uid)})
+    if any(t.upper() == "MENTOR" for t, _ in grants) or igs == links:
+        return None
+    found = re.search(r"(?:^|&)search=([^&]*)", query)
+    word = unquote(found[1]) if found else None
+    mine, theirs = requested(db, igs, word), requested(db, links, word)
+    want, page, other = pagination(len(mine), query), ok(rs), ok(dj)
+    start = (want["_index"] - 1) * want["_per"]
+    shown = {r["id"]: r for r in other["data"]}
+    if page["pagination"] == pager(want) and [r["id"] for r in page["data"]] == mine[start:start + want["_per"]] \
+            and other["pagination"] == pager(pagination(len(theirs), query)) and set(shown) <= set(theirs) \
+            and all(shown.get(r["id"], r) == r for r in page["data"]):
+        return "the requests of the caller's IG grants (recomputed); Django's those of its MENTOR links"
     return None
 
 
@@ -325,7 +368,8 @@ def r_opp_publish(req, dj, rs, diffs, ctx):
 
 
 RULES = (("W4-MEN-10-15", r_available), ("W4-MEN-16", r_entity_names), ("W4-MEN-14", r_deleted_list),
-         ("W4-MEN-9", r_dropdown), ("W4-MEN-13-30", r_session_lists), ("W4-MEN-10-13-15-30", r_w_available),
+         ("W4-MEN-9", r_dropdown), ("W4-MEN-9", r_student_requests), ("W4-MEN-13-30", r_session_lists),
+         ("W4-MEN-10-13-15-30", r_w_available),
          ("W4-MEN-15", r_w_participants), ("W4-MEN-14-17", r_after_delete), ("W4-MEN-13-14-30", r_analytics),
          ("W4-MEN-18", r_slot_lists), ("W4-MEN-18-39", r_public_slot_order),
          ("W4-MEN-11-23", r_opp_lists), ("W4-MEN-23", r_public_opps),

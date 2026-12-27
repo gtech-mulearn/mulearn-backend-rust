@@ -100,12 +100,14 @@ def discord(diffs, users) -> bool:
 
 
 def admins(ctx, req, but: str | None = None) -> tuple[set, set]:
-    """(must, may) Admins of a notice: the seed's held links and `boss` must get it; any Admin held now may."""
+    """(must, may) Admins of a notice: the seed's held links and `boss` must get it; any Admin held now may, and the
+    `mn` and `mx` setup Admins, whose links are gone at replay."""
     rows = sql(ctx["args"].rs_db, f"""SELECT DISTINCT u.id, l.created_at = '{WHEN}' FROM user_role_link l
                                      JOIN role r ON r.id = l.role_id JOIN user u ON u.id = l.user_id
                                      WHERE r.title = 'Admins' AND {HELD} AND {ACTIVE_USER}""")
-    boss = fx(req)["boss"][0]
-    return ({u for u, setup in rows if setup == "0"} | {boss}) - {but}, ({u for u, _ in rows} | {boss}) - {but}
+    boss, areas = fx(req)["boss"][0], ctx.get("fx") or {}
+    setup = {areas[a]["write"]["boss"][0] for a in ("mn", "mx") if "boss" in (areas.get(a) or {}).get("write", {})}
+    return ({u for u, s in rows if s == "0"} | {boss}) - {but}, ({u for u, _ in rows} | {boss} | setup) - {but}
 
 
 def leads(ctx, req, igs) -> list[tuple[str, set, set]]:
@@ -243,7 +245,7 @@ def r_resubmit(req, dj, rs, diffs, ctx):
 
 
 def r_reject_after_resubmit(req, dj, rs, diffs, ctx):
-    f, b, n = fx(req), req.get("body") or {}, nm(req)
+    b, n = req.get("body") or {}, nm(req)
     if n not in ("w reject no note", "w reject") or code(dj) != 400 or not (general_starts(
             dj, "This mentor application has already been rejected")):
         return None
@@ -253,19 +255,26 @@ def r_reject_after_resubmit(req, dj, rs, diffs, ctx):
                 and not any(p.startswith("<rows") for p in paths(diffs)):
             return "Rust's application is PENDING after the resubmission, so the note is required"
         return None
-    got, boss, me = delta(diffs, "mn"), f["boss"][0], f["r_rej"][0]
-    if not says(rs, 200, UPDATED.format("REJECTED")) or got is None or got[0] != {"added": [], "removed": []}:
-        return None
-    old = key(got[1]["removed"])
-    if len(old) != 1 or old[0][:2] != ("app", me) or old[0][2].split("|")[2] != "PENDING":
-        return None
-    text = f"{name_of(ctx, boss)} has rejected the ig mentor application for {name_of(ctx, me)}."
-    rest = [r for r in key(got[1]["added"]) if r[0] != "note"]
-    if rest == key([app_row(old[0], "REJECTED", b["verification_note"]), sal(boss, "MENTOR_VERIFY", me)]) and sent(
-            [r for r in got[1]["added"] if r[0] == "note"],
-            [("IG Mentor Application Rejected", text, boss, *admins(ctx, req, boss))]):
+    if rejects(req, rs, diffs, ctx):
         return "Rust rejects the resubmitted application (Django still held the old rejection)"
     return None
+
+
+def rejects(req, rs, diffs, ctx) -> bool:
+    """Rust rejected `r_rej`'s PENDING application and Django changed no row: the application, the audit row and
+    the notice to every Admin but the actor (W4-MEN-36), nothing else."""
+    f, b = fx(req), req.get("body") or {}
+    got, boss, me = delta(diffs, "mn"), f["boss"][0], f["r_rej"][0]
+    if not says(rs, 200, UPDATED.format("REJECTED")) or got is None or got[0] != {"added": [], "removed": []}:
+        return False
+    old = key(got[1]["removed"])
+    if len(old) != 1 or old[0][:2] != ("app", me) or old[0][2].split("|")[2] != "PENDING":
+        return False
+    text = f"{name_of(ctx, boss)} has rejected the ig mentor application for {name_of(ctx, me)}."
+    rest = [r for r in key(got[1]["added"]) if r[0] != "note"]
+    return rest == key([app_row(old[0], "REJECTED", b["verification_note"]), sal(boss, "MENTOR_VERIFY", me)]) and sent(
+        [r for r in got[1]["added"] if r[0] == "note"],
+        [("IG Mentor Application Rejected", text, boss, *admins(ctx, req, boss))])
 
 
 def general_starts(res: dict, text: str) -> bool:
