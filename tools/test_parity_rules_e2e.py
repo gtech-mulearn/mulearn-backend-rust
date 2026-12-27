@@ -159,12 +159,11 @@ class TiedMeeting(unittest.TestCase):
     theirs = {"id": "ea6", "meet_time": "2027-01-03T01:43:01Z", "meet_code": "8QAWAL", "title": "W4A2 new offline"}
     mine = {"id": "55f", "meet_time": "2027-01-03T01:43:01Z", "meet_code": None, "circle": "c", "created_by": "Lead",
             "title": "W4A2 new online"}
-    copy = [["55f", "W4A2 new online"], ["2b1", "W4A2 new offline"]]  # Rust's copy: its own ids
+    copy = [["55f", "W4A2 new online", "Lead"], ["2b1", "W4A2 new offline", "Lead"]]  # Rust's copy: its own ids
 
     def check(self, copy=None, **change):
         with mock.patch.object(rules_circles_writes, "sql", return_value=self.copy if copy is None else copy) as stub:
-            got = rules_circles_writes.tied_meeting("mu_parity_rs", {**self.mine, **change}, self.theirs, "c", "Lead",
-                                                    "W4A2")
+            got = rules_circles_writes.tied_meeting("mu_parity_rs", {**self.mine, **change}, self.theirs, "c", "W4A2")
         return got, stub
 
     def test_the_largest_id_of_rusts_tied_meetings(self):
@@ -172,27 +171,35 @@ class TiedMeeting(unittest.TestCase):
         self.assertTrue(got)
         db, query, circle, when = stub.call_args.args
         self.assertEqual((db, circle, when), ("mu_parity_rs", "c", "2027-01-03T01:43:01Z"))
-        self.assertIn("FROM circle_meeting_log WHERE circle_id = %s", query)
+        self.assertIn("FROM circle_meeting_log m LEFT JOIN user u ON u.id = m.created_by WHERE m.circle_id = %s", query)
 
     def test_ids_compare_within_rusts_copy_only(self):
         self.assertLess(self.mine["id"], self.theirs["id"])  # Django's own id is larger, and does not count
         self.assertTrue(self.check()[0])
 
     def test_a_smaller_id_in_rusts_copy_is_refused(self):
-        self.assertFalse(self.check(copy=[["55f", "W4A2 new online"], ["9c0", "W4A2 new offline"]])[0])
+        self.assertFalse(self.check(copy=[["55f", "W4A2 new online", "Lead"], ["9c0", "W4A2 new offline", "Lead"]])[0])
 
     def test_djangos_meeting_must_be_one_of_the_tie(self):
-        self.assertFalse(self.check(copy=[["55f", "W4A2 new online"], ["2b1", "W4A2 new hybrid"]])[0])
+        self.assertFalse(self.check(copy=[["55f", "W4A2 new online", "Lead"], ["2b1", "W4A2 new hybrid", "Lead"]])[0])
 
     def test_djangos_title_missing_from_rusts_copy_is_refused(self):
-        self.assertFalse(self.check(copy=[["55f", "W4A2 new online"]])[0])
+        self.assertFalse(self.check(copy=[["55f", "W4A2 new online", "Lead"]])[0])
 
     def test_the_same_meeting_under_rusts_own_id(self):
-        self.assertTrue(self.check(copy=[["55f", "W4A2 new offline"]], title="W4A2 new offline")[0])
+        self.assertTrue(self.check(copy=[["55f", "W4A2 new offline", "Lead"]], title="W4A2 new offline")[0])
+
+    def test_a_seeded_meeting_an_earlier_write_moved_into_the_tie(self):
+        copy = [["a6b", "W4A2 m_edit alias", "Other Member"], ["55f", "W4A2 new online", "Lead"],
+                ["2b1", "W4A2 new offline", "Lead"]]
+        self.assertTrue(self.check(copy=copy, id="a6b", title="W4A2 m_edit alias", created_by="Other Member")[0])
+
+    def test_the_maker_shown_must_be_the_meetings_own(self):
+        self.assertFalse(self.check(created_by="Other Member")[0])
 
     def test_rusts_meeting_must_be_in_its_copy(self):
         self.assertFalse(self.check(copy=[])[0])
-        self.assertFalse(self.check(copy=[["2b1", "W4A2 new offline"]])[0])
+        self.assertFalse(self.check(copy=[["2b1", "W4A2 new offline", "Lead"]])[0])
 
     def test_another_time_is_refused(self):
         got, stub = self.check(meet_time="2027-01-03T01:44:01Z")
@@ -204,13 +211,10 @@ class TiedMeeting(unittest.TestCase):
 
     def test_a_meeting_of_another_run_is_refused(self):
         self.assertFalse(self.check(title="W4A1 new offline")[0])
+        self.assertFalse(self.check(title="W4A2new online")[0])
 
-    def test_a_meeting_this_run_did_not_make_new_is_refused(self):
-        self.assertFalse(self.check(title="W4A2 main circle meeting")[0])
-
-    def test_another_circle_or_maker_is_refused(self):
+    def test_another_circle_is_refused(self):
         self.assertFalse(self.check(circle="d")[0])
-        self.assertFalse(self.check(created_by="Other")[0])
 
 
 class PageAfterTie(unittest.TestCase):
@@ -241,12 +245,13 @@ class PageAfterTie(unittest.TestCase):
             return rules_circles_writes.r_page_after_huge(self.req, dj, rs, [], ctx), calls
 
     def test_rusts_pick_of_its_own_tie(self):
-        got, calls = self.judge([["55f7", "W4A1 new online"], ["0a1b", "W4A1 new offline"]])
+        got, calls = self.judge([["55f7", "W4A1 new online", "Lead Maker"], ["0a1b", "W4A1 new offline", "Lead Maker"]])
         self.assertEqual(got, "W4-LC-8, 19: the page as Rust shows it to a member; a meeting tie ends with the id")
         self.assertEqual([db for db, q in calls if "circle_meeting_log" in q], ["mu_parity_rs"])
 
     def test_a_pick_that_is_not_rusts_largest_id_is_refused(self):
-        self.assertIsNone(self.judge([["55f7", "W4A1 new online"], ["9e00", "W4A1 new offline"]])[0])
+        self.assertIsNone(self.judge([["55f7", "W4A1 new online", "Lead Maker"],
+                                      ["9e00", "W4A1 new offline", "Lead Maker"]])[0])
 
 
 class EventRulesWidened(unittest.TestCase):
