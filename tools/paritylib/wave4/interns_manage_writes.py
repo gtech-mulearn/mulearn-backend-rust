@@ -18,6 +18,7 @@ from .interns_setup import forget_world, hashtag, titled
 NEW_ID = ("\\.response(.*\\.)?(id|created_at|updated_at|user_id|link_id)",)
 # A review's answer also carries the times of the review each server wrote.
 REVIEWED = ("\\.response\\.(reviewed_at|updated_at)",)
+STAMPED = ("\\.response\\.(updated_at|deactivated_at)",)  # the time of the write: two requests, two seconds
 
 
 def im_write_requests(fx: dict, seed: int) -> list[dict]:
@@ -162,16 +163,17 @@ def im_write_requests(fx: dict, seed: int) -> list[dict]:
                                                                 "name": f"{m} im lower"}, mask=NEW_ID)
     add("w team create by lead", "POST", "teams/", "lead", {**made, "code": f"{code['a'][:-1]}Q"})
     add("w team create by plain", "POST", "teams/", "plain", {**made, "code": f"{code['a'][:-1]}Q"})
-    add("w team edit own", "PATCH", f"teams/{tm['a']}/", "lead", {"description": f"{m} edited by the lead"})
+    add("w team edit own", "PATCH", f"teams/{tm['a']}/", "lead", {"description": f"{m} edited by the lead"},
+        mask=STAMPED)
     add("w team edit other", "PATCH", f"teams/{tm['b']}/", "lead", {"description": f"{m} x"})
-    add("w team rename", "PATCH", f"teams/{tm['b']}/", "admin", {"name": f"{m} im b renamed"})
+    add("w team rename", "PATCH", f"teams/{tm['b']}/", "admin", {"name": f"{m} im b renamed"}, mask=STAMPED)
     add("w team code clash", "PATCH", f"teams/{tm['b']}/", "admin", {"code": code["a"]})
     add("w team deactivate with members", "DELETE", f"teams/{tm['a']}/", "admin")
     add("w team deactivate by lead", "DELETE", f"teams/{tm['e']}/", "lead")
-    add("w team deactivate", "DELETE", f"teams/{tm['e']}/", "admin")
+    add("w team deactivate", "DELETE", f"teams/{tm['e']}/", "admin", mask=STAMPED)
     add("w team deactivate again", "DELETE", f"teams/{tm['e']}/", "admin")
     add("w team activate by lead", "POST", f"teams/{tm['e']}/activate/", "lead")
-    add("w team activate", "POST", f"teams/{tm['x']}/activate/", "admin")
+    add("w team activate", "POST", f"teams/{tm['x']}/activate/", "admin", mask=STAMPED)
     add("w team activate again", "POST", f"teams/{tm['x']}/activate/", "admin")
     add("w team activate unknown", "POST", f"teams/{fx['nope']}/activate/", "admin")
     add("w teams after", "GET", "teams/?include_inactive=true&sortBy=code", "admin", mask=NEW_ID)  # names repeat

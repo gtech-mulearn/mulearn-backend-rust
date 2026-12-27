@@ -335,13 +335,18 @@ def r_without_enrolled(req, dj, rs, diffs, ctx):
     return "W4-LC-5, 19: the pending invitations Rust keeps" if fine else None
 
 
-def tied_meeting(mine: dict, theirs: dict, circle: str, creator: str, mark: str) -> bool:
-    """Rust's next meeting is another of this run's new meetings at Django's meeting's time, with the larger id
-    (newest first, then id: W4-LC-8 and the module's order rule); a member sees no code of a meeting they did not
-    make (W4-LC-17)."""
-    return (mine.get("meet_time") == theirs.get("meet_time") and str(mine.get("id")) > str(theirs.get("id"))
-            and mine.get("circle") == circle and mine.get("meet_code") is None and mine.get("created_by") == creator
-            and str(mine.get("title", "")).startswith(f"{mark} new"))
+def tied_meeting(db: str, mine: dict, theirs: dict, circle: str, creator: str, mark: str) -> bool:
+    """Rust's next meeting is one of this run's new meetings at Django's meeting's time: in Rust's copy, the one with
+    the largest id of the circle's meetings at that time (newest first, then id: W4-LC-8 and the module's order rule),
+    and Django's meeting's title is among them (it may be the same meeting). Each server made its own meetings, so
+    ids compare only within a copy. A member sees no code of a meeting they did not make (W4-LC-17)."""
+    if not (mine.get("meet_time") == theirs.get("meet_time") and mine.get("circle") == circle
+            and mine.get("meet_code") is None and mine.get("created_by") == creator
+            and str(mine.get("title", "")).startswith(f"{mark} new")):
+        return False
+    tied = sql(db, "SELECT id, title FROM circle_meeting_log WHERE circle_id = %s "
+                   "AND DATE_FORMAT(meet_time, '%Y-%m-%dT%H:%i:%SZ') = %s", circle, mine["meet_time"])
+    return mine.get("id") == max((i for i, _ in tied), default=None) and theirs.get("title") in [t for _, t in tied]
 
 
 def r_page_after_huge(req, dj, rs, diffs, ctx):
@@ -360,7 +365,7 @@ def r_page_after_huge(req, dj, rs, diffs, ctx):
             return None
         mine = got.get("next_meetup") or {}
         if mine.get("id") != nxt.get("id"):
-            fine = (tied_meeting(mine, nxt, fx["ids"]["main"], creator[1], mark_of(req))
+            fine = (tied_meeting(db, mine, nxt, fx["ids"]["main"], creator[1], mark_of(req))
                     and unmasked(got) == unmasked({**theirs, "total_members": theirs["total_members"] - 2,
                                                    "next_meetup": mine}))
             return "W4-LC-8, 19: the page as Rust shows it to a member; a meeting tie ends with the id" if fine else None

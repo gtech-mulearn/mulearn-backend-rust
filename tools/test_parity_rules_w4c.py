@@ -2,7 +2,8 @@
 """Tests for the wave 4 parity rules widened for the dev clone's real data: the Office Hours audience without
 the caller (W4-NTF-1, W4-MED-2), the CSV import's poster cell (W4-MED-5), the overview of a caller with a real
 intern membership (W4-INT-18), the groups CSV's mentors in link order (W2-IGA-73), a comic's genres in link order
-(W4-MUC-20) and the comics reading-time mask: python3 -m unittest tools/test_parity_rules_w4c.py
+(W4-MUC-20), the comics reading-time mask and the interns team writes' time mask:
+python3 -m unittest tools/test_parity_rules_w4c.py
 
 The rules read the copies through `sql`; these tests put a stub in its place, so they need no MySQL."""
 
@@ -18,7 +19,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paritylib.wave2 import rules_groups  # noqa: E402
 from paritylib.wave4 import comics_rules_genres, comics_writes, rules_interns_live, rules_leftovers_sheets  # noqa: E402
-from paritylib.wave4 import rules_media  # noqa: E402
+from paritylib.core import compare  # noqa: E402
+from paritylib.wave4 import interns_manage_writes, rules_media  # noqa: E402
 
 CTX = {"args": SimpleNamespace(rs_db="mu_parity_rs", dj_db="mu_parity_dj")}
 ME = "u-lead"
@@ -219,6 +221,40 @@ class ReadingTimeMask(unittest.TestCase):
         self.assertTrue(any(m.fullmatch(".response.data[0].last_read_at") for m in masks))
         self.assertFalse(any(m.fullmatch(".response.data[0].last_page_number") for m in masks))
         self.assertFalse(any(m.fullmatch(".response.data[0].last_chapter_id") for m in masks))
+
+
+class TeamWriteStamps(unittest.TestCase):
+    """The team writes that stamp the row answer its updated_at (and deactivated_at): each server's own clock, a
+    second apart when the two requests straddle a second (the final run's seed 2 rename)."""
+
+    class Any(str):
+        """A fixture that answers every key, so the request list can be built without a database."""
+        def __getitem__(self, key):
+            return type(self)("x")
+
+        def get(self, key, default=None):
+            return type(self)("x")
+
+    def masks(self):
+        reqs = interns_manage_writes.im_write_requests(self.Any("x"), 1)
+        return {r["name"]: r.get("mask") for r in reqs if r["name"].startswith("im:w team")}
+
+    def test_the_writes_that_stamp_the_row_mask_their_times(self):
+        stamped = {n for n, m in self.masks().items() if m == interns_manage_writes.STAMPED}
+        self.assertEqual(stamped, {"im:w team edit own", "im:w team rename", "im:w team deactivate",
+                                   "im:w team activate"})
+
+    def test_a_second_apart_is_masked_and_nothing_else(self):
+        def team(**k):
+            return {"status": 200, "headers": {}, "json": {"response": {"name": "b", "updated_at": "T:53Z",
+                                                                         "deactivated_at": None, **k}}}
+        mask = interns_manage_writes.STAMPED
+        self.assertEqual(compare(team(), team(updated_at="T:54Z"), mask), [])
+        self.assertEqual(compare(team(deactivated_at="T:1Z"), team(deactivated_at="T:2Z"), mask), [])
+        self.assertEqual([d["path"] for d in compare(team(), team(deactivated_at="T:2Z"), mask)],
+                         [".response.deactivated_at"])
+        self.assertEqual([d["path"] for d in compare(team(), team(name="c", updated_at="T:54Z"), mask)],
+                         [".response.name"])
 
 
 if __name__ == "__main__":
