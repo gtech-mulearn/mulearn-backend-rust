@@ -61,7 +61,7 @@ async fn may_upload(st: &SiteState, user: &AuthUser, purpose: &Purpose, target: 
         (UploadRule::Owner, target) => Ok(target.is_none_or(|t| t == user.id())),
         (UploadRule::IgImage, None) => {
             let permissions = &st.core.permissions;
-            Ok(permissions.everywhere(user, Permission::IgManage).await?
+            Ok(permissions.everywhere(user, Permission::IgCreate).await?
                 || permissions.everywhere(user, Permission::IgRequest).await?)
         }
         (UploadRule::IgImage, Some(id)) => {

@@ -90,6 +90,11 @@ pub const BUNDLES: &[Bundle] = &[
     },
     Bundle { name: "ig.admin", label: "Interest group admin", actions: &[Permission::IgReview, Permission::IgDelete] },
     Bundle {
+        name: "ig.manage",
+        label: "Interest group manager",
+        actions: &[Permission::IgCreate, Permission::IgChangeStatus],
+    },
+    Bundle {
         name: "achievement.manage",
         label: "Achievement admin",
         actions: &[
@@ -100,6 +105,11 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::AchievementIssue,
             Permission::AchievementRevoke,
         ],
+    },
+    Bundle {
+        name: "user.manage",
+        label: "User admin",
+        actions: &[Permission::UserView, Permission::UserExport, Permission::UserEdit, Permission::UserDelete],
     },
     Bundle { name: "role.admin", label: "Role admin", actions: &[Permission::RoleVerify, Permission::RoleManage] },
     Bundle {
@@ -176,6 +186,11 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::CareerLabImport,
             Permission::CareerLabExport,
         ],
+    },
+    Bundle {
+        name: "capability.manage",
+        label: "Capability admin",
+        actions: &[Permission::CapabilityView, Permission::CapabilityGrant, Permission::CapabilityRevoke],
     },
     Bundle {
         name: "error_log.manage",

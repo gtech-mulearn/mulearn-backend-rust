@@ -274,9 +274,21 @@
       "capability": null
     },
     {
-      "name": "ig.manage",
+      "name": "ig.create",
       "area": "ig",
-      "label": "Create, activate and deactivate interest groups",
+      "label": "Create interest groups",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "IG Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "ig.change_status",
+      "area": "ig",
+      "label": "Activate and deactivate interest groups",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -375,15 +387,59 @@
       "capability": "Achievement Management"
     },
     {
-      "name": "user.manage",
+      "name": "user.view",
       "area": "user",
-      "label": "Manage users",
+      "label": "See users and any user's detail",
       "sensitive": true,
       "everywhere": [
         "Admins"
       ],
       "per_ig_lead": false,
       "capability": null
+    },
+    {
+      "name": "user.export",
+      "area": "user",
+      "label": "Export users",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "user.edit",
+      "area": "user",
+      "label": "Edit any user",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "user.delete",
+      "area": "user",
+      "label": "Delete any user",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "account.lookup",
+      "area": "account",
+      "label": "Look up any user by μID",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": "LC Reports"
     },
     {
       "name": "role.verify",
@@ -1127,9 +1183,31 @@
       "capability": null
     },
     {
-      "name": "capability.manage",
+      "name": "capability.view",
       "area": "capability",
-      "label": "Manage capabilities",
+      "label": "See capability grants",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "capability.grant",
+      "area": "capability",
+      "label": "Grant and re-point capabilities",
+      "sensitive": true,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "capability.revoke",
+      "area": "capability",
+      "label": "Revoke capabilities",
       "sensitive": true,
       "everywhere": [
         "Admins"
@@ -1393,6 +1471,14 @@
       ]
     },
     {
+      "name": "ig.manage",
+      "label": "Interest group manager",
+      "actions": [
+        "ig.create",
+        "ig.change_status"
+      ]
+    },
+    {
       "name": "achievement.manage",
       "label": "Achievement admin",
       "actions": [
@@ -1402,6 +1488,16 @@
         "achievement.delete",
         "achievement.issue",
         "achievement.revoke"
+      ]
+    },
+    {
+      "name": "user.manage",
+      "label": "User admin",
+      "actions": [
+        "user.view",
+        "user.export",
+        "user.edit",
+        "user.delete"
       ]
     },
     {
@@ -1489,6 +1585,15 @@
         "career_lab.delete",
         "career_lab.import",
         "career_lab.export"
+      ]
+    },
+    {
+      "name": "capability.manage",
+      "label": "Capability admin",
+      "actions": [
+        "capability.view",
+        "capability.grant",
+        "capability.revoke"
       ]
     },
     {

@@ -17,11 +17,10 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use bytes::Bytes;
 use platform::auth::AuthUser;
-use platform::capability::kind;
 use platform::client_ip::ClientIp;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
-use platform::permission::{Access, Permission};
+use platform::permission::Permission;
 use platform::py;
 use platform::throttle::{Limiter, Rate};
 use serde_json::{Value, json};
@@ -53,15 +52,10 @@ pub fn muid_header(headers: &HeaderMap) -> Option<String> {
     (!muid.is_empty()).then(|| muid.to_owned())
 }
 
-/// Whether the caller may look up anyone: a verified Admin or a holder
-/// of `LC Reports`.
+/// Whether the caller may look up anyone (`account.lookup`: verified Admins
+/// and holders of the `LC Reports` capability).
 async fn sees_everyone(st: &AccountsState, user: &AuthUser) -> ApiResult<bool> {
-    let permissions = &st.core.permissions;
-    if matches!(permissions.access(user, Permission::UserManage).await?, Access::Everywhere) {
-        return Ok(true);
-    }
-    let roles = permissions.roles(user.id()).await?;
-    Ok(permissions.capabilities().grants(kind::LC_REPORTS).await?.holds(user.id(), &roles))
+    st.core.permissions.everywhere(user, Permission::AccountLookup).await
 }
 
 /// `POST lc/user-validation/`.

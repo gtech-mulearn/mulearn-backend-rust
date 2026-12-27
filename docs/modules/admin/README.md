@@ -8,13 +8,13 @@ Every path is under `/api/v1/dashboard/`. 30 operations, and the patch route als
 
 | Method | Path | Access | Django view | Answer |
 |---|---|---|---|---|
-| GET | `dynamic-management/dynamic-role/`, `dynamic-role/create/` | `capability.manage` | `DynamicRoleAPI.get` | `{data: [{type, roles: [{id, role}]}], pagination}` |
-| POST | `dynamic-management/dynamic-role/`, `dynamic-role/create/` | `capability.manage` | `DynamicRoleAPI.post` | `{type, role}` |
-| PATCH | `dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | `capability.manage` | `DynamicRoleAPI.patch` | message |
-| DELETE | `dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | `capability.manage` | `DynamicRoleAPI.delete` | message |
-| GET, POST, PATCH, DELETE | the same four paths under `dynamic-management/dynamic-user/` | `capability.manage` | `DynamicUserAPI` | as above, with `users: [{dynamic_user_id, user_id, full_name, muid, email}]` and `{type, user}` |
-| GET | `dynamic-management/types/` | `capability.manage` | `DynamicTypeDropDownAPI.get` | the 18 type names |
-| GET | `dynamic-management/roles/` | `capability.manage` | `RoleDropDownAPI.get` | `[{id, title}]` |
+| GET | `dynamic-management/dynamic-role/`, `dynamic-role/create/` | `capability.view` | `DynamicRoleAPI.get` | `{data: [{type, roles: [{id, role}]}], pagination}` |
+| POST | `dynamic-management/dynamic-role/`, `dynamic-role/create/` | `capability.grant` | `DynamicRoleAPI.post` | `{type, role}` |
+| PATCH | `dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | `capability.grant` (a re-point) | `DynamicRoleAPI.patch` | message |
+| DELETE | `dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | `capability.revoke` | `DynamicRoleAPI.delete` | message |
+| GET, POST, PATCH, DELETE | the same four paths under `dynamic-management/dynamic-user/` | `capability.view`, `.grant`, `.grant`, `.revoke` | `DynamicUserAPI` | as above, with `users: [{dynamic_user_id, user_id, full_name, muid, email}]` and `{type, user}` |
+| GET | `dynamic-management/types/` | `capability.view` | `DynamicTypeDropDownAPI.get` | the 18 type names |
+| GET | `dynamic-management/roles/` | `capability.view` | `RoleDropDownAPI.get` | `[{id, title}]` |
 | GET | `error-log/`, `error-log/tab/` | `error_log.view` | `LoggerAPI.get`, `ErrorTabAPI.get` | `[{id, timestamp, type, message, method, path, auth, body, traceback}]` |
 | PATCH | `error-log/patch/{error_id}/` (also without the slash) | `error_log.edit` | `LoggerAPI.patch` | `"Updated patch list"` |
 | GET | `error-log/graph/` | `error_log.view` | `ErrorGraphAPI.get` | `{heatmap, incident_info: {last_incident, time_since_then}, affected_users}` |
@@ -63,7 +63,7 @@ Not served (405), because Django always failed on them: PATCH and DELETE on the 
 
 ## Roles
 
-- `capability.manage`: Admins, everywhere (the dropdowns too).
+- `capability.view`, `capability.grant` (grant and re-point) and `capability.revoke`, bundled as `capability.manage`: Admins, everywhere; the dropdowns need `capability.view`.
 - `error_log.view` and `error_log.edit` (the `error_log.manage` bundle): Admins, Fellow and Tech Team. `error_log.clear`: Admins only.
 - `task_report.view` and `task_report.edit` (the `task_report.manage` bundle): Admins and Fellow.
 - `discord.moderate`: Admins and holders of the "Discord Moderation" capability.
@@ -79,7 +79,7 @@ Not served (405), because Django always failed on them: PATCH and DELETE on the 
 | Bug | Change |
 |---|---|
 | W5-DYN-1 | No new grant (or re-point) names a role every learner holds; existing grants keep working |
-| W5-DYN-2 | The dropdowns need `capability.manage` |
+| W5-DYN-2 | The dropdowns need `capability.view` |
 | W5-DYN-3 | 16 method and path pairs answer 405 |
 | W5-DYN-4 | A re-point of an unknown grant is a 400; its body is checked first |
 | W5-DYN-5 | Grants are written under row locks in one transaction |

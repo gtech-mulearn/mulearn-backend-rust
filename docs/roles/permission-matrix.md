@@ -208,8 +208,8 @@ The reference-list row is five operations, `active/`, `inactive/` two and `csv/`
 | GET | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | `ig.review` (Admins) sees every request, others their own; emails for managers only |
 | PATCH | `dashboard/ig/request/{pk}/` | role: Admins (`ig.review`) | No; only a requested group is reviewed (W2-IGA-11) |
 | DELETE | `dashboard/ig/request/{pk}/` | role: Admins, Company (`ig.request`) | `ig.review` (Admins) cancels any request, others their own; only a requested group is cancelled (W2-IGA-11) |
-| POST | `dashboard/ig/{pk}/activate/`, `deactivate/` | role: Admins, IG Lead (`ig.manage`) | No |
-| POST | `dashboard/ig/` | role: Admins, IG Lead (`ig.manage`) | No |
+| POST | `dashboard/ig/{pk}/activate/`, `deactivate/` | role: Admins, IG Lead (`ig.change_status`) | No |
+| POST | `dashboard/ig/` | role: Admins, IG Lead (`ig.create`) | No |
 | POST | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | No |
 | PUT, PATCH | `dashboard/ig/{pk}/`, `dashboard/ig/get/{pk}/` | `ig.edit` (Admins, IG Lead; `{code} IGLead` there) | `{code} IGLead` changes content only, not name, code, category or leads (Q5); Django's PUT refused per-IG leads and its PATCH let them change everything (W2-IGA-22, -43) |
 | DELETE | `dashboard/ig/{pk}/` | role: Admins (`ig.delete`) | No; Django also let IG Lead delete (Q4) |
@@ -256,10 +256,10 @@ Every `achievement.*` action is verified Admins and holders of the `Achievement 
 | GET, POST | `dashboard/user/organization/`, `organization/list/` | login | No; the caller's own memberships, verified at once (Q2) |
 | POST, PATCH | `dashboard/user/profile/update/` | login | No; the caller's own picture |
 | GET | `dashboard/user/search/` | public | No (Q4) |
-| GET | `dashboard/user/`, `csv/` | `user.manage` | No; every download is audited |
-| GET | `dashboard/user/{user_id}/` | `user.manage` | No |
-| PATCH | `dashboard/user/{user_id}/` | `user.manage` | No; never the caller's own roles (C1) |
-| DELETE | `dashboard/user/{user_id}/` | `user.manage` | No; never the caller's own account or the system account (Q3) |
+| GET | `dashboard/user/`, `csv/` | `user.view`; `csv/` `user.export` | No; every download is audited |
+| GET | `dashboard/user/{user_id}/` | `user.view` | No |
+| PATCH | `dashboard/user/{user_id}/` | `user.edit` | No; never the caller's own roles (C1) |
+| DELETE | `dashboard/user/{user_id}/` | `user.delete` | No; never the caller's own account or the system account (Q3) |
 | GET | `dashboard/user/verification/`, `verification/csv/` | `role.verify` | No; every download is audited |
 | PATCH, DELETE | `dashboard/user/verification/{link_id}/` | `role.verify` | No; never the caller's own links, nor Mentor, Company, Intern or Intern Lead links (W2-USR-10) |
 | GET | `dashboard/user/unverified-org-links/` | `org_link.verify` | `org_link.verify_any` (Admins) sees every pending link, a Campus Lead those of their own verified college |
@@ -274,7 +274,7 @@ No wave 0 route is gated by a role. Wave 1 brings the first role-gated routes (l
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
-| POST | `register/lc/user-validation/` | login; another user's muid needs verified Admins or the LC Reports capability | Yes: Admins and LC Reports holders may look up any active user |
+| POST | `register/lc/user-validation/` | login; another user's muid needs `account.lookup` (verified Admins, the LC Reports capability) | Yes: Admins and LC Reports holders may look up any active user |
 | POST | `register/email-verification/` | public, 30 an hour per client | No |
 | GET | `register/user-country/`, `user-state/`, `user-zone/` | public | No |
 
@@ -359,11 +359,11 @@ A refusal for a missing role is 403 with Django's text (owner default B-Q9; Djan
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
-| GET, POST | `dashboard/dynamic-management/dynamic-role/`, `dynamic-role/create/` | `capability.manage` | No; no new grant names a data role (W5-DYN-1) |
-| PATCH, DELETE | `dashboard/dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | `capability.manage` | No; a re-point never names a data role (W5-DYN-1) |
-| GET, POST | `dashboard/dynamic-management/dynamic-user/`, `dynamic-user/create/` | `capability.manage` | No |
-| PATCH, DELETE | `dashboard/dynamic-management/dynamic-user/update/{type_id}/`, `dynamic-user/delete/{type_id}/` | `capability.manage` | No |
-| GET | `dashboard/dynamic-management/types/`, `roles/` | `capability.manage` (Django: login, owner default A-Q5) | No |
+| GET, POST | `dashboard/dynamic-management/dynamic-role/`, `dynamic-role/create/` | GET `capability.view`, POST `capability.grant` | No; no new grant names a data role (W5-DYN-1) |
+| PATCH, DELETE | `dashboard/dynamic-management/dynamic-role/update/{type_id}/`, `dynamic-role/delete/{type_id}/` | PATCH `capability.grant`, DELETE `capability.revoke` | No; a re-point never names a data role (W5-DYN-1) |
+| GET, POST | `dashboard/dynamic-management/dynamic-user/`, `dynamic-user/create/` | GET `capability.view`, POST `capability.grant` | No |
+| PATCH, DELETE | `dashboard/dynamic-management/dynamic-user/update/{type_id}/`, `dynamic-user/delete/{type_id}/` | PATCH `capability.grant`, DELETE `capability.revoke` | No |
+| GET | `dashboard/dynamic-management/types/`, `roles/` | `capability.view` (Django: login, owner default A-Q5) | No |
 | GET | `dashboard/error-log/`, `tab/`, `graph/`, `{log_name}/`, `view/{log_name}/` | `error_log.view` | No |
 | PATCH | `dashboard/error-log/patch/{error_id}/` (also without the slash) | `error_log.edit` | No |
 | POST | `dashboard/error-log/clear/{log_name}/` | `error_log.clear` (Django: Admins, Fellow or Tech Team, owner default A-Q2) | No |
@@ -428,7 +428,8 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `task.view_history` | See any task's history | Admins (everywhere) |
 | `ig.request` | Ask for new interest groups | Admins (everywhere), Company (everywhere) |
 | `ig.review` | Review interest group requests | Admins (everywhere) |
-| `ig.manage` | Create, activate and deactivate interest groups | Admins (everywhere), IG Lead (everywhere) |
+| `ig.create` | Create interest groups | Admins (everywhere), IG Lead (everywhere) |
+| `ig.change_status` | Activate and deactivate interest groups | Admins (everywhere), IG Lead (everywhere) |
 | `ig.edit` | Edit interest groups (IG Leads: their own) | Admins (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) |
 | `ig.delete` | Delete an interest group no one uses | Admins (everywhere) |
 | `achievement.view` | See achievement rules, logs and simulations | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
@@ -437,7 +438,11 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `achievement.delete` | Delete achievements | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
 | `achievement.issue` | Issue achievements by hand | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
 | `achievement.revoke` | Revoke achievements | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
-| `user.manage` | Manage users | Admins (everywhere) |
+| `user.view` | See users and any user's detail | Admins (everywhere) |
+| `user.export` | Export users | Admins (everywhere) |
+| `user.edit` | Edit any user | Admins (everywhere) |
+| `user.delete` | Delete any user | Admins (everywhere) |
+| `account.lookup` | Look up any user by μID | Admins (everywhere), holders of the `LC Reports` capability (everywhere) |
 | `role.verify` | Verify role links | Admins (everywhere) |
 | `org_link.verify` | Verify organisation links | Admins (everywhere), Campus Lead (everywhere) |
 | `org_link.verify_any` | Verify organisation links of any college | Admins (everywhere) |
@@ -501,7 +506,9 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `career_lab.delete` | Delete hiring posts | Admins (everywhere), Associate (everywhere) |
 | `career_lab.import` | Import hiring posts | Admins (everywhere), Associate (everywhere) |
 | `career_lab.export` | Export hiring posts | Admins (everywhere), Associate (everywhere) |
-| `capability.manage` | Manage capabilities | Admins (everywhere) |
+| `capability.view` | See capability grants | Admins (everywhere) |
+| `capability.grant` | Grant and re-point capabilities | Admins (everywhere) |
+| `capability.revoke` | Revoke capabilities | Admins (everywhere) |
 | `error_log.view` | See the error logs | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) |
 | `error_log.edit` | Mark errors patched | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) |
 | `error_log.clear` | Clear an error log | Admins (everywhere) |
@@ -521,7 +528,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 
 A `{code} IGLead` who deletes a community partner that is also linked to IGs they do not lead takes it off their own IGs only; the partner stays on the others ([ADR 0032](../adr/0032-ig-leads-edit-their-own-igs-partners.md), owner 2026-12-19).
 
-A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key; its writes (`capability.manage`, wave 5a) audit every grant, re-point and revoke and bump the key once they commit. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
+A capability is a grant an Admin gives on the dashboard's dynamic management page: to one user (`dynamic_user`) or to everyone holding a role (`dynamic_role`, the role verified, active and not revoked). `platform::capability` reads both and caches them for 60 seconds under Django's `dynamic_access:version` key; its writes (`capability.grant` and `capability.revoke`, wave 5a) audit every grant, re-point and revoke and bump the key once they commit. A refusal on a capability rule uses Django's other text, "You do not have permission to access this resource."
 
 Data roles (`Student` and interest-group member labels) grant no permission; a test checks the table never uses them. No new capability grant may name one either (W5-DYN-1); grants that already exist keep working. `Enabler` grants `campus.read` and `enabler.workspace` since wave 3, as Django's checks do, and `Mentor` grants `mentor.workspace` and nothing else since wave 4b; what a mentor may act on comes from their active grants on approved applications (`mentors::scopes`) ([ADR 0021](../adr/0021-permissions-named-in-code-roles-as-data-later.md), amended 2026-12-25).
 
@@ -648,7 +655,7 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | hackathon | Admins. Organiser links only filter lists. |
 | notification, push | Own data needs a login. Broadcasts, campaigns and the activity log need the Push Notifications capability; push config needs Admins. |
 | muComics | Reading needs a login. Genre and comic create: Admins. Edit: the creator or an editor contributor. Delete, publish and archive: the creator. Comment moderation: Comic Admin. Ported to Rust ([comics](../modules/comics/README.md)): Admins also pass the creator-only steps and moderate (H-Q4, H-Q5). |
-| media | Upload grants follow the upload purpose's rule: an IG image needs the IG editor check for its group, or `ig.manage`/`ig.request` everywhere without a target; `user_cover` is the caller's own. The internal endpoints need the media service key. Ported in wave 5 (`crates/site/src/media/`). |
+| media | Upload grants follow the upload purpose's rule: an IG image needs `ig.edit` for its group, or `ig.create`/`ig.request` everywhere without a target; `user_cover` is the caller's own. The internal endpoints need the media service key. Ported in wave 5 (`crates/site/src/media/`). |
 | dashboard/user | Admin tools: Admins. Org-link verification: Admins, or a Campus Lead for their own college. Self-service needs a login. Search, forgot-password and reset-password are public. |
 | dashboard/roles | Admins. Grants, verification and removal never act on the caller's own links. |
 | dashboard/dynamic_management | Admins. The dropdowns need a login. |

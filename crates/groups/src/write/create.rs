@@ -39,7 +39,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::IgManage).await?;
+    st.core.permissions.require(&user, Permission::IgCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     if let Some(e) = body.shape_errors() {
         return Err(e.into_general_error());

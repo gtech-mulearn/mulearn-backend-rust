@@ -56,7 +56,20 @@ fn meta_areas_are_admin_only_and_only_they_are_sensitive() {
         assert_eq!(rule.sensitive, meta, "{}: sensitive is for the meta areas", rule.name);
     }
     let sensitive: Vec<&str> = RULES.iter().filter(|r| r.sensitive).map(|r| r.name).collect();
-    assert_eq!(sensitive, ["user.manage", "role.verify", "role.manage", "capability.manage"]);
+    assert_eq!(
+        sensitive,
+        [
+            "user.view",
+            "user.export",
+            "user.edit",
+            "user.delete",
+            "role.verify",
+            "role.manage",
+            "capability.view",
+            "capability.grant",
+            "capability.revoke",
+        ]
+    );
 }
 
 #[test]

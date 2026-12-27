@@ -54,8 +54,10 @@ pub enum Permission {
     IgRequest,
     /// Approve, reject or cancel any interest-group request.
     IgReview,
-    /// Create, activate and deactivate interest groups.
-    IgManage,
+    /// Create interest groups (and upload a new group's image).
+    IgCreate,
+    /// Activate and deactivate interest groups.
+    IgChangeStatus,
     /// Edit interest groups: their fields, leads, mentors and projects. Admins and the
     /// platform IG Lead edit every group, `"{code} IGLead"` only its own.
     IgEdit,
@@ -73,9 +75,16 @@ pub enum Permission {
     AchievementIssue,
     /// Revoke an issued achievement.
     AchievementRevoke,
-    /// Admin user management: the user list, its export, and reading,
-    /// editing and deleting any user.
-    UserManage,
+    /// The admin user list and any user's detail.
+    UserView,
+    /// Export every active user as CSV.
+    UserExport,
+    /// Edit any user.
+    UserEdit,
+    /// Delete any user.
+    UserDelete,
+    /// Look up any user by μID (the account lookups); others look up themselves.
+    AccountLookup,
     /// Role-link verification: the pending list, its export, verifying and
     /// removing role links.
     RoleVerify,
@@ -213,9 +222,12 @@ pub enum Permission {
     CareerLabImport,
     /// Export the hiring posts as CSV.
     CareerLabExport,
-    /// Dynamic management: list, grant, re-point and revoke capabilities, and
-    /// the type and role dropdowns.
-    CapabilityManage,
+    /// Dynamic management: list the capability grants, and the type and role dropdowns.
+    CapabilityView,
+    /// Grant a capability to a role or user, and re-point a grant.
+    CapabilityGrant,
+    /// Revoke a capability grant.
+    CapabilityRevoke,
     /// See the error logs: the list, the graph, a log file viewed or downloaded.
     ErrorLogView,
     /// Mark an error patched.
@@ -277,7 +289,8 @@ impl Permission {
         Self::TaskViewHistory,
         Self::IgRequest,
         Self::IgReview,
-        Self::IgManage,
+        Self::IgCreate,
+        Self::IgChangeStatus,
         Self::IgEdit,
         Self::IgDelete,
         Self::AchievementView,
@@ -286,7 +299,11 @@ impl Permission {
         Self::AchievementDelete,
         Self::AchievementIssue,
         Self::AchievementRevoke,
-        Self::UserManage,
+        Self::UserView,
+        Self::UserExport,
+        Self::UserEdit,
+        Self::UserDelete,
+        Self::AccountLookup,
         Self::RoleVerify,
         Self::OrgLinkVerify,
         Self::OrgLinkVerifyAny,
@@ -350,7 +367,9 @@ impl Permission {
         Self::CareerLabDelete,
         Self::CareerLabImport,
         Self::CareerLabExport,
-        Self::CapabilityManage,
+        Self::CapabilityView,
+        Self::CapabilityGrant,
+        Self::CapabilityRevoke,
         Self::ErrorLogView,
         Self::ErrorLogEdit,
         Self::ErrorLogClear,

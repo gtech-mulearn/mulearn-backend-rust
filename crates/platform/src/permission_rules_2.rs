@@ -13,6 +13,9 @@ const STAFF_TOOLS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 const COMPANIES: Grant = Grant::to(ADMINS);
 /// Every `mentor.*` action but the workspace and the activity feed.
 const MENTORS: Grant = Grant::to(ADMINS);
+
+/// Dynamic management (meta area: Admins only).
+const CAPABILITIES: Grant = Grant::to(ADMINS);
 /// Every `media_content.*` action but announcing.
 const MEDIA: Grant =
     Grant::to(&[role::ADMINS, role::ASSOCIATE, role::IG_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD]);
@@ -92,7 +95,9 @@ pub(super) const PART_2: &[Rule] = &[
     Rule::new(P::CareerLabDelete, "career_lab.delete", "Delete hiring posts", CAREER_LAB),
     Rule::new(P::CareerLabImport, "career_lab.import", "Import hiring posts", CAREER_LAB),
     Rule::new(P::CareerLabExport, "career_lab.export", "Export hiring posts", CAREER_LAB),
-    Rule::new(P::CapabilityManage, "capability.manage", "Manage capabilities", Grant::to(ADMINS)).sensitive(),
+    Rule::new(P::CapabilityView, "capability.view", "See capability grants", CAPABILITIES).sensitive(),
+    Rule::new(P::CapabilityGrant, "capability.grant", "Grant and re-point capabilities", CAPABILITIES).sensitive(),
+    Rule::new(P::CapabilityRevoke, "capability.revoke", "Revoke capabilities", CAPABILITIES).sensitive(),
     Rule::new(P::ErrorLogView, "error_log.view", "See the error logs", ERROR_LOGS),
     Rule::new(P::ErrorLogEdit, "error_log.edit", "Mark errors patched", ERROR_LOGS),
     Rule::new(P::ErrorLogClear, "error_log.clear", "Clear an error log", Grant::to(ADMINS)),

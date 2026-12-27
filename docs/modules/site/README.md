@@ -255,7 +255,7 @@ Serves files under `MULEARN_RS_MEDIA_ROOT` with dev's headers (`utils/media_serv
 
 None of these routes checks a role. `global-count` counts Mentor and Enabler role links, verified or not, as Django does. `leaderboard/top-100/` leaves out anyone with such a link. `campus-details` shows members' Campus Lead and execom role links. `enablers/` lists holders of a verified, active `Enabler` link.
 
-`media/uploads/` needs a login. An IG image with a target needs the groups crate's editor check for that group (`IgRoles::manages`); without a target, `ig.manage` or `ig.request` everywhere (Admins, IG Leads, Company). `user_cover` is the caller's own: no target, or the caller's id. The `media/internal/` routes take the worker's key instead of a login; an empty key setting refuses everyone.
+`media/uploads/` needs a login. An IG image with a target needs `ig.edit` for that group (Admins, IG Lead, the group's own `{code} IGLead`); without a target, `ig.create` or `ig.request` everywhere (Admins, IG Leads, Company). `user_cover` is the caller's own: no target, or the caller's id. The `media/internal/` routes take the worker's key instead of a login; an empty key setting refuses everyone.
 
 ## Data
 

@@ -206,7 +206,7 @@ pub fn filter(raw: Option<&str>) -> Result<Filter, ApiError> {
 
 /// `GET ""`: a page of active users.
 pub async fn list(State(st): State<UsersState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::UserManage).await?;
+    st.core.permissions.require(&user, Permission::UserView).await?;
     let raw = raw.as_deref();
     let Filter { w, count_from } = filter(raw)?;
     let page = List { count_from, ..USERS }.fetch::<Row>(&st.core.pool, raw, &w.sql(), w.args()).await?;
@@ -234,7 +234,7 @@ impl Pages for Export {
 
 /// `GET csv/`: every active user as `User.csv` (no filters, as in Django).
 pub async fn csv(State(st): State<UsersState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::UserManage).await?;
+    st.core.permissions.require(&user, Permission::UserExport).await?;
     let mut w = Where::default();
     w.and(ACTIVE, []);
     crate::export::record(&st.core.pool, user.id(), ("user", "csv/"), from!(), &w, json!({})).await?;

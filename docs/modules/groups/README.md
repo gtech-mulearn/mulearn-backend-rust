@@ -10,8 +10,8 @@ The groups module owns interest groups: the admin list, one group's page, the li
 | Active list | `dashboard/ig/list/` (GET) | anyone | served |
 | Membership | `dashboard/ig/{pk}/join/` (POST), `{pk}/leave/` (DELETE) | login | served |
 | Requests | `dashboard/ig/request/` (GET), `request/{pk}/` (PATCH, DELETE) | Admins and Company (`ig.request`); a review, and anyone's requests in the list or a cancel, are for reviewers (`ig.review`, Admins) | served |
-| Status | `dashboard/ig/{pk}/activate/`, `{pk}/deactivate/` (POST) | Admins, IG Lead (`ig.manage`) | served |
-| Create | `dashboard/ig/` (POST) | Admins, IG Lead (`ig.manage`) | served |
+| Status | `dashboard/ig/{pk}/activate/`, `{pk}/deactivate/` (POST) | Admins, IG Lead (`ig.change_status`) | served |
+| Create | `dashboard/ig/` (POST) | Admins, IG Lead (`ig.create`) | served |
 | Request | `dashboard/ig/request/` (POST) | Admins and Company (`ig.request`) | served |
 | Edit | `dashboard/ig/{pk}/` (PUT), `ig/get/{pk}/` (PATCH) | `ig.edit`: Admins, IG Lead everywhere; a group's own lead (`"{code} IGLead"`) there, for its content fields | served |
 | Delete | `dashboard/ig/{pk}/` (DELETE) | Admins (`ig.delete`) | served |

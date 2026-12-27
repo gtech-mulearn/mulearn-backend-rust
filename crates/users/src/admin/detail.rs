@@ -195,7 +195,7 @@ pub async fn edited(pool: &MySqlPool, p: &Person) -> sqlx::Result<Value> {
 
 /// `GET {user_id}/`.
 pub async fn read(State(st): State<UsersState>, user: AuthUser, Path(user_id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::UserManage).await?;
+    st.core.permissions.require(&user, Permission::UserView).await?;
     let pool = &st.core.pool;
     let p = person(pool, &user_id).await?.ok_or_else(|| ApiError::bad(NOT_AVAILABLE))?;
     Ok(envelope::ok(&shown(pool, &p).await?))

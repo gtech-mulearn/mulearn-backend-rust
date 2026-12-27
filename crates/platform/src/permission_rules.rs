@@ -149,6 +149,12 @@ const EVENT_MANAGERS: &[&str] = &[
     role::LEAD_ENABLER,
 ];
 
+/// Creating and switching interest groups: Admins and the platform IG Lead.
+const IG_MANAGERS: Grant = Grant::to(&[role::ADMINS, role::IG_LEAD]);
+
+/// Admin user management (meta area: Admins only).
+const USERS: Grant = Grant::to(ADMINS);
+
 /// The first part of [`RULES`]: locations to problem statements.
 const PART_1: &[Rule] = &[
     Rule::new(P::LocationView, "location.view", "See countries, states, zones and districts", LOCATIONS),
@@ -179,12 +185,8 @@ const PART_1: &[Rule] = &[
     Rule::new(P::TaskViewHistory, "task.view_history", "See any task's history", TASK_ADMIN),
     Rule::new(P::IgRequest, "ig.request", "Ask for new interest groups", Grant::to(&[role::ADMINS, role::COMPANY])),
     Rule::new(P::IgReview, "ig.review", "Review interest group requests", Grant::to(ADMINS)),
-    Rule::new(
-        P::IgManage,
-        "ig.manage",
-        "Create, activate and deactivate interest groups",
-        Grant::to(&[role::ADMINS, role::IG_LEAD]),
-    ),
+    Rule::new(P::IgCreate, "ig.create", "Create interest groups", IG_MANAGERS),
+    Rule::new(P::IgChangeStatus, "ig.change_status", "Activate and deactivate interest groups", IG_MANAGERS),
     Rule::new(
         P::IgEdit,
         "ig.edit",
@@ -198,7 +200,16 @@ const PART_1: &[Rule] = &[
     Rule::new(P::AchievementDelete, "achievement.delete", "Delete achievements", ACHIEVEMENTS),
     Rule::new(P::AchievementIssue, "achievement.issue", "Issue achievements by hand", ACHIEVEMENTS),
     Rule::new(P::AchievementRevoke, "achievement.revoke", "Revoke achievements", ACHIEVEMENTS),
-    Rule::new(P::UserManage, "user.manage", "Manage users", Grant::to(ADMINS)).sensitive(),
+    Rule::new(P::UserView, "user.view", "See users and any user's detail", USERS).sensitive(),
+    Rule::new(P::UserExport, "user.export", "Export users", USERS).sensitive(),
+    Rule::new(P::UserEdit, "user.edit", "Edit any user", USERS).sensitive(),
+    Rule::new(P::UserDelete, "user.delete", "Delete any user", USERS).sensitive(),
+    Rule::new(
+        P::AccountLookup,
+        "account.lookup",
+        "Look up any user by μID",
+        Grant::to(ADMINS).or_capability(capability::kind::LC_REPORTS),
+    ),
     Rule::new(P::RoleVerify, "role.verify", "Verify role links", Grant::to(ADMINS)).sensitive(),
     Rule::new(
         P::OrgLinkVerify,

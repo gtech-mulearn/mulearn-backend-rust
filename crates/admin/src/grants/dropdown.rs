@@ -14,14 +14,14 @@ use crate::AdminState;
 
 /// `GET types/`: `ManagementType.get_all_values()`, in Django's order.
 pub async fn types(State(st): State<AdminState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(&user, Permission::CapabilityView).await?;
     Ok(ok(&kind::ALL))
 }
 
 /// `GET roles/`: `[{id, title}]` of every role, in id order (the table's
 /// own order, which `Role.objects.all()` read).
 pub async fn roles(State(st): State<AdminState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(&user, Permission::CapabilityView).await?;
     let rows: Vec<(String, String)> =
         sqlx::query_as("SELECT id, title FROM role ORDER BY id").fetch_all(&st.core.pool).await?;
     let data: Vec<Value> = rows.into_iter().map(|(id, title)| json!({"id": id, "title": title})).collect();

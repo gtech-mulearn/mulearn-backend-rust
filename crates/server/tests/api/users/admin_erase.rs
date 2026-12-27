@@ -9,6 +9,9 @@ use crate::email_verification::{exists, links, proven_with_mail, restore, save};
 
 #[tokio::test]
 async fn an_erased_account_is_hidden_not_deleted() {
+    // Erasing and restoring changes who counts as active: tests that count
+    // every account wait (`users::admin_read` compares the list's count).
+    let _accounts = crate::common::adding_accounts().await;
     let Some(first) = TestApp::start().await else { return };
     let _lock = lock().await;
     let (user, system) = (bare(&first.pool, 24).await, bare(&first.pool, 25).await);

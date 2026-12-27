@@ -24,7 +24,7 @@ When it is done:
 - **Scope from data:** a campus lead's own college, and a zonal or district lead's location.
 
 **The Rust port** already applies ADR 0021's interim rule everywhere:
-- **Permissions:** handlers ask for one of 49 named permissions (`platform::permission::Permission`; 113 after step 2 split the first fourteen areas and gave the Admin checks of events, groups, sessions and organisation links their actions), never a role title. There are 179 `require` calls and 4 `require_somewhere` (count of 2026-12-27).
+- **Permissions:** handlers ask for one of 49 named permissions (`platform::permission::Permission`; 120 after step 2 split the admin areas (D2) and gave every Admin title check its action), never a role title. There are 179 `require` calls and 4 `require_somewhere` (count of 2026-12-27).
 - **One table** (`RULES`) says what grants each permission today:
   - role titles;
   - 3 per-IG-lead rules;
@@ -227,7 +227,7 @@ Steps 1 to 7 change nothing a user sees. Steps 8 and 9 are what users get.
 - **`dynamic_role` and `dynamic_user` are empty here.** This data does not exercise the capability migration in step 3; the production census must.
 - **9 fixed titles grant nothing in the table:** Appraiser, Bot Dev, Campus Activation Team, Discord Moderator, Ex Official, Mulearner, Pre Member, Student and Suspended. They label people, or other code reads them: the bot lists them in `utils/types.py`, and Rust names Student in org links. In step 3 they become kind `label`.
 - **Several roles at once.** 26 people hold an access role. 7 of them hold more than one, and one holds 10.
-- **Rust decides outside the table in 28 files** that call `.roles(` themselves, most of them in the events dashboard (organizer, review, manage). Two capability checks also sat outside the table: LC Reports in `accounts` lookups and Manage Organization in the `orgs` merge (now `organisation.transfer`, a table rule). This is the inventory for step 2.
+- **Rust decides outside the table in 28 files** that call `.roles(` themselves, most of them in the events dashboard (organizer, review, manage). Two capability checks also sat outside the table: LC Reports in `accounts` lookups (now `account.lookup`) and Manage Organization in the `orgs` merge (now `organisation.transfer`), both table rules. This is the inventory for step 2.
 - **Clients.** The bot reads `user_role_link` itself in 7 files. The authserver reads it in 3 files, for the token's roles claim. The dashboard keeps titles in `src/lib/auth/` (`roles.ts`, `route-access.ts`, `permissions.ts`) and `src/proxy.ts`. The app keeps them in `lib/core/session/` (`role_titles.dart`, `workspace_access.dart`). Most other matches are screen labels, which step 7 checks one by one.
 
 ## 9. Risks and what answers them

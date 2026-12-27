@@ -114,7 +114,7 @@ pub fn switch_refusal(from: &str, to: &str) -> Option<String> {
 
 /// Moves group `pk` between `active` and `inactive`.
 async fn switch(st: &GroupsState, user: &AuthUser, pk: &str, to: &str) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::IgManage).await?;
+    st.core.permissions.require(user, Permission::IgChangeStatus).await?;
     let mut tx = st.core.pool.begin().await?;
     let ig = lock(&mut tx, pk).await?.ok_or_else(|| ApiError::bad("Interest Group not found"))?;
     if let Some(refusal) = switch_refusal(&ig.status, to) {

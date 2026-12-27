@@ -195,7 +195,7 @@ pub async fn patch(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::UserManage).await?;
+    st.core.permissions.require(&user, Permission::UserEdit).await?;
     let pool = &st.core.pool;
     if detail::person(pool, &user_id).await?.is_none() {
         return Err(ApiError::bad(NOT_AVAILABLE));

@@ -140,7 +140,7 @@ async fn grant(
     bytes: &[u8],
     table: Table,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(user, Permission::CapabilityGrant).await?;
     let body = Body::parse(headers, bytes)?;
     checked_body(&body, &["type", table.field]).map_err(Errors::into_message_error)?;
     let mut errors = Errors::default();
@@ -182,7 +182,7 @@ async fn repoint(
     bytes: &[u8],
     table: Table,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(user, Permission::CapabilityGrant).await?;
     let body = Body::parse(headers, bytes)?;
     checked_body(&body, &[table.new_field]).map_err(Errors::into_message_error)?;
     let mut errors = Errors::default();
@@ -202,7 +202,7 @@ async fn repoint(
 
 /// A revoke (`destroy`).
 async fn revoke(st: &AdminState, user: &AuthUser, grant_id: &str, table: Table) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(user, Permission::CapabilityRevoke).await?;
     let mut change = st.core.permissions.capabilities().change(st.core.pool.begin().await?, user.id());
     if let Err(refusal) = change.revoke(table.grantee, grant_id).await? {
         return Err(ApiError::bad(refusal.text()));

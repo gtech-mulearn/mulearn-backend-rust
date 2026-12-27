@@ -26,7 +26,7 @@ pub const DELETED: &str = "User deleted successfully";
 
 /// `DELETE {user_id}/`.
 pub async fn delete(State(st): State<UsersState>, user: AuthUser, Path(user_id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::UserManage).await?;
+    st.core.permissions.require(&user, Permission::UserDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     if !platform::db::lock_user(&mut tx, &user_id).await?.is_active() {
         return Err(ApiError::bad(NOT_FOUND));

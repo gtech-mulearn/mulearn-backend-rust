@@ -130,7 +130,7 @@ pub fn grouped(page: &[String], members: Vec<(String, Value)>, key: &str) -> Val
 
 /// `DynamicRoleAPI.get`: `{type, roles: [{id, role}]}` per type.
 pub async fn roles(State(st): State<AdminState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(&user, Permission::CapabilityView).await?;
     let raw = raw.as_deref();
     let mut filter = Where::default();
     filter.search(ROLE_GROUPS.search, PageQuery::parse(raw).search.as_deref());
@@ -162,7 +162,7 @@ struct Member {
 /// `DynamicUserAPI.get`: `{type, users: [{dynamic_user_id, user_id,
 /// full_name, muid, email}]}` per type; `?type=` keeps one type.
 pub async fn users(State(st): State<AdminState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::CapabilityManage).await?;
+    st.core.permissions.require(&user, Permission::CapabilityView).await?;
     let raw = raw.as_deref();
     let mut filter = Where::default();
     if let Some(kind) = query_last(raw, "type").filter(|k| !k.is_empty()) {
