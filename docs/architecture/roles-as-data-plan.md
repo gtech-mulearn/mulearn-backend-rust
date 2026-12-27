@@ -24,7 +24,7 @@ When it is done:
 - **Scope from data:** a campus lead's own college, and a zonal or district lead's location.
 
 **The Rust port** already applies ADR 0021's interim rule everywhere:
-- **Permissions:** handlers ask for one of 49 named permissions (`platform::permission::Permission`; 109 after step 2 split the first fourteen areas and gave the events' Admin checks their actions), never a role title. There are 179 `require` calls and 4 `require_somewhere` (count of 2026-12-27).
+- **Permissions:** handlers ask for one of 49 named permissions (`platform::permission::Permission`; 113 after step 2 split the first fourteen areas and gave the Admin checks of events, groups, sessions and organisation links their actions), never a role title. There are 179 `require` calls and 4 `require_somewhere` (count of 2026-12-27).
 - **One table** (`RULES`) says what grants each permission today:
   - role titles;
   - 3 per-IG-lead rules;

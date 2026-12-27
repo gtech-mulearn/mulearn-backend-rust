@@ -6,7 +6,7 @@
 //! The review moves it to `active`, `rejected` or `cancelled` and nothing
 //! else (Q5; Django let an Admin set any status on any group, W2-IGA-11);
 //! approving creates the group's roles ([`crate::lifecycle`]). A cancel,
-//! by its requester or an Admin, applies to a request still `requested`
+//! by its requester or a reviewer (`ig.review`), applies to a request still `requested`
 //! (Django let an Admin cancel an active group). Every refusal of access is
 //! 403 with Django's text (W2-IGA-4).
 
@@ -103,21 +103,22 @@ fn with_requester(mut card: Value, who: Option<&Requester>) -> Value {
     card
 }
 
-/// `GET ig/request/`: the caller's requests, or anyone's for an Admin
+/// `GET ig/request/`: the caller's requests, or anyone's for a reviewer (`ig.review`)
 /// (`user_id` picks one requester). Cancelled ones only when `status` asks.
 pub async fn list(State(st): State<GroupsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::IgRequest).await?;
     let raw = raw.as_deref();
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
+    let roles = IgRoles::load(&st.core.permissions, &user).await?;
+    let any = st.core.permissions.everywhere(&user, Permission::IgReview).await?;
     let mut w = Where::default();
     match query_last(raw, "user_id").filter(|u| !u.is_empty()) {
-        Some(target) if target != user.id() && !roles.is_admin() => {
+        Some(target) if target != user.id() && !any => {
             return Err(ApiError::Forbidden("You can only view your own IG requests".into()));
         }
         Some(target) => {
             w.and("ig.created_by = ?", [Arg::Str(target)]);
         }
-        None if !roles.is_admin() => {
+        None if !any => {
             w.and("ig.created_by = ?", [Arg::Str(user.id().to_owned())]);
         }
         None => {}
@@ -251,7 +252,7 @@ pub async fn review(
     if status == "active" {
         lifecycle::announce(&st, &ig, created).await;
     }
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
+    let roles = IgRoles::load(&st.core.permissions, &user).await?;
     let row = card::row(&st.core.pool, &ig.id, "TRUE").await?.ok_or(ApiError::NotFound)?;
     let mut cards = card::cards(&st.core.pool, &st.core.media, std::slice::from_ref(&row), |g| roles.emails(g)).await?;
     let mut saved = cards.pop().unwrap_or(Value::Null);
@@ -261,11 +262,11 @@ pub async fn review(
     Ok(envelope::ok_with(&message, &json!({ "interestGroup": saved })))
 }
 
-/// `DELETE ig/request/{pk}/`: the requester or an Admin cancels a request
+/// `DELETE ig/request/{pk}/`: the requester or a reviewer (`ig.review`) cancels a request
 /// still `requested`.
 pub async fn cancel(State(st): State<GroupsState>, user: AuthUser, Path(pk): Path<String>) -> ApiResult<Response> {
     st.core.permissions.require(&user, Permission::IgRequest).await?;
-    let admin = IgRoles::load(&st.core.permissions, user.id()).await?.is_admin();
+    let admin = st.core.permissions.everywhere(&user, Permission::IgReview).await?;
     let mut tx = st.core.pool.begin().await?;
     let ig = lifecycle::lock(&mut tx, &pk).await?.ok_or_else(|| ApiError::bad("Interest Group request not found."))?;
     if !admin && ig.created_by != user.id() {

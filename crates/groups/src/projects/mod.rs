@@ -19,6 +19,7 @@ pub mod image;
 pub mod read;
 pub mod write;
 
+use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult};
 use serde_json::Value;
 use sqlx::{MySqlConnection, MySqlPool};
@@ -50,14 +51,14 @@ pub struct Group {
 /// # Errors
 /// 400 [`NO_GROUP`] for an unknown group, 403 [`NO_MANAGE`] when the caller
 /// does not manage it, or a failed query.
-pub async fn managed(st: &GroupsState, user_id: &str, ig_id: &str) -> ApiResult<Group> {
+pub async fn managed(st: &GroupsState, user: &AuthUser, ig_id: &str) -> ApiResult<Group> {
     let group: Group = sqlx::query_as("SELECT id, name, code FROM interest_group WHERE id = ?")
         .bind(ig_id)
         .fetch_optional(&st.core.pool)
         .await?
         .ok_or_else(|| ApiError::bad(NO_GROUP))?;
-    let roles = IgRoles::load(&st.core.permissions, user_id).await?;
-    if !roles.manages(&group.code) {
+    let roles = IgRoles::load(&st.core.permissions, user).await?;
+    if !roles.manages(&group.id) {
         return Err(ApiError::Forbidden(NO_MANAGE.to_owned()));
     }
     Ok(group)

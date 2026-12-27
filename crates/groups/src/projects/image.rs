@@ -46,7 +46,7 @@ pub async fn upload(
     Path((ig_id, project_id)): Path<(String, String)>,
     form: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Response> {
-    managed(&st, user.id(), &ig_id).await?;
+    managed(&st, &user, &ig_id).await?;
     project_of(&mut *st.core.pool.acquire().await?, &ig_id, &project_id, false).await?;
     let Some(Upload { content_type, bytes }) = uploaded_file(form, "image").await else {
         return Err(ApiError::bad("No image provided"));

@@ -56,6 +56,9 @@ pub enum Permission {
     IgReview,
     /// Create, activate and deactivate interest groups.
     IgManage,
+    /// Edit interest groups: their fields, leads, mentors and projects. Admins and the
+    /// platform IG Lead edit every group, `"{code} IGLead"` only its own.
+    IgEdit,
     /// Delete an interest group no one uses.
     IgDelete,
     /// See achievement rules, simulations, audits, the issued log, private holdings and the QSeverse admin lists.
@@ -79,6 +82,8 @@ pub enum Permission {
     /// Organisation-link verification: the pending list and verifying.
     /// Campus Leads act on their own college only (the handler narrows it).
     OrgLinkVerify,
+    /// Verify the organisation links of any college, not only one's own.
+    OrgLinkVerifyAny,
     /// Read the zonal dashboard of one's own zone.
     ZonalDashboard,
     /// Read the district dashboard of one's own district.
@@ -88,6 +93,8 @@ pub enum Permission {
     CampusRead,
     /// Manage one's own campus: transfers, execom, chapters, social links, mentors.
     CampusManage,
+    /// See every session of one's campus in any status, with its meeting links.
+    CampusViewSessions,
     /// The enabler workspace: one's verified campuses, their summary and notes.
     EnablerWorkspace,
     /// Role administration: role CRUD, the role list and export, users per role, bulk removal.
@@ -159,6 +166,8 @@ pub enum Permission {
     MentorVerify,
     /// Verify a mentor session.
     MentorVerifySession,
+    /// See the meeting link of every mentorship session.
+    MentorViewSessionLinks,
     /// Make users mentors of a tier.
     MentorAssign,
     /// Revoke a mentor's approved applications or an application's grants.
@@ -269,6 +278,7 @@ impl Permission {
         Self::IgRequest,
         Self::IgReview,
         Self::IgManage,
+        Self::IgEdit,
         Self::IgDelete,
         Self::AchievementView,
         Self::AchievementCreate,
@@ -279,10 +289,12 @@ impl Permission {
         Self::UserManage,
         Self::RoleVerify,
         Self::OrgLinkVerify,
+        Self::OrgLinkVerifyAny,
         Self::ZonalDashboard,
         Self::DistrictDashboard,
         Self::CampusRead,
         Self::CampusManage,
+        Self::CampusViewSessions,
         Self::EnablerWorkspace,
         Self::RoleManage,
         Self::OrgView,
@@ -315,6 +327,7 @@ impl Permission {
         Self::MentorView,
         Self::MentorVerify,
         Self::MentorVerifySession,
+        Self::MentorViewSessionLinks,
         Self::MentorAssign,
         Self::MentorRevoke,
         Self::MentorDeactivate,

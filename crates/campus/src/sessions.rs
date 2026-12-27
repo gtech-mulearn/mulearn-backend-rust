@@ -21,7 +21,7 @@ use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap, query_last};
-use platform::permission::role;
+use platform::permission::Permission;
 use platform::sql::{Arg, Where, fetch_in};
 use platform::time::drf_datetime;
 use serde::Serialize;
@@ -37,9 +37,6 @@ pub const PATH: &str = concat!(prefix!(), "sessions/list/");
 pub const NO_CAMPUS: &str = "You are not associated with any campus.";
 /// The session type listed (and answered: the stored case does not matter).
 pub const CAMPUS_SESSION: &str = "CAMPUS_SESSION";
-/// The roles that see every status (Django's list; an Enabler is not one).
-pub const ELEVATED: [&str; 3] = [role::ADMINS, role::CAMPUS_LEAD, role::LEAD_ENABLER];
-
 /// The session list: Django's sort map, the session id as tiebreak and default order.
 pub const SESSIONS: List<'static> = List {
     count_from: "FROM mentorship_session s",
@@ -178,8 +175,7 @@ pub async fn list(State(st): State<CampusState>, user: AuthUser, RawQuery(raw): 
         let body = json!({"hasError": true, "statusCode": 404, "message": {"general": [NO_CAMPUS]}, "response": {}});
         return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
     };
-    let roles = st.core.permissions.roles(user.id()).await?;
-    let elevated = ELEVATED.iter().any(|t| roles.contains(t))
+    let elevated = st.core.permissions.everywhere(&user, Permission::CampusViewSessions).await?
         || crate::scope::campus_mentor(&mut *pool.acquire().await?, user.id(), &org).await?;
     let w = filter(&org, elevated, raw.as_deref());
     let page = SESSIONS.fetch::<Row>(pool, raw.as_deref(), &w.sql(), w.args()).await?;

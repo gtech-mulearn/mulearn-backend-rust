@@ -111,7 +111,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    let group = managed(&st, user.id(), &ig_id).await?;
+    let group = managed(&st, &user, &ig_id).await?;
     let draft = read(&headers, &bytes, true)?;
     let (title, description) = (draft.title.clone().unwrap_or_default(), draft.description.clone().unwrap_or_default());
     let id = uuid::Uuid::new_v4().to_string();
@@ -155,7 +155,7 @@ pub async fn patch(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    managed(&st, user.id(), &ig_id).await?;
+    managed(&st, &user, &ig_id).await?;
     let mut tx = st.core.pool.begin().await?;
     project_of(&mut tx, &ig_id, &project_id, true).await?;
     let draft = read(&headers, &bytes, false)?;
@@ -183,7 +183,7 @@ pub async fn remove(
     user: AuthUser,
     Path((ig_id, project_id)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    managed(&st, user.id(), &ig_id).await?;
+    managed(&st, &user, &ig_id).await?;
     let mut tx = st.core.pool.begin().await?;
     project_of(&mut tx, &ig_id, &project_id, true).await?;
     sqlx::query("DELETE FROM impact_project WHERE id = ?").bind(&project_id).execute(&mut *tx).await?;

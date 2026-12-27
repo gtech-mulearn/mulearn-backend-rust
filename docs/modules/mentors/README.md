@@ -45,7 +45,7 @@ Part 2. "Active mentor" is `mentor.workspace` and an active mentor profile; a mi
 | GET | `session/list/`, `session/list/{session_id}/` | `mentor.workspace`, own sessions | `MentorSessionListAPI` | `{data, pagination}` / the session |
 | PATCH, DELETE | `session/update/{session_id}/` | active mentor, own SCHEDULED session (DELETE: not COMPLETED) | `MentorSessionUpdateAPI` | the session / message; a delete tells the participants ("Session Cancelled") |
 | POST | `session/complete/{session_id}/` | active mentor, own SCHEDULED session that has started | `MentorSessionCompleteAPI.post` | the session |
-| GET | `session/available/` | login, the session's audience | `AvailableSessionListAPI.get` | `{data, pagination}`; the meeting link only to joined users |
+| GET | `session/available/` | login, the session's audience | `AvailableSessionListAPI.get` | `{data, pagination}`; every meeting link with `mentor.view_session_links`, else only to joined users |
 | GET | `session/admin/list/` | `mentor.view` | `AdminSessionListAPI.get` | `{data, pagination}` |
 | PATCH | `session/admin/verify/{session_id}/` | `mentor.verify_session` | `AdminSessionVerifyAPI.patch` | the session |
 | POST | `session/participation/join/{session_id}/` | login, the session's audience | `SessionJoinAPI.post` | message |

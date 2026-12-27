@@ -185,6 +185,12 @@ const PART_1: &[Rule] = &[
         "Create, activate and deactivate interest groups",
         Grant::to(&[role::ADMINS, role::IG_LEAD]),
     ),
+    Rule::new(
+        P::IgEdit,
+        "ig.edit",
+        "Edit interest groups (IG Leads: their own)",
+        Grant::to(&[role::ADMINS, role::IG_LEAD]).and_ig_leads(),
+    ),
     Rule::new(P::IgDelete, "ig.delete", "Delete an interest group no one uses", Grant::to(ADMINS)),
     Rule::new(P::AchievementView, "achievement.view", "See achievement rules, logs and simulations", ACHIEVEMENTS),
     Rule::new(P::AchievementCreate, "achievement.create", "Create achievements and rules", ACHIEVEMENTS),
@@ -200,6 +206,12 @@ const PART_1: &[Rule] = &[
         "Verify organisation links",
         Grant::to(&[role::ADMINS, role::CAMPUS_LEAD]),
     ),
+    Rule::new(
+        P::OrgLinkVerifyAny,
+        "org_link.verify_any",
+        "Verify organisation links of any college",
+        Grant::to(ADMINS),
+    ),
     Rule::new(P::ZonalDashboard, "zonal.dashboard", "The zonal dashboard", Grant::to(&[role::ZONAL_CAMPUS_LEAD])),
     Rule::new(
         P::DistrictDashboard,
@@ -213,6 +225,12 @@ const PART_1: &[Rule] = &[
         "campus.manage",
         "Manage one's own campus",
         Grant::to(&[role::CAMPUS_LEAD, role::LEAD_ENABLER]),
+    ),
+    Rule::new(
+        P::CampusViewSessions,
+        "campus.view_sessions",
+        "See every session of one's campus",
+        Grant::to(&[role::ADMINS, role::CAMPUS_LEAD, role::LEAD_ENABLER]),
     ),
     Rule::new(
         P::EnablerWorkspace,

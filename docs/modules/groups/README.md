@@ -6,14 +6,14 @@ The groups module owns interest groups: the admin list, one group's page, the li
 |---|---|---|---|
 | Admin list | `dashboard/ig/` (GET) | login; what each caller sees is below | served |
 | Lead summary | `dashboard/ig/?scope=lead` (GET) | holders of a `"{code} IGLead"` title | served |
-| A group's page | `dashboard/ig/get/{pk}/` (GET) | Admins, IG Lead, any group's lead, the lead of the group's cluster | served |
+| A group's page | `dashboard/ig/get/{pk}/` (GET) | its managers (`ig.edit` there), any group's lead, the lead of the group's cluster | served |
 | Active list | `dashboard/ig/list/` (GET) | anyone | served |
 | Membership | `dashboard/ig/{pk}/join/` (POST), `{pk}/leave/` (DELETE) | login | served |
-| Requests | `dashboard/ig/request/` (GET), `request/{pk}/` (PATCH, DELETE) | Admins and Company (`ig.request`); a review is for Admins (`ig.review`) | served |
+| Requests | `dashboard/ig/request/` (GET), `request/{pk}/` (PATCH, DELETE) | Admins and Company (`ig.request`); a review, and anyone's requests in the list or a cancel, are for reviewers (`ig.review`, Admins) | served |
 | Status | `dashboard/ig/{pk}/activate/`, `{pk}/deactivate/` (POST) | Admins, IG Lead (`ig.manage`) | served |
 | Create | `dashboard/ig/` (POST) | Admins, IG Lead (`ig.manage`) | served |
 | Request | `dashboard/ig/request/` (POST) | Admins and Company (`ig.request`) | served |
-| Edit | `dashboard/ig/{pk}/` (PUT), `ig/get/{pk}/` (PATCH) | Admins, IG Lead; a group's own lead for its content fields | served |
+| Edit | `dashboard/ig/{pk}/` (PUT), `ig/get/{pk}/` (PATCH) | `ig.edit`: Admins, IG Lead everywhere; a group's own lead (`"{code} IGLead"`) there, for its content fields | served |
 | Delete | `dashboard/ig/{pk}/` (DELETE) | Admins (`ig.delete`) | served |
 | Public projects | `dashboard/ig/impact-projects/public/` (GET) | anyone: projects of active groups | served |
 | A group's projects | `dashboard/ig/{pk}/impact-projects/` (GET) | login: groups the caller sees in the admin list | served |
@@ -23,7 +23,7 @@ The groups module owns interest groups: the admin list, one group's page, the li
 ## Behaviour
 
 - **Cards.** The admin list, a group's page and the active list return Django's 30 card fields, in its order. One card set reads its listed people, mentors, impact projects, images, media links and partners in one query each, whatever the number of groups. The public site's group list and page read the same cards (`groups::card`).
-- **Managers** of a group are Admins, the platform "IG Lead" and `"{code} IGLead"` of that group, matched exactly. Every title counts only through a verified, active, unrevoked role link.
+- **Managers** of a group hold `ig.edit` there: by default Admins and the platform "IG Lead" (every group) and `"{code} IGLead"` of that group, matched exactly. Every title counts only through a verified, active, unrevoked role link.
 - **The admin list** shows every active group. A group of any other status is shown to its managers and to whoever requested it. It is paged (`pageIndex`, `perPage`, `search` on the name and the two users' names, `sortBy` on name, members, status and the two users and dates) and in id order without `sortBy`.
 - **The lead summary** lists the active groups the caller leads, by name, in Django's nine summary fields. A caller with no lead title is refused (403); one whose groups are all inactive gets an empty page. Any other `scope` is a 400.
 - **A group's page** shows a group of any status. An unknown id is a 400 ("Interest Group Does Not Exist").

@@ -14,7 +14,7 @@ The users module owns the routes under `dashboard/user/`: the caller's own accou
 | Organisation verification | `unverified-org-links/` (GET), `unverified-org-links/{link_id}/` (PATCH) | `org_link.verify` | served |
 | Password reset (`identity`) | `forgot-password/`, `reset-password/verify-token/{token}/`, `reset-password/{token}/` (POST) | anyone | served |
 
-`user.manage` and `role.verify` are verified Admins. `org_link.verify` is verified Admins and Campus Leads; a Campus Lead acts on their own college only. Django routed five more method and path pairs that always failed (500): `GET verification/{link_id}/`, `PATCH` and `DELETE verification/`, `GET unverified-org-links/{link_id}/` and `PATCH unverified-org-links/`. Rust answers them 405 (W2-USR-1).
+`user.manage` and `role.verify` are verified Admins. `org_link.verify` is verified Admins and Campus Leads; a holder of `org_link.verify_any` (Admins) acts on every college, anyone else on their own only. Django routed five more method and path pairs that always failed (500): `GET verification/{link_id}/`, `PATCH` and `DELETE verification/`, `GET unverified-org-links/{link_id}/` and `PATCH unverified-org-links/`. Rust answers them 405 (W2-USR-1).
 
 ## Behaviour
 

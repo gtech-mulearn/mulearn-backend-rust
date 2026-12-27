@@ -19,7 +19,7 @@ use platform::auth::AuthUser;
 use platform::envelope::ApiResult;
 use platform::paged::{self, List};
 use platform::pagination::{PageQuery, SortMap};
-use platform::permission::role;
+use platform::permission::Permission;
 use platform::sql::{Arg, Where, marks};
 use sqlx::MySqlConnection;
 
@@ -127,7 +127,7 @@ pub const LIST: List<'static> =
     List { count_from: FROM, select: SELECT, sort: SORT, tiebreak: "s.id", default_order: "s.id ASC" };
 
 /// GET `session/available/`: the open sessions of the caller's audience;
-/// meeting links only for an Admin and the sessions the caller created,
+/// meeting links for holders of `mentor.view_session_links`, else only on the sessions the caller created,
 /// requested or joined.
 ///
 /// # Errors
@@ -137,7 +137,7 @@ pub async fn available(State(st): State<MentorsState>, user: AuthUser, RawQuery(
     let viewer = Viewer::of(&mut conn, user.id()).await?;
     let w = filter(&viewer, platform::time::now_micros(), raw.as_deref());
     let page = LIST.fetch::<Row>(&st.core.pool, raw.as_deref(), &w.sql(), w.args()).await?;
-    let data = if st.core.permissions.roles(user.id()).await?.contains(role::ADMINS) {
+    let data = if st.core.permissions.everywhere(&user, Permission::MentorViewSessionLinks).await? {
         items(&page.rows)
     } else {
         let shown = shown_links(&mut conn, user.id(), &page.rows).await?;

@@ -22,7 +22,7 @@ use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
 use platform::paged::{self, List};
 use platform::pagination::SortMap;
-use platform::permission::{Permission, role};
+use platform::permission::Permission;
 use platform::sql::{Arg, Where};
 use platform::time::drf_datetime;
 use serde_json::{Value, json};
@@ -160,10 +160,11 @@ pub async fn campus_college(conn: &mut MySqlConnection, user_id: &str) -> sqlx::
     .await
 }
 
-/// Whether the caller is an Admin; 403 without the permission.
+/// Whether the caller verifies links of any college (`org_link.verify_any`);
+/// 403 without `org_link.verify`.
 async fn admin(st: &UsersState, user: &AuthUser) -> ApiResult<bool> {
     st.core.permissions.require(user, Permission::OrgLinkVerify).await?;
-    Ok(st.core.permissions.roles(user.id()).await?.contains(role::ADMINS))
+    st.core.permissions.everywhere(user, Permission::OrgLinkVerifyAny).await
 }
 
 /// The caller's [`Scope`]; 400 for a Campus Lead without a verified college.

@@ -148,6 +148,7 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::MentorView,
             Permission::MentorVerify,
             Permission::MentorVerifySession,
+            Permission::MentorViewSessionLinks,
             Permission::MentorAssign,
             Permission::MentorRevoke,
             Permission::MentorDeactivate,

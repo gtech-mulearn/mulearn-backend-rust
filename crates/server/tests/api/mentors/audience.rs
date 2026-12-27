@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::kit::{ids, ig_member, member, seats, session, set_active};
 use super::{M, Team, mentor};
-use crate::common::{TestApp, adding_accounts, at_once};
+use crate::common::{Pending, TestApp, adding_accounts, at_once, reset};
 use crate::companies::fields;
 
 fn join(id: &str) -> String {
@@ -19,7 +19,10 @@ fn join(id: &str) -> String {
 #[tokio::test]
 async fn each_kind_reaches_its_own_audience() {
     let _accounts = adding_accounts().await;
-    let Some(t) = TestApp::start().await else { return };
+    let Some(pending) = Pending::new(&[]).await else { return };
+    // A second core on the same Redis: its role-version bump reaches the app's cache.
+    let core = pending.core().await;
+    let t = pending.start().await;
     let team = Team::new(&t.pool, "aud", 6).await;
     let (ig, _) = super::ig(&t.pool, 0).await;
     let college = team.org(&t.pool, "College", "college").await;
@@ -85,6 +88,15 @@ async fn each_kind_reaches_its_own_audience() {
     assert_eq!(res.ok()["participant_role"], "MENTEE");
     let res = t.get(&path, Some(team.tok(3))).await;
     assert_eq!(row(&res, &s_ig)["meeting_link"], "https://meet.example.org/x");
+    // Every link for mentor.view_session_links (Admins), seated or not.
+    let res = t.get(&path, Some(team.tok(4))).await;
+    assert_eq!(row(&res, &s_company)["meeting_link"], json!(null), "{}", res.json);
+    super::role(&t.pool, team.user(4), "Admins").await;
+    core.permissions.invalidate(team.id(4)).await;
+    let res = t.get(&path, Some(team.tok(4))).await;
+    assert_eq!(row(&res, &s_company)["meeting_link"], "https://meet.example.org/x", "{}", res.json);
+    reset(&t.pool, team.user(4)).await;
+    core.permissions.invalidate(team.id(4)).await;
     t.json("POST", &join(&s_company), Some(team.tok(4)), &json!({})).await.ok();
     // A deactivated mentor's sessions are not offered, nor joinable.
     set_active(&t.pool, team.user(1), false).await;

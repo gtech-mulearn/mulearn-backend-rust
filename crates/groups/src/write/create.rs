@@ -108,7 +108,7 @@ pub async fn request(
     tx.commit().await?;
     super::settle(&st, &id, &draft, &[]).await;
     let ig = card::row(pool, &id, "TRUE").await?.ok_or_else(|| ApiError::bad("Interest Group not found"))?;
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
+    let roles = IgRoles::load(&st.core.permissions, &user).await?;
     let mut cards = card::cards(pool, &st.core.media, std::slice::from_ref(&ig), |ig| roles.emails(ig)).await?;
     let response = json!({ "interestGroup": cards.pop().unwrap_or_default() });
     Ok(envelope::ok_with(&Message::general(SUBMITTED), &response))

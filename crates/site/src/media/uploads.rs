@@ -10,7 +10,6 @@
 
 use axum::extract::{Request, State};
 use axum::response::Response;
-use groups::access::IgRoles;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::form::multipart::read_files;
@@ -66,12 +65,12 @@ async fn may_upload(st: &SiteState, user: &AuthUser, purpose: &Purpose, target: 
                 || permissions.everywhere(user, Permission::IgRequest).await?)
         }
         (UploadRule::IgImage, Some(id)) => {
-            let code: Option<String> = sqlx::query_scalar("SELECT code FROM interest_group WHERE id = ?")
+            let stored: Option<String> = sqlx::query_scalar("SELECT id FROM interest_group WHERE id = ?")
                 .bind(id)
                 .fetch_optional(&st.core.pool)
                 .await?;
-            let Some(code) = code else { return Ok(false) };
-            Ok(IgRoles::load(&st.core.permissions, user.id()).await?.manages(&code))
+            let Some(stored) = stored else { return Ok(false) };
+            Ok(st.core.permissions.access(user, Permission::IgEdit).await?.covers_ig(&stored))
         }
     }
 }

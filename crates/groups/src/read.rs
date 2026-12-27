@@ -120,7 +120,7 @@ async fn led(st: &GroupsState, roles: &IgRoles, raw: Option<&str>) -> ApiResult<
 /// `GET ig/`: the groups the caller may see, paged, as full cards.
 pub async fn list(State(st): State<GroupsState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
     let raw = raw.as_deref();
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
+    let roles = IgRoles::load(&st.core.permissions, &user).await?;
     match query_last(raw, "scope").as_deref() {
         Some("lead") => return led(&st, &roles, raw).await,
         Some(_) => return Err(ApiError::bad("Invalid scope parameter. Allowed value: 'lead'.")),
@@ -139,8 +139,8 @@ pub async fn list(State(st): State<GroupsState>, user: AuthUser, RawQuery(raw): 
 pub async fn one(State(st): State<GroupsState>, user: AuthUser, Path(pk): Path<String>) -> ApiResult<Response> {
     let pool = &st.core.pool;
     let ig = card::row(pool, &pk, "TRUE").await?.ok_or_else(|| ApiError::bad("Interest Group Does Not Exist"))?;
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
-    if !roles.views(&ig.code, &ig.category) {
+    let roles = IgRoles::load(&st.core.permissions, &user).await?;
+    if !roles.views(&ig.id, &ig.category) {
         return Err(ApiError::Forbidden(NO_VIEW.to_owned()));
     }
     let mut cards = card::cards(pool, &st.core.media, std::slice::from_ref(&ig), |ig| roles.emails(ig)).await?;

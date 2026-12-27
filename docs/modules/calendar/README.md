@@ -45,7 +45,7 @@ Each item has Django's keys in Django's order: `id, title, description, mode, st
 - `mentor_name`: the full name on the `MENTOR` participant link with the lowest link id, else the session creator's.
 - `mentee_count`: the number of `MENTEE` links (co-mentors are not counted).
 - `starts_at`, `ends_at`: DRF datetimes (`2026-12-18T11:30:00Z`).
-- `meeting_link`: shown only to a verified Admin, the session's creator, the user who requested it, and its participants (ids compared trimmed and without case). Everyone else gets `null`.
+- `meeting_link`: shown only to holders of `mentor.view_session_links` (verified Admins), the session's creator, the user who requested it, and its participants (ids compared trimmed and without case). Everyone else gets `null`.
 
 ## Event calendars (`events.rs`)
 
@@ -74,7 +74,7 @@ Each item: `id, title, slug, status, start, end, venue_type, organiser_name, cat
 
 ## Roles
 
-- Meeting links: verified `Admins` see every link on the public session calendars ([permission matrix](../../roles/permission-matrix.md)).
+- Meeting links: holders of `mentor.view_session_links` (verified `Admins`) see every link on the public session calendars ([permission matrix](../../roles/permission-matrix.md)).
 - Dashboard sessions: the verified `Mentor` role or an active mentor scope grant. This decides what the answer shows, not whether the route can be called.
 - Events: no role. The viewer's verified organisation links and IG memberships decide which scoped events are shown.
 

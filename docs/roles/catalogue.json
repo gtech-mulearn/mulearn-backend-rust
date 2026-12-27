@@ -286,6 +286,18 @@
       "capability": null
     },
     {
+      "name": "ig.edit",
+      "area": "ig",
+      "label": "Edit interest groups (IG Leads: their own)",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "IG Lead"
+      ],
+      "per_ig_lead": true,
+      "capability": null
+    },
+    {
       "name": "ig.delete",
       "area": "ig",
       "label": "Delete an interest group no one uses",
@@ -397,6 +409,17 @@
       "capability": null
     },
     {
+      "name": "org_link.verify_any",
+      "area": "org_link",
+      "label": "Verify organisation links of any college",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
       "name": "zonal.dashboard",
       "area": "zonal",
       "label": "The zonal dashboard",
@@ -437,6 +460,19 @@
       "label": "Manage one's own campus",
       "sensitive": false,
       "everywhere": [
+        "Campus Lead",
+        "Lead Enabler"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "campus.view_sessions",
+      "area": "campus",
+      "label": "See every session of one's campus",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
         "Campus Lead",
         "Lead Enabler"
       ],
@@ -799,6 +835,17 @@
       "name": "mentor.verify_session",
       "area": "mentor",
       "label": "Verify mentor sessions",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null
+    },
+    {
+      "name": "mentor.view_session_links",
+      "area": "mentor",
+      "label": "See the meeting link of every mentorship session",
       "sensitive": false,
       "everywhere": [
         "Admins"
@@ -1415,6 +1462,7 @@
         "mentor.view",
         "mentor.verify",
         "mentor.verify_session",
+        "mentor.view_session_links",
         "mentor.assign",
         "mentor.revoke",
         "mentor.deactivate"

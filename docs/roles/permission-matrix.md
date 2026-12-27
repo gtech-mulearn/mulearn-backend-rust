@@ -122,7 +122,7 @@ The terms row is two operations. `cover-pic/` is served, and with the media work
 
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
-| GET | `calendar/ig-mentor/{id}/sessions/` | public | Meeting links: verified Admins see all; the session's creator, requester and participants see theirs |
+| GET | `calendar/ig-mentor/{id}/sessions/` | public | Meeting links: `mentor.view_session_links` (Admins) sees all; the session's creator, requester and participants see theirs |
 | GET | `calendar/campus-mentor/{id}/sessions/` | public | Same |
 | GET | `calendar/company/{id}/sessions/` | public | Same |
 | GET | `calendar/events/` | public | No role; a logged-in viewer also sees events scoped to their verified organisations and their IGs (ADR 0030) |
@@ -201,17 +201,17 @@ The reference-list row is five operations, `active/`, `inactive/` two and `csv/`
 | Method | Path | Access | Roles change the answer? |
 |---|---|---|---|
 | GET | `dashboard/ig/` | login; `scope=lead`: role `{code} IGLead` | A group that is not active only for its managers and requester; emails for managers only (W2-IGA-49) |
-| GET | `dashboard/ig/get/{pk}/` | role: Admins, IG Lead, `{code} IGLead`, `{cluster} ClusterIGLead` of its category | Emails for managers only; Django refused cluster leads (Q3) |
+| GET | `dashboard/ig/get/{pk}/` | `ig.edit` there (Admins, IG Lead, `{code} IGLead`), any group's lead, `{cluster} ClusterIGLead` of its category | Emails for managers (`ig.edit` there) only; Django refused cluster leads (Q3) |
 | GET | `dashboard/ig/list/` | public | No; no emails for anyone (Q15) |
 | POST | `dashboard/ig/{pk}/join/` | login | No |
 | DELETE | `dashboard/ig/{pk}/leave/` | login | No |
-| GET | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | Admins see every request, others their own; emails for managers only |
+| GET | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | `ig.review` (Admins) sees every request, others their own; emails for managers only |
 | PATCH | `dashboard/ig/request/{pk}/` | role: Admins (`ig.review`) | No; only a requested group is reviewed (W2-IGA-11) |
-| DELETE | `dashboard/ig/request/{pk}/` | role: Admins, Company (`ig.request`) | Admins cancel any request, others their own; only a requested group is cancelled (W2-IGA-11) |
+| DELETE | `dashboard/ig/request/{pk}/` | role: Admins, Company (`ig.request`) | `ig.review` (Admins) cancels any request, others their own; only a requested group is cancelled (W2-IGA-11) |
 | POST | `dashboard/ig/{pk}/activate/`, `deactivate/` | role: Admins, IG Lead (`ig.manage`) | No |
 | POST | `dashboard/ig/` | role: Admins, IG Lead (`ig.manage`) | No |
 | POST | `dashboard/ig/request/` | role: Admins, Company (`ig.request`) | No |
-| PUT, PATCH | `dashboard/ig/{pk}/`, `dashboard/ig/get/{pk}/` | role: Admins, IG Lead, `{code} IGLead` | `{code} IGLead` changes content only, not name, code, category or leads (Q5); Django's PUT refused per-IG leads and its PATCH let them change everything (W2-IGA-22, -43) |
+| PUT, PATCH | `dashboard/ig/{pk}/`, `dashboard/ig/get/{pk}/` | `ig.edit` (Admins, IG Lead; `{code} IGLead` there) | `{code} IGLead` changes content only, not name, code, category or leads (Q5); Django's PUT refused per-IG leads and its PATCH let them change everything (W2-IGA-22, -43) |
 | DELETE | `dashboard/ig/{pk}/` | role: Admins (`ig.delete`) | No; Django also let IG Lead delete (Q4) |
 | GET | `dashboard/ig/impact-projects/public/` | public | No; projects of active groups only (W2-IGA-58) |
 | GET | `dashboard/ig/{ig_id}/impact-projects/` | login | Projects of a group that is not active only to those who see the group (W2-IGA-58) |
@@ -262,7 +262,7 @@ Every `achievement.*` action is verified Admins and holders of the `Achievement 
 | DELETE | `dashboard/user/{user_id}/` | `user.manage` | No; never the caller's own account or the system account (Q3) |
 | GET | `dashboard/user/verification/`, `verification/csv/` | `role.verify` | No; every download is audited |
 | PATCH, DELETE | `dashboard/user/verification/{link_id}/` | `role.verify` | No; never the caller's own links, nor Mentor, Company, Intern or Intern Lead links (W2-USR-10) |
-| GET | `dashboard/user/unverified-org-links/` | `org_link.verify` | Admins see every pending link, a Campus Lead those of their own verified college |
+| GET | `dashboard/user/unverified-org-links/` | `org_link.verify` | `org_link.verify_any` (Admins) sees every pending link, a Campus Lead those of their own verified college |
 | PATCH | `dashboard/user/unverified-org-links/{link_id}/` | `org_link.verify` | A Campus Lead verifies pending links of their own college only; taking a verification away is for Admins (W2-USR-20) |
 | POST | `dashboard/user/forgot-password/`, `reset-password/verify-token/{token}/`, `reset-password/{token}/` | public | No |
 
@@ -349,7 +349,7 @@ The caller's college is their newest verified College link; a zone or district i
 | PUT | `dashboard/campus/social-links/` | `campus.manage`, own college | No |
 | DELETE | `dashboard/campus/social-links/{link_id}/` | `campus.manage`, own college | No |
 | GET, PATCH | `dashboard/campus/showcase/` | `campus.read` or campus mentor (GET), `campus.manage` (PATCH) | No |
-| GET | `dashboard/campus/sessions/list/` | login, with a verified college | Yes: Admins, the college's Campus Lead and Lead Enabler and its approved campus mentors see every status and meeting link |
+| GET | `dashboard/campus/sessions/list/` | login, with a verified college | Yes: `campus.view_sessions` (Admins, Campus Leads, Lead Enablers) and the college's approved campus mentors see every status and meeting link |
 | GET | `dashboard/home/learner/summary/`, `dashboard/home/learner/streak/` | login, own data | No |
 | GET | `public/enablers/` | public, 60 a minute per client | No |
 
@@ -429,6 +429,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `ig.request` | Ask for new interest groups | Admins (everywhere), Company (everywhere) |
 | `ig.review` | Review interest group requests | Admins (everywhere) |
 | `ig.manage` | Create, activate and deactivate interest groups | Admins (everywhere), IG Lead (everywhere) |
+| `ig.edit` | Edit interest groups (IG Leads: their own) | Admins (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) |
 | `ig.delete` | Delete an interest group no one uses | Admins (everywhere) |
 | `achievement.view` | See achievement rules, logs and simulations | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
 | `achievement.create` | Create achievements and rules | Admins (everywhere), holders of the `Achievement Management` capability (everywhere) |
@@ -439,10 +440,12 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `user.manage` | Manage users | Admins (everywhere) |
 | `role.verify` | Verify role links | Admins (everywhere) |
 | `org_link.verify` | Verify organisation links | Admins (everywhere), Campus Lead (everywhere) |
+| `org_link.verify_any` | Verify organisation links of any college | Admins (everywhere) |
 | `zonal.dashboard` | The zonal dashboard | Zonal Campus Lead (everywhere) |
 | `district.dashboard` | The district dashboard | District Campus Lead (everywhere) |
 | `campus.read` | See one's own campus | Campus Lead (everywhere), Lead Enabler (everywhere), Enabler (everywhere) |
 | `campus.manage` | Manage one's own campus | Campus Lead (everywhere), Lead Enabler (everywhere) |
+| `campus.view_sessions` | See every session of one's campus | Admins (everywhere), Campus Lead (everywhere), Lead Enabler (everywhere) |
 | `enabler.workspace` | The enabler workspace | Enabler (everywhere), Lead Enabler (everywhere) |
 | `role.manage` | Manage roles | Admins (everywhere) |
 | `organisation.view` | See organisations, affiliations and departments | Admins (everywhere) |
@@ -475,6 +478,7 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `mentor.view` | See every mentor | Admins (everywhere) |
 | `mentor.verify` | Decide mentor applications | Admins (everywhere) |
 | `mentor.verify_session` | Verify mentor sessions | Admins (everywhere) |
+| `mentor.view_session_links` | See the meeting link of every mentorship session | Admins (everywhere) |
 | `mentor.assign` | Assign mentors | Admins (everywhere) |
 | `mentor.revoke` | Revoke mentors and their grants | Admins (everywhere) |
 | `mentor.deactivate` | Deactivate and reactivate mentors | Admins (everywhere) |

@@ -127,8 +127,8 @@ async fn edit(
     let pool = &st.core.pool;
     let current: Current =
         sqlx::query_as(CURRENT).bind(pk).fetch_optional(pool).await?.ok_or_else(|| ApiError::bad(missing))?;
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
-    if !roles.manages(&current.code) {
+    let roles = IgRoles::load(&st.core.permissions, user).await?;
+    if !roles.manages(&current.id) {
         return Err(ApiError::Forbidden(NO_MANAGE.to_owned()));
     }
     let mut body = Body::parse(headers, bytes)?;

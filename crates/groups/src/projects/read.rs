@@ -63,7 +63,7 @@ pub async fn list(
     Path(ig_id): Path<String>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    let roles = IgRoles::load(&st.core.permissions, user.id()).await?;
+    let roles = IgRoles::load(&st.core.permissions, &user).await?;
     let (visible, args) = roles.list_filter();
     let sql = format!("SELECT ig.id FROM interest_group ig WHERE ig.id = ? AND {visible}");
     let seen: Option<String> = bind_args!(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(ig_id.clone()), args)

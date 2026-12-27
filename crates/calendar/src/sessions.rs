@@ -39,7 +39,7 @@ use platform::client_ip::ClientIp;
 use platform::envelope::{self, ApiError, ApiResult};
 use platform::memo;
 use platform::pagination::query_last;
-use platform::permission::role;
+use platform::permission::Permission;
 use platform::sql::Arg;
 use platform::time::drf_datetime;
 use serde::Serialize;
@@ -172,7 +172,7 @@ fn session(r: Row, links: Option<&[Link]>) -> Session {
 /// Whose meeting links a viewer may see.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Links {
-    /// Every link (a verified Admin, or the dashboard calendar's own sessions).
+    /// Every link (`mentor.view_session_links`, or the dashboard calendar's own sessions).
     All,
     /// Links of sessions this user (normalised id) created, requested or
     /// takes part in.
@@ -185,7 +185,7 @@ impl Links {
     /// What `user` may see.
     pub async fn of(core: &Core, user: Option<&AuthUser>) -> Result<Self, ApiError> {
         let Some(user) = user else { return Ok(Self::None) };
-        if core.permissions.roles(user.id()).await?.contains(role::ADMINS) {
+        if core.permissions.everywhere(user, Permission::MentorViewSessionLinks).await? {
             return Ok(Self::All);
         }
         Ok(Self::Of(norm(user.id())))

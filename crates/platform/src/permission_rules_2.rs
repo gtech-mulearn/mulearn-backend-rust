@@ -44,6 +44,12 @@ pub(super) const PART_2: &[Rule] = &[
     Rule::new(P::MentorView, "mentor.view", "See every mentor", MENTORS),
     Rule::new(P::MentorVerify, "mentor.verify", "Decide mentor applications", MENTORS),
     Rule::new(P::MentorVerifySession, "mentor.verify_session", "Verify mentor sessions", MENTORS),
+    Rule::new(
+        P::MentorViewSessionLinks,
+        "mentor.view_session_links",
+        "See the meeting link of every mentorship session",
+        MENTORS,
+    ),
     Rule::new(P::MentorAssign, "mentor.assign", "Assign mentors", MENTORS),
     Rule::new(P::MentorRevoke, "mentor.revoke", "Revoke mentors and their grants", MENTORS),
     Rule::new(P::MentorDeactivate, "mentor.deactivate", "Deactivate and reactivate mentors", MENTORS),
