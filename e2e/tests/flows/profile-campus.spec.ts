@@ -1,5 +1,6 @@
-// Flow 2 (profile): the learner edits their social links, their name, and moves to another college; the move
-// answers with an info toast that it waits for the campus. Database: socials.github, user.full_name, the new
+// Flow 2 (profile): the learner edits their social links, their name, and moves to the campus lead's college
+// (choosing its State and District first when it is in another district); the move answers with an info toast
+// that it waits for the campus. Database: socials.github, user.full_name, the new
 // college membership unverified.
 // Flow 3 (campus-approval): the campus lead opens Campus → Link Verification and verifies that pending
 // membership. Database: verified=1. Runs after flow 2 in the same test, since it approves what flow 2 made.
@@ -31,18 +32,48 @@ async function open(flow: Flow, browser: Browser, persona: string): Promise<Page
   return page;
 }
 
-/** The college the learner moves to: another College of the learner's own district (the edit form lists only
- *  those), preferring the campus lead's verified college when it is one of them. */
-function targetCollege(learnerId: string, leadId: string): { id: string; title: string } | undefined {
+interface Target {
+  id: string;
+  title: string;
+  district: string;
+  state: string;
+  /** The campus lead holds a verified membership in it, so the move lands in the lead's queue. */
+  leads: boolean;
+  /** The college is outside the learner's district: the form's State and District are changed first. */
+  elsewhere: boolean;
+  sameState: boolean;
+}
+
+/** The campus a Campus Lead manages: their newest verified College membership, as mulearn-api reads it
+ *  (crates/users/src/org_verify.rs). A lead with two verified colleges manages only the newer one. */
+function campusOf(leadId: string): { id: string; title: string } | undefined {
+  const r = sql(
+    `SELECT o.id, o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id
+     WHERE l.user_id = ${lit(leadId)} AND l.verified = 1 AND o.org_type = 'College' ORDER BY l.created_at DESC LIMIT 1`,
+  )[0];
+  return r ? { id: r[0], title: r[1] } : undefined;
+}
+
+/** The college the learner moves to: the campus lead's campus when the learner is not in it yet (in any
+ *  district: the form's State and District selects reach it, as a learner moving campus does), otherwise
+ *  another College of the learner's own district. */
+function targetCollege(learnerId: string, campusId: string): Target | undefined {
   const rows = sql(
-    `SELECT o.id, o.title, EXISTS (SELECT 1 FROM user_organization_link cl WHERE cl.org_id = o.id
-        AND cl.user_id = ${lit(leadId)} AND cl.verified = 1) AS leads
-     FROM organization o JOIN user u ON u.id = ${lit(learnerId)}
-     WHERE o.org_type = 'College' AND o.district_id = u.district_id
+    `SELECT o.id, o.title, d.name, s.name, o.id = ${lit(campusId)} AS leads,
+        o.district_id <> IFNULL(u.district_id, '') AS elsewhere,
+        z.state_id = (SELECT uz.state_id FROM district ud JOIN zone uz ON uz.id = ud.zone_id
+                      WHERE ud.id = u.district_id) AS same_state
+     FROM organization o JOIN district d ON d.id = o.district_id JOIN zone z ON z.id = d.zone_id
+       JOIN state s ON s.id = z.state_id JOIN user u ON u.id = ${lit(learnerId)}
+     WHERE o.org_type = 'College'
+       AND (o.district_id = u.district_id OR o.id = ${lit(campusId)})
        AND o.id NOT IN (SELECT org_id FROM user_organization_link WHERE user_id = u.id)
      ORDER BY leads DESC, o.title LIMIT 1`,
   );
-  return rows[0] ? { id: rows[0][0], title: rows[0][1] } : undefined;
+  const r = rows[0];
+  return r
+    ? { id: r[0], title: r[1], district: r[2], state: r[3], leads: r[4] === "1", elsewhere: r[5] === "1", sameState: r[6] === "1" }
+    : undefined;
 }
 
 test("profile edit and college change, then campus approval", async ({ browser }) => {
@@ -53,7 +84,8 @@ test("profile edit and college change, then campus approval", async ({ browser }
   const github = `e2e${Date.now()}`;
   const original = sqlOne(`SELECT full_name FROM user WHERE id = ${lit(learnerId)}`) ?? "Learner";
   const newName = `${original.replace(/ E2E \d+$/, "")} E2E ${String(Date.now()).slice(-6)}`;
-  const college = targetCollege(learnerId, leadId);
+  const campus = campusOf(leadId);
+  const college = targetCollege(learnerId, campus?.id ?? "");
   let moved = false;
   try {
     const page = await open(profile, browser, "learner");
@@ -72,10 +104,19 @@ test("profile edit and college change, then campus approval", async ({ browser }
       profile.check("socials.github", github, sqlOne(`SELECT github FROM socials WHERE user_id = ${lit(learnerId)}`));
 
     moved = await profile.step("learner changes name and college in Edit Profile", page, async () => {
-      if (!college) throw new Error("no other College in the learner's district to move to");
+      if (!college) throw new Error("no College to move to: the campus lead's holds the learner and the district has no other");
       await page.getByRole("button", { name: /Edit Profile/ }).first().click();
       const dialog = page.getByRole("dialog", { name: "Edit Profile" });
       await dialog.locator('input[name="full_name"]').fill(newName);
+      if (college.elsewhere) {
+        // The college list follows the District select, which follows the State select.
+        if (!college.sameState) {
+          await dialog.getByRole("combobox", { name: "State" }).click();
+          await page.getByRole("option", { name: college.state, exact: true }).click();
+        }
+        await dialog.getByRole("combobox", { name: "District" }).click();
+        await page.getByRole("option", { name: college.district, exact: true }).click();
+      }
       const org = dialog.getByPlaceholder("Search college / school");
       await org.click();
       await org.fill(college.title);
@@ -113,10 +154,7 @@ test("profile edit and college change, then campus approval", async ({ browser }
 
   // ── Flow 3: the campus lead approves the pending membership ──────────────────────────────────────────────
   const approval = new Flow("campus-approval", ["campus_lead"]);
-  const leadCampus = sqlOne(
-    `SELECT o.title FROM user_organization_link l JOIN organization o ON o.id = l.org_id
-     WHERE l.user_id = ${lit(leadId)} AND l.verified = 1 AND o.org_type = 'College' ORDER BY l.created_at DESC LIMIT 1`,
-  );
+  const leadCampus = campus?.title;
   try {
     const page = await open(approval, browser, "campus_lead");
     let listStatus = 0;
@@ -140,7 +178,12 @@ test("profile edit and college change, then campus approval", async ({ browser }
       `SELECT COUNT(*) FROM user_role_link l JOIN role r ON r.id = l.role_id WHERE l.user_id = ${lit(leadId)}
        AND r.title = 'Campus Lead' AND l.verified = 1 AND l.is_active = 1 AND l.revoked_at IS NULL`,
     );
-    if (roleHeld === "0" || !leadCampus) {
+    if (moved && college && !college.leads) {
+      approval.notOffered(
+        `not testable on this data: the learner already belongs to the campus lead's college, so the move went to ` +
+          `${college.title}, which another campus approves; unverified-org-links answered ${listStatus} ${listMessage}.`,
+      );
+    } else if (roleHeld === "0" || !leadCampus) {
       approval.notOffered(
         `not testable with this persona: its Campus Lead link is ${roleHeld === "0" ? "not held (is_active=0)" : "held"} ` +
           `and it has ${leadCampus ? "a" : "no"} verified College membership; unverified-org-links answered ` +

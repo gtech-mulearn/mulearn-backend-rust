@@ -101,7 +101,7 @@ cd e2e && E2E_ADMIN_PASSWORD=... npx playwright test tests/flows --workers 1 --r
 
 - Use `--reporter=line` and your own `--output`: the configured json reporter writes `out/playwright.json`, which the crawl also writes, and Playwright empties its output folder at each start.
 - With the default trace setting, runs have hung after the test finished.
-- The flows change the data: run them after the crawl, or on a fresh copy (the stack makes one at each start). The interns flow can run once per IST day (a second timesheet that day is refused with 409), and the learning-circle flow needs the learner's college still verified, so run it before the profile flow, which moves the learner to another college pending approval.
+- The flows change the data: run them after the crawl, or on a fresh copy (the stack makes one at each start). The interns flow can run once per IST day (a second timesheet that day is refused with 409), and the learning-circle flow needs the learner's college still verified, so run it before the profile flow, which moves the learner to another college pending approval. The profile flow moves the learner to the campus lead's campus (the lead's newest verified College, as mulearn-api reads it), choosing its State and District in Edit Profile when it lies in another district, and the campus-approval flow verifies that move. A second run on the same copy finds the learner already in that campus and reports the approval as not testable; restart the stack for a fresh copy.
 
 ### The per-operation sweep
 
