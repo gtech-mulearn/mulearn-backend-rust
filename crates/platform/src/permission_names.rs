@@ -121,6 +121,11 @@ pub enum Permission {
     /// Manage any event as its managers do: edit, cancel, publish, co-owners and
     /// collaborators.
     EventManageAny,
+    /// Create events as μLearn (organiser type `admin`).
+    EventOrganiseAsMulearn,
+    /// Organise events for any company or campus: no company or campus check,
+    /// and a campus IG event's campus may be chosen.
+    EventOrganiseAny,
     /// Create a skill, category or task channel.
     CatalogCreate,
     /// Edit a skill, category or task channel.
@@ -293,6 +298,8 @@ impl Permission {
         Self::EventReview,
         Self::EventViewAny,
         Self::EventManageAny,
+        Self::EventOrganiseAsMulearn,
+        Self::EventOrganiseAny,
         Self::CatalogCreate,
         Self::CatalogEdit,
         Self::CatalogDelete,

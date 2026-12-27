@@ -22,6 +22,7 @@ use axum::response::Response;
 use platform::Core;
 use platform::auth::AuthUser;
 use platform::envelope::{self, ApiResult, Message};
+use platform::permission::Permission;
 use platform::permission::{RoleSet, role};
 use platform::sql::fetch_in;
 use serde_json::{Value, json};
@@ -69,7 +70,7 @@ pub type IgRow = (String, String, String);
 /// What the caller may create events as.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Authority {
-    /// As μLearn (`admin`).
+    /// As μLearn (`admin`; `event.organise_as_mulearn`).
     pub admin: bool,
     /// As these IGs (`global_ig`).
     pub igs: Vec<IgRow>,
@@ -97,15 +98,17 @@ async fn igs_by(conn: &mut MySqlConnection, column: &str, keys: &[impl AsRef<str
 }
 
 impl Authority {
-    /// The authority of `user_id` holding `roles`.
+    /// The authority of `user_id` holding `roles`; `as_mulearn` holds
+    /// `event.organise_as_mulearn`.
     ///
     /// # Errors
     /// A failed query.
-    pub async fn of(conn: &mut MySqlConnection, user_id: &str, roles: &RoleSet) -> sqlx::Result<Self> {
-        let mut a = Self {
-            admin: [role::ADMINS, role::ENABLER, role::LEAD_ENABLER].iter().any(|t| holds(roles, t)),
-            ..Self::default()
-        };
+    pub async fn of(
+        conn: &mut MySqlConnection,
+        user_id: &str,
+        (roles, as_mulearn): (&RoleSet, bool),
+    ) -> sqlx::Result<Self> {
+        let mut a = Self { admin: as_mulearn, ..Self::default() };
         a.igs = igs_by(conn, "code", &codes(roles, role::PER_IG_LEAD_SUFFIX)).await?;
         a.campus_igs = igs_by(conn, "code", &codes(roles, role::IG_CAMPUS_LEAD_SUFFIX)).await?;
         if [role::CAMPUS_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD].iter().any(|t| holds(roles, t)) {
@@ -234,7 +237,8 @@ pub async fn options(State(st): State<EventsState>, user: AuthUser) -> ApiResult
     let core = &st.core;
     let roles = core.permissions.roles(user.id()).await?;
     let mut conn = core.pool.acquire().await?;
-    let authority = Authority::of(&mut conn, user.id(), &roles).await?;
+    let as_mulearn = core.permissions.everywhere(&user, Permission::EventOrganiseAsMulearn).await?;
+    let authority = Authority::of(&mut conn, user.id(), (&roles, as_mulearn)).await?;
     let context: Option<(String, String)> = match creator_campus(&mut conn, user.id()).await? {
         Some(id) => {
             sqlx::query_as("SELECT id, title FROM organization WHERE id = ?")

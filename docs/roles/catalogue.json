@@ -670,6 +670,32 @@
       "django": "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check"
     },
     {
+      "name": "event.organise_as_mulearn",
+      "area": "event",
+      "label": "Create events as μLearn",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Enabler",
+        "Lead Enabler"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/events/meta_views.py organizer options: `can_create_as_admin` for Admins, Enabler, Lead Enabler"
+    },
+    {
+      "name": "event.organise_any",
+      "area": "event",
+      "label": "Organise events for any company or campus",
+      "sensitive": false,
+      "everywhere": [
+        "Admins"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/events/manage_views.py `_validate_campus_event_ownership`: Admins skip it"
+    },
+    {
       "name": "catalog.create",
       "area": "catalog",
       "label": "Create skills, categories and task channels",

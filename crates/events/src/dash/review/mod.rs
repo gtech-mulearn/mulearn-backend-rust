@@ -36,15 +36,10 @@ use crate::rows::EventRow;
 /// The self-approval refusal.
 pub const OWN_EVENT: &str = "You cannot approve your own event submission.";
 
-/// The campus tier's titles (`CampusEventApproveAPI`).
-pub const CAMPUS_TIER: [&str; 6] = [
-    role::CAMPUS_LEAD,
-    role::ZONAL_CAMPUS_LEAD,
-    role::DISTRICT_CAMPUS_LEAD,
-    role::ENABLER,
-    role::LEAD_ENABLER,
-    role::ADMINS,
-];
+/// The campus tier's titles (`CampusEventApproveAPI`); Admins decide
+/// through `event.review`.
+pub const CAMPUS_TIER: [&str; 5] =
+    [role::CAMPUS_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD, role::ENABLER, role::LEAD_ENABLER];
 
 /// Who decides, as the notices name them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,8 +223,9 @@ pub async fn approves(
     Ok(match ev.status.as_str() {
         PENDING_ADMIN => admin,
         PENDING_CAMPUS => {
-            CAMPUS_TIER.iter().any(|t| roles.contains(t))
-                && (admin || access::campus_member(conn, user_id, ev.scope_org_id.as_deref()).await?)
+            admin
+                || (CAMPUS_TIER.iter().any(|t| roles.contains(t))
+                    && access::campus_member(conn, user_id, ev.scope_org_id.as_deref()).await?)
         }
         PENDING_MENTOR => match ev.organiser_type.as_str() {
             "company" => admin || access::owns_company(conn, user_id, ev.organiser_org_id.as_deref()).await?,

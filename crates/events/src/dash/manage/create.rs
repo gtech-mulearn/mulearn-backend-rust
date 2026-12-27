@@ -5,9 +5,10 @@
 //! role, else 400 "You do not have permission to create events.". A mentor
 //! with no other event role is bound to their tiers ([`mentor_tiers`]).
 //! Then, as Django: the images, the company and campus checks, a campus IG
-//! event's campus (the creator's), the form. Then every non-Admin must
-//! hold the organiser they name, as `meta/organizer-options/` lists it
-//! or 403. `is_featured` is the Admins' alone.
+//! event's campus (the creator's), the form. Then, without
+//! `event.organise_any`, the caller must hold the organiser they name, as
+//! `meta/organizer-options/` lists it, or 403. `is_featured` needs
+//! `event.review`.
 //!
 //! The event is written as a draft with an `EVENT_CREATED` history row
 //! (W4-EVT-4) and an `EVENT_CREATE` audit row, then answered as the detail.
@@ -18,7 +19,7 @@ use platform::audit::{self, Action, Entry};
 use platform::auth::AuthUser;
 use platform::envelope::{ApiError, ApiResult};
 use platform::form::multipart;
-use platform::permission::{Access, Permission, RoleSet, role};
+use platform::permission::{Access, Permission, RoleSet};
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
 
@@ -43,9 +44,14 @@ pub fn organiser(d: &Draft) -> (String, Option<String>, Option<String>) {
 ///
 /// # Errors
 /// 403 with the organiser's text.
-pub async fn hold_organiser(conn: &mut MySqlConnection, user_id: &str, roles: &RoleSet, d: &Draft) -> ApiResult<()> {
+pub async fn hold_organiser(
+    conn: &mut MySqlConnection,
+    user_id: &str,
+    reach: (&RoleSet, bool),
+    d: &Draft,
+) -> ApiResult<()> {
     let (kind, ig, org) = organiser(d);
-    let authority = Authority::of(conn, user_id, roles).await?;
+    let authority = Authority::of(conn, user_id, reach).await?;
     if authority.allows(&kind, ig.as_deref(), org.as_deref()) {
         Ok(())
     } else {
@@ -57,13 +63,13 @@ pub async fn hold_organiser(conn: &mut MySqlConnection, user_id: &str, roles: &R
 async fn campus_ig_scope(
     conn: &mut MySqlConnection,
     user_id: &str,
-    admin: bool,
+    any: bool,
     p: &mut Map<String, Value>,
 ) -> ApiResult<()> {
     if p.get("organiser_type").and_then(Value::as_str) != Some("campus_ig") {
         return Ok(());
     }
-    if admin {
+    if any {
         if !p.get("scope_org").is_some_and(platform::py::truthy) {
             let campus = creator_campus(conn, user_id).await?;
             p.insert("scope_org".into(), campus.map_or(Value::Null, Value::String));
@@ -78,16 +84,19 @@ async fn campus_ig_scope(
 
 /// Checks and writes the event; its id.
 async fn write(st: &EventsState, user: &AuthUser, roles: &RoleSet, mut p: Map<String, Value>) -> ApiResult<String> {
-    let admin = roles.contains(role::ADMINS);
+    let permissions = &st.core.permissions;
+    let any = permissions.everywhere(user, Permission::EventOrganiseAny).await?;
+    let as_mulearn = permissions.everywhere(user, Permission::EventOrganiseAsMulearn).await?;
+    let reviewer = permissions.everywhere(user, Permission::EventReview).await?;
     let mut tx = st.core.pool.begin().await?;
-    organiser_checks(&mut tx, user.id(), roles, &p, None, "create").await?;
-    campus_ig_scope(&mut tx, user.id(), admin, &mut p).await?;
-    if !admin {
+    organiser_checks(&mut tx, user.id(), (roles, any), &p, None, "create").await?;
+    campus_ig_scope(&mut tx, user.id(), any, &mut p).await?;
+    if !reviewer {
         p.remove("is_featured");
     }
     let draft = form::check(&mut tx, &p, None, false).await?.map_err(platform::form::Errors::into_general_error)?;
-    if !admin {
-        hold_organiser(&mut tx, user.id(), roles, &draft).await?;
+    if !any {
+        hold_organiser(&mut tx, user.id(), (roles, as_mulearn), &draft).await?;
     }
     let id = uuid::Uuid::new_v4().to_string();
     form::save::insert(&mut tx, &id, &draft, user.id()).await?;

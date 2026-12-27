@@ -17,14 +17,14 @@ A bad or expired token is treated as no login.
 | Method | Path | Access | Module |
 |---|---|---|---|
 | GET | `meta/categories/`, `meta/event-type-scope/`, `meta/linkable-events/` | public (a login widens linkable events) | `dash/meta.rs` |
-| GET | `meta/organizer-options/` | login | `dash/organizer.rs` |
+| GET | `meta/organizer-options/` | login; `can_create_as_admin` is `event.organise_as_mulearn` | `dash/organizer.rs` |
 | GET | `meta/collaboration-targets/` | login | `dash/invitable.rs` |
 | GET | `` (list), `featured/`, `is-featured/` | login | `dash/browse.rs` |
 | GET | `calendar/` | public; a login widens it | `dash/calendar.rs` |
 | GET | `{id}/` | login | `dash/view.rs` |
 | POST, DELETE | `{id}/interest/` | login | `dash/view.rs` |
 | GET | `ig/{id}/`, `ig/cluster/{cluster}/`, `campus/{id}/`, `campus-ig/{id}/`, `company/{id}/` | login | `dash/scoped.rs` |
-| GET, POST | `manage/` | login; create needs `event.create`, a `CampusIGLead` title or the Mentor role | `dash/manage/list.rs`, `create.rs` |
+| GET, POST | `manage/` | login; create needs `event.create`, a `CampusIGLead` title or the Mentor role; `event.organise_any` skips the company and campus checks | `dash/manage/list.rs`, `create.rs` |
 | GET, PUT, PATCH, DELETE | `manage/{id}/` | the event's managers; `event.view_any` reads, `event.manage_any` writes (DELETE cancels) | `dash/manage/edit.rs` |
 | POST | `manage/{id}/publish/` | managers, `event.manage_any` | `dash/manage/publish.rs` |
 | GET | `manage/{id}/analytics/` | managers, `event.view_any` | `dash/analytics.rs` |
@@ -45,7 +45,7 @@ A bad or expired token is treated as no login.
 | GET, PATCH, DELETE | `manage/{id}/tasks/{task_id}/` | managers; `event.view_any` reads, `event.manage_any` writes | `tasks::event` |
 | GET | `tasks/` | login | `tasks::event::feed` |
 
-Every route of the area is ported; none is left 405. A manager is the creator, a co-owner, or the owner, co-admin or company mentor of the organising company (the `event.managers` resource rule); `event.view_any` and `event.manage_any` (Admins) reach every event, reads and writes. `event.review` (Admins) decides any review stage, features events, and publishes or edits without a review. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold; approving one's own event (every tier, Admins included) answers as Django's company tier does, HTTP 400 with `statusCode` 403.
+Every route of the area is ported; none is left 405. A manager is the creator, a co-owner, or the owner, co-admin or company mentor of the organising company (the `event.managers` resource rule); `event.view_any` and `event.manage_any` (Admins) reach every event, reads and writes. `event.review` (Admins) decides any review stage, features events, and publishes or edits without a review. `event.organise_as_mulearn` (Admins, Enabler, Lead Enabler) creates events as μLearn; `event.organise_any` (Admins) organises for any company or campus. Refusals keep Django's texts and status codes: 400 "Event not found." for a missing or hidden event, 400 for the manager and tier checks, 403 for a non-Admin organising as an organiser they do not hold; approving one's own event (every tier, Admins included) answers as Django's company tier does, HTTP 400 with `statusCode` 403.
 
 ### Writes, logs and notices
 

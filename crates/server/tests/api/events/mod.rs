@@ -8,6 +8,7 @@
 
 mod collab;
 mod manage;
+mod organisers;
 mod owners;
 mod reads;
 mod review;

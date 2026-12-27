@@ -5,7 +5,8 @@
 //! **Edits** follow Django's order: the manager check, "Cannot edit a
 //! cancelled event.", the images, the mentor tiers, the company and campus
 //! checks, a campus IG event's campus pinned to its creator's, the form.
-//! A non-Admin who changes the organiser must hold the new one; only
+//! Without `event.organise_any`, a caller who changes the organiser must
+//! hold the new one; only
 //! `event.review` sets `is_featured`. The change list is logged as
 //! `EVENT_UPDATED`, with an `EVENT_UPDATE` audit row.
 //!
@@ -138,14 +139,14 @@ async fn apply(
     partial: bool,
 ) -> ApiResult<()> {
     let core = &st.core;
-    let admin = roles.contains(role::ADMINS);
+    let any = core.permissions.everywhere(user, Permission::EventOrganiseAny).await?;
     let reviewer = core.permissions.everywhere(user, Permission::EventReview).await?;
     let mut tx = core.pool.begin().await?;
     let ev = load(&mut tx, id, false, true).await?.ok_or_else(crate::dash::not_found)?;
     if mentor_only(roles) {
         mentor_tiers(&mut tx, user.id(), &p, Some(&ev), "manage").await?;
     }
-    organiser_checks(&mut tx, user.id(), roles, &p, Some(&ev), "manage").await?;
+    organiser_checks(&mut tx, user.id(), (roles, any), &p, Some(&ev), "manage").await?;
     let kind = p.get("organiser_type").map_or_else(|| ev.organiser_type.clone(), platform::py::to_str);
     if kind == "campus_ig"
         && let Some(campus) = creator_campus(&mut tx, &ev.created_by).await?
@@ -158,8 +159,9 @@ async fn apply(
     let draft = form::check(&mut tx, &p, Some(&ev), partial).await?.map_err(Errors::into_general_error)?;
     let changed = save::changed(&ev, &draft);
     let fields: Vec<&str> = changed.iter().map(|c| c.0).collect();
-    if !admin && fields.iter().any(|f| matches!(*f, "organiser_type" | "organiser_ig" | "organiser_org")) {
-        hold_organiser(&mut tx, user.id(), roles, &effective(&ev, &draft)).await?;
+    if !any && fields.iter().any(|f| matches!(*f, "organiser_type" | "organiser_ig" | "organiser_org")) {
+        let as_mulearn = core.permissions.everywhere(user, Permission::EventOrganiseAsMulearn).await?;
+        hold_organiser(&mut tx, user.id(), (roles, as_mulearn), &effective(&ev, &draft)).await?;
     }
     save::update(&mut tx, &ev, &draft, user.id()).await?;
     let diff = save::diff(&changed);

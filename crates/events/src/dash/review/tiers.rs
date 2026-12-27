@@ -99,14 +99,13 @@ async fn campus_checks<'a>(
     verb: &str,
 ) -> ApiResult<(Tx<'a>, EventRow)> {
     let roles = st.core.permissions.roles(user.id()).await?;
-    if !CAMPUS_TIER.iter().any(|t| roles.contains(t)) {
+    let reviewer = st.core.permissions.everywhere(user, Permission::EventReview).await?;
+    if !reviewer && !CAMPUS_TIER.iter().any(|t| roles.contains(t)) {
         return Err(ApiError::bad("Campus lead or enabler role required."));
     }
     let (mut tx, ev) = locked(st, id).await?;
     pending(&ev, PENDING_CAMPUS, "Event is not pending campus approval.")?;
-    if !st.core.permissions.everywhere(user, Permission::EventReview).await?
-        && !access::campus_member(&mut tx, user.id(), ev.scope_org_id.as_deref()).await?
-    {
+    if !reviewer && !access::campus_member(&mut tx, user.id(), ev.scope_org_id.as_deref()).await? {
         return Err(ApiError::bad(format!("You are not authorized to {verb} events for this campus.")));
     }
     Ok((tx, ev))

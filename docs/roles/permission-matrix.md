@@ -458,6 +458,8 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `event.review` | Admins (everywhere) | api/dashboard/events/admin_views.py `@role_required([ADMIN])` |
 | `event.view_any` | Admins (everywhere) | api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check |
 | `event.manage_any` | Admins (everywhere) | api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` passes every manager check |
+| `event.organise_as_mulearn` | Admins (everywhere), Enabler (everywhere), Lead Enabler (everywhere) | api/dashboard/events/meta_views.py organizer options: `can_create_as_admin` for Admins, Enabler, Lead Enabler |
+| `event.organise_any` | Admins (everywhere) | api/dashboard/events/manage_views.py `_validate_campus_event_ownership`: Admins skip it |
 | `catalog.create` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
 | `catalog.edit` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |
 | `catalog.delete` | Admins (everywhere) | api/dashboard/skill, category and channels `@role_required([ADMIN])` |

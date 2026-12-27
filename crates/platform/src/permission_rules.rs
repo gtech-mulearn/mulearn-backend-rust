@@ -150,6 +150,14 @@ const EVENTS_ANY: Grant = Grant::to(
     "api/dashboard/events manage_views.py, public_views.py, collaborator and co-owner views: `RoleType.ADMIN` \
      passes every manager check",
 );
+/// Creating events as μLearn: the organizer options' `can_create_as_admin`.
+const EVENTS_AS_MULEARN: Grant = Grant::to(
+    &[role::ADMINS, role::ENABLER, role::LEAD_ENABLER],
+    "api/dashboard/events/meta_views.py organizer options: `can_create_as_admin` for Admins, Enabler, Lead Enabler",
+);
+/// Organising for any company or campus.
+const EVENTS_ANY_ORGANISER: Grant =
+    Grant::to(ADMINS, "api/dashboard/events/manage_views.py `_validate_campus_event_ownership`: Admins skip it");
 const STAFF_TASKS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 const EVENT_MANAGERS: &[&str] = &[
     role::ADMINS,
@@ -364,6 +372,13 @@ const PART_1: &[Rule] = &[
     ),
     Rule::new(P::EventViewAny, "event.view_any", "See any event as its managers do", EVENTS_ANY),
     Rule::new(P::EventManageAny, "event.manage_any", "Manage any event as its managers do", EVENTS_ANY),
+    Rule::new(P::EventOrganiseAsMulearn, "event.organise_as_mulearn", "Create events as μLearn", EVENTS_AS_MULEARN),
+    Rule::new(
+        P::EventOrganiseAny,
+        "event.organise_any",
+        "Organise events for any company or campus",
+        EVENTS_ANY_ORGANISER,
+    ),
     Rule::new(P::CatalogCreate, "catalog.create", "Create skills, categories and task channels", CATALOG),
     Rule::new(P::CatalogEdit, "catalog.edit", "Edit skills, categories and task channels", CATALOG),
     Rule::new(P::CatalogDelete, "catalog.delete", "Delete skills, categories and task channels", CATALOG),

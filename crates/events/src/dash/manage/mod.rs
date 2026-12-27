@@ -21,7 +21,7 @@ use platform::auth::AuthUser;
 use platform::envelope::{self, ApiError, ApiResult, Message};
 use platform::form::Body;
 use platform::permission::Permission;
-use platform::permission::{RoleSet, role};
+use platform::permission::RoleSet;
 use serde_json::{Map, Value, json};
 use sqlx::MySqlConnection;
 
@@ -145,19 +145,18 @@ async fn company_orgs(conn: &mut MySqlConnection, user_id: &str, roles: &RoleSet
 
 /// The company and campus checks of create and edit: a company event names
 /// a company the caller acts for, a campus event a campus they belong to
-/// (Admins skip both; `_validate_campus_event_ownership`).
+/// (`any`, `event.organise_any`, skips both; `_validate_campus_event_ownership`).
 ///
 /// # Errors
 /// 400 with Django's texts.
 pub async fn organiser_checks(
     conn: &mut MySqlConnection,
     user_id: &str,
-    roles: &RoleSet,
+    (roles, admin): (&RoleSet, bool),
     payload: &Map<String, Value>,
     current: Option<&EventRow>,
     verb: &str,
 ) -> ApiResult<()> {
-    let admin = roles.contains(role::ADMINS);
     let kind = match payload.get("organiser_type") {
         Some(v) => Some(platform::py::to_str(v)),
         None => current.map(|e| e.organiser_type.clone()),
