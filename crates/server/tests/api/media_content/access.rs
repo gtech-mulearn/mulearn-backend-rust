@@ -1,4 +1,4 @@
-//! Who may write: the five roles of `media_content.write`, nobody else.
+//! Who may write: the five roles of every `media_content.*` write action, nobody else.
 
 use axum::http::StatusCode;
 use serde_json::json;

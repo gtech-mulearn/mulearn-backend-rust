@@ -67,7 +67,7 @@ impl<'a> From<&'a TaskRow> for Form<'a> {
 
 /// `GET dashboard/task/{id}/`.
 pub async fn get(State(st): State<TasksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskManage).await?;
+    st.core.permissions.require(&user, Permission::TaskView).await?;
     let mut conn = st.core.pool.acquire().await?;
     let task =
         load(&mut conn, &id, Scope::Live, false).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;

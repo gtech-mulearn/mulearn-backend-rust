@@ -1,4 +1,4 @@
-//! The task spreadsheets, for `task.manage` (Admins, Fellows, Associates):
+//! The task spreadsheets, for `task.export` and `task.import` (Admins, Fellows, Associates):
 //!
 //! | Route (`dashboard/task/…`) | Method | Django | Module |
 //! |---|---|---|---|
@@ -79,7 +79,7 @@ pub fn sheets<'a>(columns: &[Vec<String>; 6]) -> [Sheet<'a>; 2] {
 
 /// `GET base-template/`.
 pub async fn base_template(State(st): State<TasksState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskManage).await?;
+    st.core.permissions.require(&user, Permission::TaskImport).await?;
     let mut conn = st.core.pool.acquire().await?;
     let mut columns: [Vec<String>; 6] = Default::default();
     let queries = [

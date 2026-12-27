@@ -86,7 +86,7 @@ pub async fn create(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskManage).await?;
+    st.core.permissions.require(&user, Permission::TaskCreate).await?;
     let body = Body::parse(&headers, &bytes)?;
     let skill_ids = skills::staff_ids(&body).unwrap_or_default();
     if let Some(message) = skills::too_many(&skill_ids) {
@@ -126,7 +126,7 @@ pub async fn edit(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskManage).await?;
+    st.core.permissions.require(&user, Permission::TaskEdit).await?;
     let body = Body::parse(&headers, &bytes)?;
     let skill_ids = skills::staff_ids(&body);
     if let Some(message) = skill_ids.as_deref().and_then(skills::too_many) {
@@ -164,7 +164,7 @@ pub async fn edit(
 
 /// `DELETE dashboard/task/{id}/`: a soft delete.
 pub async fn remove(State(st): State<TasksState>, user: AuthUser, Path(id): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskManage).await?;
+    st.core.permissions.require(&user, Permission::TaskDelete).await?;
     let mut tx = st.core.pool.begin().await?;
     let task = load(&mut tx, &id, Scope::Live, true).await?.ok_or_else(|| ApiError::NotFoundText(NOT_FOUND.into()))?;
     if rules::is_protected(&task.hashtag) {

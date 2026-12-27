@@ -116,9 +116,79 @@
       "django": "api/push/views.py `@verified_role_required([ADMINS])` on config `patch`"
     },
     {
-      "name": "task.manage",
+      "name": "task.view",
       "area": "task",
-      "label": "Manage tasks",
+      "label": "See staff task lists",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "task.create",
+      "area": "task",
+      "label": "Create tasks",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "task.edit",
+      "area": "task",
+      "label": "Edit tasks",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "task.delete",
+      "area": "task",
+      "label": "Delete tasks",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "task.import",
+      "area": "task",
+      "label": "Import tasks",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Associate"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"
+    },
+    {
+      "name": "task.export",
+      "area": "task",
+      "label": "Export tasks",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -637,9 +707,73 @@
       "django": "api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role`"
     },
     {
-      "name": "media_content.write",
+      "name": "media_content.create",
       "area": "media_content",
-      "label": "Manage media content",
+      "label": "Create media content",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead",
+        "Zonal Campus Lead",
+        "District Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+    },
+    {
+      "name": "media_content.edit",
+      "area": "media_content",
+      "label": "Edit media content",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead",
+        "Zonal Campus Lead",
+        "District Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+    },
+    {
+      "name": "media_content.delete",
+      "area": "media_content",
+      "label": "Delete media content",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead",
+        "Zonal Campus Lead",
+        "District Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+    },
+    {
+      "name": "media_content.import",
+      "area": "media_content",
+      "label": "Import media content",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Associate",
+        "IG Lead",
+        "Zonal Campus Lead",
+        "District Campus Lead"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])`"
+    },
+    {
+      "name": "media_content.export",
+      "area": "media_content",
+      "label": "Export media content",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -844,9 +978,23 @@
       "django": "api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5)"
     },
     {
-      "name": "error_log.manage",
+      "name": "error_log.view",
       "area": "error_log",
       "label": "See the error logs",
+      "sensitive": false,
+      "everywhere": [
+        "Admins",
+        "Fellow",
+        "Tech Team"
+      ],
+      "per_ig_lead": false,
+      "capability": null,
+      "django": "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`"
+    },
+    {
+      "name": "error_log.edit",
+      "area": "error_log",
+      "label": "Mark errors patched",
       "sensitive": false,
       "everywhere": [
         "Admins",
@@ -1069,6 +1217,18 @@
       ]
     },
     {
+      "name": "task.manage",
+      "label": "Task admin",
+      "actions": [
+        "task.view",
+        "task.create",
+        "task.edit",
+        "task.delete",
+        "task.import",
+        "task.export"
+      ]
+    },
+    {
       "name": "achievement.manage",
       "label": "Achievement admin",
       "actions": [
@@ -1104,6 +1264,17 @@
       ]
     },
     {
+      "name": "media_content.write",
+      "label": "Media content editor",
+      "actions": [
+        "media_content.create",
+        "media_content.edit",
+        "media_content.delete",
+        "media_content.import",
+        "media_content.export"
+      ]
+    },
+    {
       "name": "career_lab.manage",
       "label": "Career lab admin",
       "actions": [
@@ -1113,6 +1284,14 @@
         "career_lab.delete",
         "career_lab.import",
         "career_lab.export"
+      ]
+    },
+    {
+      "name": "error_log.manage",
+      "label": "Error log reader",
+      "actions": [
+        "error_log.view",
+        "error_log.edit"
       ]
     },
     {

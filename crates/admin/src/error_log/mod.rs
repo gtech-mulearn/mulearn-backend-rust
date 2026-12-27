@@ -168,7 +168,7 @@ fn append(paths: &[PathBuf], line: &str) -> io::Result<()> {
 /// `GET error-log/` and `tab/` (`LoggerAPI.get`, `ErrorTabAPI.get`): every
 /// unpatched error id with its values.
 pub async fn list(State(st): State<AdminState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ErrorLogManage).await?;
+    st.core.permissions.require(&user, Permission::ErrorLogView).await?;
     let parsed = st.logs.parsed().await?;
     Ok(envelope::json_bytes(StatusCode::OK, parsed.list.clone()))
 }
@@ -177,7 +177,7 @@ pub async fn list(State(st): State<AdminState>, user: AuthUser) -> ApiResult<Res
 /// entries so far as patched, in `error.log` and `root.log` as Django's
 /// logger wrote it.
 pub async fn patched(State(st): State<AdminState>, user: AuthUser, Path(raw): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ErrorLogManage).await?;
+    st.core.permissions.require(&user, Permission::ErrorLogEdit).await?;
     let id = error_id(&raw).ok_or_else(|| ApiError::bad("Invalid error id"))?;
     let paths: Vec<PathBuf> = ["error", "root"].iter().filter_map(|n| st.logs.path(n)).collect();
     if paths.is_empty() {

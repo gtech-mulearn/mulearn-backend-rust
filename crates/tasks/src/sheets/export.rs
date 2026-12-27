@@ -79,7 +79,7 @@ pub fn cells(items: &[Value]) -> Page {
 
 /// `GET csv/`.
 pub async fn csv(State(st): State<TasksState>, user: AuthUser, RawQuery(raw): RawQuery) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::TaskManage).await?;
+    st.core.permissions.require(&user, Permission::TaskExport).await?;
     let raw = raw.as_deref();
     let mut w = Where::default();
     w.and("t.is_deleted = 0", []);

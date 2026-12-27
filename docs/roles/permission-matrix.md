@@ -175,12 +175,12 @@ The terms row is two operations. `cover-pic/` is served, and with the media work
 | DELETE | `dashboard/task/task-type/{id}/` | role: Admins (`task.admin`) | No; a type in use is kept (W2-TSK-2) |
 | GET | `dashboard/task/channel/`, `ig/`, `organization/`, `level/`, `task-types/` | login | No (Q10) |
 | GET | `dashboard/task/events/` | role: Admins (`task.admin`) | No |
-| GET | `dashboard/task/` | role: Admins, Fellow, Associate (`task.manage`) | No |
-| POST | `dashboard/task/` | role: Admins, Fellow, Associate (`task.manage`) | No |
-| GET | `dashboard/task/active/`, `inactive/` | role: Admins, Fellow, Associate (`task.manage`) | No |
-| GET | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.manage`) | No |
-| PUT | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.manage`) | No |
-| DELETE | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.manage`) | No |
+| GET | `dashboard/task/` | role: Admins, Fellow, Associate (`task.view`) | No |
+| POST | `dashboard/task/` | role: Admins, Fellow, Associate (`task.create`) | No |
+| GET | `dashboard/task/active/`, `inactive/` | role: Admins, Fellow, Associate (`task.view`) | No |
+| GET | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.view`) | No |
+| PUT | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.edit`) | No |
+| DELETE | `dashboard/task/{id}/` | role: Admins, Fellow, Associate (`task.delete`) | No |
 | GET | `dashboard/task/pending/` | role: Admins, `{cluster} ClusterIGLead` | Cluster leads see the IG-lead tasks of their cluster's groups only |
 | PATCH | `dashboard/task/{id}/review/` | role: Admins, `{cluster} ClusterIGLead` | Same; nobody reviews a task they created or requested |
 | GET | `dashboard/ig/tasks/` | role: `{code} IGLead` | The tasks of the groups the caller leads |
@@ -191,8 +191,8 @@ The terms row is two operations. `cover-pic/` is served, and with the media work
 | DELETE | `dashboard/ig/tasks/{id}/` | role: `{code} IGLead` | Same |
 | GET | `dashboard/ig/tasks/{id}/history/` | role: `{code} IGLead`, Admins, `{cluster} ClusterIGLead` | Leads of the task's group, Admins, the leads of its cluster |
 | GET | `dashboard/task/list/` | public; a refused token is 403/1000 | A login adds the caller's campus, groups and `completed` |
-| GET | `dashboard/task/csv/`, `base-template/` | role: Admins, Fellow, Associate (`task.manage`) | No (wave 4d) |
-| POST | `dashboard/task/import/` | role: Admins, Fellow, Associate (`task.manage`) | No (wave 4d) |
+| GET | `dashboard/task/csv/`, `base-template/` | role: Admins, Fellow, Associate (`task.export`, `task.import`) | No (wave 4d) |
+| POST | `dashboard/task/import/` | role: Admins, Fellow, Associate (`task.import`) | No (wave 4d) |
 
 The reference-list row is five operations, `active/`, `inactive/` two and `csv/`, `base-template/` two, so the table holds 30. Titles match exactly (W2-TSK-22) and count only through a verified, active, unrevoked link (W2-TSK-23).
 
@@ -364,8 +364,8 @@ A refusal for a missing role is 403 with Django's text (owner default B-Q9; Djan
 | GET, POST | `dashboard/dynamic-management/dynamic-user/`, `dynamic-user/create/` | `capability.manage` | No |
 | PATCH, DELETE | `dashboard/dynamic-management/dynamic-user/update/{type_id}/`, `dynamic-user/delete/{type_id}/` | `capability.manage` | No |
 | GET | `dashboard/dynamic-management/types/`, `roles/` | `capability.manage` (Django: login, owner default A-Q5) | No |
-| GET | `dashboard/error-log/`, `tab/`, `graph/`, `{log_name}/`, `view/{log_name}/` | `error_log.manage` | No |
-| PATCH | `dashboard/error-log/patch/{error_id}/` (also without the slash) | `error_log.manage` | No |
+| GET | `dashboard/error-log/`, `tab/`, `graph/`, `{log_name}/`, `view/{log_name}/` | `error_log.view` | No |
+| PATCH | `dashboard/error-log/patch/{error_id}/` (also without the slash) | `error_log.edit` | No |
 | POST | `dashboard/error-log/clear/{log_name}/` | `error_log.clear` (Django: Admins, Fellow or Tech Team, owner default A-Q2) | No |
 | GET | `dashboard/task-report/` | `task_report.view` | No |
 | PUT | `dashboard/task-report/{report_id}/` | `task_report.edit` | No |
@@ -414,7 +414,12 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `community_partner.delete` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), `{code} IGLead` (that IG only) | api/dashboard/community_partner/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD])`; per-IG leads by ADR 0032 |
 | `team_notify.manage` | Admins (everywhere), holders of the `Push Notifications` capability (everywhere) | api/notification and api/push `@capability_required(PUSH_NOTIFICATIONS)` |
 | `push_config.write` | Admins (everywhere) | api/push/views.py `@verified_role_required([ADMINS])` on config `patch` |
-| `task.manage` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `task.view` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `task.create` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `task.edit` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `task.delete` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `task.import` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
+| `task.export` | Admins (everywhere), Fellow (everywhere), Associate (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])` |
 | `task.admin` | Admins (everywhere) | api/dashboard/task/dash_task_view.py `@role_required([ADMIN])`; review and history `is_admin_user` |
 | `ig.request` | Admins (everywhere), Company (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN, COMPANY])` on request `get`, `post`, `delete` |
 | `ig.review` | Admins (everywhere) | api/dashboard/ig/dash_ig_view.py `@role_required([ADMIN])` on request `patch` |
@@ -456,7 +461,11 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `mentor.workspace` | Mentor (everywhere) | api/dashboard/mentor `@role_required([MENTOR])`; the grants are checked in the handler (`mentors::scopes`) |
 | `mentor.activity` | Campus Lead (everywhere), Lead Enabler (everywhere) | api/dashboard/mentor/mentor_views.py `MentorActivityListAPI` `@role_required([MENTOR, CAMPUS_LEAD, LEAD_ENABLER])`; mentors through `mentor.workspace` |
 | `mentor.admin` | Admins (everywhere) | api/dashboard/mentor admin_views.py and mentor_views.py `@role_required([ADMIN])` and `RoleType.ADMIN in fetch_role` |
-| `media_content.write` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
+| `media_content.create` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
+| `media_content.edit` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
+| `media_content.delete` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
+| `media_content.import` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
+| `media_content.export` | Admins (everywhere), Associate (everywhere), IG Lead (everywhere), Zonal Campus Lead (everywhere), District Campus Lead (everywhere) | api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, DISTRICT_CAMPUS_LEAD])` |
 | `media_content.announce` | Admins (everywhere), `{code} IGLead` (that IG only), holders of the `Push Notifications` capability (everywhere) | api/dashboard/media_content/views.py `_can_announce_globally` (`request_has_capability(PUSH_NOTIFICATIONS)`); Office Hours also by a `{code} IGLead` of every tagged IG (owner default H-Q3) |
 | `comic.manage` | Admins (everywhere) | api/muComics `JWTUtils.fetch_role` Admins checks (genres, comic create); creator and editor checks also pass (owner defaults H-Q5, H-Q8) |
 | `comic.moderate` | Comic Admin (everywhere), Admins (everywhere) | api/muComics/comment/admin_views.py `role_required(["Comic Admin"])`; Admins added (owner default H-Q4) |
@@ -472,7 +481,8 @@ Handlers ask for these names, never for a role title ([ADR 0021](../adr/0021-per
 | `career_lab.import` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
 | `career_lab.export` | Admins (everywhere), Associate (everywhere) | api/dashboard/career_lab/career_lab_views.py `@role_required([ADMIN, ASSOCIATE])` |
 | `capability.manage` | Admins (everywhere) | api/dashboard/dynamic_management/dynamic_management_view.py `@verified_role_required([ADMIN])`; the `types/` and `roles/` dropdowns too (owner default A-Q5) |
-| `error_log.manage` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
+| `error_log.view` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
+| `error_log.edit` | Admins (everywhere), Fellow (everywhere), Tech Team (everywhere) | api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])` |
 | `error_log.clear` | Admins (everywhere) | api/dashboard/error_log/error_view.py `ClearErrorLogAPI` `@role_required([ADMIN, FELLOW, TECH_TEAM])` (owner default A-Q2: Admins only) |
 | `discord.moderate` | Admins (everywhere), holders of the `Discord Moderation` capability (everywhere) | api/dashboard/discord_moderator/discord_mod_views.py `@capability_required(DISCORD_MODERATION)` |
 | `task_report.view` | Admins (everywhere), Fellow (everywhere) | api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])` |

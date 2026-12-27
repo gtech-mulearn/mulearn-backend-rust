@@ -154,11 +154,11 @@ fn poster_url(media: &MediaStore, data: &mut Map<String, Value>) -> Result<Optio
 /// `POST media-content/bulk/import/`: "Bulk import completed." and the counts.
 ///
 /// # Errors
-/// 403 without `media_content.write`; 400 for a missing, mistyped,
+/// 403 without `media_content.import`; 400 for a missing, mistyped,
 /// unreadable, empty or oversized file.
 pub async fn import(st: MediaState, user: AuthUser, req: Request) -> ApiResult<Response> {
     let core = &st.core;
-    core.permissions.require(&user, Permission::MediaContentWrite).await?;
+    core.permissions.require(&user, Permission::MediaContentImport).await?;
     let (_, files) = read_files(req, &["file"]).await?;
     let file = files.get("file").and_then(|f| f.last()).ok_or_else(|| ApiError::bad("File is required."))?;
     if !CSV_TYPES.contains(&media_type(&file.content_type).as_str()) {

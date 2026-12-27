@@ -15,11 +15,11 @@ Every path is under `/api/v1/dashboard/`. 30 operations, and the patch route als
 | GET, POST, PATCH, DELETE | the same four paths under `dynamic-management/dynamic-user/` | `capability.manage` | `DynamicUserAPI` | as above, with `users: [{dynamic_user_id, user_id, full_name, muid, email}]` and `{type, user}` |
 | GET | `dynamic-management/types/` | `capability.manage` | `DynamicTypeDropDownAPI.get` | the 18 type names |
 | GET | `dynamic-management/roles/` | `capability.manage` | `RoleDropDownAPI.get` | `[{id, title}]` |
-| GET | `error-log/`, `error-log/tab/` | `error_log.manage` | `LoggerAPI.get`, `ErrorTabAPI.get` | `[{id, timestamp, type, message, method, path, auth, body, traceback}]` |
-| PATCH | `error-log/patch/{error_id}/` (also without the slash) | `error_log.manage` | `LoggerAPI.patch` | `"Updated patch list"` |
-| GET | `error-log/graph/` | `error_log.manage` | `ErrorGraphAPI.get` | `{heatmap, incident_info: {last_incident, time_since_then}, affected_users}` |
-| GET | `error-log/{log_name}/` | `error_log.manage` | `DownloadErrorLogAPI.get` | the file, as an attachment |
-| GET | `error-log/view/{log_name}/` | `error_log.manage` | `ViewErrorLogAPI.get` | the file's text |
+| GET | `error-log/`, `error-log/tab/` | `error_log.view` | `LoggerAPI.get`, `ErrorTabAPI.get` | `[{id, timestamp, type, message, method, path, auth, body, traceback}]` |
+| PATCH | `error-log/patch/{error_id}/` (also without the slash) | `error_log.edit` | `LoggerAPI.patch` | `"Updated patch list"` |
+| GET | `error-log/graph/` | `error_log.view` | `ErrorGraphAPI.get` | `{heatmap, incident_info: {last_incident, time_since_then}, affected_users}` |
+| GET | `error-log/{log_name}/` | `error_log.view` | `DownloadErrorLogAPI.get` | the file, as an attachment |
+| GET | `error-log/view/{log_name}/` | `error_log.view` | `ViewErrorLogAPI.get` | the file's text |
 | POST | `error-log/clear/{log_name}/` | `error_log.clear` | `ClearErrorLogAPI.post` | message |
 | GET | `task-report/` | `task_report.view` | `TaskReportInfoView.get` | `[{id, reporter, offender, message_id, reason, proof_link, status, created_at, updated_at}]` |
 | PUT | `task-report/{report_id}/` | `task_report.edit` | `TaskReportInfoView.put` | message |
@@ -64,7 +64,7 @@ Not served (405), because Django always failed on them: PATCH and DELETE on the 
 ## Roles
 
 - `capability.manage`: Admins, everywhere (the dropdowns too).
-- `error_log.manage`: Admins, Fellow and Tech Team. `error_log.clear`: Admins only.
+- `error_log.view` and `error_log.edit` (the `error_log.manage` bundle): Admins, Fellow and Tech Team. `error_log.clear`: Admins only.
 - `task_report.view` and `task_report.edit` (the `task_report.manage` bundle): Admins and Fellow.
 - `discord.moderate`: Admins and holders of the "Discord Moderation" capability.
 - See [the permission matrix](../../roles/permission-matrix.md). Anyone else gets 403.

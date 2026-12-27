@@ -3,13 +3,13 @@
 //!
 //! | Route (`dashboard/media-content/…`) | Methods | Access |
 //! |---|---|---|
-//! | `<show>/` | GET; POST | anyone; `media_content.write` |
-//! | `<show>/{id}/` | GET; PATCH, DELETE | anyone; `media_content.write` |
-//! | `bulk/import/` | POST | `media_content.write` |
-//! | `bulk/export/{content_type}/` | GET | `media_content.write` |
+//! | `<show>/` | GET; POST | anyone; `media_content.create` |
+//! | `<show>/{id}/` | GET; PATCH, DELETE | anyone; `media_content.edit`, `.delete` |
+//! | `bulk/import/` | POST | `media_content.import` |
+//! | `bulk/export/{content_type}/` | GET | `media_content.export` |
 //!
 //! `<show>` is `office-hours`, `salt-mango-tree`, `inspiration-station` or
-//! `grab-your-superpowers` ([`Show`]). `media_content.write` is Django's
+//! `grab-your-superpowers` ([`Show`]). Every write action is Django's
 //! five roles (Admins, Associate, IG Lead, Zonal and District Campus
 //! Lead). Reads need no login and never read a token sent
 //! (`PublicGetMixin`).

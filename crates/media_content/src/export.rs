@@ -90,9 +90,9 @@ impl Pages for Export {
 /// `GET media-content/bulk/export/<content_type>/`: `<content_type>_export.csv`.
 ///
 /// # Errors
-/// 403 without `media_content.write`; 400 for a content type that is no show.
+/// 403 without `media_content.export`; 400 for a content type that is no show.
 pub async fn export(st: MediaState, user: AuthUser, content_type: String) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::MediaContentWrite).await?;
+    st.core.permissions.require(&user, Permission::MediaContentExport).await?;
     let show = Show::from_content_type(&content_type).ok_or_else(|| ApiError::bad(INVALID_TYPE))?;
     let pages = Export { core: st.core.clone(), show, after: None, done: false };
     Ok(csv_export::download(&format!("{content_type}_export"), show.columns(), pages))

@@ -1,6 +1,6 @@
 //! Who may act on a task beyond the staff permissions.
 //!
-//! Staff routes ask `platform::permission` for `task.manage` or
+//! Staff routes ask `platform::permission` for a `task.*` action or
 //! `task.admin`. Review, IG-lead submissions and task history also depend on
 //! two scoped roles, read here from the caller's role set
 //! ([`Permissions::roles`]: verified, active, unrevoked links, cached):

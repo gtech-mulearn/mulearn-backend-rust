@@ -222,7 +222,7 @@ pub(crate) fn item<'a>(r: &'a Row, counts: &HashMap<String, i64>, linked: &'a [L
 }
 
 async fn respond(st: &TasksState, user: &AuthUser, raw: Option<&str>, which: Which) -> ApiResult<Response> {
-    st.core.permissions.require(user, Permission::TaskManage).await?;
+    st.core.permissions.require(user, Permission::TaskView).await?;
     let mut w = Where::default();
     w.and("t.is_deleted = 0", []);
     match which {

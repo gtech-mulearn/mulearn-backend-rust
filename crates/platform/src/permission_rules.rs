@@ -129,6 +129,9 @@ const PARTNERS: Grant = Grant::to(
 /// Every `organisation.*` action but the transfer.
 const ORGANISATIONS: Grant =
     Grant::to(ADMINS, "api/dashboard/organisation and api/dashboard/affiliation `@role_required([ADMIN])`");
+/// Every `task.*` action but `task.admin`.
+const TASKS: Grant =
+    Grant::to(STAFF_TASKS, "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`");
 /// Every `achievement.*` action.
 const ACHIEVEMENTS: Grant =
     Grant::to(ADMINS, "api/dashboard/achievement/achievement_views.py `@capability_required(ACHIEVEMENT_MANAGEMENT)`")
@@ -169,12 +172,12 @@ const PART_1: &[Rule] = &[
         "Change the push settings",
         Grant::to(ADMINS, "api/push/views.py `@verified_role_required([ADMINS])` on config `patch`"),
     ),
-    Rule::new(
-        P::TaskManage,
-        "task.manage",
-        "Manage tasks",
-        Grant::to(STAFF_TASKS, "api/dashboard/task/dash_task_view.py `@role_required([ADMIN, FELLOW, ASSOCIATE])`"),
-    ),
+    Rule::new(P::TaskView, "task.view", "See staff task lists", TASKS),
+    Rule::new(P::TaskCreate, "task.create", "Create tasks", TASKS),
+    Rule::new(P::TaskEdit, "task.edit", "Edit tasks", TASKS),
+    Rule::new(P::TaskDelete, "task.delete", "Delete tasks", TASKS),
+    Rule::new(P::TaskImport, "task.import", "Import tasks", TASKS),
+    Rule::new(P::TaskExport, "task.export", "Export tasks", TASKS),
     Rule::new(
         P::TaskAdmin,
         "task.admin",

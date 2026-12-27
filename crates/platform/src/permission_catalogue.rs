@@ -35,7 +35,7 @@ pub struct ResourceRule {
 /// never checks a bundle: handlers ask for one action each.
 #[derive(Debug, Clone, Copy)]
 pub struct Bundle {
-    /// The old permission's name: `area.manage`.
+    /// The old permission's name, in its area (`voucher.manage`, `media_content.write`).
     pub name: &'static str,
     /// What the editor shows.
     pub label: &'static str,
@@ -62,6 +62,18 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::CommunityPartnerCreate,
             Permission::CommunityPartnerEdit,
             Permission::CommunityPartnerDelete,
+        ],
+    },
+    Bundle {
+        name: "task.manage",
+        label: "Task admin",
+        actions: &[
+            Permission::TaskView,
+            Permission::TaskCreate,
+            Permission::TaskEdit,
+            Permission::TaskDelete,
+            Permission::TaskImport,
+            Permission::TaskExport,
         ],
     },
     Bundle {
@@ -96,6 +108,17 @@ pub const BUNDLES: &[Bundle] = &[
         actions: &[Permission::CatalogCreate, Permission::CatalogEdit, Permission::CatalogDelete],
     },
     Bundle {
+        name: "media_content.write",
+        label: "Media content editor",
+        actions: &[
+            Permission::MediaContentCreate,
+            Permission::MediaContentEdit,
+            Permission::MediaContentDelete,
+            Permission::MediaContentImport,
+            Permission::MediaContentExport,
+        ],
+    },
+    Bundle {
         name: "career_lab.manage",
         label: "Career lab admin",
         actions: &[
@@ -106,6 +129,11 @@ pub const BUNDLES: &[Bundle] = &[
             Permission::CareerLabImport,
             Permission::CareerLabExport,
         ],
+    },
+    Bundle {
+        name: "error_log.manage",
+        label: "Error log reader",
+        actions: &[Permission::ErrorLogView, Permission::ErrorLogEdit],
     },
     Bundle {
         name: "task_report.manage",

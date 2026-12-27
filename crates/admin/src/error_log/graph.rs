@@ -51,7 +51,7 @@ pub fn summary(log: &Log, now: NaiveDateTime, users: i64) -> Value {
 
 /// `GET error-log/graph/`.
 pub async fn graph(State(st): State<AdminState>, user: AuthUser) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ErrorLogManage).await?;
+    st.core.permissions.require(&user, Permission::ErrorLogView).await?;
     let parsed = st.logs.parsed().await?;
     let users: i64 = sqlx::query_scalar(concat!("SELECT COUNT(*) FROM `user` u WHERE ", platform::active_user!()))
         .fetch_one(&st.core.pool)

@@ -9,6 +9,17 @@ use crate::permission::{Permission as P, role};
 const ADMINS: &[&str] = &[role::ADMINS];
 const STAFF_TOOLS: &[&str] = &[role::ADMINS, role::FELLOW, role::ASSOCIATE];
 
+/// Every `media_content.*` action but announcing.
+const MEDIA: Grant = Grant::to(
+    &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD],
+    "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, \
+     DISTRICT_CAMPUS_LEAD])`",
+);
+/// Every `error_log.*` action but clearing.
+const ERROR_LOGS: Grant = Grant::to(
+    &[role::ADMINS, role::FELLOW, role::TECH_TEAM],
+    "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`",
+);
 /// Every `task_report.*` action.
 const TASK_REPORTS: Grant =
     Grant::to(&[role::ADMINS, role::FELLOW], "api/dashboard/task_report/views.py `RoleRequired([ADMIN, FELLOW])`");
@@ -75,16 +86,11 @@ pub(super) const PART_2: &[Rule] = &[
              `RoleType.ADMIN in fetch_role`",
         ),
     ),
-    Rule::new(
-        P::MediaContentWrite,
-        "media_content.write",
-        "Manage media content",
-        Grant::to(
-            &[role::ADMINS, role::ASSOCIATE, role::IG_LEAD, role::ZONAL_CAMPUS_LEAD, role::DISTRICT_CAMPUS_LEAD],
-            "api/dashboard/media_content/views.py `RoleRequired([ADMIN, ASSOCIATE, IG_LEAD, ZONAL_CAMPUS_LEAD, \
-             DISTRICT_CAMPUS_LEAD])`",
-        ),
-    ),
+    Rule::new(P::MediaContentCreate, "media_content.create", "Create media content", MEDIA),
+    Rule::new(P::MediaContentEdit, "media_content.edit", "Edit media content", MEDIA),
+    Rule::new(P::MediaContentDelete, "media_content.delete", "Delete media content", MEDIA),
+    Rule::new(P::MediaContentImport, "media_content.import", "Import media content", MEDIA),
+    Rule::new(P::MediaContentExport, "media_content.export", "Export media content", MEDIA),
     Rule::new(
         P::MediaContentAnnounce,
         "media_content.announce",
@@ -186,15 +192,8 @@ pub(super) const PART_2: &[Rule] = &[
         ),
     )
     .sensitive(),
-    Rule::new(
-        P::ErrorLogManage,
-        "error_log.manage",
-        "See the error logs",
-        Grant::to(
-            &[role::ADMINS, role::FELLOW, role::TECH_TEAM],
-            "api/dashboard/error_log/error_view.py `@role_required([ADMIN, FELLOW, TECH_TEAM])`",
-        ),
-    ),
+    Rule::new(P::ErrorLogView, "error_log.view", "See the error logs", ERROR_LOGS),
+    Rule::new(P::ErrorLogEdit, "error_log.edit", "Mark errors patched", ERROR_LOGS),
     Rule::new(
         P::ErrorLogClear,
         "error_log.clear",

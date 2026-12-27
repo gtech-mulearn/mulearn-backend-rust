@@ -87,8 +87,8 @@ fn a_bundle_holds_the_actions_of_its_area_that_share_its_grant() {
     let mut names = BTreeSet::new();
     for bundle in BUNDLES {
         assert!(names.insert(bundle.name), "duplicate bundle {}", bundle.name);
-        let (area, rest) = bundle.name.split_once('.').unwrap();
-        assert_eq!(rest, "manage", "{}: a bundle is named area.manage", bundle.name);
+        let area = bundle.actions[0].rule().area();
+        assert!(bundle.name.strip_prefix(area).is_some_and(|r| r.starts_with('.')), "{}: named in {area}", bundle.name);
         assert!(RULES.iter().all(|r| r.name != bundle.name), "{} is also a permission", bundle.name);
         let actions: Vec<&str> = bundle.actions.iter().map(|p| p.name()).collect();
         let grant = bundle.actions[0].rule().grant;

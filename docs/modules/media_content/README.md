@@ -9,12 +9,12 @@ Every path is under `/api/v1/dashboard/media-content/`. `<show>` is `office-hour
 | Method | Path | Access | Django view | Answer |
 |---|---|---|---|---|
 | GET | `<show>/` | anyone (public) | `*ListCreateAPI.get` | `{data: [Record], pagination}` |
-| POST | `<show>/` | `media_content.write` | `*ListCreateAPI.post` | "<show> created successfully." and the record |
+| POST | `<show>/` | `media_content.create` | `*ListCreateAPI.post` | "<show> created successfully." and the record |
 | GET | `<show>/{id}/` | anyone (public) | `*DetailAPI.get` | "<show> retrieved." and the record |
-| PATCH | `<show>/{id}/` | `media_content.write` | `*DetailAPI.patch` | "<show> updated." and the record |
-| DELETE | `<show>/{id}/` | `media_content.write` | `*DetailAPI.delete` | "<show> deleted." |
-| POST | `bulk/import/` | `media_content.write` | `MediaContentBulkImportAPI.post` | "Bulk import completed." and the counts |
-| GET | `bulk/export/{content_type}/` | `media_content.write` | `MediaContentBulkExportAPI.get` | `{content_type}_export.csv`, gzip |
+| PATCH | `<show>/{id}/` | `media_content.edit` | `*DetailAPI.patch` | "<show> updated." and the record |
+| DELETE | `<show>/{id}/` | `media_content.delete` | `*DetailAPI.delete` | "<show> deleted." |
+| POST | `bulk/import/` | `media_content.import` | `MediaContentBulkImportAPI.post` | "Bulk import completed." and the counts |
+| GET | `bulk/export/{content_type}/` | `media_content.export` | `MediaContentBulkExportAPI.get` | `{content_type}_export.csv`, gzip |
 
 `<show>` in a message is its label: "Office Hours session", "Salt Mango Tree episode", "Inspiration Station episode" or "Grab Your Superpowers session". Other methods answer 405.
 
@@ -54,7 +54,7 @@ Every path is under `/api/v1/dashboard/media-content/`. `<show>` is `office-hour
 
 ## Roles
 
-`media_content.write` is Django's five roles on every show and record: Admins, Associate, IG Lead, Zonal Campus Lead and District Campus Lead. `media_content.announce` is Admins and the Push Notifications capability everywhere, and `{code} IGLead` for that group. Writes check the token first (403 with `statusCode: 1000` without one), then the role (403 "You do not have the required role to access this page."), then the body. The full matrix is in [roles/permission-matrix.md](../../roles/permission-matrix.md).
+The write actions (`media_content.create`, `.edit`, `.delete`, `.import`, `.export`; the editor's `media_content.write` bundle) are Django's five roles on every show and record: Admins, Associate, IG Lead, Zonal Campus Lead and District Campus Lead. `media_content.announce` is Admins and the Push Notifications capability everywhere, and `{code} IGLead` for that group. Writes check the token first (403 with `statusCode: 1000` without one), then the role (403 "You do not have the required role to access this page."), then the body. The full matrix is in [roles/permission-matrix.md](../../roles/permission-matrix.md).
 
 ## Data
 

@@ -9,9 +9,9 @@
 //! | `dynamic-management/dynamic-role/update/{type_id}/`, `…/delete/{type_id}/` | PATCH, DELETE | `capability.manage` | [`grants`] |
 //! | `dynamic-management/dynamic-user/…` (the same four paths) | as above | `capability.manage` | [`grants`] (`DynamicUserAPI`) |
 //! | `dynamic-management/types/`, `roles/` | GET | `capability.manage` | [`grants::dropdown`] |
-//! | `error-log/`, `tab/`, `graph/` | GET | `error_log.manage` | [`error_log`] (`LoggerAPI`, `ErrorTabAPI`, `ErrorGraphAPI`) |
-//! | `error-log/patch/{error_id}/` (also without the slash) | PATCH | `error_log.manage` | [`error_log`] |
-//! | `error-log/{log_name}/`, `view/{log_name}/` | GET | `error_log.manage` | [`error_log::files`] |
+//! | `error-log/`, `tab/`, `graph/` | GET | `error_log.view` | [`error_log`] (`LoggerAPI`, `ErrorTabAPI`, `ErrorGraphAPI`) |
+//! | `error-log/patch/{error_id}/` (also without the slash) | PATCH | `error_log.edit` | [`error_log`] |
+//! | `error-log/{log_name}/`, `view/{log_name}/` | GET | `error_log.view` | [`error_log::files`] |
 //! | `error-log/clear/{log_name}/` | POST | `error_log.clear` | [`error_log::files`] |
 //! | `task-report/` | GET | `task_report.view` | [`task_report`] (`TaskReportInfoView`) |
 //! | `task-report/{report_id}/` | PUT | `task_report.edit` | [`task_report`] |

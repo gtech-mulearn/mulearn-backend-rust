@@ -25,8 +25,18 @@ pub enum Permission {
     TeamNotifyManage,
     /// Change the push settings.
     PushConfigWrite,
-    /// Staff task administration: list, create, edit and delete tasks.
-    TaskManage,
+    /// See staff task lists and one task.
+    TaskView,
+    /// Create a task.
+    TaskCreate,
+    /// Edit a task.
+    TaskEdit,
+    /// Delete a task (soft).
+    TaskDelete,
+    /// Import tasks from a spreadsheet, and download its template.
+    TaskImport,
+    /// Export the tasks as CSV.
+    TaskExport,
     /// Admin-only task actions: task-type writes, the legacy event list, and
     /// reviewing or reading the history of any task.
     TaskAdmin,
@@ -118,8 +128,16 @@ pub enum Permission {
     /// Mentor administration: every application, assignment, revocation
     /// and deactivation.
     MentorAdmin,
-    /// Create, edit, delete, import and export media content (every show, every record).
-    MediaContentWrite,
+    /// Create media content (every show).
+    MediaContentCreate,
+    /// Edit media content (every show, every record).
+    MediaContentEdit,
+    /// Delete media content (every show, every record).
+    MediaContentDelete,
+    /// Import media content.
+    MediaContentImport,
+    /// Export media content.
+    MediaContentExport,
     /// Announce new media content: everyone for the three campus shows, the
     /// tagged IGs' learners for Office Hours (a `{code} IGLead` of every tagged IG).
     MediaContentAnnounce,
@@ -152,9 +170,10 @@ pub enum Permission {
     /// Dynamic management: list, grant, re-point and revoke capabilities, and
     /// the type and role dropdowns.
     CapabilityManage,
-    /// The error-log viewer: list, graph, view, download and mark errors
-    /// patched.
-    ErrorLogManage,
+    /// See the error logs: the list, the graph, a log file viewed or downloaded.
+    ErrorLogView,
+    /// Mark an error patched.
+    ErrorLogEdit,
     /// Clear a log file of the error-log viewer.
     ErrorLogClear,
     /// The Discord moderation pages: the karma task list, pending counts and
@@ -198,7 +217,12 @@ impl Permission {
         Self::CommunityPartnerDelete,
         Self::TeamNotifyManage,
         Self::PushConfigWrite,
-        Self::TaskManage,
+        Self::TaskView,
+        Self::TaskCreate,
+        Self::TaskEdit,
+        Self::TaskDelete,
+        Self::TaskImport,
+        Self::TaskExport,
         Self::TaskAdmin,
         Self::IgRequest,
         Self::IgReview,
@@ -240,7 +264,11 @@ impl Permission {
         Self::MentorWorkspace,
         Self::MentorActivity,
         Self::MentorAdmin,
-        Self::MediaContentWrite,
+        Self::MediaContentCreate,
+        Self::MediaContentEdit,
+        Self::MediaContentDelete,
+        Self::MediaContentImport,
+        Self::MediaContentExport,
         Self::MediaContentAnnounce,
         Self::ComicManage,
         Self::ComicModerate,
@@ -256,7 +284,8 @@ impl Permission {
         Self::CareerLabImport,
         Self::CareerLabExport,
         Self::CapabilityManage,
-        Self::ErrorLogManage,
+        Self::ErrorLogView,
+        Self::ErrorLogEdit,
         Self::ErrorLogClear,
         Self::DiscordModerate,
         Self::TaskReportView,

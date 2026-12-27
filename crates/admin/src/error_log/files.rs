@@ -89,7 +89,7 @@ fn send_masked(path: &PathBuf, tx: &Sender<io::Result<Bytes>>) {
 /// `GET error-log/{log_name}/`: the file as an attachment named
 /// `<log_name>`, masked.
 pub async fn download(State(st): State<AdminState>, user: AuthUser, Path(name): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ErrorLogManage).await?;
+    st.core.permissions.require(&user, Permission::ErrorLogView).await?;
     let path = existing(&st, &name)?;
     let (tx, rx) = tokio::sync::mpsc::channel::<io::Result<Bytes>>(4);
     tokio::task::spawn_blocking(move || send_masked(&path, &tx));
@@ -112,7 +112,7 @@ fn view_text(name: &str, bytes: Vec<u8>, len: u64) -> ApiResult<String> {
 
 /// `GET error-log/view/{log_name}/`: the file's text, masked.
 pub async fn view(State(st): State<AdminState>, user: AuthUser, Path(name): Path<String>) -> ApiResult<Response> {
-    st.core.permissions.require(&user, Permission::ErrorLogManage).await?;
+    st.core.permissions.require(&user, Permission::ErrorLogView).await?;
     let path = existing(&st, &name)?;
     let read = tokio::task::spawn_blocking(move || -> io::Result<(Vec<u8>, u64)> {
         let file = File::open(path)?;

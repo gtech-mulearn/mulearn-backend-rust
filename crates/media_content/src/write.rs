@@ -1,5 +1,5 @@
 //! Create, edit and delete (`*ListCreateAPI.post`, `*DetailAPI.patch`,
-//! `.delete`), for the five roles of `media_content.write`.
+//! `.delete`), for the five roles of `media_content.create`, `.edit` and `.delete`.
 //!
 //! - Each write is one transaction: the record, its interest group links
 //!   and their list, its audit row and its announcement (W4-MED-4, H-Q6).
@@ -98,10 +98,10 @@ async fn settle<T>(saved: Option<Saved>, result: ApiResult<T>) -> ApiResult<T> {
 /// `POST media-content/<show>/`: "<show> created successfully." and the record.
 ///
 /// # Errors
-/// 403 without `media_content.write`; 400 for a refused poster or field.
+/// 403 without `media_content.create`; 400 for a refused poster or field.
 pub async fn create(st: MediaState, show: Show, user: AuthUser, req: Request) -> ApiResult<Response> {
     let core = &st.core;
-    core.permissions.require(&user, Permission::MediaContentWrite).await?;
+    core.permissions.require(&user, Permission::MediaContentCreate).await?;
     let (mut body, upload) = body(show, req).await?;
     let poster = poster_of(&st, show, &mut body, upload.as_ref(), None)?;
     let fields = fields(&st, show, &body, false).await?;
@@ -161,11 +161,11 @@ fn poster_change(poster: &Poster, saved: Option<&Saved>) -> Option<Option<String
 /// `PATCH media-content/<show>/<id>/`: the fields sent; "<show> updated.".
 ///
 /// # Errors
-/// 403 without `media_content.write`; 400 for an unknown record, a refused
+/// 403 without `media_content.edit`; 400 for an unknown record, a refused
 /// poster or field.
 pub async fn patch(st: MediaState, show: Show, user: AuthUser, id: String, req: Request) -> ApiResult<Response> {
     let core = &st.core;
-    core.permissions.require(&user, Permission::MediaContentWrite).await?;
+    core.permissions.require(&user, Permission::MediaContentEdit).await?;
     let not_found = || ApiError::bad(show.says("not found."));
     let current = rows::find(&mut *core.pool.acquire().await?, show, &id, false).await?.ok_or_else(not_found)?;
     let (mut body, upload) = body(show, req).await?;
@@ -199,10 +199,10 @@ pub async fn patch(st: MediaState, show: Show, user: AuthUser, id: String, req: 
 /// `DELETE media-content/<show>/<id>/`: soft delete; "<show> deleted.".
 ///
 /// # Errors
-/// 403 without `media_content.write`; 400 for an unknown record.
+/// 403 without `media_content.delete`; 400 for an unknown record.
 pub async fn remove(st: MediaState, show: Show, user: AuthUser, id: String) -> ApiResult<Response> {
     let core = &st.core;
-    core.permissions.require(&user, Permission::MediaContentWrite).await?;
+    core.permissions.require(&user, Permission::MediaContentDelete).await?;
     let mut tx = core.pool.begin().await?;
     let before = rows::find(&mut tx, show, &id, true).await?.ok_or_else(|| ApiError::bad(show.says("not found.")))?;
     store::soft_delete(&mut tx, &before.id, user.id()).await?;
