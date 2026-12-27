@@ -2,6 +2,7 @@
 # One parity iteration from a clean state (BLUEPRINT.md section 4):
 #   1. two fresh copies of mu_parity, or of PARITY_SOURCE (mu_parity_dj for Django, mu_parity_rs for Rust);
 #      PARITY_SOURCE=mu_test_e2e compares on the dev clone's real rows (scripts/local_db.sh e2e);
+#      PARITY_SETUP_SQL, when set, runs on both copies (the dev clone's schema drift, end-to-end.md);
 #   2. the bench Redis cache db (1) emptied, so Django serves no board cached from an earlier run;
 #   3. Django dev on 8101 (gunicorn) and mulearn-api on 8201, both pointed at the fake authserver
 #      and Discord webhook that tools/parity.py serves on 127.0.0.1:8199;
@@ -28,6 +29,13 @@ source_db="${PARITY_SOURCE:-mu_parity}"
 "$here/local_db.sh" clone mu_parity_dj "$source_db"
 "$here/local_db.sh" clone mu_parity_rs "$source_db"
 podman exec mulearn-bench-redis redis-cli -n 1 FLUSHDB >/dev/null
+# The same SQL on both copies, e.g. a default for a column the dev clone has and db-scripts does not.
+if [[ -n "${PARITY_SETUP_SQL:-}" ]]; then
+    for db in mu_parity_dj mu_parity_rs; do
+        bash "$ws/../_worktrees/.tools/devclone.sh" sql "$db" --default-character-set=utf8mb4 -e "$PARITY_SETUP_SQL"
+    done
+    echo "ran PARITY_SETUP_SQL on both copies"
+fi
 # Harness self-test: PARITY_MUTATE_SQL is run on the Rust copy only, so the run must report
 # REGRESSIONs (a parity check that cannot fail proves nothing).
 if [[ -n "${PARITY_MUTATE_SQL:-}" ]]; then

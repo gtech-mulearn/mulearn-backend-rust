@@ -21,6 +21,7 @@ from ..core import placeholders, sql
 from ..wave3.rules_regions import page, path_query
 from .rules_answers import NOT_ALLOWED, body, django_failed, envelope_only, ok, only, same_multiset, says
 from .rules_circles_writes import RULES as WRITE_RULES
+from .rules_real_data import CIRCLE_RULES as REAL_DATA_RULES
 
 ACTIVE = "COALESCE(u.suspended_at, u.suspended_by) IS NULL"
 # W4-LC-1: (method, path shape) of the 11 pairs.
@@ -188,4 +189,4 @@ def r_sent_invites(req, dj, rs, diffs, ctx):
 
 RULES = (("W4-LC-1-405", r_broken_pairs), ("W4-LC-2", r_unknown_circle), ("W4-LC-1-34", r_invite_link),
          ("order-previews", r_catalogue_previews), ("order-roster", r_roster), ("order-user-circles", r_user_circles),
-         ("order-sent", r_sent_invites)) + WRITE_RULES
+         ("order-sent", r_sent_invites)) + WRITE_RULES + REAL_DATA_RULES

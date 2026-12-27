@@ -29,6 +29,7 @@ from ..wave3.rules_regions import page, path_query
 from . import rules_events_facts as f
 from .rules_answers import body, django_failed, envelope_only, general, ok, same_multiset, says
 from .rules_events_writes import RULES as WRITE_RULES
+from .rules_real_data import EVENT_RULES as REAL_DATA_RULES
 
 E = "/api/v1/dashboard/events/"
 LINK = re.compile(r"\.response(\.data\[\d+\])?\.(venue\.venue_online_link|registration_url)")
@@ -51,7 +52,8 @@ def links_only(diffs: list[dict]) -> bool:
 
 def r_links(req, dj, rs, diffs, ctx):
     name = req["name"]
-    if req["method"] != "GET" or not name.startswith(("ev:list", "ev:featured", "ev:detail")) or name.startswith("ev:w "):
+    pages = ("ev:list", "ev:featured", "ev:is-featured", "ev:detail")
+    if req["method"] != "GET" or not name.startswith(pages) or name.startswith("ev:w "):
         return None
     if ok(dj) is None or ok(rs) is None or not links_only(diffs):
         return None
@@ -220,7 +222,8 @@ def r_collaborators(req, dj, rs, diffs, ctx):
 
 
 def r_my_invites_admin(req, dj, rs, diffs, ctx):
-    if req["name"] != "ev:my-invites admin" or ok(dj) is None or not says(rs, 200, "Pending invites retrieved."):
+    asked = req["name"] in ("ev:my-invites admin", "ev:w my-invites iglead", "ev:w my-invites cl")
+    if not asked or ok(dj) is None or not says(rs, 200, "Pending invites retrieved."):
         return None
     db, uid = ctx["args"].rs_db, req["meta"]["user"]
     cache: dict[tuple, set[str]] = {}
@@ -238,4 +241,4 @@ def r_my_invites_admin(req, dj, rs, diffs, ctx):
 RULES = (("W4-EVT-17", r_links), ("W4-EVT-15", r_inactive_ig), ("W4-EVT-1", r_bad_dates),
          ("W4-EVT-16", r_detail_hidden), ("W4-EVT-16-feeds", r_scoped), ("W4-EVT-12", r_calendar),
          ("W4-EVT-12-pickers", r_pickers), ("W1-B38", r_collaborators), ("W4-EVT-12-invites", r_my_invites_admin),
-         *WRITE_RULES)
+         *WRITE_RULES, *REAL_DATA_RULES)

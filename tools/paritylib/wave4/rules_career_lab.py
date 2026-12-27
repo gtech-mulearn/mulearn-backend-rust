@@ -17,6 +17,7 @@ from ..wave3.rules_regions import path_query
 from .b_common import mark
 from .rules_answers import delta, ok, same_multiset, says
 from .rules_companies_more import like, lit
+from .rules_real_data import CAREER_RULES as REAL_DATA_RULES
 
 TOO_MANY = "A file may hold at most 2000 rows."
 OWN = ("id", "created_at", "updated_at")  # what each server makes for itself
@@ -70,4 +71,4 @@ def r_too_many(req, dj, rs, diffs, ctx):
     return "W4-CAR-3: at most 2000 rows a file" if fine else None
 
 
-RULES = (("W4-CAR-1", r_filtered), ("W4-CAR-1", r_imported), ("W4-CAR-3", r_too_many))
+RULES = ((("W4-CAR-1", r_filtered), ("W4-CAR-1", r_imported), ("W4-CAR-3", r_too_many)) + REAL_DATA_RULES)

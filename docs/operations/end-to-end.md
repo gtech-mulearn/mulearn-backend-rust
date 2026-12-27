@@ -129,6 +129,8 @@ PARITY_SOURCE=mu_test_e2e scripts/parity_run.sh pgo --waves N --seeds 1 2 --bodi
 
 These are the same harness and rules as on the seeded database ([parity.md](parity.md)). The harness finds its fixtures by role title, group code and query, never by a seeded row's id, so they resolve on the merged data too. Each result row carries `rs_ms`, Rust's time for that request.
 
+The dev clone's `events` table has a `name` column (`varchar(75) NOT NULL`, no default) that db-scripts does not define. Neither server writes it, so creating an event fails on both with error 1364. That is a defect of the dev database, not of either server. Wave 4 runs with `PARITY_SETUP_SQL="ALTER TABLE events ALTER COLUMN name SET DEFAULT ''"`, which applies the change to both copies, as the seeded parity database has, so its event writes are compared. Rules that only real data needed are in `tools/paritylib/wave4/rules_real_data.py`.
+
 ## 3. Load
 
 ```sh
