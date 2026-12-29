@@ -3,6 +3,11 @@
 *.profraw
 __pycache__/
 
+# Local settings and secrets; .env.example is the template
+.env
+.env.*
+!.env.example
+
 # Confidential: these hold unfixed security findings in the Django backend. They stay local.
 BLUEPRINT*.md
 migration_infographic.html

@@ -1,6 +1,6 @@
 # Configuration
 
-`mulearn-api` reads environment variables. If `MULEARN_RS_ENV_FILE` names a file, that file is loaded first, but a variable already set in the environment wins. This lets one `.env` drive Django and Rust during the cutover, with Rust-only overrides on top.
+`mulearn-api` reads environment variables. If `MULEARN_RS_ENV_FILE` names a file, that file is loaded first, but a variable already set in the environment wins. This lets one `.env` drive Django and Rust during the cutover, with Rust-only overrides on top. [`.env.example`](../../.env.example) lists every setting with its default; copy it to `.env` (git-ignored) to run without Django's file. `RUST_LOG` and `MULEARN_RS_LOG_FORMAT` are read before the file is loaded, so they only work in the real environment.
 
 Secrets (`SECRET_KEY`, `DATABASE_PASSWORD`, `DISCORD_WEBHOOK_LINK`, `PROTECTED_API_KEY`, `EMAIL_HOST_PASSWORD`, `DISCORD_BOT_TOKEN`) are wrapped in a type whose debug output is `<redacted>`, so they never reach logs.
 

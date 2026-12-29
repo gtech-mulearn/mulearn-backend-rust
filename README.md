@@ -64,7 +64,7 @@ BENCH_DB=mu_test scripts/serve_rust.sh release 8200   # see below for mu_test
 curl -i http://127.0.0.1:8200/api/v1/public/global-count/
 ```
 
-[`scripts/serve_rust.sh`](scripts/serve_rust.sh) reads `../mulearnbackend/.env` for the shared settings, then overrides everything that could reach a real system: the database name, Redis (127.0.0.1:6390), media, push and Discord all point at local stand-ins. Do not start `mulearn-api` or `mulearn-worker` with the raw `.env`: it may hold real hosts and credentials, and the API does not refuse them. Every setting: [docs/architecture/configuration.md](docs/architecture/configuration.md).
+[`scripts/serve_rust.sh`](scripts/serve_rust.sh) reads `../mulearnbackend/.env` for the shared settings, then overrides everything that could reach a real system: the database name, Redis (127.0.0.1:6390), media, push and Discord all point at local stand-ins. Do not start `mulearn-api` or `mulearn-worker` with the raw `.env`: it may hold real hosts and credentials, and the API does not refuse them. Every setting: [docs/architecture/configuration.md](docs/architecture/configuration.md); a template with safe local values: [.env.example](.env.example).
 
 ### Test
 

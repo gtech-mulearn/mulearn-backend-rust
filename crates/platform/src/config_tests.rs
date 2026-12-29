@@ -184,3 +184,63 @@ fn the_access_source_is_read_and_checked() {
     assert!(refused.contains("MULEARN_RS_ACCESS_SOURCE"), "{refused}");
     assert!(settings(&[("MULEARN_RS_ACCESS_GRANT_AREAS", "voucher")]).is_err(), "areas need the grants source");
 }
+
+/// `.env.example`: the variables it sets, and those it shows commented out.
+fn example() -> [std::collections::BTreeMap<String, String>; 2] {
+    let text = include_str!("../../../.env.example");
+    let is_setting = |l: &str| {
+        l.split_once('=').is_some_and(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'))
+    };
+    let parse = |lines: Vec<&str>| {
+        dotenvy::from_read_iter(lines.join("\n").as_bytes()).collect::<Result<_, _>>().expect(".env.example parses")
+    };
+    [
+        parse(text.lines().filter(|l| is_setting(l)).collect()),
+        parse(text.lines().filter_map(|l| l.strip_prefix("# ")).filter(|l| is_setting(l)).collect()),
+    ]
+}
+
+#[test]
+fn env_example_lists_every_setting_and_only_those() {
+    let asked = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    let get = |k: &str| {
+        asked.borrow_mut().insert(k.to_owned());
+        // Values that make the reader look at the settings that depend on them.
+        let set = ["SECRET_KEY", "DATABASE_USER", "DATABASE_NAME", "EMAIL_HOST", "FROM_MAIL", "EMAIL_HOST_USER"];
+        (set.contains(&k) || k == "DISCORD_GUILD_ID").then(|| "x".to_owned())
+    };
+    Settings::from_lookup(get).unwrap();
+    worker::WorkerSettings::from_lookup(get).unwrap();
+    let [set, shown] = example();
+    let listed: std::collections::BTreeSet<String> = set.into_keys().chain(shown.into_keys()).collect();
+    assert_eq!(listed, asked.into_inner());
+}
+
+#[test]
+fn env_example_shows_the_real_defaults_and_no_secret() {
+    let [mut set, shown] = example();
+    let read = |vars: &std::collections::BTreeMap<String, String>| Settings::from_lookup(|k| vars.get(k).cloned());
+    assert!(read(&set).unwrap_err().to_string().contains("SECRET_KEY is empty"), "a plain copy must not start");
+    set.insert("SECRET_KEY".into(), "k".into());
+    let plain = read(&set).unwrap();
+    assert!(
+        plain.discord_webhook.is_none() && plain.smtp.is_none() && plain.razorpay.is_none() && plain.media.is_none()
+    );
+    let worker = |vars: &std::collections::BTreeMap<String, String>| {
+        format!("{:?}", worker::WorkerSettings::from_lookup(|k| vars.get(k).cloned()).unwrap())
+    };
+    let mut all = set.clone();
+    all.extend(shown.clone());
+    // Mail and push on, so their ports and switches are read and compared too.
+    for vars in [&mut set, &mut all] {
+        vars.extend(["EMAIL_HOST", "FROM_MAIL", "FIREBASE_CREDENTIALS"].map(|k| (k.to_owned(), "x".to_owned())));
+    }
+    let (with_defaults, with_shown) = (read(&set).unwrap(), read(&all).unwrap());
+    assert!(with_defaults.smtp.is_some() && with_defaults.push_configured);
+    assert_eq!(format!("{with_shown:?}"), format!("{with_defaults:?}"), "a commented value is not the default");
+    assert_eq!(worker(&all), worker(&set));
+    for (name, value) in example().iter().flatten() {
+        let secret = ["PASSWORD", "SECRET", "TOKEN", "API_KEY", "PRIVATE_KEY", "CREDENTIALS"];
+        assert!(value.is_empty() || !secret.iter().any(|s| name.contains(s)), "{name} has a value");
+    }
+}
