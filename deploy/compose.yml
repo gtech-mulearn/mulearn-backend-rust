@@ -1,0 +1,62 @@
+# The production stack: two API slots (blue and green, one serves at a time) and one worker.
+# deploy.sh drives it and sets IMAGE; run `docker compose` by hand only to look (ps, logs).
+name: mulearn
+
+x-app: &app
+  image: ${IMAGE:?deploy.sh sets IMAGE}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  ulimits: {nofile: 65536}
+  # Services on the host itself (MySQL, Redis, authserver) are reached as host.docker.internal.
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  volumes:
+    - ./mulearn.env:/run/mulearn.env:ro
+    - ${MEDIA_DIR:-/var/www/mulearnbackend/media}:/srv/media
+  logging:
+    driver: json-file
+    options: {max-size: 50m, max-file: "5"}
+
+x-env: &env
+  # These win over the same names in mulearn.env.
+  MULEARN_RS_ENV_FILE: /run/mulearn.env
+  MULEARN_RS_BIND: 0.0.0.0:8200
+  MULEARN_RS_WORKER_ADDR: 0.0.0.0:9201
+  MULEARN_RS_MEDIA_ROOT: /srv/media
+  MULEARN_RS_LOG_FORMAT: json
+  RUST_LOG: ${RUST_LOG:-info}
+
+x-api: &api
+  <<: *app
+  environment: *env
+  mem_limit: 1g
+  # Longer than MULEARN_RS_REQUEST_TIMEOUT_SECS (30), so running requests finish.
+  stop_grace_period: 40s
+  healthcheck:
+    test: [CMD, curl, -fsS, -m, "3", "http://127.0.0.1:8200/readyz"]
+    interval: 15s
+    timeout: 5s
+    start_period: 60s
+
+services:
+  api-blue:
+    <<: *api
+    ports: ["127.0.0.1:${BLUE_PORT:-8201}:8200"]
+  api-green:
+    <<: *api
+    ports: ["127.0.0.1:${GREEN_PORT:-8202}:8200"]
+  worker:
+    <<: *app
+    command: [mulearn-worker]
+    environment: *env
+    mem_limit: 512m
+    # Longer than MULEARN_RS_WORKER_DRAIN_SECS (25), so running jobs finish.
+    stop_grace_period: 40s
+    ports: ["127.0.0.1:${WORKER_PORT:-9201}:9201"]
+    healthcheck:
+      test: [CMD, curl, -fsS, -m, "3", "http://127.0.0.1:9201/readyz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s

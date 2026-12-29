@@ -15,7 +15,7 @@ Coding agents start with [AGENTS.md](../AGENTS.md) at the repository root (Claud
 | [adr/](adr/) | Architecture decision records: one file per decision, with its context and consequences. Includes the product owner's decisions. |
 | [modules/](modules/) | One folder per crate. Each page explains a service: its routes, rules, roles, data and tests. |
 | [roles/](roles/) | The μLearn role model: every role, how a user gets it, how roles relate, and what each role can reach in each module. |
-| [operations/](operations/) | Runbooks: local databases, tests, benchmarks, PGO builds. |
+| [operations/](operations/) | Runbooks: local databases, tests, benchmarks, PGO builds, deployment. |
 
 ## Conventions
 

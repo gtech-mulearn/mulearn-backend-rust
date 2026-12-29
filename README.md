@@ -79,6 +79,14 @@ scripts/check.sh                                       # every check and every t
 
 See [docs/operations/local-databases.md](docs/operations/local-databases.md) and [docs/operations/running-tests.md](docs/operations/running-tests.md).
 
+## Deploy
+
+One Docker image holds both binaries. CI builds it for each commit; `deploy/deploy.sh` puts it on the server without downtime and rolls it back. See [docs/operations/deployment.md](docs/operations/deployment.md).
+
+```sh
+docker build -t mulearn-backend .
+```
+
 ## Branches
 
 | Branch | Holds |
@@ -96,7 +104,7 @@ See [docs/operations/local-databases.md](docs/operations/local-databases.md) and
 | [docs/modules/](docs/modules/) | Each crate's routes, rules and roles |
 | [docs/api/](docs/api/README.md) | The OpenAPI 3.1 description, generated from the code |
 | [docs/adr/](docs/adr/README.md) | Architecture decisions and the product owner's rulings |
-| [docs/operations/](docs/operations/README.md) | Databases, tests, benchmarks and release builds |
+| [docs/operations/](docs/operations/README.md) | Databases, tests, benchmarks, release builds and deployment |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Instructions for coding agents |
 
 ## Contributing

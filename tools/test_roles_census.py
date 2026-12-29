@@ -139,6 +139,7 @@ class Sql(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][2:4], ["sql", "mu_test_x"])
 
 
+@unittest.skipUnless(rc.DEVCLONE.exists(), "needs the workspace's local databases")
 class AgainstTheTestDatabase(unittest.TestCase):
     """The whole census on the local `mu_test` database (read only), checked against counts taken
     by separate queries."""

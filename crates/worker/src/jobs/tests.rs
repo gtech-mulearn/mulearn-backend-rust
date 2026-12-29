@@ -226,3 +226,28 @@ async fn every_dry_run_job_runs_and_rolls_back() {
         }
     }
 }
+
+#[test]
+fn the_server_settings_example_runs_every_job() {
+    let text = include_str!("../../../../deploy/mulearn.env.example");
+    let vars: std::collections::HashMap<String, String> =
+        dotenvy::from_read_iter(text.as_bytes()).collect::<Result<_, _>>().unwrap();
+    let sorted = |mut names: Vec<String>| {
+        names.sort();
+        names
+    };
+    let list = |key: &str| sorted(platform::config::worker::names(&vars[key]));
+
+    let registry = registry().unwrap();
+    let served = registry.names().iter().filter(|n| n.starts_with("mu_celery.")).map(|n| (*n).to_owned()).collect();
+    assert_eq!(list("MULEARN_RS_WORKER_TASKS"), sorted(served));
+
+    let mut started = list("MULEARN_RS_WORKER_SCHEDULE");
+    enabled(&started).unwrap();
+    // Named in a comment until the authserver's internal API is live.
+    for job in [authserver::ClearTokens::NAME, authserver::Revocations::NAME] {
+        assert!(text.contains(&format!("#   {job}\n")) && !started.iter().any(|n| n == job), "{job}");
+        started.push(job.to_owned());
+    }
+    assert_eq!(sorted(started), sorted(schedule().iter().map(|e| e.job.to_owned()).collect()));
+}

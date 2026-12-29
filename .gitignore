@@ -7,6 +7,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/deploy/mulearn.env
+/deploy/state/
 
 # Confidential working notes. They stay local.
 BLUEPRINT*.md

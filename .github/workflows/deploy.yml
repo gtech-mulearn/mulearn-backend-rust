@@ -1,0 +1,74 @@
+name: Deploy
+
+# Runs /opt/mulearn/deploy.sh on the environment's server through AWS Systems Manager. It only starts by hand.
+# Each GitHub environment has its own variables, and production its required reviewers
+# (docs/operations/deployment.md).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        required: true
+      action:
+        description: What to do
+        type: choice
+        options: [deploy, deploy the API only, roll back]
+        required: true
+      commit:
+        description: Full commit id of the image (not needed to roll back)
+        required: false
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    steps:
+      - id: command
+        name: Check the input
+        env:
+          ACTION: ${{ inputs.action }}
+          COMMIT: ${{ inputs.commit }}
+          IMAGE: ${{ vars.IMAGE_REPOSITORY }}
+        run: |
+          if [[ $ACTION == "roll back" ]]; then
+            args="--rollback"
+          else
+            [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full commit id"; exit 1; }
+            [[ $IMAGE =~ ^[a-z0-9./_-]+$ ]] || { echo "::error::IMAGE_REPOSITORY is not set"; exit 1; }
+            args="$IMAGE:$COMMIT"
+            if [[ $ACTION == "deploy the API only" ]]; then args="--api-only $args"; fi
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      - name: Run it on the server
+        env:
+          ARGS: ${{ steps.command.outputs.args }}
+          INSTANCE: ${{ vars.INSTANCE_ID }}
+        run: |
+          id=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids "$INSTANCE" \
+            --comment "mulearn deploy, run $GITHUB_RUN_ID" \
+            --parameters "commands=[\"/opt/mulearn/deploy.sh $ARGS 2>&1\"],executionTimeout=[\"900\"]" \
+            --query Command.CommandId --output text)
+          status=Pending
+          while [[ $status == Pending || $status == InProgress || $status == Delayed ]]; do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" \
+              --query Status --output text)
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" \
+            --query StandardOutputContent --output text
+          echo "status: $status"
+          [[ $status == Success ]]
