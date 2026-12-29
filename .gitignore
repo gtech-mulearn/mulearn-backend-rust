@@ -8,7 +8,7 @@ __pycache__/
 .env.*
 !.env.example
 
-# Confidential: these hold unfixed security findings in the Django backend. They stay local.
+# Confidential working notes. They stay local.
 BLUEPRINT*.md
 migration_infographic.html
 migration_telemetry.json
@@ -19,7 +19,7 @@ bench/results/parity*.json
 # Unreadable NTFS entry (superseded by scripts/serve_rust.sh).
 tools/run_rust.sh
 
-# Confidential wave research: open Django security findings and raw query plans.
+# Confidential research notes and raw query plans.
 /waves/*/confidential/
 *.confidential.md
 

@@ -112,7 +112,7 @@ Removal deletes the link row. `is_active`, `revoked_at` and `revoked_by` exist o
 
 ## Known issues
 
-A separate audit of the role model found 28 items. Items 1 to 19 are security findings that are still open in Django. They are not described here, and each Rust port fixes the items that touch its routes. Items 20 to 28 are inconsistencies, listed below:
+Known inconsistencies of the role model:
 
 - Refusals use 403, 400 or 401 depending on the mechanism.
 - 174 operations always answer 500 once past their access check, because the handler signature does not match the URL. Each wave answers 405 or a proper error instead.

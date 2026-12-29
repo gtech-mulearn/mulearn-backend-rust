@@ -3,7 +3,7 @@
 ```sh
 source ~/.cargo/env
 export CARGO_TARGET_DIR=/path/with/room/mulearn-rs/target   # about 11 GB; keep it off a small system disk
-export MULEARN_RS_TEST_ENV_FILE="$PWD/../mulearnbackend/.env"
+export MULEARN_RS_TEST_ENV_FILE="$PWD/.env"
 
 scripts/check.sh            # all of the below, plus the 400-line rule and the Python tool tests; non-zero on failure
 ```
@@ -40,7 +40,7 @@ To use another test database, set `MULEARN_RS_TEST_DB=mu_test_other`. To see why
 cargo llvm-cov --workspace --summary-only
 ```
 
-Stable Rust measures lines and regions; branch coverage needs nightly. The wave 0 result (measured 2026-12-17, with the request id and browser headers) was 96.0 % lines and 92.3 % regions. `server/src/main.rs` (signal handling only) is excluded; `serve()` is tested on a real socket.
+Stable Rust measures lines and regions; branch coverage needs nightly. A run on 2026-12-17 was 96.0 % lines and 92.3 % regions. `server/src/main.rs` (signal handling only) is excluded; `serve()` is tested on a real socket.
 
 ## Concurrency tests
 

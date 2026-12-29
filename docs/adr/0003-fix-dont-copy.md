@@ -25,7 +25,7 @@ Copying them would make parity easy and the migration pointless.
 ## Consequences
 
 - A route served by Rust is more correct than the same route on Django. During the cutover, users may see a different, correct answer when a route moves.
-- Bugs that Django still has are recorded, so they can be fixed in Django too when it matters before the route moves. Security flaws should be.
+- Bugs that Django still has are recorded, so they can be fixed in Django too when it matters before the route moves.
 - Parity rules take work: wave 0 has 15 rules.
 
 ## Alternatives considered

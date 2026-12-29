@@ -8,7 +8,7 @@
 #   dist     target/dist/mulearn-api                     (fat LTO, 1 codegen unit, panic=abort)
 #   pgo      $MULEARN_RS_BIN, a binary built elsewhere   (the PGO stages)
 #
-# Configuration: mulearnbackend/.env is the shared base (secrets stay there and are never echoed);
+# Configuration: $MULEARN_RS_ENV_FILE (default: ../mulearnbackend/.env) is the base (secrets stay there, never echoed);
 # the variables below override it, because dotenvy never replaces a variable that is already set.
 # BENCH_DB selects the database (mu_bench or mu_parity); BENCH_REDIS_PORT the bench Redis.
 set -euo pipefail
@@ -29,7 +29,7 @@ if [[ "$profile" != pgo ]] && stale="$(find "$ws/crates" "$ws/Cargo.toml" "$ws/C
     echo "$bin is older than $stale: rebuild it (cargo build --profile $profile)" >&2; exit 2
 fi
 
-export MULEARN_RS_ENV_FILE="$root/mulearnbackend/.env"
+export MULEARN_RS_ENV_FILE="${MULEARN_RS_ENV_FILE:-$root/mulearnbackend/.env}"
 export DATABASE_NAME="${BENCH_DB:-mu_bench}"
 export REDIS_HOST=127.0.0.1
 export REDIS_PORT="${BENCH_REDIS_PORT:-6390}"

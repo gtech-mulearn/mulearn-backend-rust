@@ -41,9 +41,9 @@ A Django defect fixed in Rust gets an id when it is found, used in the code comm
 
 ## Security findings
 
-Some fixed defects are security flaws that may still be open in Django. Public docs, code comments, test names and commit messages name them **only by id**, and may state the rule Rust enforces; they never describe how to exploit the flaw. Details stay in confidential notes outside the repository.
+Docs, code comments, test names and commit messages name a security defect **by its id only**, and may state the rule the code enforces; they never describe how to exploit it.
 
-These files hold such details and are never committed (the `.gitignore` keeps them out; do not force-add them): `BLUEPRINT*.md`, `waves/*/confidential/`, `*.confidential.md`, `migration_telemetry.json`, `migration_infographic.html`. Never commit `.env` files, keys, credentials or parity dumps (`bench/results/parity*.json`).
+These local files are never committed (the `.gitignore` keeps them out; do not force-add them): `BLUEPRINT*.md`, `waves/*/confidential/`, `*.confidential.md`, `migration_telemetry.json`, `migration_infographic.html`. Never commit `.env` files, keys, credentials or parity dumps (`bench/results/parity*.json`).
 
 ## Style
 

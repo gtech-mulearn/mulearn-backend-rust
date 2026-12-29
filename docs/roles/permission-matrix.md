@@ -704,4 +704,4 @@ No other role reaches any operation by role ([learners-and-labels.md](learners-a
 | dashboard/home, dashboard/referral | Login, on the caller's own data. |
 | dashboard/coupon | Public. |
 
-The confidential roles audit lists, for each module, where Django's checks are missing or weaker than this table implies. Each wave enforces the rule in this table and records the difference as a fixed latent bug.
+The API enforces the rules in this table.

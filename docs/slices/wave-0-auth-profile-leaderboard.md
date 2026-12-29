@@ -50,7 +50,7 @@ Every difference is a logged bug, fixed in Rust, and classed INTENDED by a parit
 | B24 | Parallel profile writes by one user deadlocked (69% 500s at 16 at once) | Every write locks the user row first ([ADR 0017](../adr/0017-lock-user-row-in-profile-writes.md)) |
 | B25 | Passwords were trimmed, with no minimum length | Stored as typed, at least 8 characters that are not all whitespace ([ADR 0014](../adr/0014-passwords-are-not-trimmed.md)) |
 
-Details of the security fixes are in the local confidential blueprint. They are not described here because Django still serves those routes.
+Details of the security fixes are in the local confidential blueprint.
 
 ## Decisions taken in this wave
 
