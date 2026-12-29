@@ -12,13 +12,14 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -29,14 +30,26 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: scripts/check.sh --quick
-      # The database tests skip themselves here; scripts/check.sh runs them locally before a push.
+
+  # The database tests skip themselves here; scripts/check.sh runs them locally before a push.
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: "1.100"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo test --workspace --all-targets -q
       - run: cargo test --workspace --doc -q
 
   # Builds the image once per commit and stores it in ECR under the commit's id. Off until the repository
   # variables of docs/operations/deployment.md are set.
   image:
-    needs: check
+    needs: [lint, test]
     if: github.event_name == 'push' && vars.AWS_ECR_REPOSITORY != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 90

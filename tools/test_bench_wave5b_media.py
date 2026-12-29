@@ -15,11 +15,12 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench_wave5b_media as media  # noqa: E402
 
-# The bytes the wave 5b benchmarks served: a change here changes what the benchmark measures.
+# What the wave 5b benchmarks served: a change here changes what the benchmark measures. For a picture, its pixel
+# rows: the compressed bytes differ between zlib builds.
 SHA = {
-    "bench5b/cover.png": (69026, "122c3284955bfba10791c5014fbec80fce18ece9aa57161f6a3bc9d54c960000"),
+    "bench5b/cover.png": (65395, "1d474bec4acf62aa6addcba6e651785bdcabb9f088592f6634537028ae8c13b3"),
     "bench5b/handbook.pdf": (1048508, "5ccb8be485e4bc144b76e7576d52e357ac5296f161eadebe0424e3dec337f033"),
-    "user/cover/x.png": (31801, "fa4baa53c5aa8392112d241a00a4d2a025f442aaecd2eca4214061bcb498e054"),
+    "user/cover/x.png": (30100, "ec25f0f5a3d480ba0c9d83e17361ec0f5fa95b2c74a3823abf22eeb41f048fcc"),
 }
 
 
@@ -32,6 +33,13 @@ def chunks(data: bytes):
         (crc,) = struct.unpack(">I", data[at + 8 + n:at + 12 + n])
         yield kind, payload, crc == zlib.crc32(kind + payload)
         at += 12 + n
+
+
+def content(data: bytes) -> bytes:
+    """What `SHA` is taken of: a picture's pixel rows, any other file whole."""
+    if not data.startswith(b"\x89PNG"):
+        return data
+    return zlib.decompress(next(payload for kind, payload, _ in chunks(data) if kind == b"IDAT"))
 
 
 class Png(unittest.TestCase):
@@ -60,7 +68,7 @@ class Files(unittest.TestCase):
         out = media.files("/M", "/M/user/cover/x.png")
         self.assertEqual(sorted(out), sorted(f"/M/{k}" for k in SHA))
         for name, (size, sha) in SHA.items():
-            data = out[f"/M/{name}"]
+            data = content(out[f"/M/{name}"])
             self.assertEqual((len(data), hashlib.sha256(data).hexdigest()), (size, sha), name)
 
     def test_without_a_cover_only_the_two_bench_files(self):
@@ -75,9 +83,12 @@ class Main(unittest.TestCase):
             os.makedirs(f"{root}/user/cover")
             cover = f"{root}/user/cover/x.png"
             self.assertEqual(media.main(["x", root, cover]), 0)
-            for name, (size, _) in SHA.items():
+            for name, (size, sha) in SHA.items():
                 path = f"{root}/{name}"
-                self.assertEqual(os.path.getsize(path), size, name)
+                with open(path, "rb") as fh:
+                    data = content(fh.read())
+                self.assertEqual((len(data), hashlib.sha256(data).hexdigest()), (size, sha), name)
+                self.assertLess(os.path.getsize(path), size * 1.1, name)
                 self.assertEqual(os.path.getmtime(path), media.DATED, name)
 
     def test_wrong_argument_count_is_refused(self):

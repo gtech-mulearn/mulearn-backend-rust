@@ -236,6 +236,10 @@ class TeamWriteStamps(unittest.TestCase):
             return type(self)("x")
 
     def masks(self):
+        with mock.patch.dict(os.environ, {"SECRET_KEY": "test-key"}):  # signs the requests' tokens
+            return self.masks_of_the_requests()
+
+    def masks_of_the_requests(self):
         reqs = interns_manage_writes.im_write_requests(self.Any("x"), 1)
         return {r["name"]: r.get("mask") for r in reqs if r["name"].startswith("im:w team")}
 
