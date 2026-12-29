@@ -1,6 +1,6 @@
 # Operations
 
-Runbooks for working on `mulearn-rs` locally and for building releases.
+Runbooks for working on `mulearn-backend-rust` locally and for building releases.
 
 | Runbook | Use it to |
 |---|---|
@@ -8,7 +8,7 @@ Runbooks for working on `mulearn-rs` locally and for building releases.
 | [running-tests.md](running-tests.md) | Run formatting, lints, unit, doc and integration tests |
 | [benchmarks.md](benchmarks.md) | Measure the whole workload, each operation, and single functions |
 | [pgo.md](pgo.md) | Build the profile-guided production binary |
-| [end-to-end.md](end-to-end.md) | Run the dashboard on mulearn-rs in a browser as every persona, and load tests |
+| [end-to-end.md](end-to-end.md) | Run the dashboard on mulearn-backend-rust in a browser as every persona, and load tests |
 | [roles-seed.md](roles-seed.md) | Fill the grant tables from today's access, compare them with the code, and switch permission checks to them |
 
 **Two rules apply everywhere:**

@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Instructions for coding agents (and people) working in **mulearn-rs**. Read this first, then the pages it links. The full engineering guide is [docs/engineering/](docs/engineering/README.md).
+Instructions for coding agents (and people) working in **mulearn-backend-rust**. Read this first, then the pages it links. The full engineering guide is [docs/engineering/](docs/engineering/README.md).
 
 ## What this repository is
 
-mulearn-rs is the μLearn backend, written in Rust. It builds two binaries:
+mulearn-backend-rust is the μLearn backend, written in Rust. It builds two binaries:
 - **`mulearn-api`** (crate `server`): the HTTP API;
 - **`mulearn-worker`** (crate `worker`): background jobs and schedules, reading its queue from Redis.
 
@@ -28,7 +28,7 @@ Both use one MySQL database, whose schema is kept in the separate `db-scripts` r
 
 ```sh
 source ~/.cargo/env
-export CARGO_TARGET_DIR=/path/with/room/mulearn-rs/target   # a full debug build with tests is ~11 GB
+export CARGO_TARGET_DIR=/path/with/room/mulearn-backend-rust/target   # a full debug build with tests is ~11 GB
 
 scripts/check.sh              # the gate: fmt, clippy -D warnings, 400-line rule, all tests, doc tests
 scripts/check.sh --quick      # without the Rust tests (docs and scripts only)

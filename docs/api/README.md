@@ -1,6 +1,6 @@
 # API description
 
-[`openapi.json`](openapi.json) is the OpenAPI 3.1 description of the mulearn-rs API, generated from the code. Do not edit it by hand: change the annotations and regenerate it ([engineering/openapi.md](../engineering/openapi.md)).
+[`openapi.json`](openapi.json) is the OpenAPI 3.1 description of the mulearn-backend-rust API, generated from the code. Do not edit it by hand: change the annotations and regenerate it ([engineering/openapi.md](../engineering/openapi.md)).
 
 ```sh
 MULEARN_RS_BLESS_OPENAPI=1 cargo test -p server --lib openapi   # rewrite openapi.json from the code

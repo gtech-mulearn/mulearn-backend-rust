@@ -1,6 +1,6 @@
-# mulearn-rs documentation
+# mulearn-backend-rust documentation
 
-`mulearn-rs` is the μLearn backend, written in Rust: an HTTP API (`mulearn-api`) and a background worker (`mulearn-worker`) on one MySQL database.
+`mulearn-backend-rust` is the μLearn backend, written in Rust: an HTTP API (`mulearn-api`) and a background worker (`mulearn-worker`) on one MySQL database.
 
 These docs describe what is built, why it is built that way, and who can use what.
 
@@ -26,7 +26,7 @@ Coding agents start with [AGENTS.md](../AGENTS.md) at the repository root (Claud
 
 ```sh
 source ~/.cargo/env
-export CARGO_TARGET_DIR=/path/with/room/mulearn-rs/target   # about 11 GB for a debug build with tests
+export CARGO_TARGET_DIR=/path/with/room/mulearn-backend-rust/target   # about 11 GB for a debug build with tests
 export MULEARN_RS_TEST_ENV_FILE="$PWD/.env"                 # enables the API tests on the local mu_test database
 scripts/check.sh                                             # fmt, clippy -D warnings, 400-line rule, all tests
 ```

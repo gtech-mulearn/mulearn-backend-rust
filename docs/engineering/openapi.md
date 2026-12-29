@@ -1,6 +1,6 @@
 # OpenAPI
 
-mulearn-rs describes its API in OpenAPI 3.1, generated from the code with [utoipa](https://docs.rs/utoipa). The description sits next to each handler, so it changes in the same commit as the route, and tests hold it to the router and to real answers.
+mulearn-backend-rust describes its API in OpenAPI 3.1, generated from the code with [utoipa](https://docs.rs/utoipa). The description sits next to each handler, so it changes in the same commit as the route, and tests hold it to the router and to real answers.
 
 | Where | What |
 |---|---|

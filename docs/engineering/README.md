@@ -1,6 +1,6 @@
 # Engineering guide
 
-How code is written, shaped, tested and shipped in mulearn-rs. These pages apply to people and coding agents alike; `AGENTS.md` at the repository root is the short version an agent reads first.
+How code is written, shaped, tested and shipped in mulearn-backend-rust. These pages apply to people and coding agents alike; `AGENTS.md` at the repository root is the short version an agent reads first.
 
 | Page | What it covers |
 |---|---|

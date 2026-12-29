@@ -1,4 +1,4 @@
-# Contributing to mulearn-rs
+# Contributing to mulearn-backend-rust
 
 Thank you for helping. This page is the short path from an idea to a merged change. The full rules are in the [engineering guide](docs/engineering/README.md); coding agents also read [AGENTS.md](AGENTS.md).
 

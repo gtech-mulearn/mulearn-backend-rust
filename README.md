@@ -1,4 +1,4 @@
-# mulearn-rs
+# mulearn-backend-rust
 
 The μLearn backend, written in safe Rust. It serves the HTTP API behind the μLearn dashboard, the mobile app and the Discord bot: accounts and profiles, karma and leaderboards, learning circles, interest groups, events, campuses, mentors, companies, interns and the admin tools.
 
@@ -52,7 +52,7 @@ Use local values only: the binaries do not refuse real hosts or keys. Every sett
 ### Build and check
 
 ```sh
-export CARGO_TARGET_DIR=/path/with/room/mulearn-rs/target   # about 11 GB for a debug build with tests
+export CARGO_TARGET_DIR=/path/with/room/mulearn-backend-rust/target   # about 11 GB for a debug build with tests
 cargo build --workspace
 scripts/check.sh --quick                                     # fmt, clippy, the 400-line rule, tool tests
 ```
